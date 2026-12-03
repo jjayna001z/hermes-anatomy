@@ -1,0 +1,74 @@
+{
+  "title": "gh auth login: จาก CMD ถึง token ที่เก็บไว้",
+  "intro": "ขั้น 1-5 คือสิ่งที่เกิดเมื่อ login แบบเบราว์เซอร์ (device flow = ให้คนยืนยันด้วย code ในเบราว์เซอร์แทนการพิมพ์รหัสผ่าน) ขั้น 6 คือคนที่มาอ่าน login นี้ทีหลัง หน้าจอคำถามเป็นผลจริงจาก gh 2.89.0 ใน cloud ส่วนที่เหลือเป็นตัวอย่าง ยังไม่ได้ทดสอบบน Windows",
+  "nodes": [
+    { "id": "cmd", "label": "cmd.exe → gh", "zone": "host" },
+    { "id": "gh", "label": "github.com", "zone": "external" },
+    { "id": "br", "label": "เบราว์เซอร์", "zone": "host" },
+    { "id": "wcm", "label": "Windows Credential Manager", "zone": "host" },
+    { "id": "hosts", "label": "%APPDATA%\\GitHub CLI\\hosts.yml", "zone": "host" },
+    { "id": "ctr", "label": "container Hermes", "zone": "container" }
+  ],
+  "steps": [
+    {
+      "from": "cmd",
+      "to": "cmd",
+      "label": "ตอบคำถาม 4 ข้อ",
+      "explain": "gh ถามว่าใช้ GitHub ที่ไหน, ใช้ protocol อะไรกับ git, ให้ git ใช้ login นี้ไหม และจะ login วิธีไหน กด Enter รับค่าที่มีเครื่องหมาย <code>&gt;</code> ได้ทุกข้อ",
+      "payload": {
+        "title": "หน้าจอจริง (gh 2.89.0 ใน cloud)",
+        "body": "? Where do you use GitHub? GitHub.com\n? What is your preferred protocol for Git operations on this host? HTTPS\n? Authenticate Git with your GitHub credentials? Yes\n? How would you like to authenticate GitHub CLI? Login with a web browser"
+      }
+    },
+    {
+      "from": "cmd",
+      "to": "gh",
+      "label": "ขอ one-time code",
+      "explain": "gh ขอ code จาก GitHub พร้อมขอสิทธิ์ (scope = ขอบเขตที่ token ทำได้) ชุดพื้นฐาน <code>repo</code>, <code>read:org</code>, <code>gist</code> และ <code>workflow</code> เพราะตอบ Yes ข้อ 3 (ตัวเลข scope ยังไม่ยืนยันบน Windows)",
+      "payload": {
+        "title": "สิ่งที่เห็นใน CMD (ตัวอย่าง)",
+        "body": "! First copy your one-time code: XXXX-XXXX\nPress Enter to open https://github.com/login/device in your browser..."
+      }
+    },
+    {
+      "from": "cmd",
+      "to": "br",
+      "label": "เปิดหน้า login/device",
+      "explain": "กด Enter แล้ว gh เปิดเบราว์เซอร์ให้ ใส่ code 8 ตัว แล้วกด Authorize code นี้ใช้ได้ครั้งเดียว และหมดอายุในไม่กี่นาที",
+      "payload": {
+        "title": "หน้าเว็บ (ตัวอย่าง)",
+        "body": "https://github.com/login/device\n→ Enter the code displayed on your device: XXXX-XXXX → Continue\n→ Authorize GitHub CLI → Authorize github"
+      }
+    },
+    {
+      "from": "gh",
+      "to": "cmd",
+      "label": "ได้ token กลับมา",
+      "explain": "ระหว่างนั้น gh ถาม GitHub ซ้ำทุกไม่กี่วินาทีว่ายืนยันหรือยัง พอยืนยันแล้วจะได้ token ขึ้นต้นด้วย <code>gho_</code> (OAuth token) <b>ห้ามแปะ token ที่ไหนเลย</b>",
+      "payload": {
+        "title": "สิ่งที่เห็นใน CMD (ตัวอย่าง · ยังไม่ได้ทดสอบบน Windows)",
+        "body": "✓ Authentication complete.\n- gh config set -h github.com git_protocol https\n✓ Configured git protocol\n✓ Logged in as yourlogin"
+      }
+    },
+    {
+      "from": "cmd",
+      "to": "wcm",
+      "label": "เก็บ token แบบปลอดภัย",
+      "explain": "gh เก็บ token ไว้ใน credential store ของระบบ (บน Windows คือ Credential Manager) ส่วนไฟล์ <code>hosts.yml</code> เก็บแค่ชื่อบัญชีกับ protocol ถ้าหา credential store ไม่เจอ gh จะเขียน token ลงไฟล์ข้อความแทน (ตาม manual ของ gh)",
+      "payload": {
+        "title": "%APPDATA%\\GitHub CLI\\hosts.yml (ตัวอย่าง · ยังไม่ยืนยันบน Windows)",
+        "body": "github.com:\n    users:\n        yourlogin:\n    git_protocol: https\n    user: yourlogin"
+      }
+    },
+    {
+      "from": "wcm",
+      "to": "ctr",
+      "label": "container มองไม่เห็น login นี้",
+      "explain": "Hermes หา credential ตามลำดับ <code>GITHUB_TOKEN</code> → <code>GH_TOKEN</code> → <code>gh auth token</code> (<code>hermes_cli/github_api.py:9-14</code>) แต่ image ไม่มี <code>gh</code> (<code>Dockerfile:79-81</code>) และ Credential Manager อยู่นอก container ถ้าอยากให้ Hermes ใน Docker ใช้ GitHub ต้องใส่ <code>GITHUB_TOKEN</code> ใน <code>.env</code> (บทหลัง)",
+      "payload": {
+        "title": "hermes_cli/github_api.py:62-64 (upstream @ a6d60eda)",
+        "body": "def github_token() -> Optional[str]:\n    \"\"\"The credential for this request, or None for anonymous.\"\"\"\n    return github_token_from_env() or _gh_cli_token()"
+      }
+    }
+  ]
+}

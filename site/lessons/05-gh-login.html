@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 05: Login GitHub ด้วย gh auth login · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main>
+    <p class="meta">Phase 0: เตรียมเครื่อง · บท 05 · anatomy: Windows host (gh) ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/13">issue #13</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/14">PR #14</a></p>
+    <h1>บท 05: Login GitHub ด้วย gh auth login</h1>
+    <p class="lead">บทสั้น: ให้ <code>gh</code> (GitHub CLI ที่ติดตั้งในบท 03) รู้ว่าเราคือใครบน GitHub โดย login ผ่านเบราว์เซอร์
+      ไม่ต้องสร้างหรือแปะ token (รหัสผ่านแบบยาวที่โปรแกรมใช้แทนเรา) เอง หลังบทนี้ขั้นตอนท้ายบท (ดู PR, merge, ติด tag) ทำจาก CMD ได้</p>
+    <p><span class="badge">ยังไม่ได้ทดสอบบน Windows</span>
+      หน้าจอคำถาม 4 ข้อของ <code>gh auth login</code> และข้อความตอนยังไม่ login เป็นผลจริงจาก gh 2.89.0 ใน cloud ส่วนที่เหลือรอผลจากเครื่องคุณ
+      ขอแค่ 2 กล่องที่มี 📋 และ<b>ห้ามแปะ token</b> (ข้อความที่ขึ้นต้นด้วย <code>gho_</code>, <code>ghp_</code>, <code>github_pat_</code>) ที่ไหนเลย</p>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p>ทุกอย่างเกิดใน <b>Windows host</b>: login ของ <code>gh</code> อยู่บน Windows เท่านั้น
+      <b>container ของ Hermes มองไม่เห็น login นี้</b> เพราะ image ไม่มี <code>gh</code> และ Windows Credential Manager อยู่นอก container
+      ถ้าอยากให้ Hermes ใน Docker ใช้ GitHub ได้ ต้องใส่ <code>GITHUB_TOKEN</code> ใน <code>.env</code> ซึ่งเป็นเรื่องของบทหลัง</p>
+    <div class="anatomy" data-current="host"></div>
+
+    <h2 id="flow">2. ข้อมูลวิ่งยังไง</h2>
+    <p>กด ▶ เล่น หรือ ถัดไป ▶ แล้วคลิกจุดสีส้มเพื่อดู payload วิธีนี้เรียกว่า device flow (ยืนยันตัวตนด้วย code ในเบราว์เซอร์แทนการพิมพ์รหัสผ่านใน CMD)</p>
+    <div class="flow" data-src="flows/05-gh-login.json"></div>
+
+    <h2 id="shape">3. รูปแบบข้อมูล: ของที่เกิดหลัง login</h2>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน Windows</th></tr>
+      <tr><td>token</td><td>string <code>gho_...</code></td><td>ตัวแทนบัญชีคุณ ใครได้ไปก็ทำแทนคุณได้ตาม scope</td><td><code>gh auth login</code></td><td><code>gh</code> ทุกคำสั่ง, <code>git push</code> (ถ้าตอบ Yes ข้อ 3)</td><td>ไม่มี (บทหลังใช้ <code>GITHUB_TOKEN</code> ใน <code>.env</code> แทน)</td><td>Windows Credential Manager (ยังไม่ยืนยัน ดูกล่อง 📋)</td></tr>
+      <tr><td><code>user</code></td><td>string</td><td>ชื่อบัญชีที่ login อยู่</td><td><code>gh auth login</code></td><td><code>gh auth status</code></td><td>ไม่มี</td><td><code>%APPDATA%\GitHub CLI\hosts.yml</code></td></tr>
+      <tr><td><code>git_protocol</code></td><td><code>https</code> / <code>ssh</code></td><td>คำตอบข้อ 2 ใช้ตอน <code>gh repo clone</code></td><td><code>gh auth login</code></td><td><code>gh repo clone</code>, <code>gh pr checkout</code></td><td>ไม่มี</td><td><code>%APPDATA%\GitHub CLI\hosts.yml</code></td></tr>
+      <tr><td>scopes</td><td>รายการ string</td><td>ขอบเขตที่ token ทำได้ เช่น <code>repo</code>, <code>workflow</code></td><td>GitHub ตอน Authorize</td><td><code>gh auth status</code> บรรทัด Token scopes</td><td>ไม่มี</td><td>บน GitHub: Settings → Applications → Authorized OAuth Apps</td></tr>
+    </table></div>
+
+    <h2 id="code">4. Code walkthrough</h2>
+    <ul>
+      <li><a class="code-ref" data-path="skills/software-development/github/references/auth.md" data-line="143-156" data-expect="gh auth login">auth.md:143-156</a>
+        = skill GitHub ของ Hermes เองก็ login แบบเดียวกับบทนี้: GitHub.com → HTTPS → browser</li>
+      <li><a class="code-ref" data-path="skills/software-development/github/references/auth.md" data-line="149" data-expect="ConPTY">auth.md:149</a>
+        = บน Windows ปุ่ม Enter ส่งอักขระ CR (carriage return) ถ้า Hermes เป็นคนกด Enter ให้ผิดแบบ หน้าจอ "Press Enter" จะค้าง เราพิมพ์เองจึงไม่เจอปัญหานี้</li>
+      <li><a class="code-ref" data-path="hermes_cli/github_api.py" data-line="9-14" data-expect="Credential ladder">github_api.py:9-14</a>
+        = ลำดับที่ Hermes หา credential ของ GitHub: <code>GITHUB_TOKEN</code> → <code>GH_TOKEN</code> → <code>gh auth token</code> → ไม่ login (ได้ 60 request/ชั่วโมง)</li>
+      <li><a class="code-ref" data-path="hermes_cli/github_api.py" data-line="42-59" data-expect="def _gh_cli_token">_gh_cli_token()</a>
+        = Hermes รัน <code>gh auth token</code> เองครั้งเดียวต่อ process (timeout 3 วินาที) แล้วใช้ผลนั้น และ <a class="code-ref" data-path="hermes_cli/github_api.py" data-line="62-64" data-expect="def github_token">github_token()</a> คือจุดรวมของลำดับนี้</li>
+      <li><a class="code-ref" data-path="hermes_cli/git_credentials.py" data-line="11-17" data-expect="gh auth token">git_credentials.py:11-17</a>
+        = ลำดับเดียวกันตอน Hermes clone plugin หรือ repo ส่วนตัว</li>
+      <li><a class="code-ref" data-path="agent/redact_headers.py" data-line="31" data-expect="gh auth token">redact_headers.py:31</a>
+        = Hermes นับ <code>gh auth token</code> เป็นคำสั่งที่ "อ่าน secret ออกมา" header ที่เขียนว่า <code>$(gh auth token)</code> จึงเป็นแค่การอ้างถึงที่เก็บ secret และไม่ถูกปิดบัง ในทางกลับกันแปลว่าคำสั่งนี้พิมพ์ token ตัวจริงออกจอ เราจึงไม่รันในบทนี้</li>
+      <li><a class="code-ref" data-path="Dockerfile" data-line="79-81" data-expect="procps git openssh-client">Dockerfile:79-81</a>
+        = image ติดตั้ง <code>git</code> แต่ไม่มี <code>gh</code> และ <a class="code-ref" data-path=".env.example" data-line="462" data-expect="GITHUB_TOKEN=">.env.example:462</a>
+        = ช่อง <code>GITHUB_TOKEN</code> (บรรทัดที่ comment ไว้) ที่จะใช้ใน container แทน</li>
+    </ul>
+
+    <h2 id="handson">5. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) รันที่โฟลเดอร์ไหนก็ได้ ต้องทำบท 03 แล้ว (<code>gh --version</code> ใช้ได้)</p>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูสถานะก่อน login จะได้เทียบกับหลัง login</p>
+      <pre class="run">gh auth status</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>gh</code> = GitHub CLI, <code>auth</code> = กลุ่มคำสั่งเรื่อง login, <code>status</code> = บอกว่า login บัญชีไหนอยู่ เปลี่ยนอะไร: ไม่เปลี่ยน ทั้งบนเครื่องและบน GitHub</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>You are not logged into any GitHub hosts. To log in, run: gh auth login</code></pre><p>ผลจริงจาก gh 2.89.0 ใน cloud ถ้าเห็น <code>✓ Logged in to github.com</code> แปลว่าเคย login ไว้แล้ว ข้ามกล่องถัดไปได้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>'gh' is not recognized ...</code>:</b> ยังไม่ได้ทำบท 03 หรือใช้หน้าต่างเก่าที่เปิดก่อนติดตั้ง</li><li><b>เห็นบรรทัด <code>(GH_TOKEN)</code> หรือ <code>(GITHUB_TOKEN)</code>:</b> มีตัวแปรนี้ตั้งไว้ในเครื่อง gh จะใช้มันก่อน login ปกติ ดูวิธีลบในกล่อง login</li></ul></details>
+    </div>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> login GitHub ผ่านเบราว์เซอร์ ให้ <code>gh</code> และ <code>git</code> ใช้บัญชีคุณได้</p>
+      <pre class="run">gh auth login</pre>
+      <div class="explain"><b>อธิบาย:</b> คำสั่งนี้ถามทีละข้อ ใช้ลูกศร ↑↓ เลือก แล้วกด Enter:
+        <ol>
+          <li><code>Where do you use GitHub?</code> → <b>GitHub.com</b> (Other = GitHub ของบริษัท)</li>
+          <li><code>What is your preferred protocol for Git operations on this host?</code> → <b>HTTPS</b> (SSH ต้องสร้าง key เพิ่ม ไม่ใช้ในบทเรียนนี้)</li>
+          <li><code>Authenticate Git with your GitHub credentials? (Y/n)</code> → <b>Y</b> ให้ <code>git push</code> ใช้ login นี้ด้วย</li>
+          <li><code>How would you like to authenticate GitHub CLI?</code> → <b>Login with a web browser</b> (อีกตัวเลือกคือแปะ token เอง ไม่ใช้)</li>
+          <li>จะขึ้น <code>! First copy your one-time code: XXXX-XXXX</code> จำ code 8 ตัวนี้ แล้วกด Enter เบราว์เซอร์จะเปิด <code>https://github.com/login/device</code></li>
+          <li>[เบราว์เซอร์] login GitHub ถ้ายังไม่ได้ login → ใส่ code → <b>Continue</b> → <b>Authorize github</b> แล้วกลับมาที่ CMD</li>
+        </ol>
+        เปลี่ยนอะไร: บนเครื่องเก็บ token และสร้าง <code>%APPDATA%\GitHub CLI\hosts.yml</code> · บน GitHub มี "GitHub CLI" เพิ่มใน Settings → Applications → Authorized OAuth Apps</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>? Where do you use GitHub? GitHub.com
+? What is your preferred protocol for Git operations on this host? HTTPS
+? Authenticate Git with your GitHub credentials? Yes
+? How would you like to authenticate GitHub CLI? Login with a web browser
+
+! First copy your one-time code: XXXX-XXXX
+Press Enter to open https://github.com/login/device in your browser...
+✓ Authentication complete.
+- gh config set -h github.com git_protocol https
+✓ Configured git protocol
+✓ Logged in as yourlogin</code></pre><p>4 บรรทัดแรกเป็นผลจริงจาก cloud ส่วนตั้งแต่ <code>!</code> เป็นตัวอย่าง (cloud ขอ code จาก GitHub ไม่ได้) <code>yourlogin</code> = ชื่อบัญชีของคุณ</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>เบราว์เซอร์ไม่เปิด:</b> เปิด <code>https://github.com/login/device</code> เองแล้วใส่ code เดิม</li><li><b>code หมดอายุ / ใส่ผิด:</b> กด Ctrl+C ใน CMD แล้วรัน <code>gh auth login</code> ใหม่ จะได้ code ใหม่</li><li><b>ขึ้นว่า <code>The value of the GH_TOKEN environment variable is being used for authentication</code>:</b> มีตัวแปรตั้งไว้ ลบด้วย <code>reg delete "HKCU\Environment" /v GH_TOKEN /f</code> แล้วเปิด CMD ใหม่ (ลบได้แค่ระดับผู้ใช้ ถ้ายังอยู่แปลว่าตั้งไว้ระดับเครื่อง ต้องลบใน System Properties แบบ admin · ยังไม่ได้ทดสอบบน Windows)</li><li><b>เผลอเลือกผิดข้อ:</b> Ctrl+C แล้วรันใหม่ ยังไม่มีอะไรถูกบันทึกจนกว่าจะ Authorize</li><li><b>ย้อนกลับ:</b> <code>gh auth logout</code> (กล่องสุดท้าย)</li></ul></details>
+    </div>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า login สำเร็จ และดูว่า token เก็บไว้ที่ไหน <span class="badge">📋 แปะแค่บรรทัด ✓ และบรรทัด Token scopes</span></p>
+      <pre class="run">gh auth status</pre>
+      <div class="explain"><b>อธิบาย:</b> คำสั่งเดิมกับกล่องแรก ตอนนี้จะบอกชื่อบัญชี ที่เก็บ token (ในวงเล็บท้ายบรรทัด ✓) protocol และ scope
+        token แสดงแบบมี <code>****</code> ปิดไว้ แต่ก็<b>อย่าแปะบรรทัด Token</b> เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><pre><code>github.com
+  ✓ Logged in to github.com account yourlogin (keyring)
+  - Active account: true
+  - Git operations protocol: https
+  - Token: gho_************************************
+  - Token scopes: 'gist', 'read:org', 'repo', 'workflow'</code></pre><p><code>(keyring)</code> = token อยู่ใน credential store ของ Windows ถ้าเห็น path ของไฟล์แทน แปลว่า gh เขียน token ลงไฟล์ข้อความ ซึ่งปลอดภัยน้อยกว่า บอก Claude ได้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ยังเห็น <code>You are not logged into any GitHub hosts</code>:</b> ยังไม่ได้กด Authorize ในเบราว์เซอร์ ทำกล่องก่อนหน้าใหม่</li><li><b><code>X Failed to log in to github.com ... The token ... is invalid</code>:</b> token ถูกยกเลิกแล้ว รัน <code>gh auth login</code> ใหม่</li></ul></details>
+    </div>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ลองเรียก GitHub จริงด้วยบัญชีที่ login</p>
+      <pre class="run">gh repo view jjayna001z/hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>repo view</code> = แสดงข้อมูลและ README ของ repo, <code>jjayna001z/hermes-anatomy</code> = เจ้าของ/ชื่อ repo
+        ยังไม่ต้อง clone (บท 08) เพราะ gh ถาม GitHub ตรง ๆ เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดแรก <code>jjayna001z/hermes-anatomy</code> ตามด้วยคำอธิบาย repo และเนื้อ <code>README.md</code> ถ้ายาวเกินจอจะขึ้น <code>:</code> ด้านล่าง กด <code>q</code> เพื่อออก</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>To get started with GitHub CLI, please run:  gh auth login</code>:</b> ยังไม่ login (ผลจริงจาก cloud ตอนไม่ login)</li><li><b><code>Could not resolve to a Repository</code>:</b> พิมพ์ชื่อ repo ผิด</li></ul></details>
+    </div>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เปิดไฟล์ที่ gh เขียนไว้ และดูว่าไม่มี token อยู่ในนั้น</p>
+      <pre class="run">type "%APPDATA%\GitHub CLI\hosts.yml"</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>%APPDATA%</code> = โฟลเดอร์ <code>C:\Users\&lt;ชื่อคุณ&gt;\AppData\Roaming</code> ที่โปรแกรมเก็บค่าตั้ง,
+        <code>GitHub CLI</code> = โฟลเดอร์ของ gh <b>มีช่องว่างจึงต้องใส่ <code>"..."</code></b>, <code>hosts.yml</code> = ไฟล์ YAML (รูปแบบข้อความที่ใช้ย่อหน้าบอกโครงสร้าง แบบเดียวกับ <code>compose.yaml</code> และ <code>config.yaml</code> ของ Hermes) เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง · ยังไม่ยืนยัน)</summary><pre><code>github.com:
+    users:
+        yourlogin:
+    git_protocol: https
+    user: yourlogin</code></pre><p>ถ้ามีบรรทัด <code>oauth_token:</code> แปลว่า token อยู่ในไฟล์นี้แบบข้อความ <b>อย่าแปะไฟล์นี้</b> บอก Claude แค่ว่ามีบรรทัดนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>The system cannot find the path specified.</code> หรือ <code>The system cannot find the file specified.</code>:</b> ยังไม่ได้ login หรือลืม <code>"..."</code></li></ul></details>
+    </div>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูว่าคำตอบ Yes ข้อ 3 ไปเปลี่ยนค่าตั้งของ Git หรือไม่ <span class="badge">📋 แปะ output กลับมา</span></p>
+      <pre class="run">git config --show-origin --get-regexp credential</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--get-regexp credential</code> = แสดงทุก key ที่มีคำว่า <code>credential</code>, <code>--show-origin</code> = บอกไฟล์ต้นทาง (บท 04)
+        บนเครื่องคุณมี <code>credential.helper=manager</code> จาก installer อยู่แล้ว ยังไม่ยืนยันว่า gh จะเพิ่มบรรทัดของตัวเองใน <code>.gitconfig</code> หรือฝาก token ไว้กับ manager ผลของกล่องนี้จะบอก ไม่มี token ในผลนี้ แปะได้ เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>อย่างน้อยบรรทัด <code>file:C:/Program Files/Git/etc/gitconfig credential.helper manager</code> และอาจมีบรรทัด <code>credential.https://github.com.helper</code> ที่ชี้ไป <code>gh.exe auth git-credential</code> จาก <code>.gitconfig</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่มีอะไรขึ้นเลย:</b> ไม่มีค่า credential ใด ๆ ไม่ผิด แปะกลับมาว่า "ว่าง"</li></ul></details>
+    </div>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> (ย้อนกลับ ทำเมื่อต้องการเท่านั้น) logout และลบ token ออกจากเครื่อง</p>
+      <pre class="run">gh auth logout</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>logout</code> = ลบ token ของบัญชีที่ใช้อยู่ออกจากเครื่อง เปลี่ยนอะไร: บนเครื่องลบ token และชื่อบัญชีใน <code>hosts.yml</code> · บน GitHub token <b>ยังใช้ได้อยู่</b> ถ้าอยากยกเลิกจริงให้ไปที่ Settings → Applications → Authorized OAuth Apps → GitHub CLI → <b>Revoke</b></div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><pre><code>✓ Logged out of github.com account yourlogin</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>not logged in to any hosts</code>:</b> ไม่ได้ login อยู่แล้ว (ผลจริงจาก cloud)</li></ul></details>
+    </div>
+
+    <h2 id="github">6. ขั้นตอน GitHub ท้ายบท (เริ่มใช้ gh)</h2>
+    <p>ตั้งแต่บทนี้ทำจาก CMD ได้ ยังไม่มี repo บนเครื่อง (บท 08) จึงใส่ <code>-R jjayna001z/hermes-anatomy</code> บอก gh ว่าหมายถึง repo ไหน ทุกกล่องไม่เปลี่ยนอะไรบนเครื่อง</p>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> อ่านสรุป PR ของบทนี้</p>
+      <pre class="run">gh pr view 14 -R jjayna001z/hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>pr view 14</code> = แสดงหัวข้อ สถานะ และคำอธิบายของ PR #14, <code>-R</code> = repo เป้าหมาย อยากดูในเบราว์เซอร์ใส่ <code>--web</code> ต่อท้าย เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดแรกคือชื่อ PR ตามด้วย <code>Open • ... wants to merge ...</code> และสรุป 5 บรรทัด</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>no pull requests found</code>:</b> พิมพ์เลขผิด ดูทั้งหมดด้วย <code>gh pr list -R jjayna001z/hermes-anatomy</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็กว่า build ผ่านก่อน merge</p>
+      <pre class="run">gh pr checks 14 -R jjayna001z/hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>pr checks</code> = สถานะของ check (งานอัตโนมัติ) ทุกตัวของ PR เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และคำว่า <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>เห็น <code>fail</code>:</b> แปะบรรทัด <code>ผิด:</code> จากหน้า Details กลับมา ห้าม merge</li><li><b>เห็น <code>pending</code>:</b> รอสักครู่แล้วรันใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> merge บทนี้เข้า <code>main</code></p>
+      <pre class="run">gh pr merge 14 -R jjayna001z/hermes-anatomy --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>pr merge</code> = รวม PR, <code>--merge</code> = สร้าง merge commit เก็บทุก commit ไว้เหมือนที่กดในเบราว์เซอร์บทก่อน
+        (<code>--squash</code> = รวมเป็น commit เดียว, <code>--rebase</code> = เอา commit ไปต่อท้ายทีละตัว) เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บทนี้ และ workflow pages deploy เว็บ</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#14 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ถามคำถามเพิ่ม:</b> ถ้าไม่ใส่ <code>--merge</code> gh จะให้เลือกวิธี เลือก <b>Create a merge commit</b></li><li><b>undo:</b> ปุ่ม <b>Revert</b> ในหน้า PR (<code>gh pr view 14 -R jjayna001z/hermes-anatomy --web</code>)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้ (หลัง merge แล้ว)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ติด tag <code>lesson-05</code> ที่ commit ล่าสุดของ <code>main</code> (Claude สร้าง tag จาก cloud ไม่ได้)</p>
+      <pre class="run">gh release create lesson-05 -R jjayna001z/hermes-anatomy --target main --title "Lesson 05" --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>release create lesson-05</code> = สร้าง release และ tag ชื่อนี้, <code>--target main</code> = ติดที่ปลาย <code>main</code>,
+        <code>--title "Lesson 05"</code> = ชื่อ release (ใช้ภาษาอังกฤษเพราะ CMD บางเครื่องส่งภาษาไทยเพี้ยน), <code>--generate-notes</code> = ให้ GitHub เขียนรายละเอียดจาก PR ให้ ไม่ต้องเปิด editor
+        เปลี่ยนอะไร: บน GitHub เกิด tag <code>lesson-05</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>URL <code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-05</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>a release with the same tag name already exists</code>:</b> มีแล้ว ไม่ต้องทำซ้ำ</li><li><b>undo:</b> <code>gh release delete lesson-05 -R jjayna001z/hermes-anatomy --cleanup-tag</code> (จะถาม y/N ก่อนลบ)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้ (หลังติด tag แล้วเท่านั้น)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> build snapshot <code>/v/05/</code> (หรือบอก Claude ให้รันแทนก็ได้)</p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>workflow run pages.yml</code> = สั่งรัน GitHub Action ชื่อไฟล์นี้, <code>--ref main</code> = ใช้โค้ดจาก <code>main</code>
+        รอบอัตโนมัติหลัง merge เริ่มก่อน tag มีอยู่ จึงต้องรันอีกรอบ เปลี่ยนอะไร: บน GitHub เว็บถูก build และ deploy ใหม่</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>✓ Created workflow_dispatch event for pages.yml at main</code> แล้วอีกราว 1-2 นาที <code>https://jjayna001z.github.io/hermes-anatomy/v/05/</code> เปิดได้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>/v/05/</code> 404:</b> รันก่อนมี tag ให้รันอีกรอบ</li><li><b><code>HTTP 403</code>:</b> บัญชีไม่มีสิทธิ์เขียนใน repo นี้ หรือ token ขาด scope <code>repo</code> (ยังไม่ยืนยัน) แปะบรรทัด error กลับมา</li></ul></details>
+    </div>
+
+    <h2 id="checklist">7. Checklist</h2>
+    <ul class="checklist" data-key="lesson-05">
+      <li data-id="before"><code>gh auth status</code> ก่อน login</li>
+      <li data-id="login"><code>gh auth login</code> ผ่านเบราว์เซอร์สำเร็จ</li>
+      <li data-id="status"><code>gh auth status</code> เห็น ✓ และแปะบรรทัด ✓ กับ scopes 📋</li>
+      <li data-id="view"><code>gh repo view</code> เห็น README</li>
+      <li data-id="hosts">เปิด <code>hosts.yml</code> และ <code>git config --get-regexp credential</code> 📋</li>
+      <li data-id="flow">เล่น data-flow จนจบ</li>
+      <li data-id="quiz">ตอบ quiz ครบ</li>
+      <li data-id="merge">merge PR #14, ติด tag <code>lesson-05</code> และรัน workflow pages ด้วย gh</li>
+    </ul>
+
+    <h2 id="quiz">8. Quiz</h2>
+    <div class="quiz" data-answer="1">
+      <p class="q">1. login <code>gh</code> บน Windows แล้ว Hermes ที่รันใน Docker จะใช้ GitHub ด้วยบัญชีนี้ได้เลยไหม</p>
+      <ol><li>ได้ เพราะเครื่องเดียวกัน</li><li>ไม่ได้ image ไม่มี <code>gh</code> และ token อยู่ใน Credential Manager ของ Windows ซึ่งอยู่นอก container ต้องใส่ <code>GITHUB_TOKEN</code> ใน <code>.env</code></li><li>ได้ ถ้าเปิด Docker Desktop ก่อน</li><li>ได้ ถ้าใช้ SSH</li></ol>
+      <p class="why"><code>Dockerfile:79-81</code> ติดตั้ง git แต่ไม่มี gh และ <code>github_api.py:9-14</code> อ่าน <code>GITHUB_TOKEN</code> ก่อน</p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">2. code 8 ตัว <code>XXXX-XXXX</code> ที่ gh แสดงคืออะไร</p>
+      <ol><li>รหัสผ่าน GitHub ของคุณ</li><li>token ที่ใช้ถาวร</li><li>code ใช้ครั้งเดียวที่ผูกหน้าเว็บที่คุณ login อยู่เข้ากับคำขอของ gh ใน CMD หมดอายุในไม่กี่นาที</li><li>เลข PR</li></ol>
+      <p class="why">นี่คือ device flow: คุณยืนยันในเบราว์เซอร์ แล้ว GitHub ส่ง token ให้ gh โดยตรง คุณไม่เห็น token เลย</p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">3. ถ้าตั้ง <code>GITHUB_TOKEN</code> ไว้ที่เก่าแต่หมดอายุแล้ว Hermes จะเกิดอะไรขึ้น</p>
+      <ol><li>Hermes หยิบ <code>GITHUB_TOKEN</code> ก่อน <code>gh auth token</code> ตามลำดับ จึงอาจใช้ token ที่ตายแล้ว</li><li>Hermes ข้ามไปใช้ gh ทันทีเสมอ</li><li>Hermes ลบ token ให้</li><li>ไม่มีผล</li></ol>
+      <p class="why"><code>github_token()</code> คืน <code>github_token_from_env() or _gh_cli_token()</code> ตัวแปรมาก่อนเสมอ (ส่วน <code>git_credentials.py</code> ตอน clone จะลองตัวถัดไปถ้าโดนปฏิเสธ <code>:19-22</code>)</p>
+    </div>
+
+    <h2 id="open">9. คำถามค้าง</h2>
+    <ul>
+      <li>gh บนเครื่องผู้เรียนเก็บ token ใน keyring จริงไหม และแก้ <code>.gitconfig</code> หรือฝาก token กับ <code>credential.helper=manager</code> (ยังไม่ยืนยัน รอกล่อง 📋)</li>
+      <li>scope ที่ได้จาก login แบบเบราว์เซอร์ (ยังไม่ยืนยันบน Windows)</li>
+    </ul>
+  </main>
+  <footer>บท 05 · อ้างอิงโค้ด <span data-upstream-label></span></footer>
+</body>
+</html>

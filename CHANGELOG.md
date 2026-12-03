@@ -2,6 +2,19 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-05: Login GitHub ด้วย gh auth login (2026-12-03)
+
+issue #13 · PR #14
+
+- บทแบบสั้น: หน้า `site/lessons/05-gh-login.html` และ `notes/05-gh-login.md` 7 กล่องคำสั่ง (`gh auth status` ก่อน/หลัง, `gh auth login` แบบเบราว์เซอร์, `gh repo view`, `type "%APPDATA%\GitHub CLI\hosts.yml"`, `git config --show-origin --get-regexp credential`, `gh auth logout`)
+- หน้าจอคำถาม 4 ข้อของ `gh auth login` และข้อความตอนยังไม่ login เป็นผลจริงจาก gh 2.89.0 ใน cloud ขั้นขอ code จาก GitHub ทำใน cloud ไม่ได้ จึงเป็นตัวอย่าง
+- data-flow `site/flows/05-gh-login.json` (device flow จาก CMD ถึง Windows Credential Manager) และเหตุที่ container มองไม่เห็น login นี้
+- อ้างอิง upstream: `auth.md:143-156`, `:149`, `hermes_cli/github_api.py:9-14`, `:42-59` (`_gh_cli_token`), `:62-64` (`github_token`), `git_credentials.py:11-17`, `agent/redact_headers.py:31`, `Dockerfile:79-81`, `.env.example:462`
+- ขั้นตอนท้ายบทเปลี่ยนเป็นคำสั่ง `gh` (`pr view`, `pr checks`, `pr merge --merge`, `release create lesson-05`, `workflow run pages.yml`) ใช้ `-R` เพราะยังไม่ได้ clone
+- ตาราง data shape ของ token, `user`, `git_protocol`, scopes, quiz 3 ข้อ · `lessons.json`: บท 05 เป็น done
+- บท 04: ผู้เรียนยืนยันว่า `git config core.autocrlf` ได้ `input` เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากขั้นที่ 3 และปิดคำถามค้าง
+- คำสั่งบท 05 ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-04: ตั้งค่า Git ครั้งแรกและ line ending (2026-12-03)
 
 issue #11 · PR #12
