@@ -1,0 +1,98 @@
+{
+  "title": "จาก git config ถึงไฟล์ที่ container อ่าน",
+  "intro": "ขั้น 1-2 คือสิ่งที่ทำในบทนี้ ขั้น 3-6 คือสิ่งที่ค่าเหล่านี้มีผลในบท 08-09 payload ที่เป็น output ของ git เป็นผลจริงที่รันใน cloud (Linux, git 2.43.0, ชื่อสมมติ) ส่วน --show-origin ในขั้น 2 เป็นผลจริงจากเครื่อง Windows ของผู้เรียน",
+  "nodes": [
+    {
+      "id": "cmd",
+      "label": "cmd.exe",
+      "zone": "host"
+    },
+    {
+      "id": "cfg",
+      "label": "%USERPROFILE%\\.gitconfig",
+      "zone": "host"
+    },
+    {
+      "id": "git",
+      "label": "git add / checkout",
+      "zone": "host"
+    },
+    {
+      "id": "attr",
+      "label": ".gitattributes ใน repo",
+      "zone": "host"
+    },
+    {
+      "id": "d",
+      "label": "ไฟล์บน D:",
+      "zone": "volume"
+    },
+    {
+      "id": "ctr",
+      "label": "/bin/sh ใน container",
+      "zone": "container"
+    }
+  ],
+  "steps": [
+    {
+      "from": "cmd",
+      "to": "cfg",
+      "label": "git config --global เขียนไฟล์",
+      "explain": "<code>--global</code> = เขียนลงไฟล์ของผู้ใช้ ไม่ใช่ของ repo ใด ไฟล์เป็นข้อความธรรมดา แบ่งเป็นส่วน <code>[user]</code> <code>[core]</code>",
+      "payload": {
+        "title": ".gitconfig หลังรัน 3 คำสั่ง (ผลจริงใน cloud · ชื่อสมมติ)",
+        "body": "[user]\n\tname = Somchai Learner\n\temail = 12345678+somchai@users.noreply.github.com\n[core]\n\tautocrlf = input"
+      }
+    },
+    {
+      "from": "cfg",
+      "to": "git",
+      "label": "Git อ่าน 3 ระดับซ้อนกัน",
+      "explain": "system → global → local ตัวหลังทับตัวหน้า <code>git config --list --show-origin</code> บอกว่าแต่ละค่ามาจากไฟล์ไหน บรรทัดล่างสุดของ key เดียวกันคือค่าที่ใช้จริง",
+      "payload": {
+        "title": "git config --list --show-origin (ผลจริงจากเครื่องผู้เรียน · ย่อ · ชื่อแทนด้วยตัวอย่าง)",
+        "body": "file:C:/Program Files/Git/etc/gitconfig\tcore.autocrlf=true\n...\nfile:C:/Users/<ชื่อคุณ>/.gitconfig\tuser.name=Your Name\nfile:C:/Users/<ชื่อคุณ>/.gitconfig\tuser.email=12345678+yourlogin@users.noreply.github.com\nfile:C:/Users/<ชื่อคุณ>/.gitconfig\tcore.autocrlf=input"
+      }
+    },
+    {
+      "from": "d",
+      "to": "git",
+      "label": "git add อ่านไฟล์: CRLF → LF",
+      "explain": "repo ที่ไม่มี <code>.gitattributes</code>: <code>autocrlf=input</code> แปลง CRLF เป็น LF ตอนเก็บเข้า index (<code>i/lf</code>) ไฟล์บนเครื่องยังเป็น CRLF (<code>w/crlf</code>) จนกว่าจะ checkout ใหม่",
+      "payload": {
+        "title": "git add + git ls-files --eol (ผลจริงใน cloud)",
+        "body": "warning: in the working copy of 'crlf.txt', CRLF will be replaced by LF the next time Git touches it\ni/lf    w/crlf  attr/                 \tcrlf.txt\ni/lf    w/lf    attr/                 \tlf.txt"
+      }
+    },
+    {
+      "from": "attr",
+      "to": "git",
+      "label": ".gitattributes ชนะ autocrlf",
+      "explain": "repo นี้มี <code>* text=auto eol=lf</code> (<code>.gitattributes:2</code>) และ upstream มี <code>*.sh text eol=lf</code> (<code>.gitattributes:10</code>) clone ด้วย <code>autocrlf=true</code> ไฟล์ก็ยังออกมาเป็น LF",
+      "payload": {
+        "title": "clone repo นี้ด้วย core.autocrlf=true แล้ว git ls-files --eol (ผลจริงใน cloud)",
+        "body": "i/lf    w/lf    attr/text=auto eol=lf \tREADME.md\ni/lf    w/lf    attr/text=auto eol=lf \tcompose.yaml\ni/lf    w/lf    attr/text=auto eol=lf \tscripts/build-pages.sh"
+      }
+    },
+    {
+      "from": "git",
+      "to": "d",
+      "label": "checkout เขียนไฟล์ลง D:",
+      "explain": "repo ที่ไม่มี <code>.gitattributes</code>: <code>autocrlf=true</code> เขียนไฟล์เป็น CRLF ส่วน <code>input</code> / <code>false</code> เขียน LF ตามที่อยู่ใน index",
+      "payload": {
+        "title": "checkout ใหม่: autocrlf=true แล้ว autocrlf=false (ผลจริงใน cloud)",
+        "body": "# true\ni/lf    w/crlf  attr/                 \tlf.txt\n# false\ni/lf    w/lf    attr/                 \tlf.txt"
+      }
+    },
+    {
+      "from": "d",
+      "to": "ctr",
+      "label": "bind mount ส่งไบต์ตรง ๆ",
+      "explain": "bind mount ไม่แปลงอะไรเลย ถ้าไฟล์ <code>.sh</code> เป็น CRLF บรรทัด <code>#!/bin/sh</code> จะกลายเป็น <code>/bin/sh\\r</code> ซึ่งไม่มีอยู่จริง upstream กันไว้ที่ <code>.gitattributes:7-13</code>",
+      "payload": {
+        "title": "รัน s.sh ที่เป็น CRLF (ผลจริงใน cloud)",
+        "body": "$ ./s.sh\n/bin/bash: line 3: ./s.sh: cannot execute: required file not found\nexit=127"
+      }
+    }
+  ]
+}

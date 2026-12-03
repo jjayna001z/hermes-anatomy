@@ -2,6 +2,19 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-04: ตั้งค่า Git ครั้งแรกและ line ending (2026-12-03)
+
+issue #11 · PR #12
+
+- บทแบบสั้น: หน้า `site/lessons/04-git-config.html` และ `notes/04-git-config.md` 6 กล่องคำสั่ง (`git config --global user.name / user.email / core.autocrlf input`, `git config --list --show-origin`, `type "%USERPROFILE%\.gitconfig"`, `code "%USERPROFILE%\.gitconfig"`) พร้อมวิธี `--unset`
+- ตาราง LF/CRLF และค่า `core.autocrlf` 3 แบบ, แนะนำอีเมล noreply ของ GitHub
+- data-flow `site/flows/04-git-config.json` จาก `git config` ถึง `/bin/sh` ใน container ใช้ผลจริงจาก cloud: `git ls-files --eol` ทั้ง repo ทดลองและ repo นี้ที่ clone ด้วย `autocrlf=true`, และ `.sh` แบบ CRLF ที่รันไม่ได้
+- อ้างอิง upstream: `.gitattributes:7-13`, `:16`, `:18-24`, `:42`, `docker/entrypoint.sh:1`, `windows-quirks.md:58-60`, `auth.md:83-84`
+- ตาราง data shape ของ `user.name`, `user.email`, `core.autocrlf`, `.gitattributes`, quiz 4 ข้อ
+- `lessons.json`: บท 04 เป็น done
+- บท 02: ผู้เรียนรันขั้นที่ 1-4 บน Windows แล้ว โครงถูกต้อง เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากขั้นเหล่านั้นและขั้น GitHub (หน้าเว็บ, notes, flow) ขั้น `explorer .` และ `rmdir /s` ยังมีป้าย แทนตัวอย่างด้วย output จริง (ชื่อไดรฟ์ `New Volume`, ปี 2 หลัก, ไม่มีแถว `..`, `4 Dir(s)`) และปิดคำถามค้าง สาเหตุที่ไม่มี `..` ยังไม่ยืนยัน
+- บท 04: ผู้เรียนแปะ output `git config --list --show-origin` จริง ยืนยันว่า installer ตั้ง `core.autocrlf=true` ในไฟล์ system ใส่แทนตัวอย่างแล้ว (ชื่อผู้ใช้และอีเมลแทนด้วยตัวอย่าง) ขั้นที่ 1, 2, 4 ยืนยันแล้ว ขั้นที่ 3, 5 ยังไม่ได้ทดสอบบน Windows · บท 03 ยังคงป้าย (รอ output ขั้นที่ 6-7)
+
 ## lesson-03: ติดตั้ง Git, gh และ VS Code ด้วย winget (2026-12-03)
 
 issue #9 · PR #10
