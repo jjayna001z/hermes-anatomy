@@ -13,7 +13,7 @@ issue #13 · PR #14
 - ขั้นตอนท้ายบทเปลี่ยนเป็นคำสั่ง `gh` (`pr view`, `pr checks`, `pr merge --merge`, `release create lesson-05`, `workflow run pages.yml`) ใช้ `-R` เพราะยังไม่ได้ clone
 - ตาราง data shape ของ token, `user`, `git_protocol`, scopes, quiz 3 ข้อ · `lessons.json`: บท 05 เป็น done
 - บท 04: ผู้เรียนยืนยันว่า `git config core.autocrlf` ได้ `input` เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากขั้นที่ 3 และปิดคำถามค้าง
-- คำสั่งบท 05 ยังไม่ได้ทดสอบบน Windows
+- บท 05: ผู้เรียนยืนยันบน Windows แล้ว: login ผ่าน, token อยู่ใน `(keyring)`, scope `gist read:org repo workflow`, และ gh ไม่เพิ่ม credential helper ใน `.gitconfig` เพราะมี `credential.helper=manager` อยู่แล้ว เอาป้ายออกจากขั้นที่ 2, 3, 6 ขั้นอื่นยังมีป้าย
 
 ## lesson-04: ตั้งค่า Git ครั้งแรกและ line ending (2026-12-03)
 

@@ -7,7 +7,8 @@
 บทสั้น: ให้ `gh` (GitHub CLI จากบท 03) รู้ว่าเราคือใครบน GitHub โดย login ผ่านเบราว์เซอร์
 ไม่ต้องสร้างหรือแปะ token (รหัสผ่านแบบยาวที่โปรแกรมใช้แทนเรา) เอง หลังบทนี้ขั้นตอนท้ายบททำจาก CMD ได้
 
-> **ยังไม่ได้ทดสอบบน Windows** ยกเว้นข้อความที่บอกว่า "ผลจริงจาก cloud" (gh 2.89.0 บน Linux):
+> **ยืนยันบน Windows แล้ว:** ขั้นที่ 2, 3, 6 (login ผ่าน, `gh auth status` ขึ้น `(keyring)`, ผล `--get-regexp credential`) · ขั้นอื่นยังไม่ได้ทดสอบบน Windows
+> ผลจริงจาก cloud (gh 2.89.0 บน Linux):
 > หน้าจอคำถาม 4 ข้อของ `gh auth login`, ข้อความตอนยังไม่ login ของ `gh auth status` / `gh repo view` / `gh auth logout`
 > ขั้นขอ code จาก GitHub ทำใน cloud ไม่ได้ (proxy ตอบ `HTTP 415`) ส่วนนั้นเป็นตัวอย่าง
 > **ห้ามแปะ token** (ข้อความขึ้นต้น `gho_`, `ghp_`, `github_pat_`) ในแชต issue หรือ PR
@@ -16,7 +17,7 @@
 
 | field | type | ความหมาย | ไฟล์ที่สร้าง | ไฟล์ที่อ่าน | path ใน container | path บน Windows |
 |---|---|---|---|---|---|---|
-| token | string `gho_...` | ตัวแทนบัญชีคุณ ใครได้ไปก็ทำแทนคุณได้ตาม scope | `gh auth login` | `gh` ทุกคำสั่ง, `git push` (ถ้าตอบ Yes ข้อ 3) | ไม่มี (บทหลังใช้ `GITHUB_TOKEN` ใน `.env`) | Windows Credential Manager (ยังไม่ยืนยัน) |
+| token | string `gho_...` | ตัวแทนบัญชีคุณ ใครได้ไปก็ทำแทนคุณได้ตาม scope | `gh auth login` | `gh` ทุกคำสั่ง, `git push` (ถ้าตอบ Yes ข้อ 3) | ไม่มี (บทหลังใช้ `GITHUB_TOKEN` ใน `.env`) | Windows Credential Manager (ยืนยันแล้ว: `(keyring)`) |
 | `user` | string | ชื่อบัญชีที่ login | `gh auth login` | `gh auth status` | ไม่มี | `%APPDATA%\GitHub CLI\hosts.yml` |
 | `git_protocol` | `https` / `ssh` | คำตอบข้อ 2 | `gh auth login` | `gh repo clone`, `gh pr checkout` | ไม่มี | `%APPDATA%\GitHub CLI\hosts.yml` |
 | scopes | รายการ string | ขอบเขตที่ token ทำได้ (scope) เช่น `repo`, `workflow` | GitHub ตอน Authorize | `gh auth status` | ไม่มี | บน GitHub: Settings → Applications → Authorized OAuth Apps |
@@ -51,7 +52,7 @@ device flow = ยืนยันตัวตนด้วย code ในเบร
 
 ## 4. ขั้นตอนบนเครื่องผู้เรียน
 
-ทุกขั้น: ยังไม่ได้ทดสอบบน Windows · CMD ธรรมดา (Win+R → `cmd`) · รันที่โฟลเดอร์ไหนก็ได้ · ต้องทำบท 03 แล้ว
+ขั้นที่ 2, 3, 6: **ยืนยันบน Windows แล้ว** · ขั้นอื่น: ยังไม่ได้ทดสอบบน Windows · CMD ธรรมดา (Win+R → `cmd`) · รันที่โฟลเดอร์ไหนก็ได้ · ต้องทำบท 03 แล้ว
 
 #### ขั้นที่ 1: ดูสถานะก่อน login
 
@@ -117,7 +118,7 @@ device flow = ยืนยันตัวตนด้วย code ในเบร
    gh auth status
    ```
 4. **อธิบาย:** คำสั่งเดิม ตอนนี้บอกบัญชี, ที่เก็บ token (วงเล็บท้ายบรรทัด ✓), protocol, scope · token ถูกปิดด้วย `****` แต่**อย่าแปะบรรทัด Token** · แปะแค่บรรทัด ✓ กับ Token scopes · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** (ตัวอย่าง)
+5. **ผลที่ควรเห็น:** (ผลจริงจากเครื่องผู้เรียน ชื่อบัญชีแทนด้วย `yourlogin`)
    ```text
    github.com
      ✓ Logged in to github.com account yourlogin (keyring)
@@ -126,7 +127,7 @@ device flow = ยืนยันตัวตนด้วย code ในเบร
      - Token: gho_************************************
      - Token scopes: 'gist', 'read:org', 'repo', 'workflow'
    ```
-   `(keyring)` = token อยู่ใน credential store ของ Windows
+   `(keyring)` = token อยู่ใน credential store ของ Windows (ยืนยันแล้ว) · `workflow` มาจากการตอบ Yes ข้อ 3
 6. **ถ้า error:**
    - ยังเห็น `You are not logged into any GitHub hosts` = ยังไม่ได้กด Authorize
    - `X Failed to log in ... token ... is invalid` = token ถูกยกเลิก รัน `gh auth login` ใหม่
@@ -174,8 +175,14 @@ device flow = ยืนยันตัวตนด้วย code ในเบร
    git config --show-origin --get-regexp credential
    ```
 4. **อธิบาย:** `--get-regexp credential` = ทุก key ที่มีคำว่า credential · `--show-origin` = บอกไฟล์ต้นทาง ·
-   เครื่องคุณมี `credential.helper=manager` จาก installer อยู่แล้ว (บท 04) ยังไม่ยืนยันว่า gh จะเพิ่มบรรทัดของตัวเองใน `.gitconfig` หรือฝาก token ไว้กับ manager · ไม่มี token ในผลนี้ แปะได้ · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** อย่างน้อย `file:C:/Program Files/Git/etc/gitconfig credential.helper manager` อาจมี `credential.https://github.com.helper ... gh.exe auth git-credential` จาก `.gitconfig`
+   เครื่องคุณมี `credential.helper=manager` จาก installer อยู่แล้ว (บท 04) · ไม่มี token ในผลนี้ แปะได้ · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** (ผลจริงจากเครื่องผู้เรียน)
+   ```text
+   file:C:/Program Files/Git/etc/gitconfig credential.helper manager
+   file:C:/Program Files/Git/etc/gitconfig credential.https://dev.azure.com.usehttppath true
+   ```
+   ทั้งสองบรรทัดมาจากไฟล์ system ไม่มีบรรทัดจาก `.gitconfig` = gh **ไม่ได้**เพิ่ม helper ของตัวเองเพราะมี manager อยู่แล้ว · บรรทัดที่สองเป็นของ Azure DevOps ไม่เกี่ยว ·
+   ตอน `git push` Git จะถาม Git Credential Manager ส่วน gh ฝาก token ไว้กับ manager แล้วหรือไม่ ยังไม่ยืนยัน (ดูตอน push ครั้งแรกในบท 08) · ถ้าเครื่องอื่นมี `credential.https://github.com.helper ... gh.exe auth git-credential` เพิ่มมาก็ไม่ผิด
 6. **ถ้า error:** ไม่ขึ้นอะไรเลย = ไม่มีค่า credential ไม่ผิด แปะกลับมาว่า "ว่าง"
 
 #### ขั้นที่ 7: (ย้อนกลับ) logout
@@ -223,13 +230,13 @@ device flow = ยืนยันตัวตนด้วย code ในเบร
 
 ## 6. คำถามค้าง
 
-- gh บนเครื่องผู้เรียนเก็บ token ใน keyring จริงไหม และแก้ `.gitconfig` หรือฝาก token กับ `credential.helper=manager` (ยังไม่ยืนยัน รอขั้นที่ 3 และ 6)
-- scope ที่ได้จริงจาก login แบบเบราว์เซอร์ (ยังไม่ยืนยันบน Windows)
+- ปิดแล้ว: token อยู่ใน keyring, scope `gist`, `read:org`, `repo`, `workflow`, gh ไม่แก้ `.gitconfig` เมื่อมี `credential.helper=manager`
+- `git push` ครั้งแรกจะเปิดหน้าต่าง Git Credential Manager ให้ login อีกรอบหรือไม่ (ยังไม่ยืนยัน ดูในบท 08)
 - (บท 03) ยังรอยืนยันขั้นที่ 6-7
 
 ## 7. Definition of Done
 
 - [x] `notes/05-gh-login.md`, หน้า `lessons/05-gh-login.html`, flow 1 ชุด
 - [x] check ผ่าน (ทดสอบใน cloud)
-- [ ] ผู้เรียนรันขั้นที่ 1-6 บน Windows และแปะผลขั้นที่ 3 (เฉพาะบรรทัด ✓ และ scopes) กับขั้นที่ 6
+- [x] ผู้เรียนรันบน Windows และแปะผลขั้นที่ 3 (บรรทัด ✓ และ scopes) กับขั้นที่ 6
 - [ ] ผู้เรียน merge PR, ติด tag `lesson-05`, `/v/05/` เปิดได้, ปิด issue #13
