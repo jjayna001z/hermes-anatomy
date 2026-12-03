@@ -2,16 +2,17 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
-## lesson-07: ตั้งค่า Docker Desktop และย้าย disk image ไป D: (2026-12-03)
+## lesson-07: ตั้งค่า Docker Desktop และ container แรก (2026-12-03)
 
 issue #18 · PR #19
 
 - เครื่องผู้เรียนมี Docker Desktop แล้ว บทนี้จึงเป็น: เช็กเวอร์ชัน, ย้าย disk image, `hello-world` และส่อง container · ขั้นติดตั้งด้วย winget เขียนไว้สำหรับเครื่องใหม่
-- หน้า `site/lessons/07-docker-desktop.html` และ `notes/07-docker-desktop.md` 9 กล่อง: `docker version`, (เครื่องใหม่) `winget install -e --id Docker.DockerDesktop`, อัปเดต + WSL 2 engine (UI), `dir /s` ดู `.vhdx` ก่อน/หลัง, ย้าย Disk image location (UI), `docker run --rm hello-world`, `/proc/version` ใน container, fstype ของ bind mount จาก `D:` ใน `/proc/self/mountinfo`
+- หน้า `site/lessons/07-docker-desktop.html` และ `notes/07-docker-desktop.md` 9 กล่อง: `docker version`, (เครื่องใหม่) `winget install -e --id Docker.DockerDesktop`, อัปเดต + WSL 2 engine (UI), `dir /s` ดู `.vhdx` ก่อน/หลัง, (ทางเลือก) ย้าย Disk image location (UI), `docker run --rm hello-world`, `/proc/version` ใน container, fstype ของ bind mount จาก `D:` ใน `/proc/self/mountinfo`
 - แนะนำ Docker Desktop ≥ 4.98.0 ก่อนย้าย (release notes: 4.92.0 แก้ย้ายข้ามไดรฟ์ล้มบน Windows, 4.98.0 แก้ copy นานเกิน 5 นาทีล้ม) · บันทึกจุดที่ docs ของ Docker ขัดกันเรื่อง Disk image location บน WSL 2
 - data-flow `site/flows/07-docker-desktop.json` จาก client ใน CMD ถึง engine, registry, ไฟล์ `.vhdx` และ bind mount · ผลจริงจาก cloud: `hello-world`, `/proc/version`, mountinfo (`ext4`)
 - อ้างอิง upstream: `terminal_backends/docker.py:281-300` (`find_docker`), `:44-48`, `hermes_cli/web_routers/tools.py:72`, `:76`, `hermes_platform/host/runtime.py:17-26` (`is_wsl`), `sqlite_support.py:205-212` (`_CROSS_VM_FSTYPES`), `:262-282` (`_mountinfo_fstype`), `:285-289` (`_detect_cross_vm_fs`), `docker-compose.windows.yml:2-5`, `:17-18`, docs `docker.md:387` (docs บอก 9p / drvfs แต่ชุดในโค้ดไม่มี `drvfs`)
 - ตาราง data shape (เวอร์ชัน, context, Disk image location, `docker_data.vhdx`, `ext4.vhdx`, `/proc/version`, fstype), quiz 4 ข้อ · `lessons.json`: บท 07 เป็น done
+- ผลจริงจาก Windows: Docker Desktop 4.55.0 (213807) / Engine 29.1.3 / context `desktop-linux`, `docker_data.vhdx` ~31 GB + `ext4.vhdx` ~100 MB บน C:, `/proc/version` = `6.6.87.2-microsoft-standard-WSL2` (`is_wsl()` จริงใน container), bind mount จาก D: = `9p` (`aname=drvfs`) อยู่ใน `_CROSS_VM_FSTYPES` · ผู้เรียน**เลือกไม่ย้าย** disk image ไป D: กล่องย้ายจึงเป็นทางเลือก และเปลี่ยนชื่อบทเป็น "ตั้งค่า Docker Desktop และ container แรก" · เพิ่ม error `invalid reference format` ในกล่อง hello-world
 
 ## lesson-06: เปิดใช้ WSL2 (2026-12-03)
 
