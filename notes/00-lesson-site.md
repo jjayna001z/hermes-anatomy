@@ -119,7 +119,7 @@ payload จริงที่ได้ตอนทดสอบใน cloud อ�
   "shells": [],
   "status": "done",
   "issue": 3,
-  "pr": null,
+  "pr": 4,
   "date": "2026-12-03",
   "page": "lessons/00-lesson-site.html"
 }

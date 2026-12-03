@@ -4,7 +4,7 @@
 
 ## lesson-00: วางโครงเว็บบทเรียน (2026-12-03)
 
-issue #3
+issue #3 · PR #4
 
 - เพิ่มเว็บบทเรียนแบบ static ใน `site/`: หน้า Learning Timeline, แผนที่ anatomy (Windows host / Docker Desktop (WSL2) / container / volume), หน้าบท 00
 - แม่แบบหน้าบท: data-flow animation (play/pause/step + payload จริง), ตาราง data shape, ลิงก์โค้ดไปที่ commit ที่ปักหมุด, กล่องคำสั่งแยกสีตาม shell พร้อมปุ่ม copy, checklist (localStorage), quiz, รองรับ `prefers-reduced-motion`
