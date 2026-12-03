@@ -2,6 +2,19 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-06: เปิดใช้ WSL2 (2026-12-03)
+
+issue #16 · PR #17
+
+- หน้า `site/lessons/06-wsl2.html` และ `notes/06-wsl2.md` 8 กล่องคำสั่ง: `ver`, Virtualization ใน Task Manager, `wsl --status`, `wsl --install --no-distribution` (CMD admin), `shutdown /r /t 60` (ยกเลิกด้วย `shutdown /a`), `wsl --version`, `wsl --status` + `wsl --list --verbose`, `wsl --update`
+- เลือก `--no-distribution` เพราะ Docker Desktop ไม่ต้องใช้ Ubuntu (ตาม docs ของ Docker) และไม่กินที่ C:
+- data-flow `site/flows/06-wsl2.json` จาก CMD admin ถึง WSL2 VM และ (บท 07) distro `docker-desktop` → container ใช้ kernel ร่วม · ผลจริงจาก cloud: `/proc/version` ของเครื่องกับใน container ตรงกัน
+- อ้างอิง upstream: `hermes_platform/host/runtime.py:17-26` (`is_wsl`), `:53-63` (`_detect_container`), `agent/prompt_builder.py:740-745`, `:1032` (`WSL_ENVIRONMENT_HINT`), `hermes_constants.py:1375-1378` (`windows_path_to_wsl`), `pm/shell.py:65-66`, `docker-compose.windows.yml:2-5`, docs `windows-wsl-quickstart.md:43-66`, `docker.md:387`
+- ตาราง data shape (WSL version, Virtual Machine Platform, Default Version, distro list, `.wslconfig`, `/proc/version`), quiz 4 ข้อ · `lessons.json`: บท 06 เป็น done
+- `site.js`: กล่องคำสั่งรองรับ `data-shell-label` (ใช้แสดง `[CMD (admin)]` และ `[Task Manager]`)
+- บท 03: ผู้เรียนยืนยันว่าขั้นที่ 6-7 ผ่านบน Windows (จึงผ่าน 1-5 ด้วย) เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้าเว็บ, notes และ flow แล้วปิดคำถามค้าง (output ยังเป็นตัวอย่าง) ส่วนขั้น GitHub ท้ายบท 03 ทำไปแล้วจริง (merge PR #10 และ tag `lesson-03`) จึงเอาป้ายออกด้วย
+- คำสั่ง Windows ของบท 06 ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-05: Login GitHub ด้วย gh auth login (2026-12-03)
 
 issue #13 · PR #14

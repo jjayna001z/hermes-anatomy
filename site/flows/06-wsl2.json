@@ -1,0 +1,74 @@
+{
+  "title": "wsl --install: จาก CMD (admin) ถึง kernel ที่ container ใช้ร่วมกัน",
+  "intro": "ขั้น 1-4 คือสิ่งที่เกิดในบทนี้ ขั้น 5-6 คือสิ่งที่จะเกิดในบท 07 เมื่อติดตั้ง Docker Desktop output ฝั่ง Windows เป็นตัวอย่าง ยังไม่ได้ทดสอบบน Windows ส่วน /proc/version ใน container เป็นผลจริงจาก cloud",
+  "nodes": [
+    { "id": "cmd", "label": "CMD (admin) → wsl.exe", "zone": "host" },
+    { "id": "ms", "label": "Microsoft (แพ็กเกจ WSL)", "zone": "external" },
+    { "id": "feat", "label": "Windows feature: Virtual Machine Platform", "zone": "host" },
+    { "id": "vm", "label": "WSL2 VM (Linux kernel)", "zone": "vm" },
+    { "id": "dd", "label": "distro docker-desktop", "zone": "vm" },
+    { "id": "ctr", "label": "container Hermes", "zone": "container" }
+  ],
+  "steps": [
+    {
+      "from": "cmd",
+      "to": "ms",
+      "label": "ดาวน์โหลดแพ็กเกจ WSL",
+      "explain": "<code>wsl --install --no-distribution</code> ติดตั้งตัว WSL (โปรแกรม <code>wsl.exe</code> และ Linux kernel ของ Microsoft) แต่<b>ไม่</b>ติดตั้ง Ubuntu เพราะ Docker Desktop สร้าง distro ของตัวเอง (distro = ชุด Linux หนึ่งชุดที่รันใน WSL)",
+      "payload": {
+        "title": "สิ่งที่เห็นใน CMD (ตัวอย่าง · ยังไม่ได้ทดสอบบน Windows)",
+        "body": "Downloading: Windows Subsystem for Linux 2.x.x\nInstalling: Windows Subsystem for Linux 2.x.x\nWindows Subsystem for Linux 2.x.x has been installed.\nThe requested operation is successful. Changes will not be effective until the system is rebooted."
+      }
+    },
+    {
+      "from": "cmd",
+      "to": "feat",
+      "label": "เปิด feature ของ Windows",
+      "explain": "Windows ต้องเปิด <b>Virtual Machine Platform</b> (ส่วนของ hypervisor = ตัวจัดการ VM ที่อยู่ใต้ Windows) งานนี้แก้ระบบ จึงต้อง Run as administrator และต้องรีสตาร์ตก่อนจะใช้ได้",
+      "payload": {
+        "title": "เกณฑ์ของ Docker Desktop (จาก docs.docker.com)",
+        "body": "Windows 10 22H2 (build 19045) หรือ Windows 11 23H2 (build 22631) ขึ้นไป\nWSL version 2.1.5 หรือใหม่กว่า\nเปิด hardware virtualization ใน BIOS/UEFI\nRAM 8 GB"
+      }
+    },
+    {
+      "from": "feat",
+      "to": "vm",
+      "label": "รีสตาร์ต → มี WSL2 VM",
+      "explain": "หลังรีสตาร์ต Windows รันบน hypervisor และเรียก VM เล็ก ๆ ที่มี Linux kernel จริงขึ้นมาได้ทุกเมื่อที่มีคนใช้ WSL (VM = คอมพิวเตอร์จำลอง) ทุก distro ใน WSL2 ใช้ VM และ kernel ตัวเดียวกัน",
+      "payload": {
+        "title": "wsl --version (ตัวอย่าง · ยังไม่ได้ทดสอบบน Windows)",
+        "body": "WSL version: 2.x.x.x\nKernel version: 6.6.x.x-1\nWSLg version: 1.0.x\nMSRDC version: 1.2.x\nDirect3D version: 1.611.1-81528511\nDXCore version: 10.0.26100.1-240331-1435.ge-release\nWindows version: 10.0.xxxxx.xxxx"
+      }
+    },
+    {
+      "from": "vm",
+      "to": "vm",
+      "label": "ยังไม่มี distro",
+      "explain": "เพราะใช้ <code>--no-distribution</code> รายการ distro จึงว่าง ไม่ผิด บท 07 Docker Desktop จะเพิ่ม <code>docker-desktop</code> ให้เอง",
+      "payload": {
+        "title": "wsl --list --verbose (ตัวอย่าง · ยังไม่ได้ทดสอบบน Windows)",
+        "body": "Windows Subsystem for Linux has no installed distributions."
+      }
+    },
+    {
+      "from": "vm",
+      "to": "dd",
+      "label": "(บท 07) Docker Desktop เข้ามาอยู่",
+      "explain": "Docker Desktop รัน Docker Engine ใน distro ของตัวเองชื่อ <code>docker-desktop</code> และเก็บ image/container ไว้ในไฟล์ดิสก์เสมือนที่ <code>%LOCALAPPDATA%\\Docker\\wsl</code> (ตาม docs) บท 07 จะย้ายไป <code>D:\\hermes-learn\\docker-disk</code>",
+      "payload": {
+        "title": "wsl --list --verbose หลังบท 07 (ตัวอย่าง · ยังไม่ยืนยัน)",
+        "body": "  NAME              STATE           VERSION\n* docker-desktop    Running         2"
+      }
+    },
+    {
+      "from": "dd",
+      "to": "ctr",
+      "label": "container ใช้ kernel ร่วม",
+      "explain": "container ไม่มี kernel ของตัวเอง มันใช้ kernel ของเครื่องที่รัน Docker Engine ใน cloud เราเห็นว่า <code>/proc/version</code> ใน container ตรงกับของเครื่องทุกตัวอักษร บน Docker Desktop จึงควรเห็น kernel ของ WSL2 และ <code>is_wsl()</code> ของ Hermes (<code>hermes_platform/host/runtime.py:17-26</code>) ตรวจจากคำว่า <code>microsoft</code> ในไฟล์นี้ ผลบน Windows ยังไม่ยืนยัน (ดูบท 07/21)",
+      "payload": {
+        "title": "ผลจริงจาก cloud: /proc/version บนเครื่อง และใน container node:22-alpine",
+        "body": "$ cat /proc/version\nLinux version 6.18.44-fc-v1157 (builder@sandboxing) (gcc (GCC) 15.3.0, GNU ld (GNU Binutils) 2.46) #1 SMP PREEMPT_DYNAMIC @0\n\n$ docker run --rm node:22-alpine cat /proc/version\nLinux version 6.18.44-fc-v1157 (builder@sandboxing) (gcc (GCC) 15.3.0, GNU ld (GNU Binutils) 2.46) #1 SMP PREEMPT_DYNAMIC @0"
+      }
+    }
+  ]
+}
