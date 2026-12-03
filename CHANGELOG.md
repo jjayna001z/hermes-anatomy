@@ -2,6 +2,18 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-03: ติดตั้ง Git, gh และ VS Code ด้วย winget (2026-12-03)
+
+issue #9 · PR #10
+
+- บทแบบสั้น: หน้า `site/lessons/03-winget-tools.html` และ `notes/03-winget-tools.md` 9 กล่องคำสั่ง (`winget --version`, `winget install --id Git.Git / GitHub.cli / Microsoft.VisualStudioCode -e --source winget`, `exit` แล้วเปิด CMD ใหม่, `git/gh/code --version`, `where git gh code`) พร้อมวิธี `winget uninstall`
+- data-flow `site/flows/03-winget.json` จาก `winget install` ถึง PATH ของหน้าต่างใหม่ และเทียบกับ git ใน container (`Dockerfile:79-81`)
+- อ้างอิง upstream: `README.md:80` (`winget install --id GitHub.cli`), `skills/software-development/github/references/auth.md:198` (path ของ gh)
+- ตาราง data shape ของ `git`, `gh`, `code`, `PATH`, quiz 3 ข้อ
+- `lessons.json`: บท 03 เป็น done
+- ขั้นตอนท้ายบทเน้นว่าต้องรัน workflow pages **หลัง** ติด tag
+- คำสั่งบท 03 ยังไม่ได้ทดสอบบน Windows · บท 02 ยังคงป้าย "ยังไม่ได้ทดสอบบน Windows" (ยังไม่ได้รับ output ของ `dir`)
+
 ## lesson-02: สร้างโครงโฟลเดอร์ D:\hermes-learn (2026-12-03)
 
 issue #7 · PR #8

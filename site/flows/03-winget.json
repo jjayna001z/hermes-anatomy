@@ -1,0 +1,74 @@
+{
+  "title": "จาก winget install ถึงพิมพ์ git ได้",
+  "intro": "ขั้น 1-5 คือสิ่งที่เกิดเมื่อรัน winget install ขั้น 6 เทียบกับ git ที่อยู่ใน container ของ Hermes output ฝั่ง Windows เป็นตัวอย่าง ยังไม่ได้ทดสอบบน Windows ส่วน payload ที่เป็นโค้ด upstream เป็นของจริงที่ commit a6d60eda",
+  "nodes": [
+    { "id": "cmd", "label": "cmd.exe", "zone": "host" },
+    { "id": "winget", "label": "winget", "zone": "host" },
+    { "id": "net", "label": "winget source / GitHub", "zone": "external" },
+    { "id": "pf", "label": "Program Files + PATH", "zone": "host" },
+    { "id": "cmd2", "label": "cmd.exe (หน้าต่างใหม่)", "zone": "host" },
+    { "id": "ctr", "label": "container Hermes", "zone": "container" }
+  ],
+  "steps": [
+    {
+      "from": "cmd",
+      "to": "winget",
+      "label": "ส่ง id ให้ winget",
+      "explain": "<code>--id Git.Git -e</code> = หาแพ็กเกจที่ id ตรงเป๊ะ <code>--source winget</code> = หาเฉพาะ repo ชุมชน ไม่ไปหาใน Microsoft Store",
+      "payload": {
+        "title": "สิ่งที่ winget ได้รับ (ตัวอย่าง)",
+        "body": { "command": "install", "id": "Git.Git", "exact": true, "source": "winget" }
+      }
+    },
+    {
+      "from": "winget",
+      "to": "net",
+      "label": "อ่าน manifest แล้วโหลด installer",
+      "explain": "manifest (ไฟล์ YAML ใน repo winget-pkgs) บอก URL ของ installer และค่า SHA256 ที่ถูกต้อง winget โหลดไฟล์จาก URL นั้น",
+      "payload": {
+        "title": "รูปร่างของ manifest (ย่อ · ตัวอย่าง ค่าจริงต่างตามเวอร์ชัน)",
+        "body": "PackageIdentifier: Git.Git\nPackageVersion: 2.xx.x\nInstallers:\n- Architecture: x64\n  InstallerUrl: https://github.com/git-for-windows/git/releases/download/...\n  InstallerSha256: <64 ตัวอักษร>"
+      }
+    },
+    {
+      "from": "net",
+      "to": "winget",
+      "label": "เช็ก SHA256 ก่อนรัน",
+      "explain": "ถ้า hash ของไฟล์ที่โหลดมาไม่ตรงกับ manifest winget จะไม่รัน installer กันไฟล์ถูกแก้ระหว่างทาง",
+      "payload": {
+        "title": "output ระหว่างติดตั้ง (ตัวอย่าง · ยังไม่ได้ทดสอบบน Windows)",
+        "body": "Found Git [Git.Git] Version 2.xx.x\nDownloading https://github.com/git-for-windows/git/releases/download/...\nSuccessfully verified installer hash\nStarting package install...\nSuccessfully installed"
+      }
+    },
+    {
+      "from": "winget",
+      "to": "pf",
+      "label": "installer วางไฟล์และแก้ PATH",
+      "explain": "Git และ gh ไปที่ <code>C:\\Program Files\\...</code> (ต้อง UAC) VS Code ไปที่ <code>%LOCALAPPDATA%\\Programs\\...</code> แล้วแต่ละตัวเพิ่มโฟลเดอร์ของตัวเองใน PATH (registry) path ของ gh ตรงกับ upstream <code>auth.md:198</code>",
+      "payload": {
+        "title": "โฟลเดอร์ที่ถูกเพิ่มใน PATH (ตัวอย่าง · ยังไม่ยืนยัน)",
+        "body": "C:\\Program Files\\Git\\cmd\nC:\\Program Files\\GitHub CLI\\\nC:\\Users\\<ชื่อคุณ>\\AppData\\Local\\Programs\\Microsoft VS Code\\bin"
+      }
+    },
+    {
+      "from": "pf",
+      "to": "cmd2",
+      "label": "หน้าต่างใหม่อ่าน PATH ใหม่",
+      "explain": "CMD อ่าน PATH ครั้งเดียวตอนเปิด หน้าต่างเก่าจึงยังพิมพ์ <code>git</code> ไม่ได้ หน้าต่างใหม่ไล่หาใน PATH ทีละโฟลเดอร์จนเจอ <code>git.exe</code>",
+      "payload": {
+        "title": "where git gh code (ตัวอย่าง · ยังไม่ได้ทดสอบบน Windows)",
+        "body": "C:\\Program Files\\Git\\cmd\\git.exe\nC:\\Program Files\\GitHub CLI\\gh.exe\nC:\\Users\\<ชื่อคุณ>\\AppData\\Local\\Programs\\Microsoft VS Code\\bin\\code\nC:\\Users\\<ชื่อคุณ>\\AppData\\Local\\Programs\\Microsoft VS Code\\bin\\code.cmd"
+      }
+    },
+    {
+      "from": "cmd2",
+      "to": "ctr",
+      "label": "git ใน container เป็นคนละตัว",
+      "explain": "image ของ Hermes ติดตั้ง git ของ Linux เองด้วย apt-get (<code>Dockerfile:79-81</code>) git บน Windows ใช้จัดการ repo บทเรียน ส่วน git ใน container ใช้ตอน Hermes รัน tool สองตัวไม่เห็นกันและไม่ต้องตรงเวอร์ชัน",
+      "payload": {
+        "title": "Dockerfile:79-81 (upstream @ a6d60eda · ย่อ)",
+        "body": "RUN apt-get -o Acquire::Retries=3 update && \\\n    apt-get -o Acquire::Retries=3 install -y --no-install-recommends \\\n    ca-certificates curl ... procps git openssh-client docker-cli xz-utils tmux \\"
+      }
+    }
+  ]
+}
