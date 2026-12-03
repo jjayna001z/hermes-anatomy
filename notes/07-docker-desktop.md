@@ -9,8 +9,8 @@
 และส่อง `/proc/version` กับ fstype ของ bind mount ใน container · ขั้นติดตั้ง (ขั้นที่ 2) เขียนไว้สำหรับเครื่องใหม่
 · การย้ายดิสก์ไป `D:\hermes-learn\docker-disk` (ขั้นที่ 5-6) เป็นทางเลือก: **ผู้เรียนเลือกไม่ย้าย** ใช้ที่เดิมบน C: ต่อ
 
-> **ยืนยันบน Windows แล้ว:** ขั้นที่ 1 (Docker Desktop 4.55.0, context `desktop-linux`), 4 (`docker_data.vhdx` ~31 GB บน C:), 8 (`6.6.87.2-microsoft-standard-WSL2`), 9 (fstype `9p`, `aname=drvfs`) · ขั้นที่ 6 ได้ `File Not Found` ถูกต้องเพราะไม่ได้ย้าย
-> ขั้นที่ 2, 3, 5, 7 **ยังไม่ได้ทดสอบบน Windows** · ผลจริงจาก cloud (Docker Engine 29.9.3 บน Linux): `hello-world`, `/proc/version`, `mountinfo`
+> **ยืนยันบน Windows แล้ว:** ขั้นที่ 1 (Docker Desktop 4.55.0, context `desktop-linux`), 4 (`docker_data.vhdx` ~31 GB บน C:), 8 (`6.6.87.2-microsoft-standard-WSL2`), 7 (`Hello from Docker!` digest ตรงกับ cloud), 9 (fstype `9p`, `aname=drvfs`) · ขั้นที่ 6 ได้ `File Not Found` ถูกต้องเพราะไม่ได้ย้าย
+> ขั้นที่ 2, 3, 5 **ยังไม่ได้ทดสอบบน Windows** · ผลจริงจาก cloud (Docker Engine 29.9.3 บน Linux): `hello-world`, `/proc/version`, `mountinfo`
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก หรือพิมพ์ "ผ่าน" · เปิด Docker Desktop ไว้ก่อนทุกขั้นที่ใช้ `docker`
 
 ## 1. ภาพรวม
@@ -157,7 +157,7 @@ $ docker run --rm -v /tmp/hd:/opt/data:ro node:22-alpine grep /opt/data /proc/se
 5. **ผลที่ควรเห็น (ตัวอย่าง):** `Directory of D:\hermes-learn\docker-disk\DockerDesktopWSL\disk` + `docker_data.vhdx` ขนาดใกล้ขั้นที่ 4 · ที่ C: ไม่มี `docker_data.vhdx` แล้ว
 6. **ถ้า error:** `File Not Found` = ยังไม่ได้ย้าย (เครื่องผู้เรียนได้ผลนี้จริง ถูกต้อง) หรือย้ายไม่เสร็จ/ไม่สำเร็จ · เจอทั้ง C: และ D: = ห้ามลบเอง บอก Claude
 
-#### ขั้นที่ 7: container ตัวแรก 📋 ("ผ่าน")
+#### ขั้นที่ 7: container ตัวแรก 📋 ("ผ่าน") (ยืนยันบน Windows แล้ว)
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า client, engine, registry และดิสก์ใหม่ทำงานครบ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้
@@ -166,7 +166,7 @@ $ docker run --rm -v /tmp/hd:/opt/data:ro node:22-alpine grep /opt/data /proc/se
    docker run --rm hello-world
    ```
 4. **อธิบาย:** `run` = สร้างและรัน container (ดึง image ก่อนถ้ายังไม่มี) · `--rm` = ลบ container เมื่อจบ · `hello-world` = image ทดสอบ · เปลี่ยนอะไร: มี image `hello-world` ในดิสก์ (`docker images` ดู, `docker image rm hello-world` ลบ)
-5. **ผลที่ควรเห็น (ผลจริงจาก cloud):** `Hello from Docker!` (ดูข้อ 1)
+5. **ผลที่ควรเห็น (ผลจริงจากเครื่องผู้เรียน):** `Digest: sha256:1e4c05b8...2bfa` (ตรงกับ cloud) แล้ว `Hello from Docker!`
 6. **ถ้า error:** `docker: invalid reference format` = มีข้อความอื่นติดท้ายชื่อ image (เครื่องผู้เรียนเจอจริง เพราะ copy `: ตอบแค่ "ผ่าน"` มาด้วย) พิมพ์ใหม่ให้เหลือแค่คำสั่ง · `error during connect` = engine ยังไม่ทำงาน · `TLS handshake timeout` / `context deadline exceeded` = เน็ต ลองใหม่ · `toomanyrequests` = Docker Hub จำกัดจำนวนครั้ง รอแล้วลองใหม่
 
 #### ขั้นที่ 8: kernel ใน container 📋 (ยืนยันบน Windows แล้ว)
@@ -219,13 +219,12 @@ $ docker run --rm -v /tmp/hd:/opt/data:ro node:22-alpine grep /opt/data /proc/se
 - ปิดแล้ว: ไฟล์ `disk\docker_data.vhdx` และ `main\ext4.vhdx`
 - ปิดแล้ว: `/proc/version` ใน container มี `microsoft` → `is_wsl()` จริง (`WSL_ENVIRONMENT_HINT` จะชี้ `/mnt/d/` ที่ไม่มีใน container บท 35)
 - ปิดแล้ว: fstype ของ bind mount จาก D: = `9p` (`aname=drvfs`) อยู่ใน `_CROSS_VM_FSTYPES` (บท 21)
-- ยังรอ: `docker run --rm hello-world` (ครั้งแรกติดข้อความท้ายคำสั่ง)
+- ปิดแล้ว: `docker run --rm hello-world` ผ่าน
 - ยังไม่ยืนยัน: ช่อง Disk image location บน WSL 2 backend (ไม่ได้เปิดดู)
 
 ## 7. Definition of Done
 
 - [x] `notes/07-docker-desktop.md`, หน้า `lessons/07-docker-desktop.html`, flow `flows/07-docker-desktop.json`
 - [x] check และ build ผ่าน (ทดสอบใน cloud)
-- [x] ผู้เรียนรันขั้นที่ 1, 4, 6, 8, 9 บน Windows (ข้าม 5 ตามที่ตัดสินใจ)
-- [ ] ผู้เรียนรันขั้นที่ 7 (`hello-world`) ใหม่
+- [x] ผู้เรียนรันขั้นที่ 1, 4, 6, 7, 8, 9 บน Windows (ข้าม 5 ตามที่ตัดสินใจ)
 - [ ] ผู้เรียน merge PR, ติด tag `lesson-07`, `/v/07/` เปิดได้, ปิด issue #18
