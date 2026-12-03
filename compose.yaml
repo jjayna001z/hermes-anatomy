@@ -1,0 +1,42 @@
+# compose.yaml ของ repo บทเรียน: รันเว็บบทเรียนด้วย Node ที่อยู่ใน container
+# ไม่ต้องติดตั้ง Node บน Windows
+#
+#   docker compose up -d              → เปิดเว็บที่ http://127.0.0.1:8080/
+#   docker compose logs -f web        → ดู request ที่วิ่งเข้ามา
+#   docker compose down               → ปิด
+#   docker compose run --rm check     → ตรวจเว็บ (ลิงก์โค้ด, กล่องคำสั่ง, secret)
+#   docker compose run --rm build     → build ไปไว้ที่ dist/
+name: hermes-anatomy
+
+x-node: &node
+  # node 22 บน Alpine Linux ล็อก digest ไว้ ทุกเครื่องได้ image เดียวกันเป๊ะ
+  image: node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+  working_dir: /repo
+
+services:
+  web:
+    <<: *node
+    command: ["node", "scripts/serve.mjs"]
+    volumes:
+      # bind mount: โฟลเดอร์ repo บน Windows (.) ↔ /repo ใน container
+      # :ro = container อ่านได้อย่างเดียว แก้ไฟล์บนเครื่องไม่ได้
+      - ./:/repo:ro
+    ports:
+      # 127.0.0.1 = เปิดให้เฉพาะเครื่องนี้ ไม่เปิดให้เครื่องอื่นใน network
+      - "127.0.0.1:8080:8080"
+    environment:
+      PORT: "8080"
+
+  check:
+    <<: *node
+    profiles: ["tools"]   # ไม่ถูกเปิดตอน docker compose up
+    command: ["node", "scripts/check.mjs"]
+    volumes:
+      - ./:/repo:ro
+
+  build:
+    <<: *node
+    profiles: ["tools"]
+    command: ["node", "scripts/build.mjs", "--out", "dist"]
+    volumes:
+      - ./:/repo   # ต้องเขียนได้ เพื่อสร้างโฟลเดอร์ dist/

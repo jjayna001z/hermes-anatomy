@@ -1,0 +1,55 @@
+# Build เว็บบทเรียนและ snapshot ของทุก tag lesson-NN แล้ว deploy ขึ้น GitHub Pages
+#   push main          → build + deploy (เวอร์ชันล่าสุด + /v/NN/ ของทุก tag ที่มีตอนนั้น)
+#   workflow_dispatch  → กด Run workflow (หรือ gh workflow run pages.yml) หลังติด tag lesson-NN ใหม่
+#   pull_request       → build อย่างเดียว เพื่อเช็กว่าผ่าน (ไม่ deploy)
+#
+# ทำไมไม่ trigger ตอน push tag: environment github-pages อนุญาตให้ deploy จาก branch main
+# เท่านั้นโดยค่าเริ่มต้น การ deploy จาก ref ของ tag จะโดนปฏิเสธ จึงให้ build จาก main เสมอ
+# แล้ว build-pages.sh ไปดึงโค้ดของแต่ละ tag มาทำ snapshot เอง
+name: pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false # ไม่ยกเลิก deploy ที่กำลังรันอยู่
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # v7.0.1
+        with:
+          fetch-depth: 0 # ต้องการทุก tag เพื่อ build snapshot
+      - name: ดึง submodule hermes-agent ที่ปักหมุด (เฉพาะ commit นั้น)
+        run: git submodule update --init --depth 1 upstream/hermes-agent
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # 7.0.0
+        with:
+          node-version: "22"
+      - name: build _site และ _site/v/NN/
+        run: sh scripts/build-pages.sh _site
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: github.event_name != 'pull_request'
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
