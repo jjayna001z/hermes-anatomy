@@ -1,0 +1,123 @@
+{
+  "title": "เปิดเว็บบทเรียนบนเครื่อง (จะได้ลองจริงในบท 09)",
+  "intro": "เมื่อพิมพ์ http://127.0.0.1:8080/ ในเบราว์เซอร์ request หนึ่งตัวจะข้าม 3 ขอบเขต: Windows → Docker Desktop → container แล้วไปอ่านไฟล์ที่อยู่บน D: ผ่าน bind mount payload ทั้งหมดได้จากการรัน docker compose up ใน cloud (Linux) ตอนเขียนบท จึงเห็น path แบบ Linux แทน D:",
+  "nodes": [
+    {
+      "id": "browser",
+      "label": "เบราว์เซอร์",
+      "zone": "host"
+    },
+    {
+      "id": "port",
+      "label": "port 127.0.0.1:8080",
+      "zone": "vm"
+    },
+    {
+      "id": "web",
+      "label": "serve.mjs (node)",
+      "zone": "container"
+    },
+    {
+      "id": "mount",
+      "label": "./ ↔ /repo (ro)",
+      "zone": "volume"
+    },
+    {
+      "id": "file",
+      "label": "site\\data\\lessons.json",
+      "zone": "host"
+    }
+  ],
+  "steps": [
+    {
+      "from": "browser",
+      "to": "port",
+      "label": "เบราว์เซอร์ส่ง HTTP request",
+      "explain": "หน้า Timeline ขอไฟล์ <code>data/lessons.json</code> ไปที่ <code>127.0.0.1:8080</code> (127.0.0.1 = เครื่องตัวเอง, 8080 = เลข port ที่ Docker Desktop เปิดรอไว้บน Windows)",
+      "payload": {
+        "title": "HTTP request (ส่วนหัว)",
+        "body": "GET /data/lessons.json HTTP/1.1\nHost: 127.0.0.1:8080\nAccept: */*"
+      }
+    },
+    {
+      "from": "port",
+      "to": "web",
+      "label": "Docker Desktop ส่งต่อเข้า container",
+      "explain": "Docker Desktop จับคู่ port ตามบรรทัด <code>\"127.0.0.1:8080:8080\"</code> ใน <code>compose.yaml</code>: port 8080 บนเครื่อง → port 8080 ใน container ดูการจับคู่จริงได้ด้วย <code>docker inspect</code>",
+      "payload": {
+        "title": "docker inspect hermes-anatomy-web-1 → NetworkSettings.Ports",
+        "body": {
+          "8080/tcp": [
+            {
+              "HostIp": "127.0.0.1",
+              "HostPort": "8080"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "from": "web",
+      "to": "mount",
+      "label": "serve.mjs แปลง URL เป็น path ไฟล์",
+      "explain": "<code>resolveRequest()</code> ใน <code>scripts/serve.mjs</code> ต่อ URL เข้ากับ <code>/repo/site</code> ได้ <code>/repo/site/data/lessons.json</code> ซึ่งเป็น path ฝั่ง container",
+      "payload": {
+        "title": "docker inspect hermes-anatomy-web-1 → Mounts (ใน cloud Source เป็น path Linux บน Windows จะเป็นโฟลเดอร์บน D: · ยังไม่ได้ทดสอบบน Windows)",
+        "body": [
+          {
+            "Type": "bind",
+            "Source": "/home/user/hermes-anatomy",
+            "Destination": "/repo",
+            "Mode": "ro",
+            "RW": false,
+            "Propagation": "rprivate"
+          }
+        ]
+      }
+    },
+    {
+      "from": "mount",
+      "to": "file",
+      "label": "bind mount พาไปที่ไฟล์จริงบนเครื่อง",
+      "explain": "<code>/repo</code> ใน container คือโฟลเดอร์เดียวกับ <code>D:\\hermes-learn\\hermes-anatomy</code> บน Windows ไฟล์จึงไม่ได้ถูกคัดลอก แก้ใน VS Code แล้ว refresh ก็เห็นทันที",
+      "payload": {
+        "title": "ก้อนข้อมูลของบท 00 ใน lessons.json",
+        "body": {
+          "id": "00",
+          "slug": "lesson-site",
+          "title": "วางโครงเว็บบทเรียน",
+          "phase": 0,
+          "anatomy": [
+            "site"
+          ],
+          "shells": [],
+          "status": "done",
+          "issue": 3,
+          "pr": null,
+          "date": "2026-12-03",
+          "page": "lessons/00-lesson-site.html"
+        }
+      }
+    },
+    {
+      "from": "file",
+      "to": "web",
+      "label": "node อ่านไฟล์",
+      "explain": "<code>fs.readFile</code> อ่านไฟล์ผ่าน mount แบบ read-only (<code>:ro</code>) container อ่านได้แต่เขียนทับไม่ได้",
+      "payload": {
+        "title": "ls -la /repo/site/data (ใน container)",
+        "body": "drwxr-xr-x    2 root     root          4096 Dec  3 03:08 .\ndrwxr-xr-x    6 root     root          4096 Dec  3 03:12 ..\n-rw-r--r--    1 root     root          5341 Dec  3 03:08 anatomy.json\n-rw-r--r--    1 root     root         18158 Dec  3 03:06 lessons.json"
+      }
+    },
+    {
+      "from": "web",
+      "to": "browser",
+      "label": "ส่ง response กลับ และเขียน log",
+      "explain": "server ตอบ 200 พร้อม Content-Type แล้วพิมพ์ log หนึ่งบรรทัด ซึ่งคุณจะเห็นได้ด้วย <code>docker compose logs -f web</code> ในบท 09",
+      "payload": {
+        "title": "response headers และ log จาก docker compose logs web",
+        "body": "HTTP/1.1 200 OK\nContent-Type: application/json; charset=utf-8\nCache-Control: no-store\n\nweb-1  | 2026-12-03T03:11:47.860Z GET /data/lessons.json → 200 (2ms)"
+      }
+    }
+  ]
+}
