@@ -8,7 +8,7 @@
 (ตัวจบบรรทัด = อักขระที่มองไม่เห็นท้ายทุกบรรทัดของไฟล์ข้อความ) ให้ไฟล์ที่ส่งเข้า container เป็นแบบ Linux เสมอ
 ทำครั้งเดียวต่อเครื่อง ยังไม่ต้องมี repo
 
-> คำสั่งในบทนี้ **ยังไม่ได้ทดสอบบน Windows** รันแล้วแปะ output ของขั้นที่มี 📋 กลับมา
+> ขั้นที่ 1, 2, 4 **ยืนยันบน Windows แล้ว** (ผู้เรียนแปะ output ขั้นที่ 4) · ขั้นที่ 3, 5 ยังไม่ได้ทดสอบบน Windows
 > ส่วนผลของ `git ls-files --eol` ในหัวข้อ 2 เป็นผลจริงที่รันใน cloud (Linux, git 2.43.0)
 
 ## 1. line ending คืออะไร
@@ -92,7 +92,7 @@ i/lf    w/lf    attr/                 	lf.txt
 |---|---|---|---|---|---|---|
 | `user.name` | string | ชื่อที่ติดใน commit (คนเห็นบน GitHub) | `git config --global` | `git commit` | Hermes มี git config ของตัวเอง (ยังไม่ยืนยัน path) | `%USERPROFILE%\.gitconfig` ส่วน `[user]` |
 | `user.email` | string | อีเมลใน commit ใช้ noreply กันอีเมลจริงหลุด | `git config --global` | `git commit`, GitHub ใช้จับคู่ commit กับบัญชี | ไม่เกี่ยว | `%USERPROFILE%\.gitconfig` ส่วน `[user]` |
-| `core.autocrlf` | `true` / `input` / `false` | แปลงตัวจบบรรทัดตอน add / checkout | `git config --global` (และ installer เขียนในไฟล์ system) | `git add`, `git checkout`, `git clone` | ไม่เกี่ยว (container ใช้ไฟล์ตามที่อยู่บน D:) | global: `%USERPROFILE%\.gitconfig` · system: `C:\Program Files\Git\etc\gitconfig` (ยังไม่ยืนยัน) |
+| `core.autocrlf` | `true` / `input` / `false` | แปลงตัวจบบรรทัดตอน add / checkout | `git config --global` (และ installer เขียนในไฟล์ system) | `git add`, `git checkout`, `git clone` | ไม่เกี่ยว (container ใช้ไฟล์ตามที่อยู่บน D:) | global: `%USERPROFILE%\.gitconfig` · system: `C:\Program Files\Git\etc\gitconfig` (ยืนยันแล้ว มี `core.autocrlf=true`) |
 | `.gitattributes` | ไฟล์ข้อความใน repo | กฎ line ending ต่อชนิดไฟล์ ชนะ `core.autocrlf` | คนเขียน repo | `git add`, `git checkout` | `/repo/.gitattributes` (บท 09) | `D:\hermes-learn\hermes-anatomy\.gitattributes` (บท 08) |
 
 รูปร่างไฟล์ `.gitconfig` หลังจบบท (ผลจริงจาก cloud ด้วยชื่อสมมติ ของคุณจะเป็นชื่อจริง):
@@ -107,7 +107,7 @@ i/lf    w/lf    attr/                 	lf.txt
 
 ## 5. ขั้นตอนบนเครื่องผู้เรียน
 
-ทุกขั้น: **ยังไม่ได้ทดสอบบน Windows** · ใช้ CMD ธรรมดา (Win+R → `cmd`) · รันที่โฟลเดอร์ไหนก็ได้ เพราะ `--global` เขียนลงไฟล์ในโฟลเดอร์ผู้ใช้เสมอ
+ขั้นที่ 1, 2, 4: **ยืนยันบน Windows แล้ว** · ขั้นที่ 3, 5: ยังไม่ได้ทดสอบบน Windows · ใช้ CMD ธรรมดา (Win+R → `cmd`) · รันที่โฟลเดอร์ไหนก็ได้ เพราะ `--global` เขียนลงไฟล์ในโฟลเดอร์ผู้ใช้เสมอ
 ต้องทำบท 03 แล้ว (`git --version` ใช้ได้)
 
 #### ขั้นที่ 1: ตั้งชื่อ
@@ -157,7 +157,7 @@ i/lf    w/lf    attr/                 	lf.txt
    git config --global core.autocrlf input
    ```
 4. **อธิบาย:** `core.autocrlf` = key ส่วน `[core]` · `input` = ตอน commit แปลง CRLF → LF ตอน checkout ไม่แปลง (ดูตารางหัวข้อ 1) ·
-   ค่านี้ในระดับ global ทับค่า `true` ที่ installer ของ Git for Windows อาจตั้งไว้ในระดับ system (ยังไม่ยืนยัน ดูในขั้นที่ 4) ·
+   ค่านี้ในระดับ global ทับค่า `true` ที่ installer ของ Git for Windows ตั้งไว้ในระดับ system (ยืนยันบนเครื่องผู้เรียนแล้ว ดูในขั้นที่ 4) ·
    เปลี่ยนอะไร: แก้ `.gitconfig` บนเครื่อง มีผลกับ clone / checkout ครั้งต่อไป ไฟล์ที่ checkout ไว้แล้วไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ไม่มีข้อความ
 6. **ถ้า error:**
@@ -174,17 +174,37 @@ i/lf    w/lf    attr/                 	lf.txt
    ```
 4. **อธิบาย:** `--list` = แสดงทุกค่าจากทุกระดับ (ไม่ใส่ `--global` จึงเห็นครบ) · `--show-origin` = บอกไฟล์ต้นทางหน้าทุกบรรทัด ·
    key เดียวกันโผล่หลายบรรทัดได้ **บรรทัดล่างสุดคือค่าที่ใช้จริง** · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น (ตัวอย่าง ยังไม่ยืนยัน จำนวนบรรทัดของ system จะต่าง):**
+5. **ผลที่ควรเห็น:**
    ```text
-   file:C:/Program Files/Git/etc/gitconfig       diff.astextplain.textconv=astextplain
-   file:C:/Program Files/Git/etc/gitconfig       core.autocrlf=true
-   ...
-   file:C:/Users/<ชื่อคุณ>/.gitconfig     user.name=Your Name
-   file:C:/Users/<ชื่อคุณ>/.gitconfig     user.email=12345678+yourlogin@users.noreply.github.com
-   file:C:/Users/<ชื่อคุณ>/.gitconfig     core.autocrlf=input
+   file:C:/Program Files/Git/etc/gitconfig diff.astextplain.textconv=astextplain
+   file:C:/Program Files/Git/etc/gitconfig filter.lfs.clean=git-lfs clean -- %f
+   file:C:/Program Files/Git/etc/gitconfig filter.lfs.smudge=git-lfs smudge -- %f
+   file:C:/Program Files/Git/etc/gitconfig filter.lfs.process=git-lfs filter-process
+   file:C:/Program Files/Git/etc/gitconfig filter.lfs.required=true
+   file:C:/Program Files/Git/etc/gitconfig http.sslbackend=openssl
+   file:C:/Program Files/Git/etc/gitconfig http.sslcainfo=C:/Program Files/Git/mingw64/etc/ssl/certs/ca-bundle.crt
+   file:C:/Program Files/Git/etc/gitconfig core.autocrlf=true
+   file:C:/Program Files/Git/etc/gitconfig core.fscache=true
+   file:C:/Program Files/Git/etc/gitconfig core.symlinks=false
+   file:C:/Program Files/Git/etc/gitconfig pull.rebase=false
+   file:C:/Program Files/Git/etc/gitconfig credential.helper=manager
+   file:C:/Program Files/Git/etc/gitconfig credential.https://dev.azure.com.usehttppath=true
+   file:C:/Program Files/Git/etc/gitconfig init.defaultbranch=main
+   file:C:/Users/<ชื่อคุณ>/.gitconfig  core.editor="C:\Users\<ชื่อคุณ>\AppData\Local\Programs\Microsoft VS Code\bin\code" --wait
+   file:C:/Users/<ชื่อคุณ>/.gitconfig  user.name=Your Name
+   file:C:/Users/<ชื่อคุณ>/.gitconfig  user.email=12345678+yourlogin@users.noreply.github.com
+   file:C:/Users/<ชื่อคุณ>/.gitconfig  filter.lfs.clean=git-lfs clean -- %f
+   file:C:/Users/<ชื่อคุณ>/.gitconfig  filter.lfs.smudge=git-lfs smudge -- %f
+   file:C:/Users/<ชื่อคุณ>/.gitconfig  filter.lfs.process=git-lfs filter-process
+   file:C:/Users/<ชื่อคุณ>/.gitconfig  filter.lfs.required=true
+   file:C:/Users/<ชื่อคุณ>/.gitconfig  core.autocrlf=input
    ```
-   Git แสดง path ด้วย `/` แม้อยู่บน Windows · ถ้ามี `core.autocrlf=true` จากไฟล์ system ด้านบน ค่า `input` ด้านล่างชนะ
-   เช็กค่าที่ใช้จริงด้วย `git config core.autocrlf` ต้องได้ `input`
+   ผลจริงจากเครื่องผู้เรียน (ชื่อผู้ใช้และอีเมลแทนด้วยข้อความตัวอย่าง) บรรทัดสุดท้าย `core.autocrlf=input` จะโผล่หลังทำขั้นที่ 3
+   ตอนที่ผู้เรียนรันครั้งแรกยังไม่มีบรรทัดนี้ Git จึงใช้ `true` จากไฟล์ system
+   · ยืนยันแล้ว: installer ของ Git for Windows ตั้ง `core.autocrlf=true` ไว้ใน `C:/Program Files/Git/etc/gitconfig` และตั้ง `init.defaultbranch=main`, `credential.helper=manager` ด้วย
+   · บรรทัด `core.editor` และ `filter.lfs.*` ใน `.gitconfig` อาจมีหรือไม่มีก็ได้ (ผู้เรียนมีอยู่ก่อนแล้ว บทนี้ไม่ได้สั่งตั้ง)
+   Git แสดง path ด้วย `/` แม้อยู่บน Windows · ค่า `input` จาก `.gitconfig` อยู่ล่างกว่า `true` จาก system จึงชนะ
+   เช็กค่าที่ใช้จริงด้วย `git config core.autocrlf` ต้องได้ `input` (ถ้าได้ `true` = ยังไม่ได้ทำขั้นที่ 3)
 6. **ถ้า error:**
    - output ยาวเกินจอแล้วขึ้น `:` ด้านล่าง = Git เปิดตัวแบ่งหน้า (pager) กด `q` เพื่อออก
    - ไม่เห็นบรรทัด `.gitconfig` = ขั้นที่ 1-3 ไม่สำเร็จ หรือรันโดยไม่มี `--global`
@@ -228,7 +248,8 @@ i/lf    w/lf    attr/                 	lf.txt
 
 ## 7. คำถามค้าง
 
-- ขอ output ของขั้นที่ 4 และ 5 เพื่อยืนยันว่า installer ตั้ง `core.autocrlf` ในไฟล์ system เป็นค่าอะไร และ path จริงของไฟล์
+- ปิดแล้ว: output ขั้นที่ 4 จากเครื่องผู้เรียนยืนยันว่า installer ตั้ง `core.autocrlf=true` ใน `C:/Program Files/Git/etc/gitconfig` และ `.gitconfig` อยู่ที่ `C:/Users/<ชื่อคุณ>/.gitconfig`
+- รอผู้เรียนยืนยันว่า `git config core.autocrlf` ได้ `input` หลังทำขั้นที่ 3
 - ผลตอนลืม `"..."` และตอนพิมพ์ค่า autocrlf ผิด ยืนยันใน cloud (Linux) แล้ว บน Windows ยังไม่ยืนยัน
 - (บท 03) ยังรอ output ขั้นที่ 6-7 ป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 03 จึงยังอยู่
 

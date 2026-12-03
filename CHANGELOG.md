@@ -13,7 +13,7 @@ issue #11 · PR #12
 - ตาราง data shape ของ `user.name`, `user.email`, `core.autocrlf`, `.gitattributes`, quiz 4 ข้อ
 - `lessons.json`: บท 04 เป็น done
 - บท 02: ผู้เรียนรันขั้นที่ 1-4 บน Windows แล้ว โครงถูกต้อง เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากขั้นเหล่านั้นและขั้น GitHub (หน้าเว็บ, notes, flow) ขั้น `explorer .` และ `rmdir /s` ยังมีป้าย แทนตัวอย่างด้วย output จริง (ชื่อไดรฟ์ `New Volume`, ปี 2 หลัก, ไม่มีแถว `..`, `4 Dir(s)`) และปิดคำถามค้าง สาเหตุที่ไม่มี `..` ยังไม่ยืนยัน
-- คำสั่งบท 04 ยังไม่ได้ทดสอบบน Windows · บท 03 ยังคงป้าย (รอ output ขั้นที่ 6-7)
+- บท 04: ผู้เรียนแปะ output `git config --list --show-origin` จริง ยืนยันว่า installer ตั้ง `core.autocrlf=true` ในไฟล์ system ใส่แทนตัวอย่างแล้ว (ชื่อผู้ใช้และอีเมลแทนด้วยตัวอย่าง) ขั้นที่ 1, 2, 4 ยืนยันแล้ว ขั้นที่ 3, 5 ยังไม่ได้ทดสอบบน Windows · บท 03 ยังคงป้าย (รอ output ขั้นที่ 6-7)
 
 ## lesson-03: ติดตั้ง Git, gh และ VS Code ด้วย winget (2026-12-03)
 
