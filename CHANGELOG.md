@@ -2,6 +2,19 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-08: git clone --recurse-submodules และ submodule คืออะไร (2026-12-03)
+
+issue #20 · PR #21
+
+- หน้า `site/lessons/08-clone.html` และ `notes/08-clone.md` 14 กล่อง: `cd /d D:\hermes-learn`, `dir`, `git clone --recurse-submodules`, `cd hermes-anatomy`, `git status`, `git log --oneline -5`, `git submodule status`, `type .gitmodules`, `git ls-tree HEAD upstream/hermes-agent`, `type upstream\hermes-agent\.git`, `git -C upstream\hermes-agent status`, `ls-files --eol`, `git submodule update --init`, `code .`
+- ขั้นตอน GitHub ท้ายบทเปลี่ยนเป็นแบบอยู่ใน repo (ไม่ต้อง `-R`): `gh pr list / view / checkout / checks / merge`, `git switch main`, `git pull`, `git submodule update --init`, `gh release create lesson-08`, `git fetch --tags`, `git tag`, `git switch --detach lesson-07`, `gh workflow run pages.yml`
+- data-flow `site/flows/08-clone.json` จาก GitHub สองที่ ถึง `.git\modules`, ไฟล์ `gitdir:` และ (บท 20) `install-stamp.json` ใน image · ผลจริงจาก cloud: output ของ clone (905,846 object, 1.50 GiB), ขนาด ~1.9 GB, `ls-tree` `160000`, detached HEAD, `w/lf`
+- เช็กใน cloud: path ยาวสุดใน upstream 154 + prefix 53 = 207 (< 260), ไม่มีชื่อไฟล์ต้องห้ามของ Windows, ไม่มีชื่อซ้ำต่างตัวพิมพ์, ไม่มี symlink
+- อ้างอิง upstream: `hermes_cli/_early_recovery.py:220` (gitlink `160000`), `hermes_cli/update_lock.py:111-115` (`_git_common_dir`), `.gitattributes:7-13`, `.dockerignore:1-4`, `Dockerfile:432-438` (`install-stamp.json`), `hermes_cli/version_info.py`
+- ตาราง data shape (`.gitmodules` path/url, gitlink, prefix ของ `submodule status`, ไฟล์ `.git`, HEAD, commit ใน install-stamp), quiz 4 ข้อ · `lessons.json`: บท 08 เป็น done
+- `site.js`: `getJSON()` ใช้ `fetch(..., { cache: "no-cache" })` Timeline จึงไม่ค้างที่ `lessons.json` เก่าหลัง deploy (ผู้เรียนเจอในบท 07)
+- ผลจริงจาก Windows: clone ผ่าน (repo แม่ 266 object, submodule 905,846 object 1.50 GiB, path แสดงเป็น `D:/hermes-learn/...`), `git submodule status` = ` a6d60eda... (v0.23.6)`, `HEAD detached at a6d60eda2a`, `Dockerfile` และ `docker/entrypoint.sh` เป็น `w/lf` · กล่องอื่นยังไม่ได้ทดสอบบน Windows
+
 ## lesson-07: ตั้งค่า Docker Desktop และ container แรก (2026-12-03)
 
 issue #18 · PR #19

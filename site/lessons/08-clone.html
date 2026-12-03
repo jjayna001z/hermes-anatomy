@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 08: git clone --recurse-submodules และ submodule · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main>
+    <p class="meta">Phase 0: เตรียมเครื่อง · บท 08 · anatomy: Windows host (repo บนไดรฟ์ D:) ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/20">issue #20</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/21">PR #21</a></p>
+    <h1>บท 08: git clone --recurse-submodules และ submodule คืออะไร</h1>
+    <p class="lead">บทนี้ดาวน์โหลด repo บทเรียนลง <code>D:\hermes-learn\hermes-anatomy</code> (บท 02 เว้นโฟลเดอร์นี้ไว้ให้ clone สร้าง)
+      พร้อมโค้ด hermes-agent ที่ปักหมุดไว้ในรูป <b>submodule</b> (repo หนึ่งที่ซ้อนอยู่ใน repo อีกตัว โดย repo แม่จำแค่ว่า "ใช้ commit ไหน")
+      ตั้งแต่บทนี้ไป ขั้นตอน GitHub ท้ายบทรันจากในโฟลเดอร์ repo ได้ ไม่ต้องใส่ <code>-R</code></p>
+    <p><span class="badge untested">ยืนยันบน Windows แล้วบางส่วน</span>
+      กล่อง 1, 3, 4, 7, 11, 12 เป็นผลจริงจากเครื่องผู้เรียน (clone ผ่าน, submodule ตรงหมุด <code>v0.23.6</code>, <code>entrypoint.sh</code> เป็น LF) กล่องอื่นยังไม่ได้ทดสอบบน Windows output เป็นผลจริงจาก cloud ที่เขียนว่าตัวอย่างคือยังไม่ได้รันจริง
+      กล่องที่มี 📋 ขอแค่บรรทัดที่บอก หรือพิมพ์ "ผ่าน" บทนี้ไม่ต้องใช้ Docker</p>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p>ทุกอย่างในบทนี้อยู่ในกรอบ <b>Windows host</b>: โฟลเดอร์ repo บนไดรฟ์ D: ยังไม่มีอะไรเข้า container
+      แต่ <code>upstream\hermes-agent</code> คือโค้ดชุดเดียวกับที่อยู่ใน image ของ Hermes (บท 20) ทุกบทหลังจากนี้จะเปิดไฟล์จากโฟลเดอร์นี้เทียบกับสิ่งที่เห็นใน container</p>
+    <div class="anatomy" data-current="host"></div>
+
+    <h2 id="flow">2. ข้อมูลวิ่งยังไง</h2>
+    <p>กด ▶ เล่น หรือ ถัดไป ▶ แล้วคลิกจุดสีส้มเพื่อดู payload: clone หนึ่งคำสั่งดาวน์โหลดจาก GitHub สองที่ และ repo แม่เก็บแค่ "ตัวชี้" ไปที่ repo ลูก</p>
+    <div class="flow" data-src="flows/08-clone.json"></div>
+
+    <h2 id="shape">3. รูปแบบข้อมูล: submodule เก็บอะไรไว้ที่ไหน</h2>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+      <tr><td><code>submodule.&lt;name&gt;.path</code></td><td>string</td><td>โฟลเดอร์ที่ submodule อยู่ (<code>upstream/hermes-agent</code>)</td><td>ผู้ดูแล repo (<code>git submodule add</code>)</td><td><code>git submodule ...</code></td><td>ไม่มี</td><td><code>D:\hermes-learn\hermes-anatomy\.gitmodules</code></td></tr>
+      <tr><td><code>submodule.&lt;name&gt;.url</code></td><td>URL</td><td>ที่ clone submodule (<code>https://github.com/NousResearch/hermes-agent.git</code>)</td><td>ผู้ดูแล repo</td><td><code>git clone --recurse-submodules</code>, <code>git submodule update --init</code></td><td>ไม่มี</td><td><code>.gitmodules</code> และสำเนาใน <code>.git\config</code> หลัง init</td></tr>
+      <tr><td>gitlink</td><td><code>160000 commit &lt;sha 40 ตัว&gt;</code></td><td>commit ที่ปักหมุด <code>a6d60eda...</code> (<code>v0.23.6</code>)</td><td><code>git add upstream/hermes-agent</code> ตอนเลื่อนหมุด (ต้องถามผู้เรียนก่อน)</td><td><code>git submodule update</code></td><td>ไม่มี</td><td>อยู่ใน tree ของ commit (ดูด้วย <code>git ls-tree</code>)</td></tr>
+      <tr><td>อักขระแรกของ <code>git submodule status</code></td><td>1 ตัว</td><td>ช่องว่าง = ตรงหมุด, <code>-</code> = ยังไม่ init, <code>+</code> = อยู่ commit อื่น, <code>U</code> = ชนกันตอน merge</td><td>git</td><td>ผู้เรียน</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td><code>.git</code> ของ submodule</td><td>ไฟล์ข้อความ <code>gitdir: &lt;path&gt;</code></td><td>ชี้ไปที่เก็บประวัติจริง</td><td><code>git clone --recurse-submodules</code></td><td>git, <code>_git_common_dir()</code> ของ Hermes</td><td>ไม่มี</td><td><code>upstream\hermes-agent\.git</code> → <code>.git\modules\upstream\hermes-agent</code> (~1.6 GB)</td></tr>
+      <tr><td><code>HEAD</code> ของ submodule</td><td>sha (detached)</td><td>อยู่ที่ commit ไม่ใช่ branch</td><td><code>git submodule update</code></td><td><code>git -C upstream\hermes-agent status</code></td><td>ไม่มี</td><td><code>.git\modules\upstream\hermes-agent\HEAD</code></td></tr>
+      <tr><td><code>commit</code> ใน install-stamp</td><td>sha</td><td>commit ที่ image ถูก build ควรตรงกับ gitlink</td><td>CI ของ upstream (<code>scripts/write_install_stamp.py</code>)</td><td><code>hermes_cli/version_info.py</code></td><td><code>/opt/hermes/install-stamp.json</code></td><td>ไม่มี (อยู่ใน image ดูในบท 20)</td></tr>
+    </table></div>
+
+    <h2 id="code">4. Code walkthrough</h2>
+    <ul>
+      <li><a class="code-ref" data-repo="self" data-path=".gitmodules" data-expect="url = https://github.com/NousResearch/hermes-agent.git">.gitmodules</a>
+        ของ repo นี้ = 3 บรรทัด: ชื่อ, <code>path</code>, <code>url</code> ส่วน commit ไม่ได้อยู่ในไฟล์นี้ แต่อยู่ใน tree ของ commit เป็นรายการชนิด <code>160000</code></li>
+      <li><a class="code-ref" data-path="hermes_cli/_early_recovery.py" data-line="220" data-expect="a gitlink, 160000">_early_recovery.py:220</a>
+        = คอมเมนต์ใน Hermes: "a gitlink, 160000, is a submodule's own checkout" Hermes แยกชนิดไฟล์ใน tree แบบเดียวกับที่คุณเห็นในกล่อง 9 (ไฟล์ปกติ <code>100644</code>/<code>100755</code>, symlink <code>120000</code>)</li>
+      <li><a class="code-ref" data-path="hermes_cli/update_lock.py" data-line="111-115" data-expect="def _git_common_dir">_git_common_dir()</a>
+        = docstring บอกว่า <code>.git</code> เป็นโฟลเดอร์ หรือเป็นไฟล์ <code>gitdir: &lt;path&gt;</code> (linked worktree, submodule) ตรงกับไฟล์ที่กล่อง 10 พิมพ์ออกมา</li>
+      <li><a class="code-ref" data-path=".gitattributes" data-line="7-13" data-expect="docker/entrypoint.sh text eol=lf">.gitattributes:7-13</a>
+        = บังคับ LF ให้ <code>*.sh</code>, <code>Dockerfile</code>, <code>docker/entrypoint.sh</code> คอมเมนต์อธิบายว่าถ้าเป็น CRLF container จะขึ้น "no such file or directory" กล่อง 12 ยืนยันบนเครื่องคุณ</li>
+      <li><a class="code-ref" data-path=".dockerignore" data-line="1-4" data-expect=".gitmodules">.dockerignore:1-4</a>
+        และ <a class="code-ref" data-path="Dockerfile" data-line="432-438" data-expect="install-stamp.json">Dockerfile:432-438</a>
+        = image ไม่เอา <code>.git</code> และ <code>.gitmodules</code> เข้าไป commit จึงถูกเขียนไว้ใน <code>/opt/hermes/install-stamp.json</code> แทน อ่านโดย
+        <a class="code-ref" data-path="hermes_cli/version_info.py">hermes_cli/version_info.py</a> บท 20 จะเปิดไฟล์นั้นเทียบกับหมุด <code>a6d60eda</code></li>
+    </ul>
+    <p>ตัวเลขที่เช็กใน cloud: clone ทั้งหมด ~1.9 GB (<code>.git\modules</code> ~1.6 GB = ประวัติ 80,022 commit, ไฟล์ upstream 28,401 ไฟล์ ~335 MB)
+      path ยาวสุดใน upstream 154 ตัวอักษร + <code>D:\hermes-learn\hermes-anatomy\upstream\hermes-agent\</code> (53) = 207 ไม่เกินขีด 260 ของ Windows จึงไม่ต้องตั้ง <code>core.longpaths</code>
+      และไม่มีชื่อไฟล์ต้องห้ามของ Windows, ชื่อซ้ำที่ต่างแค่ตัวพิมพ์เล็กใหญ่ หรือ symlink</p>
+
+    <h2 id="handson">5. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) ทำทีละกล่องตามลำดับ กล่อง 13 ทำเฉพาะเมื่อกล่อง 7 ขึ้นต้นด้วย <code>-</code></p>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไปที่โฟลเดอร์โปรเจกต์ก่อน clone</p>
+      <pre class="run">cd /d D:\hermes-learn</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cd</code> = เปลี่ยนโฟลเดอร์, <code>/d</code> = เปลี่ยนไดรฟ์ด้วย (จาก C: ไป D:) เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น <code>D:\hermes-learn&gt;</code> (ยืนยันบน Windows แล้ว)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>The system cannot find the path specified.</code>:</b> ยังไม่มีโฟลเดอร์ ทำบท 02 กล่อง 1</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่ายังไม่มีโฟลเดอร์ <code>hermes-anatomy</code> และ D: ว่างพอ (clone ใช้ ~2 GB)</p>
+      <pre class="run">dir</pre>
+      <div class="explain"><b>อธิบาย:</b> แสดงสิ่งที่อยู่ในโฟลเดอร์ปัจจุบัน บรรทัดสุดท้าย <code>bytes free</code> = ที่ว่างบน D: เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>&lt;DIR&gt;</code> 3 แถว <code>docker-disk</code>, <code>hermes-data</code>, <code>hermes-docker</code> (บท 02) และ <code>bytes free</code> มากกว่า 3,000,000,000</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>มี <code>hermes-anatomy</code> อยู่แล้ว:</b> clone ไปแล้ว ข้ามไปกล่อง 4 (ถ้าเป็นโฟลเดอร์ว่างที่สร้างเอง ลบด้วย <code>rmdir hermes-anatomy</code> ก่อน)</li><li><b>ที่ว่างน้อยกว่า 3 GB:</b> ลบของไม่ใช้บน D: ก่อน</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดาวน์โหลด repo บทเรียนพร้อมโค้ด hermes-agent ที่ปักหมุดในคำสั่งเดียว <span class="badge">📋 แปะบรรทัดสุดท้าย</span></p>
+      <pre class="run">git clone --recurse-submodules https://github.com/jjayna001z/hermes-anatomy.git</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>git clone</code> = copy repo จาก GitHub ทั้งไฟล์และประวัติ, <code>--recurse-submodules</code> = clone submodule ทุกตัวต่อทันที (ไม่ใส่ = <code>upstream\hermes-agent</code> เป็นโฟลเดอร์ว่าง), URL = repo บทเรียน (<code>.git</code> ท้าย = รูปแบบ URL ของ git) ไม่ได้ใส่ชื่อปลายทาง git จึงตั้งชื่อโฟลเดอร์ตาม repo = <code>hermes-anatomy</code> repo เป็น public จึงไม่ต้อง login ใช้เวลาหลายนาที <b>ห้ามปิดหน้าต่าง</b> เปลี่ยนอะไร: บนเครื่องเกิด <code>D:\hermes-learn\hermes-anatomy</code> (~1.9 GB) · บน GitHub: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจากเครื่องผู้เรียน ตัดบางบรรทัด)</summary><pre><code>Cloning into &#x27;hermes-anatomy&#x27;...
+Receiving objects: 100% (266/266), 274.16 KiB | 2.21 MiB/s, done.
+Submodule &#x27;upstream/hermes-agent&#x27; (https://github.com/NousResearch/hermes-agent.git) registered for path &#x27;upstream/hermes-agent&#x27;
+Cloning into &#x27;D:/hermes-learn/hermes-anatomy/upstream/hermes-agent&#x27;...
+remote: Enumerating objects: 905846, done.
+Receiving objects: 100% (905846/905846), 1.50 GiB | 20.23 MiB/s, done.
+Resolving deltas: 100% (655058/655058), done.
+Submodule path &#x27;upstream/hermes-agent&#x27;: checked out &#x27;a6d60eda2aa6d0bf59189a79647ca8e35600a141&#x27;</code></pre><p>บรรทัดสุดท้ายต้องเป็น <code>a6d60eda...</code> ตรงกับ README เกือบทั้งหมดของเวลาคือ <code>Receiving objects</code> ของ submodule (1.5 GB) ใน cloud ใช้ ~2 นาที 45 วินาที บน Windows git พิมพ์ path ของ submodule ด้วย <code>/</code> (<code>D:/hermes-learn/...</code>) ยืนยันบน Windows แล้ว output ไม่มีขั้นขอ login เพราะ repo เป็น public</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>fatal: destination path 'hermes-anatomy' already exists and is not an empty directory.</code>:</b> มีโฟลเดอร์แล้ว ดูกล่อง 2</li><li><b><code>RPC failed</code> / <code>early EOF</code> / <code>Could not resolve host</code>:</b> เน็ตหลุด ลบโฟลเดอร์ที่ค้างด้วย <code>rmdir /s hermes-anatomy</code> (ตอบ <code>Y</code>) แล้วรันใหม่</li><li><b><code>Filename too long</code>:</b> ไม่ควรเกิด (path ยาวสุด 207 ตัวอักษร) ถ้าเกิดแปะข้อความกลับมา</li><li><b>หน้าต่าง login เด้ง:</b> ปิดได้ repo เป็น public แต่บอก Claude ด้วย</li><li><b>undo:</b> <code>rmdir /s hermes-anatomy</code> (ถาม Are you sure (Y/N)? ตอบ <code>Y</code>) ที่ <code>D:\hermes-learn</code> (ลบเฉพาะในเครื่อง GitHub ไม่เปลี่ยน)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เข้าโฟลเดอร์ repo คำสั่ง git ต่อจากนี้ต้องรันในนี้</p>
+      <pre class="run">cd hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> path แบบสัมพัทธ์ (ต่อจากที่อยู่ตอนนี้) เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy&gt;</code> (ยืนยันบน Windows แล้ว)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>The system cannot find the path specified.</code>:</b> clone ยังไม่สำเร็จ กลับกล่อง 3</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่าอยู่บน <code>main</code> และไม่มีไฟล์เปลี่ยน</p>
+      <pre class="run">git status</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>status</code> = บอก branch ปัจจุบัน และไฟล์ที่ต่างจาก commit ล่าสุด ใช้บ่อยที่สุด เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows)</summary><pre><code>On branch main
+Your branch is up to date with &#x27;origin/main&#x27;.
+
+nothing to commit, working tree clean</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>not a git repository</code>:</b> ไม่ได้อยู่ในโฟลเดอร์ repo (กล่อง 4)</li><li><b>มีไฟล์ <code>modified</code> ทั้งที่ไม่ได้แก้:</b> น่าจะเป็นเรื่อง line ending แปะ <code>git status</code> และผลของ <code>git config core.autocrlf</code> (ต้องได้ <code>input</code> ตามบท 04)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดู 5 commit ล่าสุดของ <code>main</code></p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>log</code> = ประวัติ commit, <code>--oneline</code> = commit ละบรรทัด (sha สั้น + ข้อความ), <code>-5</code> = แค่ 5 ตัว ถ้ามีหน้าจอค้างพร้อม <code>:</code> ให้กด <code>q</code> เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows)</summary><pre><code>b850434 Merge pull request #19 from jjayna001z/claude/project-thread-e8o7g3
+0a925ff บท 07: แก้ชื่อ flow ให้ตรงกับที่ไม่ได้ย้ายดิสก์
+b5c9aaa บท 07: ใส่ผล hello-world จริงจาก Windows
+...</code></pre><p>บนสุดคือบทล่าสุดที่ merge แล้ว บท 08 ยังไม่ merge จึงยังไม่อยู่ใน <code>main</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ภาษาไทยเป็นตัวอักษรแปลก:</b> เป็นเรื่องฟอนต์/โค้ดเพจของหน้าต่าง ไฟล์ไม่เสีย อ่านบน GitHub แทนได้</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า <code>upstream\hermes-agent</code> อยู่ที่ commit ที่ปักหมุด <span class="badge">📋 แปะบรรทัดเดียว</span></p>
+      <pre class="run">git submodule status</pre>
+      <div class="explain"><b>อธิบาย:</b> แสดง submodule ทุกตัว: อักขระตัวแรก (ช่องว่าง = ตรงหมุด, <code>-</code> = ยังไม่ init, <code>+</code> = อยู่ commit อื่น) ตามด้วย sha, path และ tag ที่ใกล้ที่สุดในวงเล็บ เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows)</summary><pre><code> a6d60eda2aa6d0bf59189a79647ca8e35600a141 upstream/hermes-agent (v0.23.6)</code></pre><p>ยืนยันบน Windows แล้ว (ตรงกับ cloud ทุกตัวอักษร) ขึ้นต้นด้วย<b>ช่องว่าง</b> = ตรงหมุด · <code>(v0.23.6)</code> = ตรงกับ image ที่จะใช้ในบท 20</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ขึ้นต้นด้วย <code>-</code>:</b> ยังไม่ได้ clone submodule ทำกล่อง 13</li><li><b>ขึ้นต้นด้วย <code>+</code>:</b> submodule ถูก checkout ไป commit อื่น รัน <code>git submodule update</code> ให้กลับมาที่หมุด</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูว่า repo แม่จำ URL ของ submodule ไว้ที่ไหน</p>
+      <pre class="run">type .gitmodules</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>type</code> = พิมพ์ไฟล์ข้อความ (บท 04), <code>.gitmodules</code> = ไฟล์ที่ commit อยู่ใน repo บอก path และ URL ของ submodule เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows)</summary><pre><code>[submodule &quot;upstream/hermes-agent&quot;]
+	path = upstream/hermes-agent
+	url = https://github.com/NousResearch/hermes-agent.git</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>The system cannot find the file specified.</code>:</b> ไม่ได้อยู่ในโฟลเดอร์ repo (กล่อง 4)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูว่า repo แม่จำ commit ของ submodule ไว้ยังไง</p>
+      <pre class="run">git ls-tree HEAD upstream/hermes-agent</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>ls-tree</code> = แสดงรายการใน tree (สารบัญไฟล์) ของ commit, <code>HEAD</code> = commit ปัจจุบัน, <code>upstream/hermes-agent</code> = path ของ git ใช้ <code>/</code> ได้แม้อยู่บน Windows เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows)</summary><pre><code>160000 commit a6d60eda2aa6d0bf59189a79647ca8e35600a141	upstream/hermes-agent</code></pre><p><code>160000</code> = ชนิด <b>gitlink</b> (ไฟล์ปกติเป็น <code>100644</code>) repo แม่ไม่ได้เก็บไฟล์ของ hermes-agent เลย เก็บแค่ sha นี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่มี output:</b> พิมพ์ path ผิด ต้องเป็น <code>upstream/hermes-agent</code> ไม่มี <code>/</code> ท้าย</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูตัวชี้จากโฟลเดอร์ submodule ไปที่เก็บประวัติ</p>
+      <pre class="run">type upstream\hermes-agent\.git</pre>
+      <div class="explain"><b>อธิบาย:</b> ใช้ <code>\</code> เพราะเป็น path ของ Windows ให้ <code>type</code> · ใน submodule <code>.git</code> เป็น<b>ไฟล์</b> ไม่ใช่โฟลเดอร์ ส่วนโฟลเดอร์ <code>.git</code> ของ repo แม่ถูกซ่อน (hidden) ต้องใช้ <code>dir /a</code> ถึงเห็น เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows)</summary><pre><code>gitdir: ../../.git/modules/upstream/hermes-agent</code></pre><p>ประวัติจริงของ hermes-agent (~1.6 GB) อยู่ที่ <code>.git\modules\upstream\hermes-agent</code> ของ repo แม่</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>The system cannot find the file specified.</code>:</b> submodule ยังไม่ init (กล่อง 13)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า submodule เป็น repo ของตัวเอง และอยู่แบบ detached HEAD <span class="badge">📋 แปะบรรทัดแรก</span></p>
+      <pre class="run">git -C upstream\hermes-agent status</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-C &lt;โฟลเดอร์&gt;</code> = ให้ git ทำงานเหมือน <code>cd</code> เข้าไปก่อน แต่หน้าต่างไม่ย้าย (ต้องอยู่ก่อนคำสั่งย่อย) · <b>detached HEAD</b> = ชี้ไปที่ commit ตรง ๆ ไม่ได้อยู่บน branch เป็นปกติของ submodule เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows)</summary><pre><code>HEAD detached at a6d60eda2a
+nothing to commit, working tree clean</code></pre><p>ยืนยันบน Windows แล้ว ผลตรงกับ cloud</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>fatal: cannot change to 'upstream\hermes-agent'</code>:</b> submodule ยังไม่ init (กล่อง 13)</li><li><b>มีไฟล์ modified:</b> ไม่ควรแก้ไฟล์ใน upstream (เป็นของอ้างอิง) ล้างด้วย <code>git -C upstream\hermes-agent restore .</code> แล้วแปะสิ่งที่เห็น</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่าไฟล์ที่จะรันใน container เป็น LF บน Windows (ต่อจากบท 04) <span class="badge">📋 แปะ 2 บรรทัด หรือ "ผ่าน"</span></p>
+      <pre class="run">git -C upstream\hermes-agent ls-files --eol docker/entrypoint.sh Dockerfile</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>ls-files --eol</code> = บอก line ending: <code>i/</code> = ใน repo, <code>w/</code> = ไฟล์บนเครื่อง, <code>attr/</code> = กฎจาก <code>.gitattributes</code> · ชื่อไฟล์ 2 ตัวเป็น path ของ git ใช้ <code>/</code> เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows)</summary><pre><code>i/lf    w/lf    attr/text=auto eol=lf 	Dockerfile
+i/lf    w/lf    attr/text=auto eol=lf 	docker/entrypoint.sh</code></pre><p>ยืนยันบน Windows แล้ว: <code>w/lf</code> ทั้งคู่ กฎ <code>eol=lf</code> ใน <code>.gitattributes</code> ชนะ <code>core.autocrlf</code> ทุกค่า</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ได้ <code>w/crlf</code>:</b> ไม่ควรเกิด แปะบรรทัดกลับมา แก้ด้วยการลบไฟล์นั้นแล้ว <code>git -C upstream\hermes-agent checkout -- docker/entrypoint.sh</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> (เฉพาะเมื่อกล่อง 7 ขึ้นต้นด้วย <code>-</code>) clone submodule ภายหลัง</p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>update</code> = checkout submodule ให้ตรง gitlink, <code>--init</code> = คัด URL จาก <code>.gitmodules</code> ลง <code>.git\config</code> ก่อน (ครั้งแรกต้องมี) ใช้ซ้ำทุกครั้งหลัง <code>git pull</code> ที่หมุดเปลี่ยน เปลี่ยนอะไร: ดาวน์โหลด ~1.5 GB ถ้ายังไม่มี</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows)</summary><pre><code>Submodule &#x27;upstream/hermes-agent&#x27; (https://github.com/NousResearch/hermes-agent.git) registered for path &#x27;upstream/hermes-agent&#x27;
+Cloning into &#x27;.../hermes-anatomy/upstream/hermes-agent&#x27;...
+Submodule path &#x27;upstream/hermes-agent&#x27;: checked out &#x27;a6d60eda2aa6d0bf59189a79647ca8e35600a141&#x27;</code></pre><p>ถ้า init และตรงหมุดอยู่แล้ว จะไม่มี output เลย (ผลจริงจาก cloud)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>เน็ตหลุดกลางทาง:</b> รันคำสั่งเดิมซ้ำ</li><li><b><code>fatal: not a git repository</code>:</b> ไม่ได้อยู่ในโฟลเดอร์ repo</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เปิด repo ใน VS Code เดินดูไฟล์ทั้งบทเรียนและ upstream</p>
+      <pre class="run">code .</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = VS Code (บท 03), <code>.</code> = โฟลเดอร์ปัจจุบัน ครั้งแรกอาจถาม Do you trust the authors ตอบ Yes ได้ (repo ของคุณเอง) แถบ Source Control จะเห็น 2 repo (แม่และ submodule) เปลี่ยนอะไร: ไม่เปลี่ยนไฟล์</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดโฟลเดอร์ <code>HERMES-ANATOMY</code> เห็น <code>notes</code>, <code>site</code>, <code>upstream</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>'code' is not recognized</code>:</b> เปิด CMD ใหม่ (บท 03) หรือเปิด VS Code แล้ว File → Open Folder</li></ul></details>
+    </div>
+
+    <h2 id="github">6. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ตอนนี้มี repo ในเครื่องแล้ว ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> และไม่ต้องใส่ <code>-R</code> (ยกเว้นกล่องสุดท้าย) แต่ละกล่องบอกว่าเปลี่ยนอะไรบนเครื่อง และเปลี่ยนอะไรบน GitHub</p>
+
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดู PR ที่เปิดอยู่</p>
+      <pre class="run">gh pr list</pre>
+      <div class="explain"><b>อธิบาย:</b> gh รู้ว่าเป็น repo ไหนจาก <code>origin</code> ของโฟลเดอร์นี้ จึงไม่ต้องใส่ <code>-R</code> แล้ว เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>แถวของ <code>#21</code> บท 08</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>no git remote</code> / ถามให้เลือก repo:</b> ไม่ได้อยู่ในโฟลเดอร์ repo</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> อ่านสรุปของ PR</p>
+      <pre class="run">gh pr view 21</pre>
+      <div class="explain"><b>อธิบาย:</b> พิมพ์ชื่อ เนื้อหา และสถานะ ใส่ <code>--web</code> ท้ายเพื่อเปิดในเบราว์เซอร์ เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ชื่อ PR บท 08 และสรุป 5 บรรทัด</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>no pull requests found</code>:</b> เลขผิด ดูจาก <code>gh pr list</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ลองของใน PR บนเครื่องก่อน merge</p>
+      <pre class="run">gh pr checkout 21</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch ของ PR มาเป็น branch ในเครื่องแล้วสลับไป เปลี่ยนอะไร: บนเครื่องไฟล์บท 08 ปรากฏ (ลอง <code>dir notes</code>) · GitHub: ไม่เปลี่ยน · บท 09 จะรันเว็บจาก branch แบบนี้ดูก่อน merge</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><pre><code>Switched to a new branch &#x27;claude/project-thread-ps8m3v&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ... would be overwritten</code>:</b> มีไฟล์ที่แก้ค้างอยู่ ดู <code>git status</code> ก่อน</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับ <code>main</code></p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>switch</code> = สลับ branch ไฟล์บท 08 จะหายจากโฟลเดอร์เพราะ <code>main</code> ยังไม่มี branch ของ PR ยังอยู่ในเครื่อง ลบภายหลังได้ด้วย <code>git branch -D &lt;ชื่อ&gt;</code> เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;
+Your branch is up to date with &#x27;origin/main&#x27;.</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>error: pathspec 'main'</code>:</b> พิมพ์ชื่อผิด</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็ก build ของ PR ก่อน merge</p>
+      <pre class="run">gh pr checks 21</pre>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติของ PR เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>fail</code>:</b> ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><b><code>pending</code>:</b> รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> merge บทนี้เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 21 --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) ถ้าถามเรื่องลบ branch ตอบตามใจได้ (ยังไม่ยืนยันว่าจะถาม) เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บทนี้ · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#21 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>not mergeable หรือ check ไม่ผ่าน:</b> หยุดแล้วบอก Claude</li><li><b>undo:</b> ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดึง <code>main</code> ล่าสุดลงเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง commit ใหม่จาก GitHub แล้วรวมเข้า branch ปัจจุบัน เปลี่ยนอะไร: บนเครื่องไฟล์บท 08 กลับมา (คราวนี้อยู่ใน <code>main</code>)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><pre><code>Updating b850434..xxxxxxx
+Fast-forward
+ notes/08-clone.md | ...</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ... would be overwritten</code>:</b> มีไฟล์ที่แก้ค้าง แปะ <code>git status</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ submodule ตรงหมุดของ <code>main</code> ล่าสุด</p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> ทำทุกครั้งหลัง <code>git pull</code> เผื่อหมุดเลื่อน บทนี้หมุดไม่เปลี่ยน จึงไม่มี output เปลี่ยนอะไร: ไฟล์ใน <code>upstream</code> เฉพาะเมื่อหมุดเปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ขึ้น <code>Cloning into</code>:</b> แปลว่ายังไม่เคย init ปล่อยให้จบ</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็กว่าบทนี้เข้ามาแล้ว</p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> commit บนสุดควรเป็น merge ของ PR บทนี้ แล้วรัน <code>git status</code> ซ้ำได้ working tree clean เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><pre><code>xxxxxxx Merge pull request #21 from jjayna001z/claude/project-thread-ps8m3v
+...</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่เห็น merge:</b> ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ติด tag <code>lesson-08</code> บน GitHub</p>
+      <pre class="run">gh release create lesson-08 --target main --title &quot;Lesson 08&quot; --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release และ tag <code>lesson-08</code> ที่ปลาย <code>main</code> บน GitHub เปลี่ยนอะไร: บน GitHub เกิด tag · บนเครื่อง: ยังไม่มี tag นี้จนกว่าจะ fetch</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>URL <code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-08</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>a release with the same tag name already exists</code>:</b> มีแล้ว</li><li><b>undo:</b> <code>gh release delete lesson-08 --cleanup-tag</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดึง tag ใหม่ลงเครื่อง</p>
+      <pre class="run">git fetch --tags</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>fetch</code> = ดาวน์โหลดของใหม่จาก GitHub โดยไม่แตะไฟล์ในโฟลเดอร์, <code>--tags</code> = เอา tag ด้วย เปลี่ยนอะไร: เฉพาะใน <code>.git</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><pre><code> * [new tag]         lesson-08  -&gt; lesson-08</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่มี output:</b> มี tag ครบแล้ว ไปกล่องถัดไป</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดู tag ทุกบท</p>
+      <pre class="run">git tag</pre>
+      <div class="explain"><b>อธิบาย:</b> แสดง tag ในเครื่อง หนึ่งบทหนึ่ง tag เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud ก่อนบท 08)</summary><pre><code>lesson-00
+lesson-01
+...
+lesson-07</code></pre><p>หลัง fetch จะมี <code>lesson-08</code> ต่อท้าย</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่เห็น <code>lesson-08</code>:</b> รันกล่อง <code>git fetch --tags</code> ก่อน</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ย้อนดูไฟล์ทั้ง repo ตอนจบบท 07</p>
+      <pre class="run">git switch --detach lesson-07</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--detach</code> = ไปที่ commit ของ tag แบบ detached HEAD (แบบเดียวกับ submodule) ไม่สร้าง branch เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ย้อนไป (<code>notes\08-clone.md</code> หาย) · GitHub: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>HEAD is now at b850434 Merge pull request #19 from jjayna001z/claude/project-thread-e8o7g3</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>invalid reference: lesson-07</code>:</b> ยังไม่มี tag ในเครื่อง รัน <code>git fetch --tags</code></li><li><b>undo:</b> กล่องถัดไป</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับมาที่ปัจจุบัน</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> กลับ branch <code>main</code> ไฟล์บท 08 กลับมา เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>Switched to branch &#x27;main&#x27;
+Your branch is up to date with &#x27;origin/main&#x27;.</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ค้างอยู่ detached:</b> รัน <code>git status</code> ดูว่าอยู่ไหน</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บเวอร์ชันล่าสุดและ <code>/v/08/</code> (รันหลังติด tag)</p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> สั่ง workflow <code>pages</code> บน GitHub ให้ build จาก <code>main</code> ใส่ <code>-R</code> ไว้ใช้ได้จากทุกโฟลเดอร์ เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ภายในไม่กี่นาที · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>✓ Created workflow_dispatch event for pages.yml at main</code> (ตัวอย่าง) จากนั้นบอก Claude เพื่อปิด issue #20</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>HTTP 403</code>:</b> token ไม่มี scope <code>workflow</code> (บท 05)</li><li><b>เว็บยังเป็นของเก่า:</b> รอ 1-2 นาทีแล้วกด refresh</li></ul></details>
+    </div>
+
+    <h2 id="checklist">7. Checklist</h2>
+    <ul class="checklist" data-key="lesson-08">
+      <li data-id="clone">clone เสร็จ บรรทัดสุดท้ายเป็น <code>checked out 'a6d60eda...'</code> 📋</li>
+      <li data-id="status"><code>git status</code> บน <code>main</code> และ working tree clean</li>
+      <li data-id="substatus"><code>git submodule status</code> ขึ้นต้นด้วยช่องว่าง และมี <code>(v0.23.6)</code> 📋</li>
+      <li data-id="three">ดู <code>.gitmodules</code>, gitlink <code>160000</code> และไฟล์ <code>gitdir:</code> ครบ</li>
+      <li data-id="detached">submodule เป็น <code>HEAD detached at a6d60eda2a</code> 📋</li>
+      <li data-id="eol"><code>entrypoint.sh</code> และ <code>Dockerfile</code> เป็น <code>w/lf</code> 📋</li>
+      <li data-id="code">เปิด repo ใน VS Code</li>
+      <li data-id="quiz">ตอบ quiz ครบ</li>
+      <li data-id="merge">merge PR #21, <code>git pull</code>, ติด tag <code>lesson-08</code> และลอง <code>git switch --detach lesson-07</code></li>
+    </ul>
+
+    <h2 id="quiz">8. Quiz</h2>
+    <div class="quiz" data-answer="2">
+      <p class="q">1. repo แม่ (hermes-anatomy) เก็บอะไรของ hermes-agent ไว้ใน commit</p>
+      <ol><li>ไฟล์ทั้งหมดของ hermes-agent</li><li>ไฟล์ zip ของ hermes-agent</li><li>แค่ sha ของ commit ที่ปักหมุด (gitlink <code>160000</code>) ส่วน URL อยู่ใน <code>.gitmodules</code></li><li>ไม่เก็บอะไรเลย</li></ol>
+      <p class="why">กล่อง 9 แสดง <code>160000 commit a6d60eda...</code> ไฟล์จริงมาจากการ clone hermes-agent แยกต่างหาก</p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">2. clone โดยลืม <code>--recurse-submodules</code> แล้ว <code>git submodule status</code> ขึ้น <code>-a6d60eda...</code> ต้องทำอะไร</p>
+      <ol><li><code>git submodule update --init</code></li><li>ลบ repo แล้ว clone ใหม่เท่านั้น</li><li>copy ไฟล์ hermes-agent มาวางเอง</li><li><code>git pull</code></li></ol>
+      <p class="why"><code>-</code> = ยังไม่ init คำสั่งนี้คัด URL จาก <code>.gitmodules</code> แล้ว clone ให้ตรงหมุด (ผลจริงจาก cloud ในกล่อง 13)</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">3. <code>git -C upstream\hermes-agent status</code> ขึ้น <code>HEAD detached at a6d60eda2a</code> แปลว่าอะไร</p>
+      <ol><li>submodule เสีย ต้อง clone ใหม่</li><li>ปกติ: submodule ชี้ไปที่ commit ที่ปักหมุดตรง ๆ ไม่ได้อยู่บน branch</li><li>ต้อง <code>git switch main</code> ใน submodule</li><li>ยังไม่ได้ login GitHub</li></ol>
+      <p class="why">repo แม่สั่งให้ใช้ commit ไม่ใช่ branch จึงเป็น detached เสมอ ถ้าสลับ branch ใน submodule หมุดจะเพี้ยน (<code>+</code> ใน <code>git submodule status</code>)</p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">4. ทำไมใน image ของ Hermes ไม่มี <code>.git</code> แต่ยังรู้ได้ว่า build จาก commit ไหน</p>
+      <ol><li>image ดาวน์โหลด git ตอนเริ่ม</li><li>อ่านจาก <code>.gitmodules</code> ใน image</li><li>ถาม GitHub ทุกครั้ง</li><li><code>.dockerignore</code> ตัด <code>.git</code> ออก และ CI เขียน commit ไว้ใน <code>/opt/hermes/install-stamp.json</code></li></ol>
+      <p class="why"><code>.dockerignore:1-4</code> และ <code>Dockerfile:432-438</code> บท 20 จะเปิดไฟล์นี้ใน container เทียบกับหมุดของเรา</p>
+    </div>
+
+    <h2 id="open">9. คำถามค้าง</h2>
+    <ul>
+      <li>ยังไม่ยืนยัน: เวลาที่ใช้ clone บนเครื่องผู้เรียน (cloud ~2 นาที 45 วินาที) และขนาดบน D: (cloud ~1.9 GB)</li>
+      <li>ปิดแล้ว: clone บน Windows ผ่านโดย output ไม่มีขั้นขอ login (repo public) · การ push ครั้งแรกยังไม่เกิดในบทนี้</li>
+      <li>ปิดแล้ว: บน Windows git พิมพ์ <code>Cloning into 'D:/hermes-learn/hermes-anatomy/upstream/hermes-agent'...</code> (ใช้ <code>/</code>) และดาวน์โหลด submodule 1.50 GiB</li>
+      <li>ปิดแล้ว: <code>git submodule status</code>, detached HEAD และ <code>w/lf</code> บน Windows ตรงกับ cloud</li>
+      <li>ยังไม่ยืนยัน: <code>gh pr merge</code> ใน repo ที่ clone แล้วจะถามเรื่องลบ branch หรือไม่</li>
+    </ul>
+  </main>
+  <footer>บท 08 · อ้างอิงโค้ด <span data-upstream-label></span></footer>
+</body>
+</html>
