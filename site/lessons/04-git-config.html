@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 04: ตั้งค่า Git ครั้งแรกและ line ending · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main>
+    <p class="meta">Phase 0: เตรียมเครื่อง · บท 04 · anatomy: Windows host (Git) ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/11">issue #11</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/12">PR #12</a></p>
+    <h1>บท 04: ตั้งค่า Git ครั้งแรกและ line ending</h1>
+    <p class="lead">บทสั้น: บอก Git ว่าเราคือใคร (ชื่อและอีเมลที่ติดไปกับทุก commit) และตั้งเรื่อง line ending
+      (ตัวจบบรรทัด = อักขระที่มองไม่เห็นท้ายทุกบรรทัด) ให้ไฟล์ที่ส่งเข้า container เป็นแบบ Linux เสมอ ทำครั้งเดียวต่อเครื่อง ยังไม่ต้องมี repo</p>
+    <p><span class="badge untested">ยังไม่ได้ทดสอบบน Windows</span>
+      รันแล้วแปะ output ของกล่องที่มีป้าย 📋 กลับมาในแชต (ผล <code>git ls-files --eol</code> ใน data-flow เป็นผลจริงจาก cloud)</p>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p>คำสั่งทั้งหมดรันใน <b>Windows host</b> แต่ผลของมันไปโผล่ที่กรอบ <b>bind mount</b>: Git เป็นคนเขียนไฟล์ลง D: ตอน clone
+      และ container อ่านไฟล์เหล่านั้นแบบไบต์ต่อไบต์ ไม่มีใครแปลงตัวจบบรรทัดให้ระหว่างทาง</p>
+    <div class="anatomy" data-current="host"></div>
+    <div class="table-wrap"><table>
+      <tr><th>ชื่อ</th><th>อักขระ</th><th>ใครใช้</th><th>VS Code มุมขวาล่าง</th></tr>
+      <tr><td>LF (line feed)</td><td><code>\n</code> 1 ไบต์</td><td>Linux, macOS, ทุกอย่างใน container</td><td><code>LF</code></td></tr>
+      <tr><td>CRLF (carriage return + line feed)</td><td><code>\r\n</code> 2 ไบต์</td><td>Windows (Notepad, <code>.cmd</code>, <code>.bat</code>)</td><td><code>CRLF</code></td></tr>
+    </table></div>
+    <p><code>core.autocrlf</code> (ค่าตั้งว่า Git จะแปลงตัวจบบรรทัดตอนไหน) มี 3 ค่า บทนี้เลือก <code>input</code></p>
+    <div class="table-wrap"><table>
+      <tr><th>ค่า</th><th>ตอน git add / commit</th><th>ตอน checkout / clone</th><th>เหมาะกับ</th></tr>
+      <tr><td><code>true</code></td><td>CRLF → LF</td><td>LF → CRLF</td><td>งานที่ใช้แต่เครื่องมือ Windows</td></tr>
+      <tr><td><code>input</code></td><td>CRLF → LF</td><td>ไม่แปลง (ได้ LF)</td><td><b>บทเรียนนี้</b>: ไฟล์ต้องเข้า container</td></tr>
+      <tr><td><code>false</code></td><td>ไม่แปลง</td><td>ไม่แปลง</td><td>ถ้าทุก repo มี <code>.gitattributes</code> ครบ</td></tr>
+    </table></div>
+    <p><b>กฎ <code>eol=</code> ใน <code>.gitattributes</code> ของ repo ชนะ <code>core.autocrlf</code></b> สำหรับไฟล์ที่มันระบุ ทั้ง repo นี้และ upstream ระบุไว้แล้ว
+      (ส่วน <code>* text=auto</code> เปล่า ๆ คุมแค่ตอนเก็บเข้า repo ตอน checkout ยังขึ้นกับ <code>core.autocrlf</code>)
+      <code>input</code> จึงเป็นตาข่ายกันพลาดสำหรับไฟล์ที่ไม่มีใครระบุ <code>eol=</code></p>
+
+    <h2 id="flow">2. ข้อมูลวิ่งยังไง</h2>
+    <p>กด ▶ เล่น หรือ ถัดไป ▶ แล้วคลิกจุดสีส้มเพื่อดู payload ขั้นสุดท้ายคือสิ่งที่เกิดเมื่อไฟล์ <code>.sh</code> แบบ CRLF เข้าไปถึง container</p>
+    <div class="flow" data-src="flows/04-git-config.json"></div>
+
+    <h2 id="shape">3. รูปแบบข้อมูล: ค่าที่ตั้งในบทนี้</h2>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน Windows</th></tr>
+      <tr><td><code>user.name</code></td><td>string</td><td>ชื่อที่ติดใน commit</td><td><code>git config --global</code></td><td><code>git commit</code></td><td>Hermes มี git config ของตัวเอง (ยังไม่ยืนยัน path)</td><td><code>%USERPROFILE%\.gitconfig</code> ส่วน <code>[user]</code></td></tr>
+      <tr><td><code>user.email</code></td><td>string</td><td>อีเมลใน commit ใช้ noreply กันอีเมลจริงหลุด</td><td><code>git config --global</code></td><td><code>git commit</code>, GitHub จับคู่ commit กับบัญชี</td><td>ไม่เกี่ยว</td><td><code>%USERPROFILE%\.gitconfig</code> ส่วน <code>[user]</code></td></tr>
+      <tr><td><code>core.autocrlf</code></td><td><code>true</code> / <code>input</code> / <code>false</code></td><td>แปลงตัวจบบรรทัดตอน add / checkout</td><td><code>git config --global</code> (installer เขียนในไฟล์ system ด้วย)</td><td><code>git add</code>, <code>git checkout</code>, <code>git clone</code></td><td>ไม่เกี่ยว (container ใช้ไฟล์ตามที่อยู่บน D:)</td><td>global: <code>%USERPROFILE%\.gitconfig</code> · system: <code>C:\Program Files\Git\etc\gitconfig</code> (ยังไม่ยืนยัน)</td></tr>
+      <tr><td><code>.gitattributes</code></td><td>ไฟล์ข้อความใน repo</td><td>กฎ line ending ต่อชนิดไฟล์ ชนะ <code>core.autocrlf</code></td><td>คนเขียน repo</td><td><code>git add</code>, <code>git checkout</code></td><td><code>/repo/.gitattributes</code> (บท 09)</td><td><code>D:\hermes-learn\hermes-anatomy\.gitattributes</code> (บท 08)</td></tr>
+    </table></div>
+    <p>รูปร่าง <code>.gitconfig</code> หลังจบบท (ผลจริงจาก cloud ชื่อสมมติ):</p>
+    <pre><code>[user]
+	name = Somchai Learner
+	email = 12345678+somchai@users.noreply.github.com
+[core]
+	autocrlf = input</code></pre>
+
+    <h2 id="code">4. Code walkthrough</h2>
+    <ul>
+      <li><a class="code-ref" data-path=".gitattributes" data-line="7-13" data-expect="breaks `exec` in the">.gitattributes:7-13</a>
+        = upstream บังคับ <code>*.sh</code>, <code>Dockerfile</code>, <code>docker/entrypoint.sh</code> เป็น LF เพราะ "Windows checkout converts to CRLF and breaks <code>exec</code> in the container entrypoint with 'no such file or directory'"</li>
+      <li><a class="code-ref" data-path="docker/entrypoint.sh" data-line="1" data-expect="#!/bin/sh">docker/entrypoint.sh:1</a>
+        <code>#!/bin/sh</code> = บรรทัดที่พังถ้ามี CR ต่อท้าย (shell หาโปรแกรมชื่อ <code>/bin/sh\r</code> ไม่เจอ)</li>
+      <li><a class="code-ref" data-path=".gitattributes" data-line="16" data-expect="* text=auto">.gitattributes:16</a>
+        <code>* text=auto</code> (ไม่มี <code>eol=</code> จึงคุมแค่ตอนเก็บเข้า repo) และ <a class="code-ref" data-path=".gitattributes" data-line="18-24" data-expect="phantom diff">:18-24</a>
+        = ถ้าไม่บังคับ LF แก้ไฟล์จาก Windows ทีเดียวจะเป็น "phantom diff" (ทุกบรรทัดดูเหมือนถูกแก้)</li>
+      <li><a class="code-ref" data-path=".gitattributes" data-line="42" data-expect="*.ps1   text eol=crlf">.gitattributes:42</a>
+        <code>*.ps1 text eol=crlf</code> = ข้อยกเว้นเดียว ไฟล์ PowerShell ต้องเป็น CRLF</li>
+      <li><a class="code-ref" data-path="skills/autonomous-ai-agents/hermes-agent/references/windows-quirks.md" data-line="58-60" data-expect="LF will be replaced by CRLF">windows-quirks.md:58-60</a>
+        = คำเตือน <code>LF will be replaced by CRLF</code> ไม่อันตราย เพราะ <code>.gitattributes</code> คุมไว้ และห้ามให้ editor แปลงไฟล์เป็น CRLF เอง</li>
+      <li><a class="code-ref" data-path="skills/software-development/github/references/auth.md" data-line="83-84" data-expect="git config --global user.name">auth.md:83-84</a>
+        = skill GitHub ของ Hermes ก็ตั้งตัวตนด้วย <code>git config --global user.name</code> / <code>user.email</code> แบบเดียวกับบทนี้</li>
+      <li><a class="code-ref" data-repo="self" data-path=".gitattributes" data-line="2" data-expect="* text=auto eol=lf">.gitattributes:2</a> ของ repo นี้
+        = ทุกไฟล์ข้อความเป็น LF ยกเว้น <code>.cmd</code>/<code>.bat</code> (<a class="code-ref" data-repo="self" data-path=".gitattributes" data-line="3-4" data-expect="*.cmd text eol=crlf">:3-4</a>)</li>
+    </ul>
+
+    <h2 id="handson">5. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) · รันที่โฟลเดอร์ไหนก็ได้ เพราะ <code>--global</code> เขียนลงไฟล์ในโฟลเดอร์ผู้ใช้เสมอ · ต้องทำบท 03 แล้ว</p>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ทุก commit จากเครื่องนี้มีชื่อคุณ</p>
+      <pre class="run">git config --global user.name "Your Name"</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>git config</code> = อ่าน/เขียนค่าตั้งของ Git, <code>--global</code> = ระดับผู้ใช้ (<code>%USERPROFILE%\.gitconfig</code>) ใช้กับทุก repo,
+        <code>user.name</code> = ส่วน <code>[user]</code> ช่อง <code>name</code>, <code>"Your Name"</code> = แทนด้วยชื่อคุณ <b>ต้องมี <code>"..."</code> เพราะมีช่องว่าง</b> (CMD ไม่รู้จัก <code>'...'</code>)
+        แนะนำชื่อภาษาอังกฤษ เพราะ CMD บางเครื่องแสดงภาษาไทยเพี้ยน เปลี่ยนอะไร: สร้าง/แก้ <code>.gitconfig</code> บนเครื่อง ไม่เปลี่ยนอะไรบน GitHub</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความ ขึ้น prompt ใหม่ (Git เงียบเมื่อสำเร็จ)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>'git' is not recognized ...</code>:</b> ยังไม่ได้ทำบท 03 หรือใช้หน้าต่างเก่า</li><li><b>ลืม <code>"..."</code>:</b> ไม่มี error แต่ได้ชื่อแค่คำแรก (ทดลองใน cloud: ได้ <code>name = Your</code>) เช็กในกล่อง 📋 แล้วรันใหม่</li><li><b>พิมพ์ชื่อผิด:</b> รันใหม่ ค่าใหม่ทับค่าเก่า</li><li><b>ย้อนกลับ:</b> <code>git config --global --unset user.name</code></li></ul></details>
+    </div>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้ (คัดลอกอีเมลจาก https://github.com/settings/emails ก่อน)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ GitHub จับคู่ commit กับบัญชีคุณ โดยไม่เปิดเผยอีเมลจริง</p>
+      <pre class="run">git config --global user.email "12345678+yourlogin@users.noreply.github.com"</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>user.email</code> = อีเมลที่ติดในทุก commit <b>ใครเห็น commit ก็เห็นอีเมลนี้</b> จึงใช้แบบ noreply
+        ที่ <a href="https://github.com/settings/emails">github.com/settings/emails</a> หัวข้อ "Keep my email addresses private" มีอีเมลรูปแบบ <code>ตัวเลข+ชื่อบัญชี@users.noreply.github.com</code>
+        ตัวเลขคือ id บัญชี ทำให้จับคู่ได้แม้เปลี่ยนชื่อบัญชี แทนทั้งก้อนด้วยของคุณ เปลี่ยนอะไร: แก้ <code>.gitconfig</code> บนเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความ</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ใส่อีเมลจริงไปแล้ว:</b> ยังไม่ได้ commit ก็รันใหม่ด้วย noreply ทับได้เลย</li><li><b>push ไม่ผ่าน <code>GH007: Your push would publish a private email address</code>:</b> เปิด "Block command line pushes that expose my email" ไว้แต่ใช้อีเมลจริง แก้เป็น noreply</li><li><b>ย้อนกลับ:</b> <code>git config --global --unset user.email</code></li></ul></details>
+    </div>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไม่ให้ Git สร้างไฟล์ CRLF ที่ไปพังใน container</p>
+      <pre class="run">git config --global core.autocrlf input</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>core.autocrlf</code> = ส่วน <code>[core]</code>, <code>input</code> = ตอน commit แปลง CRLF → LF ตอน checkout ไม่แปลง
+        ค่านี้ในระดับ global ทับค่าที่ installer อาจตั้งไว้ในระดับ system (ยังไม่ยืนยัน ดูในกล่องถัดไป)
+        เปลี่ยนอะไร: แก้ <code>.gitconfig</code> มีผลกับ clone / checkout ครั้งต่อไป ไฟล์ที่มีอยู่แล้วไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความ</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>พิมพ์ผิด เช่น <code>inputs</code>:</b> ตอนตั้งไม่มี error แต่คำสั่ง git ถัดไปใน repo จะพังด้วย <code>fatal: bad boolean config value 'inputs' for 'core.autocrlf'</code> (ผลจริงใน cloud) รันใหม่ให้ถูก</li><li><b>ย้อนกลับ:</b> <code>git config --global --unset core.autocrlf</code> (กลับไปใช้ค่าระดับ system)</li></ul></details>
+    </div>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้ (แนะนำ D:\hermes-learn ซึ่งยังไม่ใช่ repo)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า Git อ่านค่าจากไฟล์ไหนบ้าง และค่าไหนทับค่าไหน <span class="badge">📋 แปะ output กลับมา</span></p>
+      <pre class="run">git config --list --show-origin</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--list</code> = ทุกค่าจากทุกระดับ (ไม่ใส่ <code>--global</code> จึงเห็นครบ: system → global → local),
+        <code>--show-origin</code> = บอกไฟล์ต้นทางหน้าทุกบรรทัด key เดียวกันโผล่หลายบรรทัดได้ <b>บรรทัดล่างสุดคือค่าที่ใช้จริง</b> เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>file:C:/Program Files/Git/etc/gitconfig       diff.astextplain.textconv=astextplain
+file:C:/Program Files/Git/etc/gitconfig       core.autocrlf=true
+...
+file:C:/Users/&lt;ชื่อคุณ&gt;/.gitconfig     user.name=Your Name
+file:C:/Users/&lt;ชื่อคุณ&gt;/.gitconfig     user.email=12345678+yourlogin@users.noreply.github.com
+file:C:/Users/&lt;ชื่อคุณ&gt;/.gitconfig     core.autocrlf=input</code></pre><p>(ตัวอย่าง ยังไม่ยืนยัน) Git แสดง path ด้วย <code>/</code> แม้บน Windows ถ้ามี <code>core.autocrlf=true</code> จาก system ด้านบน ค่า <code>input</code> ด้านล่างชนะ
+        เช็กค่าที่ใช้จริงด้วย <code>git config core.autocrlf</code> ต้องได้ <code>input</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ขึ้น <code>:</code> ด้านล่างแล้วค้าง:</b> Git เปิดตัวแบ่งหน้า (pager) กด <code>q</code> เพื่อออก</li><li><b>ไม่เห็นบรรทัด <code>.gitconfig</code>:</b> กล่องก่อนหน้าไม่สำเร็จ หรือลืม <code>--global</code></li><li><b>เห็นบรรทัด <code>file:.git/config</code>:</b> อยู่ใน repo ใดสักอัน ไม่ผิด แต่ <code>cd /d D:\hermes-learn</code> แล้วรันใหม่จะอ่านง่ายกว่า</li></ul></details>
+    </div>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าค่าตั้งของ Git เป็นไฟล์ข้อความธรรมดา (แบบเดียวกับ config ของ Hermes ในบทหลัง) <span class="badge">📋 แปะ output กลับมา</span></p>
+      <pre class="run">type "%USERPROFILE%\.gitconfig"</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>type</code> = พิมพ์เนื้อไฟล์ออกจอ, <code>%USERPROFILE%</code> = โฟลเดอร์ผู้ใช้ เช่น <code>C:\Users\&lt;ชื่อคุณ&gt;</code> (CMD แทนค่าให้แม้อยู่ใน <code>"..."</code>),
+        <code>.gitconfig</code> = ชื่อไฟล์ขึ้นต้นด้วยจุด, <code>"..."</code> = กันชื่อผู้ใช้ที่มีช่องว่าง เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>[user]
+	name = Your Name
+	email = 12345678+yourlogin@users.noreply.github.com
+[core]
+	autocrlf = input</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>The system cannot find the file specified.</code>:</b> ยังไม่มีไฟล์ (กล่องแรก ๆ ไม่สำเร็จ) หรือลืมจุดหน้า <code>gitconfig</code></li></ul></details>
+    </div>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เปิดไฟล์เดียวกันใน VS Code และดูว่าไฟล์นี้เป็น LF หรือ CRLF</p>
+      <pre class="run">code "%USERPROFILE%\.gitconfig"</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิดไฟล์ใน VS Code (ติดตั้งบท 03) ดูมุมขวาล่างจะเห็น <code>LF</code> หรือ <code>CRLF</code> ของไฟล์นี้ เปลี่ยนอะไร: ไม่เปลี่ยน ถ้าไม่กด Save</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บ <code>.gitconfig</code> เนื้อหาเหมือนกล่องก่อนหน้า (ไฟล์นี้ Git ใช้ได้ทั้ง LF และ CRLF)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>เผลอแก้จนพัง:</b> Git จะขึ้น <code>fatal: bad config line N in file C:/Users/.../.gitconfig</code> แก้บรรทัดนั้น หรือลบไฟล์แล้วทำกล่องแรก ๆ ใหม่</li></ul></details>
+    </div>
+
+    <h2 id="github">6. ขั้นตอน GitHub ท้ายบท</h2>
+    <p><code>gh</code> ยังไม่ login (บท 05) จึงยังทำในเบราว์เซอร์ ทุกกล่องไม่เปลี่ยนอะไรบนเครื่อง</p>
+    <div class="cmd" data-shell="browser" data-cwd="https://github.com/jjayna001z/hermes-anatomy/pull/12" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูไฟล์ที่เปลี่ยน และ check <code>pages / build</code> ผ่าน แล้ว merge</p>
+      <ol class="run">
+        <li>เปิด <a href="https://github.com/jjayna001z/hermes-anatomy/pull/12">PR #12</a> แท็บ <b>Files changed</b> แล้วกลับแท็บ <b>Conversation</b> ดู ✓ <b>pages / build</b></li>
+        <li>▾ ข้างปุ่มเขียว → <b>Create a merge commit</b> → <b>Merge pull request</b> → <b>Confirm merge</b></li>
+      </ol>
+      <div class="explain"><b>อธิบาย:</b> บน GitHub: <code>main</code> ได้งานบทนี้ และ workflow <code>pages</code> deploy เว็บล่าสุด</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ป้ายสีม่วง <b>Merged</b></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>✗ สีแดง:</b> แปะบรรทัด <code>ผิด:</code> จาก Details กลับมา ห้าม merge</li><li><b>undo:</b> ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="browser" data-cwd="https://github.com/jjayna001z/hermes-anatomy/releases/new" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ติด tag <code>lesson-04</code> ที่ commit ล่าสุดของ <code>main</code> (Claude สร้าง tag จาก cloud ไม่ได้)</p>
+      <ol class="run">
+        <li><b>Choose a tag</b> พิมพ์ <code>lesson-04</code> → <b>Create new tag: lesson-04 on publish</b></li>
+        <li><b>Target</b> = <code>main</code>, title <code>บท 04: ตั้งค่า Git ครั้งแรกและ line ending</code> → <b>Publish release</b></li>
+      </ol>
+      <div class="explain"><b>อธิบาย:</b> บน GitHub: เกิด tag <code>lesson-04</code> และหน้า release</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>หน้า <a href="https://github.com/jjayna001z/hermes-anatomy/tags">tags</a> มี <code>lesson-04</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>Tag already exists:</b> มีแล้ว ไม่ต้องทำซ้ำ</li><li><b>ติดผิด commit:</b> ลบ release และ tag แล้วทำใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="browser" data-cwd="https://github.com/jjayna001z/hermes-anatomy/actions/workflows/pages.yml" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> build snapshot <code>/v/04/</code> (ทำ<b>หลัง</b>ติด tag แล้วเท่านั้น)</p>
+      <ol class="run"><li><b>Run workflow</b> → branch <code>main</code> → <b>Run workflow</b> แล้วบอก Claude ให้ปิด issue #11</li></ol>
+      <div class="explain"><b>อธิบาย:</b> workflow มองหา tag ตอนเริ่มรัน รอบอัตโนมัติหลัง merge เริ่มก่อน tag มีอยู่ จึงต้องรันเองอีกรอบ</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>https://jjayna001z.github.io/hermes-anatomy/v/04/</code> เปิดได้ และ log มีบรรทัด <code>tag ที่พบ: 00 01 02 03 04</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>/v/04/</code> 404:</b> รันก่อนมี tag ให้รันอีกรอบ</li></ul></details>
+    </div>
+
+    <h2 id="checklist">7. Checklist</h2>
+    <ul class="checklist" data-key="lesson-04">
+      <li data-id="name">ตั้ง <code>user.name</code> (มี <code>"..."</code>)</li>
+      <li data-id="email">ตั้ง <code>user.email</code> เป็น noreply</li>
+      <li data-id="autocrlf">ตั้ง <code>core.autocrlf input</code></li>
+      <li data-id="origin"><code>git config --list --show-origin</code> และแปะ output กลับมา 📋</li>
+      <li data-id="type"><code>type "%USERPROFILE%\.gitconfig"</code> และแปะ output กลับมา 📋</li>
+      <li data-id="flow">เล่น data-flow จนจบ</li>
+      <li data-id="quiz">ตอบ quiz ครบ</li>
+      <li data-id="merge">merge PR #12, ติด tag <code>lesson-04</code> แล้วรัน workflow pages</li>
+    </ul>
+
+    <h2 id="quiz">8. Quiz</h2>
+    <div class="quiz" data-answer="2">
+      <p class="q">1. ไฟล์ <code>entrypoint.sh</code> ที่เป็น CRLF ถูก mount เข้า container แล้วรันไม่ได้ ขึ้นว่าหาไฟล์ไม่เจอ ทั้งที่ <code>/bin/sh</code> มีอยู่ เพราะอะไร</p>
+      <ol><li>container ไม่มี shell</li><li>Docker Desktop แปลงไฟล์ผิด</li><li>บรรทัดแรกกลายเป็น <code>#!/bin/sh\r</code> shell จึงหาโปรแกรมชื่อ <code>/bin/sh\r</code> ซึ่งไม่มีอยู่จริง</li><li>ต้อง <code>chmod +x</code> ก่อน</li></ol>
+      <p class="why">bind mount ส่งไบต์ตรง ๆ ไม่แปลงอะไร upstream กันไว้ที่ <code>.gitattributes:7-13</code> ด้วย <code>*.sh text eol=lf</code></p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">2. ตั้ง <code>core.autocrlf true</code> ไว้ แล้ว clone repo hermes-anatomy ไฟล์ <code>compose.yaml</code> บนเครื่องจะเป็นแบบไหน</p>
+      <ol><li>CRLF เพราะ autocrlf=true</li><li>LF เพราะ <code>.gitattributes</code> ของ repo (<code>* text=auto eol=lf</code>) ชนะ autocrlf</li><li>ผสมกัน</li><li>clone ไม่ได้</li></ol>
+      <p class="why">ผลจริงใน cloud: <code>i/lf w/lf attr/text=auto eol=lf compose.yaml</code> แม้ autocrlf=true</p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">3. <code>git config --list --show-origin</code> มี <code>core.autocrlf=true</code> จากไฟล์ system และ <code>core.autocrlf=input</code> จาก <code>.gitconfig</code> ค่าไหนถูกใช้</p>
+      <ol><li><code>input</code> เพราะระดับ global อยู่หลัง system จึงทับ</li><li><code>true</code> เพราะ system สำคัญกว่า</li><li>Git error เพราะค่าชนกัน</li><li>ขึ้นกับว่าเปิด CMD แบบ admin ไหม</li></ol>
+      <p class="why">ลำดับคือ system → global → local ตัวหลังทับตัวหน้า เช็กค่าที่ใช้จริงด้วย <code>git config core.autocrlf</code></p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">4. ทำไมใช้อีเมล <code>...@users.noreply.github.com</code> แทนอีเมลจริง</p>
+      <ol><li>เพราะ Git บังคับ</li><li>เพราะอีเมลจริง push ไม่ได้เสมอ</li><li>เพราะ Docker ต้องใช้</li><li>เพราะอีเมลติดไปกับทุก commit ใครเห็น commit ก็เห็นอีเมล noreply ทำให้ GitHub จับคู่บัญชีได้โดยไม่เปิดเผยอีเมลจริง</li></ol>
+      <p class="why">อีเมลอยู่ในบรรทัด author ของทุก commit ถาวร แก้ทีหลังต้องเขียนประวัติใหม่ซึ่งยุ่งมาก</p>
+    </div>
+
+    <h2 id="open">9. คำถามค้าง</h2>
+    <ul>
+      <li>ขอ output ของ <code>git config --list --show-origin</code> และ <code>type "%USERPROFILE%\.gitconfig"</code> (กล่อง 📋) เพื่อยืนยันค่า <code>core.autocrlf</code> ที่ installer ตั้งไว้ใน system และ path จริง</li>
+      <li>ผลตอนลืม <code>"..."</code> และตอนพิมพ์ค่า autocrlf ผิด ยืนยันใน cloud (Linux) แล้ว บน Windows ยังไม่ยืนยัน</li>
+    </ul>
+  </main>
+  <footer>บท 04 · อ้างอิงโค้ด <span data-upstream-label></span></footer>
+</body>
+</html>

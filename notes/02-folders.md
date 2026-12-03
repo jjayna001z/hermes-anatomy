@@ -7,7 +7,7 @@
 บทสั้น: สร้างโฟลเดอร์ 3 ตัวที่ทุกบทหลังจากนี้ใช้ แล้วรู้ว่าแต่ละตัวจะไปจับคู่กับอะไรใน Docker
 ส่วน `hermes-anatomy` **ยังไม่สร้าง** เพราะ `git clone` ในบท 08 เป็นคนสร้างเอง
 
-> คำสั่งในบทนี้ **ยังไม่ได้ทดสอบบน Windows** รันแล้วแปะ output ของขั้นที่มี 📋 กลับมา
+> **ยืนยันบน Windows แล้ว (ขั้นที่ 1-4):** ผู้เรียนรันบนเครื่องจริงแล้ว output ของขั้นที่ 4 ตรงกับบท (บันทึกใน CHANGELOG หัวข้อ lesson-04)
 
 ## 1. โครงที่ได้หลังจบบท
 
@@ -65,7 +65,7 @@ D:\hermes-learn\
 
 ## 5. ขั้นตอนบนเครื่องผู้เรียน
 
-ทุกขั้น: **ยังไม่ได้ทดสอบบน Windows** · ใช้ CMD (Win+R → `cmd`) ไม่ต้อง Run as administrator
+ขั้นที่ 1-4: **ยืนยันบน Windows แล้ว** · ขั้นที่ 5-6: ยังไม่ได้ทดสอบบน Windows · ใช้ CMD (Win+R → `cmd`) ไม่ต้อง Run as administrator
 
 #### ขั้นที่ 1: สร้าง `D:\hermes-learn`
 
@@ -120,24 +120,26 @@ D:\hermes-learn\
    ```cmd
    dir
    ```
-4. **อธิบาย:** `dir` ไม่ใส่ path = ดู current directory · `<DIR>` = โฟลเดอร์ · `.` = โฟลเดอร์นี้, `..` = โฟลเดอร์แม่ · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:**
+4. **อธิบาย:** `dir` ไม่ใส่ path = ดู current directory · `<DIR>` = โฟลเดอร์ · `.` = โฟลเดอร์นี้, `..` = โฟลเดอร์แม่ (อาจไม่มีบางไดรฟ์ ดูข้างล่าง) · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น (ผลจริงจากเครื่องผู้เรียน):**
    ```text
-    Volume in drive D is Data
-    Volume Serial Number is 1A2B-3C4D
+    Volume in drive D is New Volume
+    Volume Serial Number is 6C72-C1E2
 
     Directory of D:\hermes-learn
 
-   12/03/2026  11:20 AM   <DIR>          .
-   12/03/2026  11:20 AM   <DIR>          ..
-   12/03/2026  11:20 AM   <DIR>          docker-disk
-   12/03/2026  11:20 AM   <DIR>          hermes-data
-   12/03/2026  11:20 AM   <DIR>          hermes-docker
+   12/03/26  11:38 AM    <DIR>          .
+   12/03/26  11:38 AM    <DIR>          docker-disk
+   12/03/26  11:38 AM    <DIR>          hermes-data
+   12/03/26  11:38 AM    <DIR>          hermes-docker
                   0 File(s)              0 bytes
-                  5 Dir(s)  412,345,678,912 bytes free
+                  4 Dir(s)  305,603,203,072 bytes free
    ```
    ต้องเห็น `docker-disk`, `hermes-data`, `hermes-docker` ครบ ไม่มี `hermes-anatomy`
-   (`5 Dir(s)` นับ `.` และ `..` ด้วย ถ้าไดรฟ์ไม่มีชื่อ บรรทัดแรกจะเป็น `Volume in drive D has no label.`)
+   ส่วนที่ต่างได้ตามเครื่อง: ชื่อไดรฟ์ (`New Volume`), serial, รูปแบบวันที่ (ปี 2 หลัก `12/03/26` หรือ 4 หลัก), ที่ว่าง
+   ถ้าไดรฟ์ไม่มีชื่อ บรรทัดแรกจะเป็น `Volume in drive D has no label.`
+   บนเครื่องผู้เรียน **ไม่มีแถว `..`** จึงนับได้ `4 Dir(s)` (`.` + 3 โฟลเดอร์) บางเครื่องจะมีแถว `..` และได้ `5 Dir(s)` ทั้งสองแบบถูก
+   สาเหตุที่ไม่มี `..` ยังไม่ยืนยัน (อาจเกี่ยวกับชนิด filesystem ของไดรฟ์ เช่น exFAT)
 6. **ถ้า error:** มีโฟลเดอร์เกินหรือชื่อผิด = แก้ตามขั้นที่ 3 · ถ้ามี `hermes-anatomy` อยู่แล้วและว่าง ลบด้วย `rmdir hermes-anatomy` ได้ (บท 08 จะ clone ลงโฟลเดอร์ที่มีไฟล์อยู่ไม่ได้)
 
 #### ขั้นที่ 5: เปิดดูใน File Explorer
@@ -149,7 +151,7 @@ D:\hermes-learn\
    explorer .
    ```
 4. **อธิบาย:** `explorer` = File Explorer · `.` = current directory (ต้องเว้นวรรคก่อน `.`) · เปลี่ยนอะไร: ไม่เปลี่ยน แค่เปิดหน้าต่าง
-5. **ผลที่ควรเห็น:** หน้าต่าง File Explorer เปิดที่ `D:\hermes-learn` มี 3 โฟลเดอร์ แถบที่อยู่ด้านบนแสดง `This PC > Data (D:) > hermes-learn` (ชื่อไดรฟ์ของคุณอาจต่าง)
+5. **ผลที่ควรเห็น:** หน้าต่าง File Explorer เปิดที่ `D:\hermes-learn` มี 3 โฟลเดอร์ แถบที่อยู่ด้านบนแสดง `This PC > New Volume (D:) > hermes-learn` (ชื่อไดรฟ์ตามเครื่องผู้เรียน ของคุณอาจต่าง)
 6. **ถ้า error:** เปิดไปที่ Home หรือ Documents = ลืม `.` หรือไม่ได้เว้นวรรค · หน้าต่างไปโผล่ข้างหลัง = ดูที่ taskbar
 
 #### ขั้นที่ 6 (ทางเลือก): ย้อนกลับทั้งหมด
@@ -175,11 +177,12 @@ D:\hermes-learn\
 
 ## 7. คำถามค้าง
 
-- ขอ output ของขั้นที่ 4 (`dir`) เพื่อยืนยันโครงบนเครื่องจริง
+- ปิดแล้ว: ผู้เรียนรันขั้นที่ 4 (`dir`) บน Windows แล้ว โครงถูกต้อง (ต่างแค่ชื่อไดรฟ์ รูปแบบวันที่ และไม่มีแถว `..`)
+- เปิดใหม่: ทำไม `D:\hermes-learn` ไม่มีแถว `..` ยังไม่ยืนยัน (อาจเป็น filesystem ของไดรฟ์ D: จะเช็กก่อนบท 07)
 
 ## 8. Definition of Done
 
 - [x] `notes/02-folders.md`, หน้า `lessons/02-folders.html`, flow 1 ชุด
 - [x] `docker compose run --rm check` ผ่าน (ทดสอบใน cloud)
-- [ ] ผู้เรียนรันขั้นที่ 1-5 บน Windows และแปะ output ขั้นที่ 4
-- [ ] ผู้เรียน merge PR, ติด tag `lesson-02`, `/v/02/` เปิดได้, ปิด issue #7
+- [x] ผู้เรียนรันขั้นที่ 1-4 บน Windows และแปะ output ขั้นที่ 4
+- [x] ผู้เรียน merge PR, ติด tag `lesson-02`
