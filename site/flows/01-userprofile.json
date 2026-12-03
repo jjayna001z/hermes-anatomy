@@ -1,0 +1,98 @@
+{
+  "title": "USERPROFILE เดินทางจาก Windows ไปถึง container",
+  "intro": "ตัวแปรเดียวกันถูกเขียนสามแบบ: %USERPROFILE% (CMD), $env:USERPROFILE (PowerShell), ${USERPROFILE} (docker compose) ขั้นที่ 3-5 เป็นของจริง (ไฟล์ upstream และผลรัน docker compose config ใน cloud)",
+  "nodes": [
+    {
+      "id": "win",
+      "label": "Windows (login)",
+      "zone": "host"
+    },
+    {
+      "id": "cmd",
+      "label": "cmd.exe",
+      "zone": "host"
+    },
+    {
+      "id": "ps",
+      "label": "powershell.exe",
+      "zone": "host"
+    },
+    {
+      "id": "compose",
+      "label": "docker compose",
+      "zone": "host"
+    },
+    {
+      "id": "vm",
+      "label": "Docker Engine",
+      "zone": "vm"
+    },
+    {
+      "id": "ctr",
+      "label": "/opt/data",
+      "zone": "container"
+    }
+  ],
+  "steps": [
+    {
+      "from": "win",
+      "to": "cmd",
+      "label": "หน้าต่างใหม่ได้สำเนาตัวแปร",
+      "explain": "ตอน login Windows ตั้ง <code>USERPROFILE</code> ไว้ ทุกโปรแกรมที่เปิดใหม่ได้สำเนาไป CMD อ่านด้วย <code>%USERPROFILE%</code>",
+      "payload": {
+        "title": "[CMD] echo %USERPROFILE% (ตัวอย่าง · ยังไม่ได้ทดสอบบน Windows)",
+        "body": "C:\\Users\\student"
+      }
+    },
+    {
+      "from": "win",
+      "to": "ps",
+      "label": "PowerShell ได้สำเนาเหมือนกัน",
+      "explain": "PowerShell อ่านค่าเดียวกันด้วย <code>$env:USERPROFILE</code> ส่วน <code>%USERPROFILE%</code> เป็นแค่ตัวอักษรธรรมดา",
+      "payload": {
+        "title": "[PowerShell] $env:USERPROFILE และ echo %USERPROFILE% (ตัวอย่าง · ยังไม่ได้ทดสอบบน Windows)",
+        "body": "PS D:\\practice-01> $env:USERPROFILE\nC:\\Users\\student\nPS D:\\practice-01> echo %USERPROFILE%\n%USERPROFILE%"
+      }
+    },
+    {
+      "from": "cmd",
+      "to": "compose",
+      "label": "(บท 20) รัน docker compose จาก CMD",
+      "explain": "โปรแกรมที่ถูกเรียกจาก CMD ได้สำเนาตัวแปรของหน้าต่างนั้นต่อไปอีกทอด <code>docker compose</code> จึงเห็น <code>USERPROFILE</code> ด้วย",
+      "payload": {
+        "title": "ไฟล์ docker-compose.windows.yml:18 ของ upstream",
+        "body": "    volumes:\n      - ${USERPROFILE}/.hermes:/opt/data"
+      }
+    },
+    {
+      "from": "compose",
+      "to": "compose",
+      "label": "compose แทนค่า ${USERPROFILE}",
+      "explain": "compose แทนค่าเองโดยไม่สน shell ที่เรียก ผลจริงจาก <code>docker compose -f docker-compose.windows.yml config</code> (ตั้ง USERPROFILE เป็น <code>C:\\Users\\student</code>)",
+      "payload": {
+        "title": "docker compose config (ผลจริงใน cloud)",
+        "body": "    volumes:\n      - type: bind\n        source: C:\\Users\\student/.hermes\n        target: /opt/data\n        bind: {}"
+      }
+    },
+    {
+      "from": "compose",
+      "to": "vm",
+      "label": "ถ้าไม่มีตัวแปรนี้ ได้ path เพี้ยน",
+      "explain": "compose เตือนแล้วใช้ค่าว่างแทน กลายเป็น <code>/.hermes</code> นี่คือเหตุผลที่ <code>compose.yaml</code> ของเราในบท 20 จะเขียน path <code>D:\\hermes-learn\\hermes-data</code> ตรง ๆ ไม่พึ่งตัวแปรนี้",
+      "payload": {
+        "title": "docker compose config เมื่อไม่มี USERPROFILE (ผลจริงใน cloud)",
+        "body": "level=warning msg=\"The \\\"USERPROFILE\\\" variable is not set. Defaulting to a blank string.\"\n...\n        source: /.hermes\n        target: /opt/data"
+      }
+    },
+    {
+      "from": "vm",
+      "to": "ctr",
+      "label": "Docker Engine จับคู่โฟลเดอร์เข้า container",
+      "explain": "bind mount ทำให้โฟลเดอร์บน Windows กับ <code>/opt/data</code> ใน container เป็นที่เดียวกัน (<code>Dockerfile:503</code> ตั้ง <code>HERMES_HOME=/opt/data</code>) ลงมือจริงในบท 13 และ 20",
+      "payload": {
+        "title": "ผลลัพธ์",
+        "body": "C:\\Users\\student\\.hermes   (Windows)\n        ⇅ bind mount\n/opt/data                  (container hermes)"
+      }
+    }
+  ]
+}

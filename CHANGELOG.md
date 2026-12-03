@@ -2,6 +2,17 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-01: เปิด CMD และ PowerShell (2026-12-03)
+
+issue #5 · PR #6
+
+- หน้าบท `site/lessons/01-open-cmd.html` และ `notes/01-open-cmd.md`: 22 ขั้น (25 กล่องบนเว็บ) ครบ 6 ส่วน (CMD: `ver`, `cd`, `cd /d`, `dir`, `mkdir`, `rmdir`, `cls`, `exit`; PowerShell: `$PSVersionTable`, `cd`, `ls`, `$env:USERPROFILE`; ต่อบรรทัด `^` กับ backtick; path ที่มีช่องว่าง; ลบโฟลเดอร์ฝึกแบบปลอดภัย)
+- data-flow `site/flows/01-dir.json` (พิมพ์ `dir` แล้วเกิดอะไรขึ้น) และ `site/flows/01-userprofile.json` (`USERPROFILE` จาก Windows ถึง `docker-compose.windows.yml:18`) ขั้น compose เป็นผลจริงจาก `docker compose config`
+- ตาราง data shape ของสถานะหน้าต่างคำสั่ง (current directory, `PROMPT`, `USERPROFILE`, `PATH`, `ERRORLEVEL`), ตารางเทียบ CMD กับ PowerShell, checklist, quiz 5 ข้อ
+- ขั้นตอนท้ายบทเพิ่มการติด tag `lesson-NN` ผ่านหน้า Releases (cloud push tag ไม่ได้)
+- `lessons.json`: บท 01 เป็น done
+- ทุกคำสั่งยังไม่ได้ทดสอบบน Windows
+
 ## lesson-00: วางโครงเว็บบทเรียน (2026-12-03)
 
 issue #3 · PR #4
