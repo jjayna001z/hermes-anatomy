@@ -1,0 +1,108 @@
+{
+  "title": "docker compose up -d แล้วเปิด http://127.0.0.1:8080/: จาก CMD ถึงไฟล์บน D: และกลับมาที่เบราว์เซอร์",
+  "intro": "payload ทั้งหมดเป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux วันที่ 2026-12-03) path จึงเป็น /home/user/hermes-anatomy บน Windows จะเป็น D:\\hermes-learn\\hermes-anatomy และ mount เป็น 9p (ผลจริงจากบท 07) ยังไม่ได้ทดสอบบน Windows",
+  "nodes": [
+    { "id": "cmd", "label": "CMD (ในโฟลเดอร์ repo)", "zone": "host" },
+    { "id": "compose", "label": "docker compose + compose.yaml", "zone": "host" },
+    { "id": "engine", "label": "Docker Engine", "zone": "vm" },
+    { "id": "web", "label": "hermes-anatomy-web-1 (node serve.mjs)", "zone": "container" },
+    { "id": "mount", "label": "./ ↔ /repo (ro)", "zone": "volume" },
+    { "id": "files", "label": "D:\\hermes-learn\\hermes-anatomy\\site", "zone": "host" },
+    { "id": "port", "label": "port 127.0.0.1:8080", "zone": "vm" },
+    { "id": "browser", "label": "เบราว์เซอร์", "zone": "host" }
+  ],
+  "steps": [
+    {
+      "from": "cmd",
+      "to": "compose",
+      "label": "อ่าน compose.yaml และแทนค่า",
+      "explain": "<code>docker compose up -d</code> อ่าน <code>compose.yaml</code> ในโฟลเดอร์ปัจจุบัน ขยาย anchor <code>&lt;&lt;: *node</code> แปลง <code>./</code> เป็น path เต็ม และแทน <code>${WEB_PORT:-8080}</code> (ไม่ได้ตั้ง WEB_PORT จึงได้ 8080) service <code>check</code>/<code>build</code> อยู่ใน profile <code>tools</code> จึงถูกข้าม ดูผลนี้ได้ด้วย <code>docker compose config</code>",
+      "payload": {
+        "title": "docker compose config (ผลจริงจาก cloud ตัดบางส่วน)",
+        "body": "name: hermes-anatomy\nservices:\n  web:\n    command: [node, scripts/serve.mjs]\n    image: node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a\n    volumes:\n      - type: bind\n        source: /home/user/hermes-anatomy\n        target: /repo\n        read_only: true\n    working_dir: /repo\n    ports:\n      - host_ip: 127.0.0.1\n        target: 8080\n        published: \"8080\"\n        protocol: tcp"
+      }
+    },
+    {
+      "from": "compose",
+      "to": "engine",
+      "label": "สั่ง engine สร้าง network + container",
+      "explain": "compose ส่งคำสั่งไปที่ Docker Engine ที่อยู่ใน WSL2 VM ของ Docker Desktop: สร้าง network <code>hermes-anatomy_default</code> แล้วสร้างและเริ่ม container ชื่อ <code>&lt;name&gt;-&lt;service&gt;-&lt;เลข&gt;</code> image มีในเครื่องแล้วจึงไม่ดาวน์โหลด",
+      "payload": {
+        "title": "docker compose up -d (ผลจริงจาก cloud)",
+        "body": " Network hermes-anatomy_default Creating\n Network hermes-anatomy_default Created\n Container hermes-anatomy-web-1 Creating\n Container hermes-anatomy-web-1 Created\n Container hermes-anatomy-web-1 Starting\n Container hermes-anatomy-web-1 Started"
+      }
+    },
+    {
+      "from": "engine",
+      "to": "web",
+      "label": "เริ่ม node scripts/serve.mjs",
+      "explain": "ใน container คำสั่งคือ <code>node scripts/serve.mjs</code> ที่ <code>/repo</code> ฟังที่ <code>0.0.0.0:8080</code> = ทุก interface <b>ของ container</b> (ถ้าฟังแค่ 127.0.0.1 ใน container Docker จะส่งต่อเข้ามาไม่ได้) ส่วนการจำกัดให้เฉพาะเครื่องนี้ทำที่ฝั่ง Windows ด้วย <code>127.0.0.1:</code> หน้า port",
+      "payload": {
+        "title": "docker compose logs web: 2 บรรทัดแรก (ผลจริงจาก cloud)",
+        "body": "web-1  | hermes-anatomy dev server: เสิร์ฟ /repo/site\nweb-1  | ฟังที่ 0.0.0.0:8080 ใน container → เปิด http://127.0.0.1:8080/ บน Windows (หรือ port ที่ตั้งใน WEB_PORT)"
+      }
+    },
+    {
+      "from": "web",
+      "to": "mount",
+      "label": "/repo คือโฟลเดอร์บน D: (อ่านอย่างเดียว)",
+      "explain": "engine ผูก <code>/repo</code> เข้ากับโฟลเดอร์ repo บนเครื่อง <code>RW: false</code> = container เขียนไม่ได้ (ลอง <code>touch</code> ได้ <code>Read-only file system</code>) บน Windows mount นี้ข้าม VM ผ่าน <code>9p</code> (<code>aname=drvfs</code>) ตามที่เห็นในบท 07 ไม่มีการ copy ไฟล์ เปิดอ่านจาก D: ตรง ๆ ทุกครั้ง",
+      "payload": {
+        "title": "docker inspect hermes-anatomy-web-1 → Mounts (ผลจริงจาก cloud)",
+        "body": [
+          { "Type": "bind", "Source": "/home/user/hermes-anatomy", "Destination": "/repo", "Mode": "ro", "RW": false, "Propagation": "rprivate" }
+        ]
+      }
+    },
+    {
+      "from": "browser",
+      "to": "port",
+      "label": "GET /lessons/09-run-site.html",
+      "explain": "พิมพ์ <code>http://127.0.0.1:8080/</code> แล้วคลิกบท 09 เบราว์เซอร์ส่ง HTTP request ไปที่ port 8080 ของเครื่องตัวเอง ซึ่ง Docker Desktop ฟังรอไว้ให้ ใช้ <code>http</code> ไม่ใช่ <code>https</code>",
+      "payload": {
+        "title": "HTTP request",
+        "body": "GET /lessons/09-run-site.html HTTP/1.1\nHost: 127.0.0.1:8080\nAccept: text/html"
+      }
+    },
+    {
+      "from": "port",
+      "to": "web",
+      "label": "ส่งต่อเข้า port 8080 ของ container",
+      "explain": "Docker จับคู่ port ฝั่งเครื่องกับฝั่ง container ตาม <code>ports:</code> ดูได้ใน <code>docker compose ps</code> คอลัมน์ PORTS (<code>127.0.0.1:8080-&gt;8080/tcp</code>) ถ้าตั้ง <code>set WEB_PORT=8081</code> ฝั่งซ้ายจะเป็น 8081 ฝั่งขวายัง 8080",
+      "payload": {
+        "title": "docker inspect hermes-anatomy-web-1 → NetworkSettings.Ports (ผลจริงจาก cloud)",
+        "body": { "8080/tcp": [ { "HostIp": "127.0.0.1", "HostPort": "8080" } ] }
+      }
+    },
+    {
+      "from": "web",
+      "to": "files",
+      "label": "resolveRequest() → อ่านไฟล์จาก D:",
+      "explain": "<code>resolveRequest()</code> แปลง URL เป็น <code>/repo/site/lessons/09-run-site.html</code> และกันไม่ให้หลุดออกนอก <code>site/</code> แล้ว node อ่านไฟล์ผ่าน bind mount ซึ่งก็คือ <code>D:\\hermes-learn\\hermes-anatomy\\site\\lessons\\09-run-site.html</code>",
+      "payload": {
+        "title": "path สองฝั่งของไฟล์เดียวกัน",
+        "body": "URL:        /lessons/09-run-site.html\ncontainer:  /repo/site/lessons/09-run-site.html\nWindows:    D:\\hermes-learn\\hermes-anatomy\\site\\lessons\\09-run-site.html"
+      }
+    },
+    {
+      "from": "web",
+      "to": "browser",
+      "label": "ตอบ 200 + พิมพ์ log",
+      "explain": "ส่งไฟล์กลับพร้อม <code>Cache-Control: no-store</code> (เบราว์เซอร์ไม่เก็บ cache) และพิมพ์หนึ่งบรรทัดที่เห็นได้ด้วย <code>docker compose logs -f web</code> หน้า HTML จะขอ css, js และ json ต่ออีกหลายไฟล์ ทุกไฟล์วิ่งเส้นทางเดียวกันนี้",
+      "payload": {
+        "title": "HTTP response และ log (ผลจริงจาก cloud)",
+        "body": "HTTP/1.1 200 OK\nContent-Type: text/html; charset=utf-8\nCache-Control: no-store\n\nweb-1  | 2026-12-03T09:31:14.295Z GET /lessons/08-clone.html → 200 (1ms)"
+      }
+    },
+    {
+      "from": "cmd",
+      "to": "files",
+      "label": "git switch / gh pr checkout เปลี่ยนไฟล์บน D:",
+      "explain": "git เปลี่ยนไฟล์ใน <code>site\\</code> บนเครื่อง container ไม่ต้อง restart เพราะ serve.mjs อ่านไฟล์ใหม่ทุก request กด refresh ก็เห็นเวอร์ชันของ branch/tag นั้นทันที นี่คือวิธี \"ลองของใน PR ก่อน merge\" และ \"ย้อนดูเว็บเวอร์ชันเก่า\" ด้วย <code>git switch --detach lesson-08</code>",
+      "payload": {
+        "title": "log ของ request เดียวกันก่อน/หลังสลับ branch (ผลจริงจาก cloud)",
+        "body": "$ git switch main\nweb-1  | ... GET /lessons/09-run-site.html → 404 (1ms)\n$ git switch claude/project-thread-d9ko67\nweb-1  | ... GET /lessons/09-run-site.html → 200 (1ms)"
+      }
+    }
+  ]
+}
