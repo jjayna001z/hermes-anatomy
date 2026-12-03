@@ -168,7 +168,7 @@ D:\hermes-learn\
 
 ยังไม่มี `gh` (ติดตั้งบท 03, login บท 05) ทำใน **[เบราว์เซอร์]** เหมือนบท 01 · บนเครื่อง: ไม่เปลี่ยนทุกขั้น
 
-1. **ตรวจ PR** [เบราว์เซอร์] `https://github.com/jjayna001z/hermes-anatomy/pull/PRNUM` → แท็บ **Files changed** → **Conversation** ดู ✓ **pages / build** · ✗ สีแดง = แปะบรรทัด `ผิด:` กลับมา ห้าม merge
+1. **ตรวจ PR** [เบราว์เซอร์] `https://github.com/jjayna001z/hermes-anatomy/pull/8` → แท็บ **Files changed** → **Conversation** ดู ✓ **pages / build** · ✗ สีแดง = แปะบรรทัด `ผิด:` กลับมา ห้าม merge
 2. **merge** [เบราว์เซอร์] หน้า PR → ▾ → **Create a merge commit** → **Merge pull request** → **Confirm merge** · บน GitHub: `main` ได้บทนี้ · ผลที่ควรเห็น: ป้าย **Merged** · undo: ปุ่ม **Revert**
 3. **ติด tag `lesson-02`** [เบราว์เซอร์] `https://github.com/jjayna001z/hermes-anatomy/releases/new` → **Choose a tag** พิมพ์ `lesson-02` → **Create new tag: lesson-02 on publish** → **Target** = `main` → title `บท 02: สร้างโครงโฟลเดอร์ D:\hermes-learn` → **Publish release** · บน GitHub: เกิด tag · `Tag already exists` = มีแล้ว
 4. **build `/v/02/`** [เบราว์เซอร์] `https://github.com/jjayna001z/hermes-anatomy/actions/workflows/pages.yml` → **Run workflow** → `main` · ผลที่ควรเห็น: `https://jjayna001z.github.io/hermes-anatomy/v/02/` เปิดได้ · 404 = รันก่อนมี tag ให้รันอีกรอบ

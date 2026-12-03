@@ -4,7 +4,7 @@
 
 ## lesson-02: สร้างโครงโฟลเดอร์ D:\hermes-learn (2026-12-03)
 
-issue #7 · PR #PRNUM
+issue #7 · PR #8
 
 - บทแบบสั้น (ผู้เรียนรู้พื้นฐาน CMD แล้ว): หน้า `site/lessons/02-folders.html` และ `notes/02-folders.md` 6 กล่องคำสั่ง (`mkdir D:\hermes-learn`, `cd /d`, `mkdir hermes-docker hermes-data docker-disk`, `dir`, `explorer .`, `rmdir /s` สำหรับเริ่มใหม่)
 - data-flow `site/flows/02-folders.json` จาก `mkdir` ถึง `/opt/data`: `Dockerfile:503` (`HERMES_HOME`), `Dockerfile:557` (`VOLUME`), `docker/stage2-hook.sh:350-364` (โฟลเดอร์ย่อย 14 ตัว) และผลจริงของ `docker compose config` กับ path `D:\...`
