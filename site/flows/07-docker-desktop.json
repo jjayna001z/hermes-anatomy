@@ -1,0 +1,74 @@
+{
+  "title": "docker run hello-world: จาก CMD ผ่าน Docker Desktop ถึง container และดิสก์บน D:",
+  "intro": "output ฝั่ง Windows ในขั้นที่ไม่ได้บอกว่าเป็นผลจริง เป็นตัวอย่าง ยังไม่ได้ทดสอบบน Windows ส่วนที่บอกว่า cloud เป็นผลจริงจาก Docker Engine 29.9.3 ใน cloud",
+  "nodes": [
+    { "id": "cmd", "label": "CMD → docker.exe (client)", "zone": "host" },
+    { "id": "engine", "label": "Docker Engine ใน distro docker-desktop", "zone": "vm" },
+    { "id": "hub", "label": "Docker Hub (registry)", "zone": "external" },
+    { "id": "disk", "label": "disk image .vhdx บน D:\\hermes-learn\\docker-disk", "zone": "host" },
+    { "id": "ctr", "label": "container hello-world / node:22-alpine", "zone": "container" },
+    { "id": "mnt", "label": "bind mount D:\\hermes-learn\\hermes-data ↔ /opt/data", "zone": "volume" }
+  ],
+  "steps": [
+    {
+      "from": "cmd",
+      "to": "engine",
+      "label": "client คุยกับ engine",
+      "explain": "<code>docker</code> ที่พิมพ์ใน CMD เป็นแค่ <b>client</b> (โปรแกรมส่งคำสั่ง) ตัวที่สร้าง container จริงคือ <b>Docker Engine</b> (daemon = โปรแกรมเบื้องหลัง) ที่ Docker Desktop รันไว้ใน distro <code>docker-desktop</code> ของ WSL2 client รู้ว่าต้องส่งไปที่ไหนจาก <b>context</b> ชื่อ <code>desktop-linux</code> (ยังไม่ยืนยัน) ถ้า Docker Desktop ยังไม่เปิด จะได้ error ตอนต่อ engine",
+      "payload": {
+        "title": "docker version (ผลจริงจาก cloud ซึ่งเป็น Docker Engine บน Linux ตรง ๆ · บน Windows บรรทัด Server จะเป็น Docker Desktop)",
+        "body": "Client: Docker Engine - Community\n Version:           29.9.3\n API version:       1.56\n OS/Arch:           linux/amd64\n Context:           default\n\nServer: Docker Engine - Community\n Engine:\n  Version:          29.9.3\n  API version:      1.56 (minimum version 1.40)\n  OS/Arch:          linux/amd64"
+      }
+    },
+    {
+      "from": "engine",
+      "to": "hub",
+      "label": "ดึง image ที่ยังไม่มี",
+      "explain": "ครั้งแรก engine ยังไม่มี image <code>hello-world</code> จึงดาวน์โหลดจาก Docker Hub (registry = คลังเก็บ image) ทีละ layer (ชั้นของไฟล์) แล้วเช็ก digest (ลายนิ้วมือ sha256 ของ image) ครั้งต่อไปใช้ของที่มีอยู่ ไม่โหลดซ้ำ",
+      "payload": {
+        "title": "docker run --rm hello-world ช่วงแรก (ผลจริงจาก cloud)",
+        "body": "Unable to find image 'hello-world:latest' locally\nlatest: Pulling from library/hello-world\n4f55086f7dd0: Pull complete\nDigest: sha256:1e4c05b897a751332ce85c7e9449da2d93514ea2dea6dbb0e2753c9e949b2bfa\nStatus: Downloaded newer image for hello-world:latest"
+      }
+    },
+    {
+      "from": "engine",
+      "to": "disk",
+      "label": "เก็บลงดิสก์เสมือน",
+      "explain": "image, container และ volume ทั้งหมดเก็บอยู่ใน <code>/var/lib/docker</code> ของ engine ซึ่งจริง ๆ คือไฟล์ดิสก์เสมือน (<code>.vhdx</code>) ไฟล์เดียวบน Windows ค่าเริ่มต้นอยู่ที่ <code>%LOCALAPPDATA%\\Docker\\wsl</code> บนไดรฟ์ C: บทนี้ย้ายไป <code>D:\\hermes-learn\\docker-disk</code> ไฟล์นี้โตขึ้นทุกครั้งที่ดึง image (image ของ Hermes ใหญ่หลาย GB)",
+      "payload": {
+        "title": "ไฟล์ที่คาดว่าจะเห็น (ชื่อจากกระทู้ forum ของ Docker · ยังไม่ยืนยันบนเครื่องผู้เรียน)",
+        "body": "...\\disk\\docker_data.vhdx   ← image / container / volume (ไฟล์ใหญ่)\n...\\main\\ext4.vhdx         ← ระบบของ distro docker-desktop (ไฟล์เล็ก)"
+      }
+    },
+    {
+      "from": "engine",
+      "to": "ctr",
+      "label": "สร้างและรัน container",
+      "explain": "engine สร้าง container จาก image แล้วรันโปรแกรมข้างใน <code>hello-world</code> พิมพ์ข้อความแล้วจบ <code>--rm</code> ลบ container ทิ้งทันที เหลือแค่ image ในดิสก์",
+      "payload": {
+        "title": "docker run --rm hello-world ช่วงท้าย (ผลจริงจาก cloud)",
+        "body": "Hello from Docker!\nThis message shows that your installation appears to be working correctly.\n\nTo generate this message, Docker took the following steps:\n 1. The Docker client contacted the Docker daemon.\n ..."
+      }
+    },
+    {
+      "from": "ctr",
+      "to": "engine",
+      "label": "kernel ตัวเดียวกับ WSL2",
+      "explain": "container ไม่มี kernel ของตัวเอง <code>/proc/version</code> ใน container จึงเป็น kernel ของ WSL2 VM (บท 06: <code>wsl --version</code> บอก <code>6.6.87.2-1</code>) ถ้ามีคำว่า <code>microsoft</code> แปลว่า <code>is_wsl()</code> (<code>hermes_platform/host/runtime.py:17-26</code>) ของ Hermes ใน container จะตอบว่าจริง",
+      "payload": {
+        "title": "คาดว่าจะเห็นบนเครื่องผู้เรียน (ตัวอย่าง · ยังไม่ได้ทดสอบบน Windows)",
+        "body": "Linux version 6.6.87.2-microsoft-standard-WSL2 (...) #1 SMP PREEMPT_DYNAMIC ..."
+      }
+    },
+    {
+      "from": "mnt",
+      "to": "ctr",
+      "label": "bind mount ข้าม VM",
+      "explain": "<code>-v D:\\hermes-learn\\hermes-data:/opt/data:ro</code> จับคู่โฟลเดอร์บน Windows กับ <code>/opt/data</code> ใน container ไฟล์ต้องวิ่งข้ามจาก Windows เข้า VM ชนิด filesystem จึงคาดว่าไม่ใช่ ext4 ธรรมดา (ยังไม่ยืนยัน) Hermes อ่านบรรทัดนี้ใน <code>/proc/self/mountinfo</code> ด้วย <code>_mountinfo_fstype()</code> (<code>sqlite_support.py:262-282</code>) เอาคำแรกหลัง <code> - </code> ถ้าเป็น virtiofs/9p (<code>_CROSS_VM_FSTYPES</code> <code>:212</code>) จะไม่ใช้ SQLite WAL",
+      "payload": {
+        "title": "ผลจริงจาก cloud (โฟลเดอร์บนเครื่อง Linux เดียวกัน fstype = ext4) · บน Windows ยังไม่ยืนยัน",
+        "body": "116 95 254:0 /tmp/hd /opt/data ro,relatime - ext4 /dev/vda rw,...\n                                           ^^^^\n                         fstype ที่ _mountinfo_fstype() คืนค่า"
+      }
+    }
+  ]
+}
