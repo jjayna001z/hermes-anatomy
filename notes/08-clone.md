@@ -8,7 +8,8 @@
 พร้อมโค้ด hermes-agent ที่ปักหมุดไว้ในรูป **submodule** (repo หนึ่งที่ซ้อนอยู่ใน repo อีกตัว โดย repo แม่จำแค่ "commit ไหน")
 ตั้งแต่บทนี้ไป ขั้นตอน GitHub ท้ายบทรันจากในโฟลเดอร์ repo ได้ ไม่ต้องใส่ `-R` อีก
 
-> **ยังไม่ได้ทดสอบบน Windows:** ทุกขั้น · output ในบทนี้เป็น**ผลจริงจาก cloud** (git 2.x บน Linux, clone จาก GitHub วันที่ 2026-12-03) ยกเว้นที่เขียนว่าตัวอย่าง
+> **ยืนยันบน Windows แล้ว:** ขั้นที่ 1, 3 (clone ผ่าน, submodule 1.50 GiB, path `D:/...`), 4, 6 (` a6d60eda... (v0.23.6)`), 8 (`HEAD detached at a6d60eda2a`), 9 (`w/lf` ทั้งคู่) ผลตรงกับ cloud
+> ขั้นอื่น **ยังไม่ได้ทดสอบบน Windows** output เป็น**ผลจริงจาก cloud** (clone จาก GitHub วันที่ 2026-12-03) ยกเว้นที่เขียนว่าตัวอย่าง
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก หรือพิมพ์ "ผ่าน" · ไม่ต้องใช้ Docker ในบทนี้
 
 ## 1. ภาพรวม
@@ -20,7 +21,7 @@
 5. ใน `upstream\hermes-agent` มีไฟล์ชื่อ `.git` (ไม่ใช่โฟลเดอร์) เนื้อหา `gitdir: ../../.git/modules/upstream/hermes-agent` ชี้กลับไปที่เก็บประวัติ Hermes อ่านรูปแบบนี้เองใน `_git_common_dir()`
 6. ขนาดจริงจาก cloud: ทั้งหมด ~1.9 GB (`.git\modules` ~1.6 GB เพราะเก็บประวัติ 80,022 commit ของ hermes-agent, ไฟล์ upstream ~335 MB, ของบทเรียน < 1 MB) ใช้เวลา ~2 นาที 45 วินาทีใน cloud
 7. path ยาวที่สุดใน upstream 154 ตัวอักษร รวม `D:\hermes-learn\hermes-anatomy\upstream\hermes-agent\` (53) = 207 ไม่เกินขีด 260 ของ Windows · ไม่มีชื่อไฟล์ต้องห้ามของ Windows (`:` `?` `CON` `AUX` ฯลฯ), ไม่มีชื่อซ้ำแบบต่างแค่ตัวพิมพ์เล็กใหญ่, ไม่มี symlink (เช็กใน cloud ด้วย `git ls-files`)
-8. repo `jjayna001z/hermes-anatomy` เป็น public จึง clone ได้โดยไม่ต้อง login (คาดว่า Git Credential Manager จะไม่เด้ง ยังไม่ยืนยัน)
+8. repo `jjayna001z/hermes-anatomy` เป็น public จึง clone ได้โดยไม่ต้อง login (บน Windows output ไม่มีขั้นขอ login)
 
 ผลจริงจาก cloud:
 
@@ -61,9 +62,9 @@ $ git -C c3 submodule status
 
 ## 4. ขั้นตอนบนเครื่องผู้เรียน
 
-ทุกขั้น: **ยังไม่ได้ทดสอบบน Windows** · CMD ธรรมดา (Win+R → `cmd`)
+ขั้นที่ไม่ได้เขียนว่ายืนยันแล้ว: **ยังไม่ได้ทดสอบบน Windows** · CMD ธรรมดา (Win+R → `cmd`)
 
-#### ขั้นที่ 1: ไปที่ D:\hermes-learn
+#### ขั้นที่ 1: ไปที่ D:\hermes-learn (ยืนยันบน Windows แล้ว)
 
 1. **ทำไปเพื่ออะไร:** ให้ clone ลงในโฟลเดอร์โปรเจกต์
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้
@@ -87,7 +88,7 @@ $ git -C c3 submodule status
 5. **ผลที่ควรเห็น (ตัวอย่าง จากบท 02):** `<DIR>` 3 แถว `docker-disk`, `hermes-data`, `hermes-docker` และ `bytes free` มากกว่า 3,000,000,000
 6. **ถ้า error:** มี `hermes-anatomy` อยู่แล้ว = clone ไปแล้ว ข้ามไปขั้นที่ 4 (ถ้าเป็นโฟลเดอร์ว่างที่สร้างเอง ลบด้วย `rmdir hermes-anatomy` ก่อน) · ที่ว่างไม่พอ = ลบของไม่ใช้บน D: ก่อน
 
-#### ขั้นที่ 3: clone พร้อม submodule 📋 (บรรทัดสุดท้าย)
+#### ขั้นที่ 3: clone พร้อม submodule 📋 (ยืนยันบน Windows แล้ว)
 
 1. **ทำไปเพื่ออะไร:** ดาวน์โหลด repo บทเรียนและโค้ด hermes-agent ที่ปักหมุดในคำสั่งเดียว
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn`
@@ -96,20 +97,21 @@ $ git -C c3 submodule status
    git clone --recurse-submodules https://github.com/jjayna001z/hermes-anatomy.git
    ```
 4. **อธิบาย:** `git clone` = copy repo จาก GitHub ทั้งไฟล์และประวัติ · `--recurse-submodules` = clone submodule ทุกตัวต่อทันที (ไม่ใส่ = ได้ `upstream\hermes-agent` เป็นโฟลเดอร์ว่าง) · URL = repo บทเรียน (`.git` ท้าย = รูปแบบ URL สำหรับ git) · ไม่ใส่ชื่อโฟลเดอร์ปลายทาง git จึงใช้ชื่อ repo = `hermes-anatomy` · เปลี่ยนอะไร: บนเครื่องเกิด `D:\hermes-learn\hermes-anatomy` (~1.9 GB) · บน GitHub: ไม่เปลี่ยน · ใช้เวลาหลายนาที ห้ามปิดหน้าต่าง
-5. **ผลที่ควรเห็น (ผลจริงจาก cloud ตัดบางบรรทัด · ส่วน `Receiving objects` ของ submodule ใหญ่สุด 1.5 GB):**
+5. **ผลที่ควรเห็น (ผลจริงจากเครื่องผู้เรียน ตัดบางบรรทัด · ส่วน `Receiving objects` ของ submodule ใหญ่สุด 1.5 GB):**
    ```text
    Cloning into 'hermes-anatomy'...
+   Receiving objects: 100% (266/266), 274.16 KiB | 2.21 MiB/s, done.
    Submodule 'upstream/hermes-agent' (https://github.com/NousResearch/hermes-agent.git) registered for path 'upstream/hermes-agent'
    Cloning into 'D:/hermes-learn/hermes-anatomy/upstream/hermes-agent'...
    remote: Enumerating objects: 905846, done.
-   Receiving objects: 100% (905846/905846), 1.50 GiB | 42.21 MiB/s, done.
-   Resolving deltas: 100% (655240/655240), done.
+   Receiving objects: 100% (905846/905846), 1.50 GiB | 20.23 MiB/s, done.
+   Resolving deltas: 100% (655058/655058), done.
    Submodule path 'upstream/hermes-agent': checked out 'a6d60eda2aa6d0bf59189a79647ca8e35600a141'
    ```
-   บรรทัดสุดท้ายต้องเป็น `a6d60eda...` ตรงกับ README (path บรรทัดที่ 3 บน Windows เป็นตัวอย่าง)
+   บรรทัดสุดท้ายต้องเป็น `a6d60eda...` ตรงกับ README · บน Windows git พิมพ์ path ของ submodule ด้วย `/` (`D:/hermes-learn/...`)
 6. **ถ้า error:** `fatal: destination path 'hermes-anatomy' already exists and is not an empty directory.` = มีโฟลเดอร์แล้ว ดูขั้นที่ 2 · `RPC failed` / `early EOF` / `unable to access ... Could not resolve host` = เน็ตหลุด ลบโฟลเดอร์ที่ค้าง (`rmdir /s hermes-anatomy` แล้วตอบ `Y`) แล้วรันใหม่ · `Filename too long` = ไม่ควรเกิด (path สูงสุด 207) ถ้าเกิดแปะข้อความ · ถ้าหน้าต่าง login เด้ง = ปิดได้ repo เป็น public (แปะบอกด้วย) · undo: `rmdir /s hermes-anatomy` (ถาม `Are you sure (Y/N)?` ตอบ `Y`) ที่ `D:\hermes-learn` (ลบทั้ง repo ในเครื่อง GitHub ไม่เปลี่ยน)
 
-#### ขั้นที่ 4: เข้าโฟลเดอร์ repo
+#### ขั้นที่ 4: เข้าโฟลเดอร์ repo (ยืนยันบน Windows แล้ว)
 
 1. **ทำไปเพื่ออะไร:** คำสั่ง git ต่อจากนี้ต้องรันในโฟลเดอร์ repo
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn`
@@ -148,7 +150,7 @@ $ git -C c3 submodule status
    บรรทัดบนสุดคือบทล่าสุดที่ merge แล้ว (บท 08 ยังไม่ merge จึงยังไม่อยู่ใน `main`)
 6. **ถ้า error:** `not a git repository` = ไม่ได้อยู่ในโฟลเดอร์ repo (ขั้นที่ 4) · มีไฟล์ขึ้น `modified` ทั้งที่ไม่ได้แก้ = เรื่อง line ending แปะ `git status` และ `git config core.autocrlf` (ต้องได้ `input` ตามบท 04) · ภาษาไทยเป็นตัวแปลก = ดูบนเว็บแทนได้ ไม่กระทบไฟล์
 
-#### ขั้นที่ 6: ดูหมุดของ submodule 📋
+#### ขั้นที่ 6: ดูหมุดของ submodule 📋 (ยืนยันบน Windows แล้ว)
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า `upstream\hermes-agent` อยู่ที่ commit ที่ปักหมุด
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy`
@@ -194,7 +196,7 @@ $ git -C c3 submodule status
    `160000` = ชนิด gitlink (ไฟล์ปกติเป็น `100644`) · repo แม่ไม่ได้เก็บไฟล์ของ hermes-agent เลย เก็บแค่ sha นี้
 6. **ถ้า error:** `The system cannot find the file specified.` ที่ไฟล์ `.git` = submodule ยังไม่ init (ขั้นที่ 10) · `ls-tree` ไม่มี output = พิมพ์ path ผิด (ต้องเป็น `upstream/hermes-agent` ไม่มี `/` ท้าย)
 
-#### ขั้นที่ 8: สถานะข้างใน submodule 📋 (บรรทัดแรก)
+#### ขั้นที่ 8: สถานะข้างใน submodule 📋 (ยืนยันบน Windows แล้ว)
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า submodule เป็น repo ของตัวเอง และอยู่แบบ detached HEAD
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy`
@@ -210,7 +212,7 @@ $ git -C c3 submodule status
    ```
 6. **ถ้า error:** `fatal: cannot change to 'upstream\hermes-agent'` = submodule ยังไม่ init · มีไฟล์ขึ้น modified = ห้ามแก้ไฟล์ใน upstream (เป็นของอ้างอิง) ล้างด้วย `git -C upstream\hermes-agent restore .` แล้วแปะสิ่งที่เห็น
 
-#### ขั้นที่ 9: line ending ของไฟล์ที่จะรันใน container 📋
+#### ขั้นที่ 9: line ending ของไฟล์ที่จะรันใน container 📋 (ยืนยันบน Windows แล้ว)
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า `entrypoint.sh` บน Windows เป็น LF (บท 04) container จึงรันได้
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy`
@@ -277,14 +279,15 @@ $ git -C c3 submodule status
 
 ## 6. คำถามค้าง
 
-- ยังไม่ยืนยัน: เวลา clone และขนาดบนเครื่องผู้เรียน (cloud ~2:45 นาที, ~1.9 GB)
-- ยังไม่ยืนยัน: Git Credential Manager ไม่เด้งตอน clone repo public · การ push ครั้งแรก (GCM) ยังไม่เกิดในบทนี้ เพราะผู้เรียนไม่ได้ push
-- ยังไม่ยืนยัน: path บรรทัด `Cloning into 'D:/...'` บน Windows
+- ยังไม่ยืนยัน: เวลา clone และขนาดบน D: ของผู้เรียน (cloud ~2:45 นาที, ~1.9 GB)
+- ปิดแล้ว: clone บน Windows ผ่านโดย output ไม่มีขั้นขอ login · การ push ครั้งแรก (GCM) ยังไม่เกิดในบทนี้ เพราะผู้เรียนไม่ได้ push
+- ปิดแล้ว: บน Windows git พิมพ์ `Cloning into 'D:/hermes-learn/hermes-anatomy/upstream/hermes-agent'...`
+- ปิดแล้ว: `git submodule status`, detached HEAD และ `w/lf` บน Windows ตรงกับ cloud
 - ยังไม่ยืนยัน: `gh pr merge` ใน repo ที่ clone แล้วจะถามลบ branch หรือไม่
 
 ## 7. Definition of Done
 
 - [x] `notes/08-clone.md`, หน้า `lessons/08-clone.html`, flow `flows/08-clone.json`
-- [ ] check และ build ผ่าน (ทดสอบใน cloud)
-- [ ] ผู้เรียนรันขั้นที่ 3, 6, 8, 9 บน Windows
+- [x] check และ build ผ่าน (ทดสอบใน cloud)
+- [x] ผู้เรียนรันขั้นที่ 3, 6, 8, 9 บน Windows
 - [ ] ผู้เรียน merge PR, ติด tag `lesson-08`, `/v/08/` เปิดได้, ปิด issue #20

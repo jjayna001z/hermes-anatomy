@@ -13,7 +13,7 @@ issue #20 · PR #21
 - อ้างอิง upstream: `hermes_cli/_early_recovery.py:220` (gitlink `160000`), `hermes_cli/update_lock.py:111-115` (`_git_common_dir`), `.gitattributes:7-13`, `.dockerignore:1-4`, `Dockerfile:432-438` (`install-stamp.json`), `hermes_cli/version_info.py`
 - ตาราง data shape (`.gitmodules` path/url, gitlink, prefix ของ `submodule status`, ไฟล์ `.git`, HEAD, commit ใน install-stamp), quiz 4 ข้อ · `lessons.json`: บท 08 เป็น done
 - `site.js`: `getJSON()` ใช้ `fetch(..., { cache: "no-cache" })` Timeline จึงไม่ค้างที่ `lessons.json` เก่าหลัง deploy (ผู้เรียนเจอในบท 07)
-- ทุกคำสั่งยังไม่ได้ทดสอบบน Windows
+- ผลจริงจาก Windows: clone ผ่าน (repo แม่ 266 object, submodule 905,846 object 1.50 GiB, path แสดงเป็น `D:/hermes-learn/...`), `git submodule status` = ` a6d60eda... (v0.23.6)`, `HEAD detached at a6d60eda2a`, `Dockerfile` และ `docker/entrypoint.sh` เป็น `w/lf` · กล่องอื่นยังไม่ได้ทดสอบบน Windows
 
 ## lesson-07: ตั้งค่า Docker Desktop และ container แรก (2026-12-03)
 
