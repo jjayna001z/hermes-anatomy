@@ -13,7 +13,7 @@ issue #16 · PR #17
 - ตาราง data shape (WSL version, Virtual Machine Platform, Default Version, distro list, `.wslconfig`, `/proc/version`), quiz 4 ข้อ · `lessons.json`: บท 06 เป็น done
 - `site.js`: กล่องคำสั่งรองรับ `data-shell-label` (ใช้แสดง `[CMD (admin)]` และ `[Task Manager]`)
 - บท 03: ผู้เรียนยืนยันว่าขั้นที่ 6-7 ผ่านบน Windows (จึงผ่าน 1-5 ด้วย) เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้าเว็บ, notes และ flow แล้วปิดคำถามค้าง (output ยังเป็นตัวอย่าง) ส่วนขั้น GitHub ท้ายบท 03 ทำไปแล้วจริง (merge PR #10 และ tag `lesson-03`) จึงเอาป้ายออกด้วย
-- บท 06: ผู้เรียนแปะ `wsl --version` จริง (WSL 2.6.3.0, kernel 6.6.87.2-1, Windows build 26300) ใส่แทนตัวอย่างในหน้าเว็บ, notes และ flow · กล่องอื่นยังไม่ได้ทดสอบบน Windows
+- บท 06: ผู้เรียนแปะ `wsl --version` จริง (WSL 2.6.3.0, kernel 6.6.87.2-1, Windows build 26300) ใส่แทนตัวอย่างในหน้าเว็บ, notes และ flow และ `wsl --status` / `wsl -l -v` จริง (`Default Version: 2`, distro `Ubuntu` และ `docker-desktop` VERSION 2) · เครื่องผู้เรียนมี WSL และ Docker Desktop อยู่แล้ว กล่องติดตั้ง/รีสตาร์ตจึงยังไม่ได้ทดสอบบน Windows
 
 ## lesson-05: Login GitHub ด้วย gh auth login (2026-12-03)
 
