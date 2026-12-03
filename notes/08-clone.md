@@ -19,7 +19,7 @@
 4. `--recurse-submodules` = หลัง clone repo แม่แล้ว ให้ clone submodule ต่อ: เก็บประวัติไว้ที่ `.git\modules\upstream\hermes-agent` แล้ว checkout commit `a6d60eda` ลง `upstream\hermes-agent` แบบ **detached HEAD** (ไม่อยู่บน branch ใด)
 5. ใน `upstream\hermes-agent` มีไฟล์ชื่อ `.git` (ไม่ใช่โฟลเดอร์) เนื้อหา `gitdir: ../../.git/modules/upstream/hermes-agent` ชี้กลับไปที่เก็บประวัติ Hermes อ่านรูปแบบนี้เองใน `_git_common_dir()`
 6. ขนาดจริงจาก cloud: ทั้งหมด ~1.9 GB (`.git\modules` ~1.6 GB เพราะเก็บประวัติ 80,022 commit ของ hermes-agent, ไฟล์ upstream ~335 MB, ของบทเรียน < 1 MB) ใช้เวลา ~2 นาที 45 วินาทีใน cloud
-7. path ยาวที่สุดใน upstream 154 ตัวอักษร รวม `D:\hermes-learn\hermes-anatomy\upstream\hermes-agent\` (47) = 202 ไม่เกินขีด 260 ของ Windows · ไม่มีชื่อไฟล์ต้องห้ามของ Windows (`:` `?` `CON` `AUX` ฯลฯ), ไม่มีชื่อซ้ำแบบต่างแค่ตัวพิมพ์เล็กใหญ่, ไม่มี symlink (เช็กใน cloud ด้วย `git ls-files`)
+7. path ยาวที่สุดใน upstream 154 ตัวอักษร รวม `D:\hermes-learn\hermes-anatomy\upstream\hermes-agent\` (53) = 207 ไม่เกินขีด 260 ของ Windows · ไม่มีชื่อไฟล์ต้องห้ามของ Windows (`:` `?` `CON` `AUX` ฯลฯ), ไม่มีชื่อซ้ำแบบต่างแค่ตัวพิมพ์เล็กใหญ่, ไม่มี symlink (เช็กใน cloud ด้วย `git ls-files`)
 8. repo `jjayna001z/hermes-anatomy` เป็น public จึง clone ได้โดยไม่ต้อง login (คาดว่า Git Credential Manager จะไม่เด้ง ยังไม่ยืนยัน)
 
 ผลจริงจาก cloud:
@@ -107,7 +107,7 @@ $ git -C c3 submodule status
    Submodule path 'upstream/hermes-agent': checked out 'a6d60eda2aa6d0bf59189a79647ca8e35600a141'
    ```
    บรรทัดสุดท้ายต้องเป็น `a6d60eda...` ตรงกับ README (path บรรทัดที่ 3 บน Windows เป็นตัวอย่าง)
-6. **ถ้า error:** `fatal: destination path 'hermes-anatomy' already exists and is not an empty directory.` = มีโฟลเดอร์แล้ว ดูขั้นที่ 2 · `RPC failed` / `early EOF` / `unable to access ... Could not resolve host` = เน็ตหลุด ลบโฟลเดอร์ที่ค้าง (`rmdir /s hermes-anatomy`) แล้วรันใหม่ · `Filename too long` = ไม่ควรเกิด (path สูงสุด 202) ถ้าเกิดแปะข้อความ · ถ้าหน้าต่าง login เด้ง = ปิดได้ repo เป็น public (แปะบอกด้วย) · undo: `rmdir /s hermes-anatomy` ที่ `D:\hermes-learn` (ลบทั้ง repo ในเครื่อง GitHub ไม่เปลี่ยน)
+6. **ถ้า error:** `fatal: destination path 'hermes-anatomy' already exists and is not an empty directory.` = มีโฟลเดอร์แล้ว ดูขั้นที่ 2 · `RPC failed` / `early EOF` / `unable to access ... Could not resolve host` = เน็ตหลุด ลบโฟลเดอร์ที่ค้าง (`rmdir /s hermes-anatomy` แล้วตอบ `Y`) แล้วรันใหม่ · `Filename too long` = ไม่ควรเกิด (path สูงสุด 207) ถ้าเกิดแปะข้อความ · ถ้าหน้าต่าง login เด้ง = ปิดได้ repo เป็น public (แปะบอกด้วย) · undo: `rmdir /s hermes-anatomy` (ถาม `Are you sure (Y/N)?` ตอบ `Y`) ที่ `D:\hermes-learn` (ลบทั้ง repo ในเครื่อง GitHub ไม่เปลี่ยน)
 
 #### ขั้นที่ 4: เข้าโฟลเดอร์ repo
 
@@ -259,7 +259,7 @@ $ git -C c3 submodule status
 
 ## 5. ขั้นตอน GitHub ท้ายบท
 
-[CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ตั้งแต่บทนี้ไม่ต้องใส่ `-R` เพราะ gh อ่าน repo จาก `origin` ของโฟลเดอร์นี้ · ยังไม่ได้ทดสอบบน Windows
+[CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ตั้งแต่บทนี้ไม่ต้องใส่ `-R` เพราะ gh อ่าน repo จาก `origin` ของโฟลเดอร์นี้ (ยกเว้นข้อ 13 ใส่ไว้ให้รันจากที่ไหนก็ได้) · ผลที่ควรเห็นและถ้า error ของแต่ละข้ออยู่ในหน้าเว็บ หัวข้อ 6 · ยังไม่ได้ทดสอบบน Windows
 
 1. `gh pr list` = PR ที่เปิดอยู่ (เห็น #21) · บนเครื่อง/GitHub: ไม่เปลี่ยน
 2. `gh pr view 21` อ่านสรุป (`--web` เปิดเบราว์เซอร์) · ไม่เปลี่ยน
