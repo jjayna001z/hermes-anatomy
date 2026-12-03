@@ -17,8 +17,9 @@
     });
   }
   function url(path) { return new URL(path, BASE).href; }
+  // no-cache: ให้เบราว์เซอร์ถาม server ทุกครั้ง (ETag) Timeline จะไม่ค้างที่ lessons.json เก่าหลัง deploy
   function getJSON(path) {
-    return fetch(url(path)).then(function (r) {
+    return fetch(url(path), { cache: "no-cache" }).then(function (r) {
       if (!r.ok) throw new Error(path + " → HTTP " + r.status);
       return r.json();
     });

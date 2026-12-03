@@ -1,0 +1,75 @@
+{
+  "title": "git clone --recurse-submodules: จาก GitHub สองที่ ถึงโฟลเดอร์บน D: และ image ของ Hermes",
+  "intro": "ผลจริงจาก cloud (clone วันที่ 2026-12-03) ยังไม่ได้ทดสอบบน Windows ขั้นสุดท้ายเป็นสิ่งที่จะเห็นในบท 20",
+  "nodes": [
+    { "id": "gh1", "label": "GitHub: jjayna001z/hermes-anatomy", "zone": "external" },
+    { "id": "cmd", "label": "CMD → git.exe", "zone": "host" },
+    { "id": "repo", "label": "D:\\hermes-learn\\hermes-anatomy (.git, site, notes, .gitmodules)", "zone": "host" },
+    { "id": "gh2", "label": "GitHub: NousResearch/hermes-agent", "zone": "external" },
+    { "id": "mods", "label": ".git\\modules\\upstream\\hermes-agent (ประวัติ ~1.6 GB)", "zone": "host" },
+    { "id": "sub", "label": "upstream\\hermes-agent (ไฟล์ที่ commit a6d60eda)", "zone": "host" },
+    { "id": "img", "label": "image nousresearch/hermes-agent:v0.23.6", "zone": "container" }
+  ],
+  "steps": [
+    {
+      "from": "cmd",
+      "to": "gh1",
+      "label": "clone repo แม่",
+      "explain": "<code>git clone</code> ดาวน์โหลดทุก commit ของ repo บทเรียน (เล็กมาก ~250 KB) แล้ว checkout <code>main</code> ลงโฟลเดอร์ใหม่ <code>hermes-anatomy</code> repo เป็น public จึงไม่ต้อง login",
+      "payload": {
+        "title": "ช่วงแรกของ git clone (ผลจริงจาก cloud)",
+        "body": "Cloning into 'hermes-anatomy'...\nremote: Total 244 (delta 134), reused 166 (delta 66), pack-reused 0 (from 0)\nReceiving objects: 100% (244/244), 254.97 KiB | 17.00 MiB/s, done.\nResolving deltas: 100% (134/134), done."
+      }
+    },
+    {
+      "from": "gh1",
+      "to": "repo",
+      "label": "tree มี gitlink 160000",
+      "explain": "ในไฟล์ที่ได้มา <code>upstream/hermes-agent</code> ไม่ใช่ไฟล์ แต่เป็น <b>gitlink</b> (ชนิด <code>160000</code>) เก็บแค่ sha ของ commit ที่ปักหมุด และ <code>.gitmodules</code> บอก URL ถ้าไม่ใส่ <code>--recurse-submodules</code> จะหยุดตรงนี้ และ <code>upstream\\hermes-agent</code> เป็นโฟลเดอร์ว่าง",
+      "payload": {
+        "title": ".gitmodules และ git ls-tree HEAD upstream/hermes-agent",
+        "body": "[submodule \"upstream/hermes-agent\"]\n\tpath = upstream/hermes-agent\n\turl = https://github.com/NousResearch/hermes-agent.git\n\n160000 commit a6d60eda2aa6d0bf59189a79647ca8e35600a141\tupstream/hermes-agent\n^^^^^^ gitlink (ไฟล์ปกติคือ 100644)"
+      }
+    },
+    {
+      "from": "repo",
+      "to": "gh2",
+      "label": "--recurse-submodules ตาม URL",
+      "explain": "git อ่าน URL จาก <code>.gitmodules</code> คัดลงใน <code>.git\\config</code> (นี่คือขั้น init) แล้ว clone hermes-agent ทั้งประวัติ (905,846 object, 1.5 GB) ส่วนนี้ใช้เวลาเกือบทั้งหมดของการ clone",
+      "payload": {
+        "title": "ช่วง submodule (ผลจริงจาก cloud)",
+        "body": "Submodule 'upstream/hermes-agent' (https://github.com/NousResearch/hermes-agent.git) registered for path 'upstream/hermes-agent'\nCloning into '.../hermes-anatomy/upstream/hermes-agent'...\nremote: Enumerating objects: 905846, done.\nReceiving objects: 100% (905846/905846), 1.50 GiB | 42.21 MiB/s, done.\nResolving deltas: 100% (655240/655240), done."
+      }
+    },
+    {
+      "from": "gh2",
+      "to": "mods",
+      "label": "เก็บประวัติไว้ใน .git ของแม่",
+      "explain": "ประวัติของ submodule ไม่ได้อยู่ใน <code>upstream\\hermes-agent\\.git</code> แต่อยู่ใน <code>.git\\modules\\upstream\\hermes-agent</code> ของ repo แม่ ทำให้ลบโฟลเดอร์ upstream แล้ว checkout ใหม่ได้โดยไม่ต้องดาวน์โหลดซ้ำ",
+      "payload": {
+        "title": "ขนาดแต่ละส่วน (ผลจริงจาก cloud ด้วย du -sh)",
+        "body": ".git/modules           1.6G   ← ประวัติ hermes-agent 80,022 commit\nupstream/hermes-agent  335M   ← ไฟล์ 28,401 ไฟล์ที่ commit a6d60eda\nsite                   512K\nnotes                  232K\n.git (ไม่รวม modules)  448K\nรวม                    1.9G"
+      }
+    },
+    {
+      "from": "mods",
+      "to": "sub",
+      "label": "checkout หมุด (detached HEAD)",
+      "explain": "git checkout commit ตาม gitlink ลง <code>upstream\\hermes-agent</code> แบบ <b>detached HEAD</b> (ชี้ commit ไม่ใช่ branch) และวางไฟล์ <code>.git</code> ที่เป็นแค่ตัวชี้ <code>gitdir:</code> Hermes อ่านรูปแบบเดียวกันนี้ใน <code>_git_common_dir()</code> (<code>hermes_cli/update_lock.py:111-115</code>) กฎ <code>eol=lf</code> ใน <code>.gitattributes:7-13</code> ทำให้ <code>entrypoint.sh</code> ได้ LF แม้บน Windows",
+      "payload": {
+        "title": "สถานะ submodule หลัง clone (ผลจริงจาก cloud)",
+        "body": "> type upstream\\hermes-agent\\.git\ngitdir: ../../.git/modules/upstream/hermes-agent\n\n> git submodule status\n a6d60eda2aa6d0bf59189a79647ca8e35600a141 upstream/hermes-agent (v0.23.6)\n^ ช่องว่าง = ตรงหมุด ( - = ยังไม่ init, + = อยู่ commit อื่น)\n\n> git -C upstream\\hermes-agent status\nHEAD detached at a6d60eda2a\nnothing to commit, working tree clean\n\n> git -C upstream\\hermes-agent ls-files --eol docker/entrypoint.sh\ni/lf    w/lf    attr/text=auto eol=lf \tdocker/entrypoint.sh"
+      }
+    },
+    {
+      "from": "sub",
+      "to": "img",
+      "label": "commit เดียวกับ image (บท 20)",
+      "explain": "image ของ Hermes ไม่มี <code>.git</code> เพราะ <code>.dockerignore:1-4</code> ตัดออก commit จึงถูกเขียนไว้ใน <code>/opt/hermes/install-stamp.json</code> แทน (<code>Dockerfile:432-438</code>) บท 20 จะเปิดไฟล์นั้นเทียบกับ <code>a6d60eda</code> เพื่อยืนยันว่าโค้ดที่เราอ่านกับโค้ดที่รันเป็นชุดเดียวกัน",
+      "payload": {
+        "title": "Dockerfile:432-438 (upstream ที่ a6d60eda)",
+        "body": "# CI (.github/workflows/docker.yml) runs scripts/write_install_stamp.py\n# before `docker build`, so the bulk `COPY . .` above already placed a\n# full-provenance /opt/hermes/install-stamp.json next to the code.\n# .dockerignore excludes .git, so the stamp is the only commit channel the\n# image carries: hermes_cli/version_info.py reads it at runtime (stamp\n# first, live git second, unknown third), ..."
+      }
+    }
+  ]
+}
