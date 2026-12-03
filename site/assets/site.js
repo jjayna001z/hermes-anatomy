@@ -232,7 +232,7 @@
     var sh = el.dataset.shell;
     var head = document.createElement("div");
     head.className = "cmd-head";
-    head.innerHTML = "<span class=\"shell\">[" + esc(SHELLS[sh] || sh) + "]</span>" +
+    head.innerHTML = "<span class=\"shell\">[" + esc(el.dataset.shellLabel || SHELLS[sh] || sh) + "]</span>" +
       (el.dataset.cwd ? "<span class=\"cwd\">อยู่ที่: " + esc(el.dataset.cwd) + "</span>" : "") +
       "<span class=\"spacer\"></span>" +
       (el.hasAttribute("data-untested") ? "<span class=\"badge untested\" title=\"ยังไม่มีผลรันจริงบนเครื่อง Windows ของผู้เรียน\">ยังไม่ได้ทดสอบบน Windows</span>" : "");

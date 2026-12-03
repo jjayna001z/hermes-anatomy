@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 06: เปิดใช้ WSL2 · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main>
+    <p class="meta">Phase 0: เตรียมเครื่อง · บท 06 · anatomy: Windows host → Docker Desktop (WSL2 VM) ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/16">issue #16</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/17">PR #17</a></p>
+    <h1>บท 06: เปิดใช้ WSL2</h1>
+    <p class="lead">เปิด WSL2 (Windows Subsystem for Linux รุ่น 2 = Linux kernel จริงที่รันใน VM เล็ก ๆ ของ Windows, VM = คอมพิวเตอร์จำลอง)
+      ซึ่งเป็นพื้นที่ที่ Docker Desktop ใช้รัน container ทุกตัวในบท 07 เป็นต้นไป บทนี้ติดตั้งแค่ "ตัว WSL" ไม่ติดตั้ง Ubuntu
+      เพราะ Docker Desktop สร้าง Linux ของตัวเองให้</p>
+    <p><span class="badge untested">ยืนยันบน Windows แล้วบางส่วน</span>
+      <code>wsl --version</code>, <code>wsl --status</code> และ <code>wsl -l -v</code> เป็นผลจริงจากเครื่องผู้เรียน (WSL 2.6.3.0, Windows build 26300) เครื่องผู้เรียน<b>มี WSL, Ubuntu และ Docker Desktop อยู่แล้ว</b> จึงข้ามกล่อง 4-5 (ติดตั้ง/รีสตาร์ต) ได้ กล่องเหล่านั้นเขียนไว้สำหรับเครื่องใหม่ และยังไม่ได้ทดสอบบน Windows กล่องที่มี 📋 ขอแค่บรรทัดที่บอกไว้ หรือพิมพ์ว่า "ผ่าน" ก็พอ
+      ส่วน <code>/proc/version</code> ใน container เป็นผลจริงจาก cloud</p>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p>บทนี้สร้าง<b>กรอบกลาง</b>ของแผนที่: กล่อง "Docker Desktop (WSL2 VM)" ที่อยู่ระหว่าง Windows host กับ container
+      ทุกอย่างที่อยู่ในกรอบนี้รันบน Linux kernel ตัวเดียวกัน ส่วน CMD, File Explorer และไดรฟ์ <code>D:</code> ยังอยู่ฝั่ง Windows
+      บทนี้คือความหมาย (ก) "Hermes รันอยู่ใน Docker" ที่ Docker ต้องการ WSL2 ส่วนความหมาย (ข) Docker เป็น terminal backend อยู่บท 44</p>
+    <div class="anatomy" data-current="host,docker"></div>
+
+    <h2 id="flow">2. ข้อมูลวิ่งยังไง</h2>
+    <p>กด ▶ เล่น หรือ ถัดไป ▶ แล้วคลิกจุดสีส้มเพื่อดู payload ขั้น 1-4 เกิดในบทนี้ ขั้น 5-6 จะเกิดในบท 07</p>
+    <div class="flow" data-src="flows/06-wsl2.json"></div>
+
+    <h2 id="shape">3. รูปแบบข้อมูล: ของที่เกิดหลังเปิด WSL2</h2>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน Windows</th></tr>
+      <tr><td>WSL version</td><td>string <code>2.x.x.x</code></td><td>เวอร์ชันของแพ็กเกจ WSL Docker Desktop ต้องการ 2.1.5 ขึ้นไป</td><td><code>wsl --install</code>, <code>wsl --update</code></td><td><code>wsl --version</code>, installer ของ Docker Desktop</td><td>ไม่มี</td><td>โปรแกรม <code>wsl.exe</code> (ตำแหน่งติดตั้งยังไม่ยืนยัน ดูด้วย <code>where wsl</code>)</td></tr>
+      <tr><td>Virtual Machine Platform</td><td>Windows feature (เปิด/ปิด)</td><td>ส่วนของ hypervisor (ตัวจัดการ VM ที่อยู่ใต้ Windows) ที่ WSL2 ใช้</td><td><code>wsl --install</code> (ต้อง admin)</td><td>Windows ตอนบูต</td><td>ไม่มี</td><td>Control Panel → Turn Windows features on or off</td></tr>
+      <tr><td>Default Version</td><td><code>1</code> / <code>2</code></td><td>distro ใหม่จะใช้ WSL รุ่นไหน ต้องเป็น 2</td><td><code>wsl --install</code>, <code>wsl --set-default-version 2</code></td><td><code>wsl --status</code></td><td>ไม่มี</td><td>ค่าตั้งของ WSL (ไม่ต้องแก้เอง)</td></tr>
+      <tr><td>distro list</td><td>รายการ NAME / STATE / VERSION</td><td>Linux แต่ละชุดใน WSL บทนี้ยังว่าง บท 07 จะมี <code>docker-desktop</code></td><td><code>wsl --install &lt;ชื่อ&gt;</code>, Docker Desktop</td><td><code>wsl --list --verbose</code></td><td>ไม่มี</td><td>ดิสก์ของ Docker: <code>%LOCALAPPDATA%\Docker\wsl</code> (ตาม docs ของ Docker) → ย้ายไป <code>D:\hermes-learn\docker-disk</code> ในบท 07</td></tr>
+      <tr><td><code>.wslconfig</code></td><td>ไฟล์ข้อความ (INI)</td><td>จำกัด RAM/CPU ของ WSL2 VM บทนี้<b>ยังไม่สร้าง</b></td><td>ผู้ใช้สร้างเอง (บทหลัง ถ้าต้องจำกัด RAM)</td><td>WSL ตอนเริ่ม VM</td><td>ไม่มี</td><td><code>%USERPROFILE%\.wslconfig</code></td></tr>
+      <tr><td><code>/proc/version</code></td><td>string</td><td>ชื่อและเวอร์ชันของ Linux kernel ที่รันอยู่</td><td>kernel เอง</td><td><code>is_wsl()</code> ของ Hermes</td><td><code>/proc/version</code> (เหมือนของเครื่องที่รัน Docker Engine)</td><td>ไม่มี (อยู่ใน VM)</td></tr>
+    </table></div>
+
+    <h2 id="code">4. Code walkthrough</h2>
+    <ul>
+      <li><a class="code-ref" data-path="hermes_platform/host/runtime.py" data-line="17-26" data-expect="def is_wsl">is_wsl()</a>
+        = Hermes รู้ว่าอยู่ใน WSL โดยเปิด <code>/proc/version</code> แล้วหาคำว่า <code>microsoft</code> ถ้าเจอถือว่าใช่ (จำผลไว้ทั้ง process)</li>
+      <li><a class="code-ref" data-path="hermes_platform/host/runtime.py" data-line="53-63" data-expect="def _detect_container">_detect_container()</a>
+        = ตรวจแยกต่างหากว่าอยู่ใน container ไหม เช่นมีไฟล์ <code>/.dockerenv</code> สองเรื่องนี้เป็นอิสระต่อกัน container บน Docker Desktop จึงอาจเป็นทั้ง "container" และ "WSL" พร้อมกัน (ยังไม่ยืนยันบน Windows)</li>
+      <li><a class="code-ref" data-path="agent/prompt_builder.py" data-line="740-745" data-expect="WSL_ENVIRONMENT_HINT">WSL_ENVIRONMENT_HINT</a>
+        และ <a class="code-ref" data-path="agent/prompt_builder.py" data-line="1032" data-expect="WSL_ENVIRONMENT_HINT">prompt_builder.py:1032</a>
+        = ถ้า <code>is_wsl()</code> เป็นจริง Hermes เขียนบอกโมเดลใน system prompt ว่าไดรฟ์ <code>D:</code> อยู่ที่ <code>/mnt/d/</code> ซึ่งจริงสำหรับ WSL distro ทั่วไป แต่ใน container ของเรามีแค่โฟลเดอร์ <code>D:\hermes-learn\hermes-data</code> ที่ถูก bind mount ไว้ที่ <code>/opt/data</code> ไม่มี <code>/mnt/d/</code> จะเช็กของจริงในบท 21 และ 35</li>
+      <li><a class="code-ref" data-path="hermes_constants.py" data-line="1375-1378" data-expect="def windows_path_to_wsl">windows_path_to_wsl()</a>
+        = ตัวแปลง path แบบ WSL: <code>D:\hermes-learn</code> → <code>/mnt/d/hermes-learn</code> (ตัวอักษรไดรฟ์เป็นตัวเล็ก <code>\</code> เป็น <code>/</code>)</li>
+      <li><a class="code-ref" data-path="pm/shell.py" data-line="65-66" data-expect="WSL launcher">pm/shell.py:65-66</a>
+        = เครื่องส่วนใหญ่มี <code>C:\Windows\System32\bash.exe</code> ซึ่งเป็นแค่ตัวเรียก WSL (มีหลังติดตั้ง WSL หรือไม่ ยังไม่ยืนยัน) ถ้ายังไม่มี distro มันพิมพ์ว่า no installed distributions แล้วจบ Hermes แบบติดตั้งตรงบน Windows จึงข้ามไฟล์นี้ (เราไม่ได้ใช้แบบนั้น แต่ถ้าเผลอพิมพ์ <code>bash</code> ใน CMD จะเจอข้อความนี้)</li>
+      <li><a class="code-ref" data-path="docker-compose.windows.yml" data-line="2-5" data-expect="Docker Desktop">docker-compose.windows.yml:2-5</a>
+        = upstream มี compose แยกสำหรับ Docker Desktop บน Windows เพราะ upstream เขียนว่า <code>network_mode: host</code> ไม่รองรับบน Docker Desktop for Windows (container อยู่ใน WSL2 VM ไม่ใช่บน Windows ตรง ๆ) อ่านละเอียดในบท 18</li>
+      <li>docs: <a class="code-ref" data-path="website/docs/user-guide/windows-wsl-quickstart.md" data-line="43-66" data-expect="wsl --install">windows-wsl-quickstart.md:43-66</a>
+        = docs ใช้ <code>wsl --install</code> จาก Admin PowerShell (บทนี้ใช้ CMD admin ได้เหมือนกัน เพราะ <code>wsl.exe</code> เป็นโปรแกรมธรรมดา ไม่ใช่คำสั่งของ PowerShell) และเพิ่ม Ubuntu ซึ่งเราไม่ต้องใช้
+        และ <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="387" data-expect="Docker Desktop on Windows">docker.md:387</a> = bind mount จาก D: ข้าม VM เข้า WSL2 เป็นเหตุให้ต้องระวัง SQLite (บท 21)</li>
+    </ul>
+
+    <h2 id="handson">5. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) ทุกกล่อง ยกเว้นกล่อง 4 ที่ต้องเป็น <b>CMD แบบ Run as administrator</b> เพราะต้องเปิด feature ของ Windows ต้องต่อเน็ต และ<b>เซฟงานที่เปิดค้างไว้ก่อนกล่อง 5</b></p>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูว่า Windows ใหม่พอสำหรับ Docker Desktop ไหม <span class="badge">📋 แปะบรรทัดเดียว</span></p>
+      <pre class="run">ver</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>ver</code> = คำสั่งในตัวของ CMD พิมพ์เวอร์ชัน Windows ตัวเลขที่สำคัญคือตัวที่ 3 (build)
+        Docker Desktop ต้องการ build <b>19045 ขึ้นไป</b> (Windows 10 22H2) หรือ <b>22631 ขึ้นไป</b> (Windows 11 23H2) ตาม docs ของ Docker เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><pre><code>Microsoft Windows [Version 10.0.19045.xxxx]</code></pre><p>Windows 11 ก็ขึ้นต้น <code>10.0.</code> เหมือนกัน แยกด้วย build: 22000 ขึ้นไป = Windows 11</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>build ต่ำกว่าเกณฑ์:</b> Settings → Windows Update → อัปเดตให้ครบก่อน แล้วรัน <code>ver</code> ใหม่</li><li><b>อยากรู้ว่าเป็น Home หรือ Pro:</b> Win+R → <code>winver</code> (เปิดหน้าต่าง ไม่ได้พิมพ์ใน CMD)</li></ul></details>
+    </div>
+
+    <div class="cmd" data-shell="ui" data-shell-label="Task Manager" data-cwd="Ctrl+Shift+Esc → Performance → CPU" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็กว่า CPU เปิด virtualization (ความสามารถรัน VM) ไว้แล้ว <span class="badge">📋 บอกแค่ Enabled / Disabled</span></p>
+      <ol class="run">
+        <li>กด <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> เปิด Task Manager (ถ้าเห็นหน้าเล็ก กด <b>More details</b>)</li>
+        <li>แท็บ <b>Performance</b> → <b>CPU</b></li>
+        <li>มุมขวาล่าง ดูบรรทัด <b>Virtualization:</b></li>
+      </ol>
+      <div class="explain"><b>อธิบาย:</b> WSL2 คือ VM ถ้า CPU ปิด virtualization ไว้ใน BIOS/UEFI (โปรแกรมตั้งค่าของเมนบอร์ดที่รันก่อน Windows) จะสร้าง VM ไม่ได้ หน้าจอนี้ดูง่ายที่สุด (ทางเลือกใน CMD: <code>systeminfo</code> แล้วหาบรรทัด <code>Virtualization Enabled In Firmware</code> · ยังไม่ได้ทดสอบบน Windows) เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>Virtualization: Enabled</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Disabled</code>:</b> ต้องเข้า BIOS/UEFI (มักกด F2 / Del ตอนเปิดเครื่อง ขึ้นกับยี่ห้อ) แล้วเปิด Intel VT-x / AMD-V (SVM) บอก Claude ยี่ห้อเครื่องก่อน จะได้บอกเมนูให้ตรง ยังไม่ต้องทำกล่องถัดไป</li><li><b>ไม่มีบรรทัด Virtualization:</b> อาจเป็นเพราะ hypervisor ทำงานอยู่แล้ว (ยังไม่ยืนยัน) ข้ามไปกล่อง 3 แล้วดูผลของกล่อง 4</li></ul></details>
+    </div>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูว่าเครื่องมี WSL อยู่แล้วหรือยัง ก่อนติดตั้ง</p>
+      <pre class="run">wsl --status</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>wsl</code> = โปรแกรมควบคุม WSL (Windows มีตัวเริ่มต้นมาให้ทุกเครื่อง), <code>--status</code> = สรุปค่าตั้ง เช่น Default Version เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง · ยังไม่ยืนยัน)</summary><p>เครื่องที่ยังไม่มี WSL จะได้ข้อความบอกว่ายังไม่ได้ติดตั้ง และแนะนำให้รัน <code>wsl.exe --install</code> ไปกล่องถัดไปได้เลย
+        ถ้าได้ <code>Default Version: 2</code> แปลว่ามีแล้ว ข้ามไปกล่อง 6</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ตัวอักษรมีช่องว่างแทรก:</b> เกิดเมื่อส่ง output ของ <code>wsl</code> ต่อด้วย <code>|</code> หรือ <code>&gt;</code> เพราะเป็น UTF-16 รันเฉย ๆ จะอ่านได้ปกติ</li><li><b>เห็น <code>Default Version: 1</code>:</b> ไปกล่อง 7</li></ul></details>
+    </div>
+
+    <div class="cmd" data-shell="cmd" data-shell-label="CMD (admin)" data-cwd="C:\Windows\System32 (เปิดแบบ Run as administrator)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ติดตั้ง WSL และเปิด feature ที่ WSL2 ใช้ โดยยังไม่ติดตั้ง Linux distro ใด ๆ</p>
+      <pre class="run">wsl --install --no-distribution</pre>
+      <div class="explain"><b>อธิบาย:</b> <b>เปิด CMD แบบ admin ก่อน:</b> กด Start → พิมพ์ <code>cmd</code> → คลิกขวา Command Prompt → <b>Run as administrator</b> → หน้าต่าง UAC (หน้าต่างถามสิทธิ์ผู้ดูแล) กด <b>Yes</b>
+        หัวหน้าต่างจะขึ้น <code>Administrator: Command Prompt</code> และ prompt เริ่มที่ <code>C:\Windows\System32&gt;</code> ไม่ต้อง <code>cd</code> ไปไหน<br>
+        <code>--install</code> = ติดตั้งแพ็กเกจ WSL และเปิด Virtual Machine Platform,
+        <code>--no-distribution</code> = <b>ไม่</b>ต้องติดตั้ง distro (Linux หนึ่งชุด เช่น Ubuntu) ถ้าไม่ใส่ จะได้ Ubuntu มาด้วยและต้องตั้ง username/password ของ Linux ใหม่ ซึ่ง Docker Desktop ไม่ต้องใช้ และกินที่ไดรฟ์ C:
+        เปลี่ยนอะไร: บนเครื่องเปิด feature ของ Windows และติดตั้งโปรแกรม WSL (มีผลหลังรีสตาร์ต) · บน GitHub: ไม่เปลี่ยน · ออกจาก CMD admin ด้วย <code>exit</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง · ยังไม่ได้ทดสอบบน Windows)</summary><pre><code>Downloading: Windows Subsystem for Linux 2.x.x
+Installing: Windows Subsystem for Linux 2.x.x
+Windows Subsystem for Linux 2.x.x has been installed.
+The requested operation is successful. Changes will not be effective until the system is rebooted.</code></pre><p>บรรทัดสำคัญคือ <code>successful</code> และ <code>rebooted</code> ข้อความจริงอาจต่างเล็กน้อยตามเวอร์ชัน</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul>
+        <li><b>บอกว่าต้องใช้สิทธิ์ admin (elevation):</b> เปิดหน้าต่างแบบธรรมดาอยู่ หัวหน้าต่างไม่มีคำว่า Administrator ปิดแล้วเปิดใหม่แบบ Run as administrator (ข้อความจริงยังไม่ยืนยัน)</li>
+        <li><b>ไม่รู้จัก <code>--no-distribution</code> (Invalid command line option) หรือขึ้นแค่หน้า help:</b> เป็น <code>wsl</code> ตัวเก่าที่มากับ Windows ให้รัน <code>wsl --install</code> เฉย ๆ แทน (จะได้ Ubuntu มาด้วย) หลังรีสตาร์ตทำกล่อง 8 (<code>wsl --update</code>) ให้ได้ 2.1.5 ขึ้นไป แล้วบอก Claude ด้วย</li>
+        <li><b>ค้างที่ Downloading นาน:</b> เน็ตช้าหรือ Microsoft Store มีปัญหา กด Ctrl+C แล้วลอง <code>wsl --install --no-distribution --web-download</code> (<code>--web-download</code> = โหลดจากอินเทอร์เน็ตตรงแทน Microsoft Store)</li>
+        <li><b>ย้อนกลับ:</b> แพ็กเกจ WSL ติดตั้งทันที ส่วน feature มีผลหลังรีสตาร์ต ถ้าจะเอาออก ใช้ <code>wsl --uninstall</code> ใน CMD admin แล้วปิด Virtual Machine Platform ใน Turn Windows features on or off (ยังไม่ได้ทดสอบบน Windows)</li>
+      </ul></details>
+    </div>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้ (หน้าต่าง admin เดิมหรือหน้าต่างธรรมดาก็ได้)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รีสตาร์ตเครื่องให้ feature ใหม่ทำงาน (กดรีสตาร์ตจาก Start ก็ได้ผลเท่ากัน)</p>
+      <pre class="run">shutdown /r /t 60</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>shutdown</code> = โปรแกรมปิด/รีสตาร์ตเครื่อง, <code>/r</code> = restart, <code>/t 60</code> = รอ 60 วินาทีก่อน มีเวลายกเลิก แต่<b>ครบเวลาแล้ว Windows ปิดโปรแกรมที่เปิดอยู่ทันทีโดยไม่ถามให้เซฟ</b> (ใส่ <code>/t</code> มากกว่า 0 จะเหมือนใส่ <code>/f</code>) จึงต้องเซฟทุกอย่างก่อนกด Enter ไม่ต้องใช้สิทธิ์ admin
+        ระหว่างรีสตาร์ต Windows อาจขึ้น "Working on updates" นานกว่าปกติ ไม่ต้องกดอะไร เปลี่ยนอะไร: เครื่องรีสตาร์ต</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>Windows แจ้งว่าจะ sign out / restart ในอีก 1 นาที แล้วเครื่องรีสตาร์ต หลังเข้า Windows ใหม่ไปกล่องถัดไปด้วย CMD ธรรมดา</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>เปลี่ยนใจ ยังไม่อยากรีสตาร์ต:</b> พิมพ์ <code>shutdown /a</code> ภายใน 60 วินาที (<code>/a</code> = abort ยกเลิก)</li><li><b>หลังรีสตาร์ตมีหน้าต่าง Ubuntu ขอ username:</b> แปลว่าติดตั้งแบบไม่มี <code>--no-distribution</code> ไป ตั้งชื่อสั้น ๆ ภาษาอังกฤษ ไม่ต้องเป็นชื่อเดียวกับ Windows หรือปิดหน้าต่างไปก่อนได้</li></ul></details>
+    </div>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้ (หลังรีสตาร์ต)">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า WSL ใหม่พอสำหรับ Docker Desktop <span class="badge">📋 แปะ 2 บรรทัดแรก</span></p>
+      <pre class="run">wsl --version</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--version</code> = บอกเวอร์ชันของ WSL และส่วนประกอบ บรรทัดแรก <code>WSL version</code> ต้อง <b>2.1.5 ขึ้นไป</b> (เกณฑ์ของ Docker Desktop) บรรทัดที่สอง <code>Kernel version</code> = Linux kernel ที่ container ทุกตัวจะใช้ร่วมกัน ไม่มีข้อมูลลับ แปะได้ เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจากเครื่องผู้เรียน)</summary><pre><code>WSL version: 2.6.3.0
+Kernel version: 6.6.87.2-1
+WSLg version: 1.0.71
+MSRDC version: 1.2.6353
+Direct3D version: 1.611.1-81528511
+DXCore version: 10.0.26100.1-240331-1435.ge-release
+Windows version: 10.0.26300.9974</code></pre><p><code>2.6.3.0</code> ≥ 2.1.5 ผ่านเกณฑ์ (และ ≥ 2.6 ที่ Docker ใช้กับ Enhanced Container Isolation) · kernel <code>6.6.87.2</code> คือตัวที่ container ทุกตัวจะใช้ร่วมกันในบท 07 · บรรทัดสุดท้าย build <code>26300</code> = Windows 11 ผ่านเกณฑ์ 22631 · เลขของเครื่องอื่นอาจต่าง</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Invalid command line option: --version</code> หรือขึ้นหน้า help:</b> ยังเป็น WSL ตัวเก่าที่มากับ Windows (docs ของ Docker บอกว่าต้องอัปเดต) ไปกล่อง 8</li><li><b>WSL version ต่ำกว่า 2.1.5:</b> ไปกล่อง 8</li></ul></details>
+    </div>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้ (หลังรีสตาร์ต)">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่าค่าเริ่มต้นเป็น WSL2 และดูรายการ distro <span class="badge">📋 แปะบรรทัด Default Version และผลของคำสั่งที่สอง</span></p>
+      <pre class="run">wsl --status</pre>
+      <pre class="run">wsl --list --verbose</pre>
+      <div class="explain"><b>อธิบาย:</b> รันทีละบรรทัด <code>--status</code> = ดู <code>Default Version</code> ต้องเป็น <code>2</code>,
+        <code>--list</code> = รายชื่อ distro, <code>--verbose</code> = ใส่สถานะ (Running/Stopped) และรุ่น WSL ของแต่ละตัว เขียนย่อได้เป็น <code>wsl -l -v</code> เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจากเครื่องผู้เรียน)</summary><pre><code>Default Distribution: Ubuntu
+Default Version: 2</code></pre><pre><code>  NAME              STATE           VERSION
+* Ubuntu            Running         2
+  docker-desktop    Running         2</code></pre><p>เครื่องผู้เรียนมี distro 2 ตัว: <code>Ubuntu</code> (ติดตั้งไว้ก่อน มี <code>*</code> = ตัวที่ <code>wsl</code> เปิดถ้าไม่ระบุชื่อ) และ <code>docker-desktop</code> (Docker Desktop สร้างเอง ที่อยู่ของ Docker Engine) ทั้งคู่เป็น VERSION 2 ผ่าน ไม่ต้องลบ Ubuntu เพราะไม่ขวาง Docker<br>เครื่องใหม่ที่ทำตามกล่อง 4 จะได้ <code>Default Version: 2</code> และรายการว่าง (ข้อความ <code>... has no installed distributions.</code> · ตัวอย่าง ยังไม่ยืนยัน) จนกว่าจะติดตั้ง Docker Desktop ในบท 07</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Default Version: 1</code>:</b> รัน <code>wsl --set-default-version 2</code> (CMD ธรรมดาได้)</li><li><b>มี distro ที่ VERSION เป็น 1:</b> <code>wsl --set-version &lt;NAME&gt; 2</code> เช่น <code>wsl --set-version Ubuntu 2</code> ไม่บังคับสำหรับ Docker Desktop</li><li><b>ขึ้นข้อความเรื่อง virtualization / Virtual Machine Platform:</b> กลับไปกล่อง 2 แล้วแปะข้อความกลับมา</li></ul></details>
+    </div>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> (ทำเฉพาะเมื่อกล่อง 6 บอกว่าเก่าเกิน) อัปเดต WSL เป็นเวอร์ชันล่าสุด</p>
+      <pre class="run">wsl --update</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--update</code> = โหลดและติดตั้ง WSL รุ่นใหม่ ถ้าขอสิทธิ์ ให้กด Yes ที่ UAC ถ้าโหลดไม่ขึ้น ใช้ <code>wsl --update --web-download</code> (โหลดจาก GitHub แทน Microsoft Store) เปลี่ยนอะไร: บนเครื่องเปลี่ยนเวอร์ชัน WSL</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><p>ข้อความว่ากำลังติดตั้ง Windows Subsystem for Linux เวอร์ชันใหม่ จบแล้วรัน <code>wsl --version</code> ซ้ำ ต้องได้ 2.1.5 ขึ้นไป</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>บอกว่าเป็นเวอร์ชันล่าสุดแล้ว:</b> ไม่ผิด ใช้ต่อได้</li><li><b>Access is denied / ขอสิทธิ์แล้วไม่ผ่าน:</b> รันใน CMD (admin) แทน (docs ของ Docker รันจาก admin · พฤติกรรม UAC ยังไม่ยืนยัน)</li><li><b>error อื่น:</b> แปะบรรทัด error กลับมา</li><li><b>undo:</b> ไม่ต้องย้อน (ถอยเวอร์ชัน WSL ไม่ง่ายและไม่จำเป็น)</li></ul></details>
+    </div>
+
+    <h3>ดูจาก cloud: container ใช้ kernel ของเครื่อง</h3>
+    <p>กล่องนี้ยังรันบนเครื่องคุณไม่ได้ (ยังไม่มี Docker จนถึงบท 07) เป็นผลจริงที่ Claude รันใน cloud เพื่อให้เห็นว่าทำไม WSL2 สำคัญ: container ไม่มี kernel ของตัวเอง</p>
+    <div class="cmd" data-shell="container" data-cwd="cloud (Linux) · บนเครื่องคุณจะได้รันในบท 07">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบ <code>/proc/version</code> ของเครื่องกับของ container</p>
+      <pre class="run">docker run --rm node:22-alpine cat /proc/version</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker run</code> = สร้าง container จาก image แล้วรัน, <code>--rm</code> = ลบ container ทิ้งเมื่อจบ,
+        <code>node:22-alpine</code> = image ที่เว็บบทเรียนใช้อยู่แล้ว, <code>cat /proc/version</code> = คำสั่งที่รัน<b>ข้างใน</b> container ไม่ต้องเข้า shell ของ container จึงไม่ต้องออก เปลี่ยนอะไร: ดาวน์โหลด image ถ้ายังไม่มี</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>Linux version 6.18.44-fc-v1157 (builder@sandboxing) (gcc (GCC) 15.3.0, GNU ld (GNU Binutils) 2.46) #1 SMP PREEMPT_DYNAMIC @0</code></pre><p>ตรงกับ <code>cat /proc/version</code> ของเครื่อง cloud ทุกตัวอักษร บนเครื่องคุณหลังบท 07 ควรเห็น kernel ของ WSL2 ซึ่งมีคำว่า <code>microsoft</code> (ยังไม่ยืนยัน) แปลว่า <code>is_wsl()</code> ของ Hermes ใน container อาจตอบว่าจริง</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>'docker' is not recognized</code> บนเครื่องคุณ:</b> ปกติ ยังไม่ได้ติดตั้ง Docker Desktop (บท 07)</li></ul></details>
+    </div>
+
+    <h2 id="github">6. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>เหมือนบท 05 ใช้ CMD ธรรมดา ใส่ <code>-R jjayna001z/hermes-anatomy</code> เพราะยังไม่ได้ clone (บท 08) ทุกกล่องไม่เปลี่ยนอะไรบนเครื่อง</p>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> อ่าน PR และเช็ก build ก่อน merge</p>
+      <pre class="run">gh pr checks 17 -R jjayna001z/hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>pr checks 17</code> = สถานะงานอัตโนมัติของ PR #17 อ่านเนื้อหาด้วย <code>gh pr view 17 -R jjayna001z/hermes-anatomy</code> (ใส่ <code>--web</code> เพื่อเปิดในเบราว์เซอร์) เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>fail</code>:</b> ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><b><code>pending</code>:</b> รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> merge บทนี้เข้า <code>main</code></p>
+      <pre class="run">gh pr merge 17 -R jjayna001z/hermes-anatomy --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บทนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#17 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ขึ้นว่า not mergeable หรือ check ไม่ผ่าน:</b> หยุดแล้วบอก Claude</li><li><b>undo:</b> ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้ (หลัง merge แล้ว)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ติด tag <code>lesson-06</code> (Claude สร้าง tag จาก cloud ไม่ได้)</p>
+      <pre class="run">gh release create lesson-06 -R jjayna001z/hermes-anatomy --target main --title "Lesson 06" --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release และ tag <code>lesson-06</code> ที่ปลาย <code>main</code> ชื่อภาษาอังกฤษกัน CMD ส่งภาษาไทยเพี้ยน เปลี่ยนอะไร: บน GitHub เกิด tag หลังจากนั้นบอก Claude ได้เลย Claude จะรัน workflow สร้าง <code>/v/06/</code> และปิด issue ให้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>URL <code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-06</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>a release with the same tag name already exists</code>:</b> มีแล้ว</li><li><b>undo:</b> <code>gh release delete lesson-06 -R jjayna001z/hermes-anatomy --cleanup-tag</code></li></ul></details>
+    </div>
+
+    <h2 id="checklist">7. Checklist</h2>
+    <ul class="checklist" data-key="lesson-06">
+      <li data-id="ver"><code>ver</code> ได้ build ผ่านเกณฑ์ 📋</li>
+      <li data-id="virt">Task Manager: Virtualization Enabled 📋</li>
+      <li data-id="install"><code>wsl --install --no-distribution</code> ใน CMD admin สำเร็จ</li>
+      <li data-id="reboot">รีสตาร์ตแล้ว</li>
+      <li data-id="version"><code>wsl --version</code> ได้ 2.1.5 ขึ้นไป 📋</li>
+      <li data-id="status"><code>wsl --status</code> = Default Version 2 และ <code>wsl -l -v</code> 📋</li>
+      <li data-id="flow">เล่น data-flow จนจบ</li>
+      <li data-id="quiz">ตอบ quiz ครบ</li>
+      <li data-id="merge">merge PR #17 และติด tag <code>lesson-06</code></li>
+    </ul>
+
+    <h2 id="quiz">8. Quiz</h2>
+    <div class="quiz" data-answer="2">
+      <p class="q">1. ทำไม Docker Desktop บน Windows ต้องใช้ WSL2</p>
+      <ol><li>เพราะ Docker ต้องใช้ Ubuntu</li><li>เพราะ CMD รัน docker ไม่ได้</li><li>เพราะ container ของ Linux ต้องใช้ Linux kernel และ WSL2 ให้ kernel จริงใน VM</li><li>เพราะ WSL2 เก็บ API key</li></ol>
+      <p class="why">container ไม่มี kernel ของตัวเอง (เห็นจาก <code>/proc/version</code> ที่ตรงกับเครื่อง) Windows ไม่ใช่ Linux จึงต้องมี VM ที่รัน Linux kernel ให้ container ใช้</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">2. <code>--no-distribution</code> ใน <code>wsl --install</code> ทำอะไร</p>
+      <ol><li>ติดตั้ง WSL รุ่น 1</li><li>ติดตั้งตัว WSL แต่ไม่ติดตั้ง Linux ชุดใด (เช่น Ubuntu) เพราะ Docker Desktop สร้าง distro ของตัวเอง</li><li>ไม่ต้องรีสตาร์ต</li><li>ติดตั้งลงไดรฟ์ D:</li></ol>
+      <p class="why">ถ้าไม่ใส่ จะได้ Ubuntu มาด้วย ใช้ได้แต่ไม่จำเป็น และต้องตั้ง user ของ Linux เพิ่ม</p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">3. Hermes ใช้อะไรตัดสินว่าตัวเองอยู่ใน WSL</p>
+      <ol><li>หาคำว่า <code>microsoft</code> ใน <code>/proc/version</code></li><li>ดูว่ามีไดรฟ์ C:</li><li>ถาม Windows ผ่าน <code>wsl.exe</code></li><li>อ่าน <code>.wslconfig</code></li></ol>
+      <p class="why"><code>is_wsl()</code> ที่ <code>hermes_platform/host/runtime.py:17-26</code> เปิด <code>/proc/version</code> แล้วเช็ก <code>"microsoft" in ...lower()</code></p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">4. ทำไมกล่องติดตั้งต้องเป็น CMD แบบ Run as administrator แต่ <code>wsl --version</code> ไม่ต้อง</p>
+      <ol><li>เพราะ admin พิมพ์เร็วกว่า</li><li>เพราะ <code>wsl --version</code> ต้องใช้ PowerShell</li><li>ไม่จำเป็นทั้งคู่</li><li>เพราะการติดตั้งเปิด feature ของ Windows ซึ่งแก้ระบบ ส่วน <code>--version</code> แค่อ่านค่า</li></ol>
+      <p class="why">คำสั่งที่เปลี่ยนระบบต้องใช้สิทธิ์ admin ส่วนคำสั่งที่อ่านอย่างเดียวใช้หน้าต่างธรรมดาได้ ใช้ admin เท่าที่จำเป็นเพื่อลดความเสี่ยง</p>
+    </div>
+
+    <h2 id="open">9. คำถามค้าง</h2>
+    <ul>
+      <li>ปิดแล้ว: เครื่องผู้เรียนเป็น Windows 11 build 26300, WSL 2.6.3.0, kernel 6.6.87.2-1 (จาก <code>wsl --version</code>)</li>
+      <li>ข้อความจริงของ <code>wsl --status</code> ก่อนติดตั้ง และของ <code>wsl --install --no-distribution</code>: ยังไม่ยืนยัน (เครื่องผู้เรียนมี WSL อยู่แล้ว จึงไม่ได้รัน)</li>
+      <li>เครื่องผู้เรียนมี Docker Desktop อยู่แล้ว (distro <code>docker-desktop</code> Running) บท 07 จะเปลี่ยนจาก "ติดตั้ง" เป็น "เช็กเวอร์ชันและย้ายดิสก์ไป D:" และจะเช็ก <code>/proc/version</code> ใน container ได้เลย</li>
+      <li>container บน Docker Desktop เห็น <code>microsoft</code> ใน <code>/proc/version</code> หรือไม่ ถ้าใช่ Hermes จะใส่ <code>WSL_ENVIRONMENT_HINT</code> (บอกว่า D: อยู่ที่ <code>/mnt/d/</code>) ทั้งที่ใน container ไม่มี path นั้น ตรวจในบท 07 และ 21</li>
+      <li>ปิดแล้ว (บท 03): ผู้เรียนยืนยันว่าขั้นที่ 6-7 ผ่านบน Windows (แปลว่าขั้นที่ 1-5 ติดตั้งสำเร็จแล้วด้วย)</li>
+    </ul>
+  </main>
+  <footer>บท 06 · อ้างอิงโค้ด <span data-upstream-label></span></footer>
+</body>
+</html>
