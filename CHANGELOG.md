@@ -2,6 +2,17 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-02: สร้างโครงโฟลเดอร์ D:\hermes-learn (2026-12-03)
+
+issue #7 · PR #8
+
+- บทแบบสั้น (ผู้เรียนรู้พื้นฐาน CMD แล้ว): หน้า `site/lessons/02-folders.html` และ `notes/02-folders.md` 6 กล่องคำสั่ง (`mkdir D:\hermes-learn`, `cd /d`, `mkdir hermes-docker hermes-data docker-disk`, `dir`, `explorer .`, `rmdir /s` สำหรับเริ่มใหม่)
+- data-flow `site/flows/02-folders.json` จาก `mkdir` ถึง `/opt/data`: `Dockerfile:503` (`HERMES_HOME`), `Dockerfile:557` (`VOLUME`), `docker/stage2-hook.sh:350-364` (โฟลเดอร์ย่อย 14 ตัว) และผลจริงของ `docker compose config` กับ path `D:\...`
+- ตาราง data shape ของ 4 โฟลเดอร์ (path บน D: ↔ path ใน container), quiz 3 ข้อ
+- `lessons.json`: บท 02 เป็น done
+- บท 01: ผู้เรียนรันบน Windows แล้ว ผลตรงกับบท จึงเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออก (หน้าเว็บ, notes, flows) และปิดคำถามค้าง
+- คำสั่งบท 02 ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-01: เปิด CMD และ PowerShell (2026-12-03)
 
 issue #5 · PR #6

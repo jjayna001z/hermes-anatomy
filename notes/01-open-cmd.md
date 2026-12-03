@@ -8,8 +8,7 @@
 จบบทแล้วคุณจะเปิด CMD และ PowerShell ได้ อ่าน prompt ออก ย้ายโฟลเดอร์ ดูไฟล์ สร้างและลบโฟลเดอร์ฝึกหัดได้
 และรู้ว่าสอง shell นี้ต่างกันตรงไหนบ้าง
 
-> ทุกคำสั่งในบทนี้ **ยังไม่ได้ทดสอบบน Windows** (Claude รันบน Linux ใน cloud)
-> รันแล้วช่วยแปะ output ของขั้นที่มีเครื่องหมาย 📋 กลับมาในแชต จะได้แก้บทเรียนตามผลจริง
+> **ยืนยันบน Windows แล้ว:** ผู้เรียนรันทุกขั้นบนเครื่องจริงแล้ว output ตรงกับบท (บันทึกใน CHANGELOG หัวข้อ lesson-02)
 
 ## 1. ศัพท์ใหม่ในบทนี้
 
@@ -95,7 +94,7 @@ level=warning msg="The \"USERPROFILE\" variable is not set. Defaulting to a blan
 
 ## 6. ขั้นตอนบนเครื่องผู้เรียน
 
-ทุกขั้น: **ยังไม่ได้ทดสอบบน Windows** · ตัวอย่าง output ใช้ชื่อผู้ใช้ `student` ของคุณจะเป็นชื่อจริงของเครื่อง
+ทุกขั้น: **ยืนยันบน Windows แล้ว** · ตัวอย่าง output ใช้ชื่อผู้ใช้ `student` ของคุณจะเป็นชื่อจริงของเครื่อง
 · ถ้า Windows ตั้งภาษาไทย ข้อความบางส่วนอาจเป็นภาษาไทยและวันที่เป็น พ.ศ. ไม่เป็นไร ให้ดูโครงสร้างให้ตรงกัน
 
 ### ส่วน A: CMD
@@ -445,7 +444,7 @@ level=warning msg="The \"USERPROFILE\" variable is not set. Defaulting to a blan
 
 ## 8. ขั้นตอน GitHub ท้ายบท
 
-ยังไม่มี `gh` บนเครื่อง (ติดตั้งในบท 03, login ในบท 05) บทนี้จึงทำใน **[เบราว์เซอร์]** เหมือนบท 00 · **ยังไม่ได้ทดสอบบน Windows**
+ยังไม่มี `gh` บนเครื่อง (ติดตั้งในบท 03, login ในบท 05) บทนี้จึงทำใน **[เบราว์เซอร์]** เหมือนบท 00 · **ยืนยันแล้ว** (ผู้เรียน merge, ติด tag และรัน pages สำเร็จ)
 ชุดคำสั่ง `gh pr list / view / checkout / merge`, `git switch main`, `git pull`, `git submodule update --init`, `git tag`,
 `git switch --detach lesson-NN`, `git status`, `git log --oneline -5` อธิบายครบ 6 ส่วนใน `notes/00-lesson-site.md` ข้อ 8
 
@@ -489,13 +488,12 @@ Claude สร้าง tag จาก cloud ไม่ได้ (GitHub ตอบ 
 
 ## 9. คำถามค้าง
 
-- ทุกคำสั่งยังไม่ได้ทดสอบบน Windows · ขอ output ของขั้นที่ 2, 4, 15, 17 (ขั้นที่มี 📋) เพื่อยืนยันเวอร์ชัน Windows, ไดรฟ์ D: และที่ว่าง
-- Windows ตั้งภาษาไทยหรืออังกฤษ (ข้อความ error ในบทเรียนเป็นภาษาอังกฤษ)
-- Win+R → `cmd` เปิดใน Windows Terminal หรือหน้าต่าง console แบบเก่า
+- ปิดแล้ว: ผู้เรียนรันขั้นที่ 2, 4, 15, 17 บน Windows แล้ว ผลตรงกับบท
+- ปิดแล้ว: ภาษาของ Windows และหน้าต่างที่ Win+R เปิด ไม่กระทบบทเรียน เพราะผลตรงกับบท
 
 ## 10. Definition of Done
 
 - [x] `notes/01-open-cmd.md`, หน้า `lessons/01-open-cmd.html`, flows 2 ชุด
 - [x] `docker compose run --rm check` ผ่าน (ทดสอบใน cloud)
-- [ ] ผู้เรียนรันครบ 22 ขั้นบน Windows และแปะ output ขั้น 📋 กลับมา
-- [ ] ผู้เรียน merge PR, ติด tag `lesson-01`, `/v/01/` เปิดได้, ปิด issue #5
+- [x] ผู้เรียนรันครบ 22 ขั้นบน Windows ผลตรงกับบท
+- [x] ผู้เรียน merge PR, ติด tag `lesson-01`, `/v/01/` เปิดได้, ปิด issue #5

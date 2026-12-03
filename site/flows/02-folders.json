@@ -1,0 +1,77 @@
+{
+  "title": "จาก mkdir ถึง /opt/data",
+  "intro": "ขั้น 1-3 คือสิ่งที่ทำในบทนี้ ขั้น 4-6 คือสิ่งที่จะเกิดกับโฟลเดอร์เดียวกันในบท 20-21 payload ขั้น 4-6 เป็นของจริง (ผล docker compose config ใน cloud และโค้ด upstream) ส่วนขั้น 1-3 เป็นตัวอย่าง ยังไม่ได้ทดสอบบน Windows",
+  "nodes": [
+    { "id": "cmd", "label": "cmd.exe", "zone": "host" },
+    { "id": "disk", "label": "D:\\hermes-learn", "zone": "host" },
+    { "id": "explorer", "label": "File Explorer", "zone": "host" },
+    { "id": "compose", "label": "docker compose", "zone": "host" },
+    { "id": "ctr", "label": "/opt/data", "zone": "container" }
+  ],
+  "steps": [
+    {
+      "from": "cmd",
+      "to": "cmd",
+      "label": "cmd.exe แยกชื่อด้วยช่องว่าง",
+      "explain": "<code>mkdir hermes-docker hermes-data docker-disk</code> มีช่องว่าง 2 ที่ จึงได้ชื่อ 3 ตัว (กับดักเดียวกับ <code>mkdir my folder</code> ในบท 01 แต่ครั้งนี้ตั้งใจ)",
+      "payload": {
+        "title": "สิ่งที่ cmd.exe ตีความ (ตัวอย่าง · ยังไม่ได้ทดสอบบน Windows)",
+        "body": {
+          "command": "mkdir",
+          "args": ["hermes-docker", "hermes-data", "docker-disk"],
+          "current_directory": "D:\\hermes-learn"
+        }
+      }
+    },
+    {
+      "from": "cmd",
+      "to": "disk",
+      "label": "Windows สร้างโฟลเดอร์ว่าง 3 ตัว",
+      "explain": "ชื่อเป็น relative path จึงไปอยู่ใต้ current directory <code>D:\\hermes-learn</code> CMD เงียบเมื่อสำเร็จ",
+      "payload": {
+        "title": "โครงบนดิสก์หลังขั้นนี้",
+        "body": "D:\\hermes-learn\\\n├── docker-disk\\\n├── hermes-data\\\n└── hermes-docker\\"
+      }
+    },
+    {
+      "from": "disk",
+      "to": "explorer",
+      "label": "explorer . เปิดดูโฟลเดอร์เดียวกัน",
+      "explain": "File Explorer กับ <code>dir</code> อ่านจากที่เดียวกัน แค่แสดงต่างกัน <code>hermes-anatomy</code> ยังไม่มีจนถึงบท 08",
+      "payload": {
+        "title": "dir (ตัวอย่าง · ยังไม่ได้ทดสอบบน Windows)",
+        "body": " Directory of D:\\hermes-learn\n\n12/03/2026  11:20 AM   <DIR>          .\n12/03/2026  11:20 AM   <DIR>          ..\n12/03/2026  11:20 AM   <DIR>          docker-disk\n12/03/2026  11:20 AM   <DIR>          hermes-data\n12/03/2026  11:20 AM   <DIR>          hermes-docker"
+      }
+    },
+    {
+      "from": "disk",
+      "to": "compose",
+      "label": "(บท 20) compose.yaml ชี้มาที่ hermes-data",
+      "explain": "<code>compose.yaml</code> ใน <code>hermes-docker</code> จะเขียน path <code>D:\\...</code> ตรง ๆ แทน <code>${USERPROFILE}/.hermes</code> ของ upstream (<code>docker-compose.windows.yml:18</code>) ผลจริงจาก <code>docker compose config</code> ของไฟล์ทดลองใน cloud",
+      "payload": {
+        "title": "docker compose config (ผลจริงใน cloud)",
+        "body": "    volumes:\n      - type: bind\n        source: D:\\hermes-learn\\hermes-data\n        target: /opt/data\n        bind: {}"
+      }
+    },
+    {
+      "from": "compose",
+      "to": "ctr",
+      "label": "(บท 21) bind mount: hermes-data ↔ /opt/data",
+      "explain": "Docker Engine ทำให้สองฝั่งเป็นโฟลเดอร์เดียวกัน <code>/opt/data</code> คือ <code>HERMES_HOME</code> ของ Hermes (<code>Dockerfile:503</code>) และ image ประกาศไว้เป็น <code>VOLUME</code> (<code>Dockerfile:557</code>)",
+      "payload": {
+        "title": "Dockerfile:503 และ :557 (upstream @ a6d60eda)",
+        "body": "ENV HERMES_HOME=/opt/data\n...\nVOLUME [ \"/opt/data\" ]"
+      }
+    },
+    {
+      "from": "ctr",
+      "to": "disk",
+      "label": "(บท 21) Hermes สร้างโฟลเดอร์ย่อย แล้วโผล่ใน D:",
+      "explain": "ตอนบูต <code>docker/stage2-hook.sh:350-364</code> สร้างโฟลเดอร์ย่อย 14 ตัวใน <code>$HERMES_HOME</code> เพราะเป็น bind mount ทุกตัวจึงโผล่ใน <code>D:\\hermes-learn\\hermes-data</code> ทันที บทนี้จึงไม่ต้องสร้างเอง",
+      "payload": {
+        "title": "docker/stage2-hook.sh:350-364 (upstream @ a6d60eda)",
+        "body": "as_hermes mkdir -p \\\n    \"$HERMES_HOME/backups\" \\\n    \"$HERMES_HOME/cron\" \\\n    \"$HERMES_HOME/sessions\" \\\n    \"$HERMES_HOME/logs\" \\\n    \"$HERMES_HOME/logs/gateways\" \\\n    \"$HERMES_HOME/hooks\" \\\n    \"$HERMES_HOME/memories\" \\\n    \"$HERMES_HOME/skills\" \\\n    \"$HERMES_HOME/skins\" \\\n    \"$HERMES_HOME/plans\" \\\n    \"$HERMES_HOME/workspace\" \\\n    \"$HERMES_HOME/home\" \\\n    \"$HERMES_HOME/pairing\" \\\n    \"$HERMES_HOME/platforms/pairing\""
+      }
+    }
+  ]
+}
