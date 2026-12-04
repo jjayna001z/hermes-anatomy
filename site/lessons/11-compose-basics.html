@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 11: compose เบื้องต้น · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main>
+    <p class="meta">Phase 1: พื้นฐาน Docker · บท 11 · anatomy: Docker Engine (compose project) ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/26">issue #26</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/27">PR #27</a></p>
+    <h1>บท 11: compose เบื้องต้น</h1>
+    <p class="lead">บท 09 ใช้ compose เปิดเว็บไปแล้ว บทนี้ฝึกคำสั่งหลัก 6 ตัว <code>pull</code>, <code>up -d</code>, <code>ps</code>, <code>logs -f</code>, <code>restart</code>, <code>down</code> กับ project เล็ก ๆ ชื่อ <code>lesson11</code>
+      ที่มี service เดียวคือ <code>ticker</code> (ใช้ <code>alpine:3.24.4</code> จากบท 10) พิมพ์ <code>boot #N</code> ตอนเริ่ม แล้วพิมพ์ <code>tick</code> ทุก 2 วินาที
+      ตัวเลข <code>boot #N</code> ทำให้เห็นด้วยตาว่า container เป็น<b>ตัวเดิม</b>หรือ<b>ตัวใหม่</b> ซึ่งเป็นเรื่องเดียวกับตอนรีสตาร์ตและอัปเดต Hermes ในบท 20 ขึ้นไป</p>
+    <p><span class="badge untested">ยังไม่ได้ทดสอบบน Windows</span>
+      output เป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-04) บน Docker Desktop หน้าตาอาจต่างเล็กน้อย (เช่นมี ✔ และเวลา) hostname ของ container สุ่มใหม่ทุกตัว
+      กล่องที่มี 📋 ขอแค่บรรทัดที่บอก หรือพิมพ์ "ผ่าน" · <b>เปิด Docker Desktop ให้ขึ้น Engine running ก่อน</b></p>
+    <p><b>ปลอดภัยกับของเดิมในเครื่อง:</b> ทุกอย่างที่บทนี้สร้างชื่อขึ้นต้นด้วย <code>lesson11</code> และ <code>docker compose</code> ทำงานกับ project ของโฟลเดอร์ปัจจุบันเท่านั้น ไม่แตะ container อื่น</p>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p>บทนี้อยู่ที่ชิ้น <b>Docker Engine</b> ใน <b>Docker Desktop (WSL2)</b>: <code>docker compose</code> บน Windows อ่าน <code>compose.yaml</code> แล้วสั่ง engine ให้สร้าง network และ container ของ project
+      container ของ Hermes ในบท 20 ก็จะถูกสร้าง รีสตาร์ต และสร้างใหม่ด้วยคำสั่งชุดนี้ ส่วนกรอบ <b>bind mount</b> คือสิ่งที่ทำให้ข้อมูลรอดตอนสร้างใหม่ (บท 13)</p>
+    <div class="anatomy" data-current="docker"></div>
+
+    <h2 id="concept">2. คำสั่งแต่ละตัวเปลี่ยนอะไร</h2>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>คำสั่ง</th><th>ทำอะไร</th><th>image</th><th>container</th><th>network</th></tr>
+      <tr><td><code>pull</code></td><td>ดาวน์โหลด image ตาม <code>image:</code> มีแล้วและ tag ไม่ขยับ = ไม่โหลดซ้ำ</td><td>ได้ใหม่ถ้ามีเวอร์ชันใหม่</td><td>ไม่แตะ</td><td>ไม่แตะ</td></tr>
+      <tr><td><code>up -d</code></td><td>สร้างสิ่งที่ยังไม่มีแล้วเริ่ม · ไม่มีอะไรเปลี่ยน = ปล่อยไว้ (<code>Running</code>) · image หรือไฟล์เปลี่ยน = ลบแล้วสร้างใหม่ (recreate)</td><td>ใช้ (pull ให้ถ้าไม่มี)</td><td>สร้าง / เริ่ม / สร้างใหม่</td><td>สร้าง <code>&lt;project&gt;_default</code></td></tr>
+      <tr><td><code>ps</code></td><td>สถานะ container ของ project นี้ (<code>-a</code> รวมตัวที่หยุด)</td><td>ไม่แตะ</td><td>ไม่แตะ</td><td>ไม่แตะ</td></tr>
+      <tr><td><code>logs -f</code></td><td>ดู output สด · <code>Ctrl+C</code> = เลิกดู <b>ไม่ได้หยุด container</b></td><td>ไม่แตะ</td><td>ไม่แตะ</td><td>ไม่แตะ</td></tr>
+      <tr><td><code>restart</code></td><td>SIGTERM แล้วเริ่ม <b>ตัวเดิม</b> · ไม่อ่าน <code>compose.yaml</code> ใหม่</td><td>ไม่แตะ</td><td>ตัวเดิม (ชั้นเขียนได้ + log อยู่)</td><td>ไม่แตะ</td></tr>
+      <tr><td><code>down</code></td><td>หยุดแล้ว<b>ลบ</b> container และ network ของ project</td><td><b>ยังอยู่</b></td><td>ลบ (ไฟล์ + log หาย)</td><td>ลบ</td></tr>
+    </table></div>
+    <ul>
+      <li><b>project:</b> หนึ่งโฟลเดอร์ + <code>compose.yaml</code> = หนึ่ง project ชื่อมาจาก <code>name:</code> (ไม่มี = ชื่อโฟลเดอร์) ชื่อ container = <code>&lt;project&gt;-&lt;service&gt;-&lt;ลำดับ&gt;</code> เช่น <code>lesson11-ticker-1</code> compose ติดป้าย <code>com.docker.compose.project=lesson11</code> ไว้ จึงรู้ว่าตัวไหนเป็นของตัวเอง</li>
+      <li><b>service ≠ container:</b> ในคำสั่งใช้ชื่อ service (<code>ticker</code>) · upstream ตั้ง <code>container_name: hermes</code> ให้ service <code>gateway</code> ชื่อ container จึงตายตัว</li>
+      <li><b>คำสั่ง <code>restart</code> ≠ ค่า <code>restart:</code> ในไฟล์:</b> คำสั่ง = รีสตาร์ตเดี๋ยวนี้ · <code>restart: unless-stopped</code> = นโยบาย (restart policy) ให้ Docker เปิด container ให้เองเมื่อมันตายหรือเมื่อเปิด Docker Desktop ใหม่ <code>lesson11</code> ไม่ใส่ จะได้ไม่กลับมารันค้าง</li>
+      <li><b>อัปเดต Hermes = <code>pull</code> แล้ว <code>up -d</code>:</b> ได้ image ใหม่ → container ถูกสร้างใหม่ ข้อมูลไม่หายเพราะอยู่ใน <code>/opt/data</code> ไม่ใช่ชั้นเขียนได้ (บท 10)</li>
+    </ul>
+
+    <h2 id="flow">3. ข้อมูลวิ่งยังไง</h2>
+    <p>กด ▶ เล่น หรือ ถัดไป ▶ แล้วคลิกจุดสีส้มเพื่อดู payload จริง: compose อ่านไฟล์, สร้าง network และ container, log ไหลออกมา, restart ได้ตัวเดิม, down แล้ว up ได้ตัวใหม่ และขั้นสุดท้ายคือการอัปเดต Hermes</p>
+    <div class="flow" data-src="flows/11-compose-basics.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: compose.yaml ของ lesson11 และสิ่งที่ compose สร้าง</h2>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+      <tr><td><code>name:</code></td><td>string</td><td>ชื่อ project (<code>lesson11</code>) นำหน้าชื่อ container และ network</td><td>ผู้เขียน compose.yaml</td><td><code>docker compose</code> ทุกคำสั่ง</td><td>ไม่มี</td><td><code>labs\11-compose\compose.yaml</code></td></tr>
+      <tr><td><code>services.ticker.image</code></td><td><code>ชื่อ:tag</code></td><td>image ที่ใช้ (<code>alpine:3.24.4</code>)</td><td>ผู้เขียน compose.yaml</td><td><code>pull</code>, <code>up</code></td><td>ไม่มี</td><td><code>labs\11-compose\compose.yaml</code></td></tr>
+      <tr><td><code>services.ticker.command</code></td><td>list</td><td>คำสั่งแทน <code>CMD</code> ของ image (<code>sh -c "..."</code>) · <code>$$</code> = <code>$</code> ตัวเดียว</td><td>ผู้เขียน compose.yaml</td><td>engine ตอนสร้าง container</td><td>ไม่มี</td><td><code>labs\11-compose\compose.yaml</code></td></tr>
+      <tr><td>NAME (<code>compose ps</code>)</td><td><code>&lt;project&gt;-&lt;service&gt;-&lt;n&gt;</code></td><td><code>lesson11-ticker-1</code></td><td>compose</td><td>ผู้เรียน, <code>docker ps</code></td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td>SERVICE</td><td>string</td><td>ชื่อที่ใช้ในคำสั่ง (<code>ticker</code>)</td><td>compose.yaml</td><td><code>logs</code>, <code>restart</code></td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td>CREATED / STATUS</td><td>เวลา</td><td>CREATED = ตอนสร้าง · STATUS = ตอนเริ่มล่าสุด หลัง <code>restart</code> CREATED เดิม STATUS ใหม่</td><td>engine</td><td>ผู้เรียน</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td>บรรทัด log</td><td><code>&lt;service&gt;-&lt;n&gt;  | ข้อความ</code></td><td>output (stdout) ของโปรแกรมใน container</td><td>โปรแกรมใน container</td><td><code>docker compose logs</code></td><td>ไม่มี (engine เก็บแยก)</td><td>ไม่มี (หายเมื่อ <code>down</code>)</td></tr>
+      <tr><td><code>/boots.txt</code></td><td>ข้อความ บรรทัดละ boot</td><td>นับว่า container ตัวนี้เริ่มกี่ครั้ง</td><td>สคริปต์ ticker</td><td>สคริปต์ ticker</td><td><code>/boots.txt</code> (ชั้นเขียนได้)</td><td>ไม่มี (หายเมื่อ <code>down</code>)</td></tr>
+      <tr><td>label <code>com.docker.compose.project</code></td><td>string</td><td>ป้ายที่ compose ใช้หา container ของ project</td><td>compose ตอน <code>up</code></td><td><code>ps</code>, <code>logs</code>, <code>down</code></td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td>label <code>com.docker.compose.config-hash</code></td><td>sha256</td><td>ลายนิ้วมือของค่าตั้ง service ไฟล์เปลี่ยน → hash เปลี่ยน → <code>up -d</code> recreate</td><td>compose ตอน <code>up</code></td><td><code>up</code></td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td>network <code>lesson11_default</code></td><td>bridge network</td><td>วงแลนเสมือนของ project (บท 14)</td><td><code>up</code></td><td>engine</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+    </table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>ไฟล์ทดลองของบทนี้ (repo hermes-anatomy):</p>
+    <ul>
+      <li><a class="code-ref" data-repo="self" data-path="labs/11-compose/compose.yaml" data-line="12" data-expect="name: lesson11">labs/11-compose/compose.yaml:12</a> <code>name: lesson11</code> = ชื่อ project ·
+        <a class="code-ref" data-repo="self" data-path="labs/11-compose/compose.yaml" data-line="15-16" data-expect="image: alpine:3.24.4">:15-16</a> service <code>ticker</code> บน <code>alpine:3.24.4</code></li>
+      <li><a class="code-ref" data-repo="self" data-path="labs/11-compose/compose.yaml" data-line="23-24" data-expect="echo boot &gt;&gt; /boots.txt">:23-24</a> เขียน <code>/boots.txt</code> แล้วพิมพ์ <code>boot #N</code> ·
+        <a class="code-ref" data-repo="self" data-path="labs/11-compose/compose.yaml" data-line="25" data-expect="trap">:25</a> <code>trap ... TERM</code> = ตอบสัญญาณหยุด (SIGTERM) ทันที ไม่งั้น <code>restart</code> / <code>down</code> ต้องรอ 10 วินาทีแล้วโดนฆ่า (<code>Exited (137)</code> จากบท 10)</li>
+    </ul>
+    <p>Hermes รันด้วย compose (ความหมาย ก) ที่ commit ที่ปักหมุด:</p>
+    <ul>
+      <li><a class="code-ref" data-path="docker-compose.windows.yml" data-line="10" data-expect="docker compose -f docker-compose.windows.yml up -d">docker-compose.windows.yml:10</a>
+        = <code>-f</code> เลือกไฟล์ที่ชื่อไม่ใช่ <code>compose.yaml</code> (ของเราใช้ชื่อมาตรฐานจึงไม่ต้องใส่)</li>
+      <li><a class="code-ref" data-path="docker-compose.windows.yml" data-line="13" data-expect="gateway:">:13</a> service <code>gateway</code> ·
+        <a class="code-ref" data-path="docker-compose.windows.yml" data-line="15" data-expect="container_name: hermes">:15</a> <code>container_name: hermes</code> (ชื่อ container ตายตัว) ·
+        <a class="code-ref" data-path="docker-compose.windows.yml" data-line="16" data-expect="restart: unless-stopped">:16</a> <code>restart: unless-stopped</code> (policy ไม่ใช่คำสั่ง) ·
+        <a class="code-ref" data-path="docker-compose.windows.yml" data-line="28-29" data-expect="depends_on:">:28-29</a> <code>depends_on</code> = <code>up</code> เริ่ม gateway ก่อน dashboard</li>
+      <li><a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="588" data-expect="Start with `docker compose up -d` and view logs with `docker compose logs -f`">docs docker.md:588</a>
+        "Start with <code>docker compose up -d</code> and view logs with <code>docker compose logs -f</code>."</li>
+      <li><a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="816" data-expect="Pull the latest image and recreate the container">docker.md:816</a> "Pull the latest image and recreate the container." ·
+        <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="835-836" data-expect="docker compose pull">:835-836</a> <code>docker compose pull</code> แล้ว <code>docker compose up -d</code> = วิธีอัปเดต (บท 26)</li>
+      <li><a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="538" data-expect="is wiped on `docker rm`">docker.md:538</a>
+        "<code>docker logs</code> only retains output from the current container's lifetime (and is wiped on <code>docker rm</code>)" = แบบเดียวกับกล่อง 16 Hermes จึงเขียน log ลงไฟล์ใน <code>/opt/data/logs</code> ด้วย (บท 24)</li>
+      <li><a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="300" data-expect="a container's environment cannot change on restart">docker.md:300</a>
+        "a container's environment cannot change on restart" = แก้ค่าแล้วต้องสร้างใหม่ ไม่ใช่ restart (บท 12)</li>
+      <li><a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="343-344" data-expect="docker compose restart gateway">docker.md:343-344</a>
+        <code>docker compose up -d --remove-orphans</code> แล้ว <code>docker compose restart gateway</code> = ใช้ทั้งสองคำสั่งของบทนี้ต่อกัน</li>
+      <li><a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="78" data-expect="`docker stop` still shuts everything down cleanly">docker.md:78</a>
+        <code>docker stop</code> ปิดทุกอย่างเรียบร้อย (s6-overlay รับ SIGTERM แล้วปิด gateway แบบเดียวกับ <code>trap</code> ของ <code>ticker</code>) ·
+        <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="809" data-expect="docker compose up -d --force-recreate">:809</a> restart และการสร้างใหม่ตอนอัปเดตไม่ทำให้ gateway หาย เพราะสถานะเก็บใน <code>gateway_state.json</code> ใต้ <code>/opt/data</code></li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) ทำทีละกล่องตามลำดับ กล่อง 1-2 ผ่านบน Windows แล้วในบท 08-10 กล่องอื่นยังไม่ได้ทดสอบ ตั้งแต่กล่อง 4 ต้องอยู่ที่ <code>labs\11-compose</code></p>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไปที่ repo บทเรียน</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cd</code> = เปลี่ยนโฟลเดอร์ · <code>/d</code> = เปลี่ยนไดรฟ์ด้วย เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่าง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>The system cannot find the path specified.</code>:</b> ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เอาโฟลเดอร์ <code>labs\11-compose</code> ที่ยังอยู่ใน PR #27 มาไว้ในเครื่อง (หลัง merge ใช้ <code>git switch main</code> + <code>git pull</code> แทน)</p>
+      <pre class="run">gh pr checkout 27</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>gh pr checkout 27</code> = ดึง branch ของ PR #27 แล้วสลับไป เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 11 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to a new branch &#x27;claude/project-thread-uuijt8&#x27;</code></pre><p>(ตัวอย่าง)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ... would be overwritten</code>:</b> แปะ <code>git status</code></li><li><b>undo:</b> <code>git switch main</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> compose อ่าน <code>compose.yaml</code> ของ<b>โฟลเดอร์ปัจจุบัน</b> จึงต้องเข้าไปอยู่ในโฟลเดอร์ของ project <code>lesson11</code></p>
+      <pre class="run">cd labs\11-compose</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>labs\11-compose</code> = path แบบสัมพัทธ์ ต่อจากโฟลเดอร์ปัจจุบัน ใช้ <code>\</code> แบบ Windows เปลี่ยนอะไร: แค่ตำแหน่ง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy\labs\11-compose&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>The system cannot find the path specified.</code>:</b> ยังไม่ได้ทำกล่อง 2</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\11-compose" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รู้ว่า project นี้มีอะไรก่อนสั่งรัน</p>
+      <pre class="run">type compose.yaml</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>type</code> = แสดงเนื้อไฟล์ (เหมือน <code>cat</code>) จุดที่ต้องดู: <code>name: lesson11</code> (ชื่อ project), <code>ticker:</code> (ชื่อ service), <code>image: alpine:3.24.4</code>, <code>command:</code> (สคริปต์พิมพ์ <code>boot #N</code> แล้ว <code>tick</code>) · <code>$$</code> ในไฟล์ = <code>$</code> ตัวเดียวตอนรัน (compose ใช้ <code>$</code> ตัวเดียวแทนค่าตัวแปร บท 12) เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>เนื้อไฟล์ ขึ้นต้นด้วย <code># labs/11-compose/compose.yaml</code> ภาษาไทยในคอมเมนต์อาจเพี้ยนใน CMD ไม่เป็นไร เปิด <code>code compose.yaml</code> จะอ่านชัด</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>The system cannot find the file specified.</code>:</b> อยู่ผิดโฟลเดอร์ ดูกล่อง 3</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\11-compose" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ compose ดาวน์โหลด image ที่ทุก service ใช้ (แบบเดียวกับตอนอัปเดต Hermes) <span class="badge">📋 ผ่าน/ไม่ผ่าน</span></p>
+      <pre class="run">docker compose pull</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose</code> = ใช้ <code>compose.yaml</code> ของโฟลเดอร์นี้ · <code>pull</code> = ถาม registry ว่า tag ใน <code>image:</code> ตอนนี้ชี้ไป digest อะไร มีในเครื่องแล้วก็ไม่โหลดซ้ำ (<code>alpine:3.24.4</code> มีจากบท 10) เปลี่ยนอะไร: image (ถ้ามีเวอร์ชันใหม่) · container ไม่แตะ</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud) ตอน image มีแล้ว</summary><pre><code> Image alpine:3.24.4 Pulling
+ Image alpine:3.24.4 Pulled</code></pre><p>ไม่มีบรรทัด <code>Downloading</code> = ไม่ได้โหลดอะไรใหม่ (ถ้าลบ alpine ไปแล้วจะเห็นบรรทัด layer แบบบท 10 ~4 MB ไม่เป็นไร)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>no configuration file provided: not found</code>:</b> ไม่ได้อยู่ในโฟลเดอร์ที่มี <code>compose.yaml</code></li><li><b><code>error during connect</code>:</b> Docker Desktop ยังไม่เปิด</li><li><b><code>i/o timeout</code>:</b> เน็ตช้า รันใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\11-compose" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้าง network + container ของ <code>ticker</code> แล้วรันเบื้องหลัง <span class="badge">📋 บรรทัด Started</span></p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>up</code> = สร้างสิ่งที่ยังไม่มีแล้วเริ่ม · <code>-d</code> = detached รันเบื้องหลัง หน้าต่างพิมพ์ต่อได้ (ไม่ใส่ <code>-d</code> log จะไหลเต็มจอ และ <code>Ctrl+C</code> จะหยุด container) เปลี่ยนอะไร: มี network <code>lesson11_default</code> และ container <code>lesson11-ticker-1</code> (แท็บ Containers ของ Docker Desktop เห็นเป็นกลุ่ม <code>lesson11</code>)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code> Network lesson11_default Creating
+ Network lesson11_default Created
+ Container lesson11-ticker-1 Creating
+ Container lesson11-ticker-1 Created
+ Container lesson11-ticker-1 Starting
+ Container lesson11-ticker-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Conflict. The container name "/lesson11-ticker-1" is already in use</code>:</b> มี container ชื่อนี้ที่ compose ไม่ได้สร้าง (<code>down</code> ลบให้ไม่ได้) ดูด้วย <code>docker ps -a --filter name=lesson11</code> แล้วลบเฉพาะตัวนั้น <code>docker rm -f lesson11-ticker-1</code> แล้วรันใหม่</li><li><b>undo:</b> <code>docker compose down</code> (กล่อง 13)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\11-compose" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็กว่า container ของ project นี้รันอยู่ <span class="badge">📋 ช่อง STATUS</span></p>
+      <pre class="run">docker compose ps</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>ps</code> = container ของ project <b>นี้</b>เท่านั้น (<code>docker ps</code> แสดงทุกตัวในเครื่อง) · <code>NAME</code> = <code>&lt;project&gt;-&lt;service&gt;-&lt;ลำดับ&gt;</code> · <code>SERVICE</code> = ชื่อที่ใช้ในคำสั่ง · <code>CREATED</code> = ตอนสร้าง · <code>STATUS</code> = ตอนเริ่มล่าสุด · <code>PORTS</code> ว่างเพราะไม่เปิด port เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>NAME                IMAGE           COMMAND                  SERVICE   CREATED                  STATUS                  PORTS
+lesson11-ticker-1   alpine:3.24.4   &quot;sh -c &#x27;echo boot &gt;&gt;…&quot;   ticker    Less than a second ago   Up Less than a second</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ตารางว่าง:</b> ยังไม่ได้ <code>up -d</code> หรืออยู่ผิดโฟลเดอร์</li><li><b>STATUS เป็น <code>Exited</code>:</b> แปะ <code>docker compose logs ticker</code> กลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\11-compose" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า <code>up -d</code> ไม่สร้างใหม่ถ้าไม่มีอะไรเปลี่ยน สั่งซ้ำได้ปลอดภัย</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> compose เทียบ image และ <code>config-hash</code> (ลายนิ้วมือของค่าตั้ง service) กับ container ที่มี ตรงกัน = ปล่อยไว้ · ถ้า <code>pull</code> ได้ image ใหม่หรือแก้ <code>compose.yaml</code> จะลบแล้วสร้างใหม่ (recreate) นี่คือเหตุผลที่อัปเดต Hermes ใช้ <code>pull</code> แล้ว <code>up -d</code> เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code> Container lesson11-ticker-1 Running</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>เห็น <code>Recreate</code>:</b> มีอะไรเปลี่ยนในไฟล์ (เช่นเผลอแก้) ไม่เสียหาย ไปต่อได้</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\11-compose" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดู output ของโปรแกรมใน container แบบสด แล้วเลิกดูด้วย <code>Ctrl+C</code> (ดูสัก 5 วินาที)</p>
+      <pre class="run">docker compose logs -f ticker</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>logs</code> = output (stdout/stderr) ที่ engine เก็บไว้ · <code>-f</code> = follow ตามดูบรรทัดใหม่ · <code>ticker</code> = ชื่อ service (ไม่ใส่ = ทุก service) · <code>ticker-1  |</code> = มาจาก container ไหน · <code>Ctrl+C</code> = เลิกดูแล้วกลับ prompt <b>container ยังรันต่อ</b> (ลอง <code>docker compose ps</code>) เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>ticker-1  | boot #1 hostname=0165cc60d86b
+ticker-1  | tick 1
+ticker-1  | tick 2
+ticker-1  | tick 3</code></pre><p><code>boot #1</code> = container ตัวนี้เพิ่งเริ่มครั้งแรก · hostname = CONTAINER ID ย่อ (บท 10) ของคุณจะต่าง</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>กด Ctrl+C แล้ว log ยังไหล:</b> กดอีกครั้ง (ไม่ได้หยุด container)</li><li><b>ไม่มี output:</b> container ไม่ได้รัน ดูกล่อง 7</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\11-compose" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หยุดแล้วเริ่มโปรแกรมใหม่ใน container <b>ตัวเดิม</b></p>
+      <pre class="run">docker compose restart ticker</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>restart</code> = ส่ง SIGTERM (สัญญาณขอให้หยุด) รอโปรแกรมจบ (สูงสุด 10 วินาที ไม่จบก็ฆ่า) แล้วเริ่มใหม่ container ตัวเดิม · <b>ไม่อ่าน <code>compose.yaml</code> ใหม่</b> (แก้ไฟล์แล้วต้อง <code>up -d</code>) · <code>ticker</code> = ชื่อ service เทียบ Hermes: <code>docker compose restart gateway</code> เปลี่ยนอะไร: โปรแกรมเริ่มใหม่ ไฟล์ในชั้นเขียนได้ยังอยู่</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code> Container lesson11-ticker-1 Restarting
+ Container lesson11-ticker-1 Started</code></pre><p>เสร็จในไม่ถึง 1 วินาที เพราะสคริปต์ <code>trap</code> SIGTERM แล้วออกเอง</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>รอ ~10 วินาทีกว่าจะเสร็จ:</b> โปรแกรมไม่ตอบ SIGTERM จนโดนฆ่า (เกิดได้ถ้าแก้สคริปต์) ไม่เสียหาย</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\11-compose" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบเวลาสร้างกับเวลาเริ่ม ว่าเป็น container ตัวเดิม <span class="badge">📋 CREATED กับ STATUS</span></p>
+      <pre class="run">docker compose ps</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>CREATED</code> ยังเป็นเวลาเดิม (สร้างตั้งแต่กล่อง 6) แต่ <code>STATUS</code> เป็น <code>Up</code> ไม่กี่วินาที = ตัวเดิมที่เพิ่งเริ่มใหม่ เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>NAME                IMAGE           COMMAND                  SERVICE   CREATED          STATUS         PORTS
+lesson11-ticker-1   alpine:3.24.4   &quot;sh -c &#x27;echo boot &gt;&gt;…&quot;   ticker    19 seconds ago   Up 3 seconds</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>CREATED กับ STATUS ใกล้กันมาก:</b> ทำเร็วเกินไป รอ 30 วินาทีแล้วทำกล่อง 10-11 ใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\11-compose" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูเฉพาะบรรทัด boot และ SIGTERM ใน log ทั้งหมด <span class="badge">📋 3 บรรทัด</span></p>
+      <pre class="run">docker compose logs ticker | findstr &quot;boot SIGTERM&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>logs ticker</code> (ไม่มี <code>-f</code>) = พิมพ์ log ทั้งหมดแล้วจบ · <code>|</code> (pipe) = ส่ง output ของคำสั่งซ้ายไปให้คำสั่งขวา · <code>findstr</code> = ค้นข้อความของ CMD (คล้าย <code>grep</code>) · <code>"boot SIGTERM"</code> = หลายคำคั่นด้วยช่องว่าง = บรรทัดที่มี<b>คำใดคำหนึ่ง</b> เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud ใช้ grep -E แทน findstr)</summary><pre><code>ticker-1  | boot #1 hostname=0165cc60d86b
+ticker-1  | got SIGTERM, bye
+ticker-1  | boot #2 hostname=0165cc60d86b</code></pre><p><code>boot #2</code> = <code>/boots.txt</code> ในชั้นเขียนได้ยังอยู่ นับต่อจากเดิม · hostname เดิม = container ตัวเดิม · log รอบก่อนก็ยังอยู่</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่มี output:</b> พิมพ์คำในเครื่องหมายคำพูดผิด (ตัวพิมพ์ใหญ่เล็กต้องตรง)</li><li><b><code>FINDSTR: Cannot open</code>:</b> ลืมเครื่องหมายคำพูด</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\11-compose" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด project แล้วลบ container และ network ของมัน <span class="badge">📋 บรรทัด Removed</span></p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>down</code> = stop (ส่ง SIGTERM) + ลบ container + ลบ network ที่ <code>up</code> สร้าง · <b>ไม่ลบ image</b> และไม่แตะอะไรนอก project <code>lesson11</code> · เทียบบท 10: เหมือน <code>docker rm</code> ไฟล์ในชั้นเขียนได้ (<code>/boots.txt</code>) และ log หายไปด้วย เปลี่ยนอะไร: กลุ่ม <code>lesson11</code> หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code> Container lesson11-ticker-1 Stopping
+ Container lesson11-ticker-1 Stopped
+ Container lesson11-ticker-1 Removing
+ Container lesson11-ticker-1 Removed
+ Network lesson11_default Removing
+ Network lesson11_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่มี output:</b> ไม่มีอะไรให้ลบ (down ไปแล้ว)</li><li><b>อย่าใส่ <code>-v</code> หรือ <code>--rmi</code>:</b> สองตัวนี้ลบ volume / image ไม่ต้องใช้ในบทนี้</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\11-compose" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า project ไม่เหลือ container แม้ตัวที่หยุดแล้ว</p>
+      <pre class="run">docker compose ps -a</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-a</code> = รวมตัวที่หยุดแล้ว เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>NAME      IMAGE     COMMAND   SERVICE   CREATED   STATUS    PORTS</code></pre><p>มีแค่หัวตาราง</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ยังเห็น <code>lesson11-ticker-1</code>:</b> รัน <code>docker compose down</code> อีกครั้ง</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\11-compose" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้าง container <b>ใหม่</b>จาก image เดิม เพื่อเทียบกับ restart</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> เหมือนกล่อง 6 · network และ container ถูกสร้างใหม่ ชั้นเขียนได้ใหม่เอี่ยม เปลี่ยนอะไร: มี <code>lesson11-ticker-1</code> ตัวใหม่</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code> Network lesson11_default Creating
+ Network lesson11_default Created
+ Container lesson11-ticker-1 Creating
+ Container lesson11-ticker-1 Created
+ Container lesson11-ticker-1 Starting
+ Container lesson11-ticker-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>error อื่น:</b> ดูกล่อง 6</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\11-compose" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบ boot และ hostname กับกล่อง 12 <span class="badge">📋 บรรทัด boot</span></p>
+      <pre class="run">docker compose logs ticker | findstr &quot;boot SIGTERM&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> เหมือนกล่อง 12 เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud ใช้ grep -E แทน findstr)</summary><pre><code>ticker-1  | boot #1 hostname=aa0e40356b2d</code></pre><p>กลับเป็น <code>boot #1</code> และ hostname เปลี่ยน = container ใหม่ <code>/boots.txt</code> และ log ของตัวเก่าหายไปกับ <code>down</code> ถ้า Hermes เก็บข้อมูลในชั้นเขียนได้ ทุกครั้งที่อัปเดตจะเสียแบบนี้ จึงต้องมี <code>/opt/data</code> (บท 13, 20)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>เห็น <code>boot #2</code>:</b> กล่อง 13 ไม่ได้ลบ container ดูกล่อง 14</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\11-compose" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เก็บกวาด ไม่ให้ <code>ticker</code> รันค้าง</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> เหมือนกล่อง 13 · ไม่มี <code>restart:</code> policy จึงไม่กลับมาเองแม้เปิด Docker Desktop ใหม่ เปลี่ยนอะไร: ลบ container + network ของ <code>lesson11</code> · image ยังอยู่</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code> Container lesson11-ticker-1 Stopping
+ Container lesson11-ticker-1 Stopped
+ Container lesson11-ticker-1 Removing
+ Container lesson11-ticker-1 Removed
+ Network lesson11_default Removing
+ Network lesson11_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่มี output:</b> down ไปแล้ว</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\11-compose" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับไปที่ root ของ repo (ขั้นตอน GitHub รันที่นั่น และ <code>git switch main</code> จะลบโฟลเดอร์ <code>labs\11-compose</code> จนกว่าจะ pull)</p>
+      <pre class="run">cd ..\..</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>..</code> = โฟลเดอร์แม่ · <code>..\..</code> = ขึ้นไปสองชั้น เปลี่ยนอะไร: แค่ตำแหน่ง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไปผิดที่:</b> <code>cd /d D:\hermes-learn\hermes-anatomy</code></li></ul></details>
+    </div>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> (root ของ repo ออกจาก <code>labs\11-compose</code> แล้วตามกล่อง 18) แต่ละกล่องบอกว่าเปลี่ยนอะไรบนเครื่องและบน GitHub กล่องที่ไม่มีป้ายผ่านบน Windows แล้วในบท 08-10</p>
+
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เปิดเว็บบทเรียนแล้วดูบท 11 ก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> ที่ root ของ repo = project <code>hermes-anatomy</code> (ไม่ใช่ <code>lesson11</code>) สร้าง container <code>web</code> แล้วเปิด <code>http://127.0.0.1:8080/lessons/11-compose-basics.html</code> เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>port ชน:</b> <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li><b>undo:</b> <code>docker compose down</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็ก build ของ PR ก่อน merge</p>
+      <pre class="run">gh pr checks 27</pre>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติของ PR เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>fail</code>:</b> ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><b><code>pending</code>:</b> รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> merge บท 11 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 27 --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 11 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#27 (...)</code></pre><p>(ตัวอย่าง)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>not mergeable หรือ check ไม่ผ่าน:</b> หยุดแล้วบอก Claude</li><li><b>undo:</b> ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับ <code>main</code> หลัง merge</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> ออกจาก branch ของ PR เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 11 และ <code>labs\11-compose</code> หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ...</code>:</b> แปะ <code>git status</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดึง <code>main</code> ที่มีบท 11 ลงเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #27 เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Updating ...
+Fast-forward</code></pre><p>(ตัวอย่าง)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ... would be overwritten</code>:</b> แปะ <code>git status</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ submodule ตรงกับหมุดของ <code>main</code></p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> หมุดของ hermes-agent ไม่เปลี่ยนในบทนี้ จึงไม่มี output เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>fatal: ...</code>:</b> แปะกลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็กว่า merge ลงเครื่องแล้ว</p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #27 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่เห็น #27:</b> ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ติด tag <code>lesson-11</code> ที่ <code>main</code> บน GitHub</p>
+      <pre class="run">gh release create lesson-11 --target main --title &quot;Lesson 11&quot; --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-11</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-11</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>tag already exists</code>:</b> ติดไปแล้ว ข้ามได้</li><li><b>undo:</b> <code>gh release delete lesson-11 --cleanup-tag</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ <code>/v/11/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag <code>lesson-11</code> จึงยังไม่มี <code>/v/11/</code> ต้องสั่ง workflow <code>pages</code> อีกรอบ เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>✓ Created workflow_dispatch event for pages.yml at main</code> (ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #26</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>HTTP 403</code>:</b> token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิดเว็บบทเรียนเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network แบบเดียวกับกล่อง 13 ของ Hands-on เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>error during connect</code>:</b> Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+
+    <h2 id="checklist">8. Checklist</h2>
+    <ul class="checklist" data-key="lesson-11">
+      <li data-id="up"><code>pull</code> / <code>up -d</code> / <code>ps</code> ผ่าน <code>lesson11-ticker-1</code> เป็น <code>Up</code> 📋</li>
+      <li data-id="idempotent"><code>up -d</code> ซ้ำได้ <code>Running</code> (ไม่สร้างใหม่)</li>
+      <li data-id="logs"><code>logs -f</code> แล้ว Ctrl+C container ยังรัน</li>
+      <li data-id="restart">หลัง <code>restart</code> เห็น <code>boot #2</code> hostname เดิม และ CREATED เดิม 📋</li>
+      <li data-id="recreate">หลัง <code>down</code> + <code>up -d</code> เห็น <code>boot #1</code> hostname ใหม่ 📋</li>
+      <li data-id="down"><code>down</code> แล้วไม่เหลือ <code>lesson11</code> 📋</li>
+      <li data-id="quiz">ตอบ quiz ครบ</li>
+      <li data-id="merge">merge PR #27, ติด tag <code>lesson-11</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">9. Quiz</h2>
+    <div class="quiz" data-answer="2">
+      <p class="q">1. กด <code>Ctrl+C</code> ตอน <code>docker compose logs -f ticker</code> แล้ว container เป็นยังไง</p>
+      <ol><li>หยุดและถูกลบ</li><li>หยุดแต่ยังอยู่ (<code>Exited</code>)</li><li>ยังรันต่อ Ctrl+C แค่เลิกดู log</li><li>รีสตาร์ต</li></ol>
+      <p class="why"><code>logs</code> แค่อ่าน output ที่ engine เก็บไว้ ไม่ได้ควบคุม container (ต่างจาก <code>docker compose up</code> ที่ไม่มี <code>-d</code> ซึ่ง Ctrl+C จะหยุด container)</p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">2. หลัง <code>docker compose restart ticker</code> ทำไม log ขึ้น <code>boot #2</code></p>
+      <ol><li>เป็น container ตัวเดิม ไฟล์ <code>/boots.txt</code> ในชั้นเขียนได้ยังอยู่</li><li>compose เก็บตัวนับไว้ใน <code>compose.yaml</code></li><li>image <code>alpine</code> จำไว้</li><li>Windows เก็บไฟล์ไว้ใน D:</li></ol>
+      <p class="why">restart = stop + start ตัวเดิม (CREATED ไม่เปลี่ยน hostname ไม่เปลี่ยน) ส่วน <code>down</code> แล้ว <code>up -d</code> ได้ตัวใหม่ที่เริ่มจาก <code>boot #1</code></p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">3. แก้ค่าใน <code>compose.yaml</code> แล้วอยากให้มีผล ใช้คำสั่งไหน</p>
+      <ol><li><code>docker compose restart</code></li><li><code>docker compose logs -f</code></li><li><code>docker compose pull</code></li><li><code>docker compose up -d</code></li></ol>
+      <p class="why"><code>up -d</code> เห็นว่า <code>config-hash</code> เปลี่ยนจึงสร้าง container ใหม่ ส่วน <code>restart</code> ไม่อ่านไฟล์ใหม่ docs ของ Hermes เขียนว่า "a container's environment cannot change on restart" (<code>docker.md:300</code>)</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">4. อัปเดต Hermes เป็นเวอร์ชันใหม่ตาม docs ทำยังไง และทำไมข้อมูลไม่หาย</p>
+      <ol><li><code>docker compose restart</code> เพราะ container ตัวเดิมเก็บข้อมูลไว้</li><li><code>docker compose pull</code> แล้ว <code>docker compose up -d</code> container ถูกสร้างใหม่ แต่ข้อมูลอยู่ใน <code>/opt/data</code> ที่ mount จากเครื่อง</li><li><code>docker compose down</code> อย่างเดียว</li><li>ลบ image แล้วติดตั้ง Docker Desktop ใหม่</li></ol>
+      <p class="why"><code>docker.md:816</code>, <code>:835-836</code> · container ใหม่ไม่มีชั้นเขียนได้ของตัวเก่า (แบบกล่อง 16) ข้อมูลจึงต้องอยู่นอก container ที่ <code>/opt/data</code> ↔ <code>D:\hermes-learn\hermes-data</code></p>
+    </div>
+
+    <h2 id="open">10. คำถามค้าง</h2>
+    <ul>
+      <li>รูปแบบ output ของ <code>docker compose pull / up / restart / down</code> บน Docker Desktop 4.55 (Windows) ต่างจาก cloud (Compose v5.7.1) แค่ไหน</li>
+      <li><code>findstr "boot SIGTERM"</code> ใน CMD กรองได้เหมือน <code>grep -E</code> ใน cloud หรือไม่</li>
+      <li>ข้อสังเกตสำหรับบท 20: เครื่องผู้เรียนมี container ชื่อ <code>hermes</code> อยู่แล้ว (ไม่ได้มาจากบทเรียน) ถ้าใช้ <code>container_name: hermes</code> แบบ upstream จะขึ้น <code>Conflict</code> บท 20 ต้องเลือกชื่ออื่น และห้ามลบตัวเดิม</li>
+    </ul>
+  </main>
+  <footer>บท 11 · อ้างอิงโค้ด <span data-upstream-label></span></footer>
+</body>
+</html>
