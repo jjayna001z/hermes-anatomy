@@ -1,0 +1,49 @@
+# labs/14-network/compose.yaml: ของทดลองบท 14 (port และ network)
+#
+# 3 service อยู่ใน network เดียวกัน (lesson14_default):
+#   open   → ฟังที่ 0.0.0.0:80 ใน container + publish เป็น 127.0.0.1:8714 บน Windows → เปิดได้
+#   closed → ฟังที่ 127.0.0.1:80 ใน container (localhost ของตัวเอง) + publish 8715 → เปิดจาก Windows ไม่ได้
+#   client → ไม่มี port ใช้ยิง request ไปหาตัวอื่นด้วยชื่อ service
+#
+#   docker compose up -d                          → สร้าง network + 3 container
+#   curl http://127.0.0.1:8714                    → (CMD) เห็น hello from open
+#   docker compose exec client wget -qO- http://open → ยิงจาก container ถึง container
+#   docker compose down                           → ลบทั้งหมดของบทนี้
+name: lesson14
+
+x-server: &server
+  image: alpine:3.24.4
+  volumes:
+    - ./reply.sh:/lab/reply.sh:ro
+  # nc -lk = ฟังค้างไว้ตลอด, -s = address ที่ฟัง, -p = port, -e = รันสคริปต์ตอบทุก connection
+  # $$ = ให้ shell ใน container อ่านตัวแปร (บท 11)
+  command:
+    - sh
+    - -c
+    - |
+      echo "[$$WHO] listening on $$BIND:80"
+      nc -lk -s "$$BIND" -p 80 -e sh /lab/reply.sh &
+      trap 'exit 0' TERM
+      wait $$!
+
+services:
+  open:
+    <<: *server
+    environment:
+      WHO: open
+      BIND: 0.0.0.0          # ทุก interface ของ container (รวมขาที่ต่อกับ network)
+    ports:
+      # ซ้าย = ฝั่ง Windows (127.0.0.1 = เฉพาะเครื่องนี้), ขวา = port ใน container
+      - "127.0.0.1:${OPEN_PORT:-8714}:80"
+
+  closed:
+    <<: *server
+    environment:
+      WHO: closed
+      BIND: 127.0.0.1        # localhost ของ container นี้เท่านั้น
+    ports:
+      - "127.0.0.1:${CLOSED_PORT:-8715}:80"
+
+  client:
+    image: alpine:3.24.4
+    command: ["sh", "-c", "trap 'exit 0' TERM; while true; do sleep 3600 & wait $$!; done"]
