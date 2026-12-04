@@ -1,0 +1,106 @@
+{
+  "title": "compose project lesson11: pull → up -d → logs → restart → down → up -d",
+  "intro": "payload ทั้งหมดเป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, วันที่ 2026-12-04) hostname และ ID บนเครื่องคุณจะต่างออกไป ยังไม่ได้ทดสอบบน Windows",
+  "nodes": [
+    { "id": "cmd", "label": "CMD: docker compose", "zone": "host" },
+    { "id": "file", "label": "compose.yaml (lesson11)", "zone": "host" },
+    { "id": "hub", "label": "Docker Hub", "zone": "external" },
+    { "id": "engine", "label": "Docker Engine", "zone": "vm" },
+    { "id": "c1", "label": "lesson11-ticker-1 (ตัวแรก)", "zone": "container" },
+    { "id": "c2", "label": "lesson11-ticker-1 (ตัวใหม่)", "zone": "container" },
+    { "id": "data", "label": "/opt/data (บท 20)", "zone": "volume" }
+  ],
+  "steps": [
+    {
+      "from": "cmd",
+      "to": "file",
+      "label": "อ่าน compose.yaml ของโฟลเดอร์ปัจจุบัน",
+      "explain": "ทุกคำสั่ง <code>docker compose</code> เริ่มจากหา <code>compose.yaml</code> ในโฟลเดอร์ปัจจุบัน แล้วแปลงเป็นค่าตั้งเต็ม (ดูได้ด้วย <code>docker compose config</code>) ชื่อ project มาจาก <code>name: lesson11</code> และ <code>$$</code> กลายเป็น <code>$</code> ตอนรัน",
+      "payload": {
+        "title": "docker compose config (ผลจริงจาก cloud)",
+        "body": "name: lesson11\nservices:\n  ticker:\n    command:\n      - sh\n      - -c\n      - |\n        echo boot >> /boots.txt\n        echo \"boot #$$(wc -l < /boots.txt) hostname=$$(hostname)\"\n        trap 'echo \"got SIGTERM, bye\"; exit 0' TERM\n        ...\n    image: alpine:3.24.4\n    networks:\n      default: null\nnetworks:\n  default:\n    name: lesson11_default"
+      }
+    },
+    {
+      "from": "engine",
+      "to": "hub",
+      "label": "docker compose pull",
+      "explain": "compose ให้ engine ถาม Docker Hub ว่า <code>alpine:3.24.4</code> ชี้ไป digest อะไร ถ้ามีแล้วก็ไม่โหลดซ้ำ (บนเครื่องผู้เรียนมีจากบท 10) ใน cloud ครั้งแรกยังไม่มีจึงโหลด ครั้งที่สองขึ้นแค่ <code>Pulled</code>",
+      "payload": {
+        "title": "docker compose pull สองครั้ง (ผลจริงจาก cloud)",
+        "body": "$ docker compose pull        # ครั้งแรก (เครื่องยังไม่มี alpine)\n Image alpine:3.24.4 Pulling\n 881fc932939e Pulling fs layer 0B\n 881fc932939e Download complete 0B\n 881fc932939e Pull complete 0B\n Image alpine:3.24.4 Pulled\n\n$ docker compose pull        # ครั้งที่สอง (มีแล้ว = แบบเครื่องผู้เรียน)\n Image alpine:3.24.4 Pulling\n Image alpine:3.24.4 Pulled"
+      }
+    },
+    {
+      "from": "engine",
+      "to": "c1",
+      "label": "docker compose up -d",
+      "explain": "engine สร้าง network <code>lesson11_default</code> แล้วสร้าง container <code>lesson11-ticker-1</code> ติดป้าย (label) ว่าเป็นของ project <code>lesson11</code> service <code>ticker</code> พร้อม <code>config-hash</code> ไว้เทียบตอน <code>up</code> ครั้งต่อไป สคริปต์เขียน <code>/boots.txt</code> ลงชั้นเขียนได้แล้วพิมพ์ <code>boot #1</code>",
+      "payload": {
+        "title": "up -d + docker inspect lesson11-ticker-1 (ผลจริงจาก cloud ตัดบางส่วน)",
+        "body": {
+          "up -d": [" Network lesson11_default Created", " Container lesson11-ticker-1 Created", " Container lesson11-ticker-1 Started"],
+          "Config.Labels": {
+            "com.docker.compose.project": "lesson11",
+            "com.docker.compose.service": "ticker",
+            "com.docker.compose.container-number": "1",
+            "com.docker.compose.config-hash": "4f353373e24a9b075a4d68e4bba6695848bbaa5b567a8c0f2578ea32a36d020b",
+            "com.docker.compose.project.config_files": "/home/user/hermes-anatomy/labs/11-compose/compose.yaml"
+          },
+          "HostConfig.RestartPolicy.Name": "no",
+          "NetworkSettings.Networks": { "lesson11_default": { "Aliases": ["lesson11-ticker-1", "ticker"], "IPAddress": "172.18.0.2" } }
+        }
+      }
+    },
+    {
+      "from": "c1",
+      "to": "cmd",
+      "label": "docker compose logs -f ticker",
+      "explain": "ทุกบรรทัดที่โปรแกรมพิมพ์ออก stdout ถูก engine เก็บไว้ <code>logs -f</code> อ่านแล้วตามดูต่อ compose เติม <code>ticker-1  |</code> ข้างหน้าให้รู้ว่ามาจาก container ไหน Ctrl+C หยุดแค่การดู",
+      "payload": {
+        "title": "docker compose logs -f ticker (ผลจริงจาก cloud)",
+        "body": "ticker-1  | boot #1 hostname=0165cc60d86b\nticker-1  | tick 1\nticker-1  | tick 2\nticker-1  | tick 3\nticker-1  | tick 4\n^C"
+      }
+    },
+    {
+      "from": "cmd",
+      "to": "c1",
+      "label": "docker compose restart ticker → ตัวเดิม",
+      "explain": "restart ส่ง SIGTERM <code>trap</code> ในสคริปต์พิมพ์ <code>got SIGTERM, bye</code> แล้วออก engine เริ่มคำสั่งเดิมใน container <b>ตัวเดิม</b> <code>/boots.txt</code> ยังมี 1 บรรทัดจึงนับเป็น <code>boot #2</code> Id และ Created ไม่เปลี่ยน มีแค่ StartedAt ที่ใหม่",
+      "payload": {
+        "title": "restart แล้ว ps + logs (ผลจริงจาก cloud)",
+        "body": "$ docker compose restart ticker\n Container lesson11-ticker-1 Restarting\n Container lesson11-ticker-1 Started\n\n$ docker compose ps\nNAME                IMAGE           ...   SERVICE   CREATED          STATUS\nlesson11-ticker-1   alpine:3.24.4   ...   ticker    19 seconds ago   Up 3 seconds\n\n$ docker compose logs ticker | grep -E \"boot|SIGTERM\"\nticker-1  | boot #1 hostname=0165cc60d86b\nticker-1  | got SIGTERM, bye\nticker-1  | boot #2 hostname=0165cc60d86b\n\n# docker inspect ก่อน/หลัง restart\nId:        21626bf0346d...  →  21626bf0346d...   (เดิม)\nCreated:   03:08:44.605Z    →  03:08:44.605Z     (เดิม)\nStartedAt: 03:08:44.631Z    →  03:08:45.968Z     (ใหม่)"
+      }
+    },
+    {
+      "from": "cmd",
+      "to": "engine",
+      "label": "docker compose down",
+      "explain": "down = stop + ลบ container + ลบ network ของ project ชั้นเขียนได้ (<code>/boots.txt</code>) และ log ของ container หายไปด้วย image <code>alpine:3.24.4</code> ยังอยู่ และไม่แตะ container ที่ไม่มีป้าย <code>lesson11</code>",
+      "payload": {
+        "title": "docker compose down แล้ว ps -a (ผลจริงจาก cloud)",
+        "body": " Container lesson11-ticker-1 Stopping\n Container lesson11-ticker-1 Stopped\n Container lesson11-ticker-1 Removing\n Container lesson11-ticker-1 Removed\n Network lesson11_default Removing\n Network lesson11_default Removed\n\n$ docker compose ps -a\nNAME      IMAGE     COMMAND   SERVICE   CREATED   STATUS    PORTS"
+      }
+    },
+    {
+      "from": "engine",
+      "to": "c2",
+      "label": "docker compose up -d อีกรอบ → ตัวใหม่",
+      "explain": "ไม่มี container ของ project แล้ว compose จึงสร้างใหม่จาก image เดิม ชั้นเขียนได้ใหม่เอี่ยม log กลับเป็น <code>boot #1</code> และ hostname เปลี่ยน ส่วน <code>up -d</code> ซ้ำตอนไม่มีอะไรเปลี่ยนจะได้ <code>Running</code> ไม่สร้างใหม่",
+      "payload": {
+        "title": "up -d → logs → up -d ซ้ำ (ผลจริงจาก cloud)",
+        "body": "$ docker compose up -d\n Network lesson11_default Created\n Container lesson11-ticker-1 Started\n\n$ docker compose logs ticker | grep -E \"boot|SIGTERM\"\nticker-1  | boot #1 hostname=aa0e40356b2d\n\n$ docker compose up -d\n Container lesson11-ticker-1 Running"
+      }
+    },
+    {
+      "from": "c2",
+      "to": "data",
+      "label": "อัปเดต Hermes: pull + up -d",
+      "explain": "Hermes อัปเดตด้วยคำสั่งชุดเดียวกัน: <code>pull</code> ได้ image ใหม่ → <code>up -d</code> เห็นว่า image เปลี่ยนจึงสร้าง container ใหม่ (เหมือนกล่อง 15-16) สิ่งที่อยู่ในชั้นเขียนได้และ <code>docker logs</code> หายหมด ข้อมูลจริงจึงต้องอยู่ที่ <code>/opt/data</code> ซึ่ง mount จาก <code>D:\\hermes-learn\\hermes-data</code> (บท 13, 20)",
+      "payload": {
+        "title": "upstream a6d60eda",
+        "body": "website/docs/user-guide/docker.md:816\n  Pull the latest image and recreate the container.\n\nwebsite/docs/user-guide/docker.md:835-836\n  docker compose pull\n  docker compose up -d\n\nwebsite/docs/user-guide/docker.md:538\n  `docker logs` only retains output from the current container's\n  lifetime (and is wiped on `docker rm`)\n\ndocker-compose.windows.yml:15-16\n    container_name: hermes\n    restart: unless-stopped"
+      }
+    }
+  ]
+}

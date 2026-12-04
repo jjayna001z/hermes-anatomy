@@ -2,6 +2,18 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-11: compose เบื้องต้น (2026-12-04)
+
+issue #26 · PR #27
+
+- หน้า `site/lessons/11-compose-basics.html` และ `notes/11-compose-basics.md` 18 กล่อง: `cd /d`, `gh pr checkout 27`, `cd labs\11-compose`, `type compose.yaml`, `docker compose pull`, `up -d`, `ps`, `up -d` ซ้ำ (`Running`), `logs -f ticker`, `restart ticker`, `ps` (CREATED เดิม STATUS ใหม่), `logs ticker | findstr "boot SIGTERM"` (`boot #2`), `down`, `ps -a`, `up -d`, `logs | findstr` (`boot #1` hostname ใหม่), `down`, `cd ..\..`
+- ไฟล์ทดลองใหม่ `labs/11-compose/compose.yaml`: project `lesson11` service `ticker` บน `alpine:3.24.4` พิมพ์ `boot #N` (นับจาก `/boots.txt` ในชั้นเขียนได้) แล้ว `tick` ทุก 2 วินาที, `trap` SIGTERM ให้ restart/down เสร็จทันที, ไม่มี `restart:` policy · ทุกอย่างชื่อขึ้นต้นด้วย `lesson11` ไม่แตะ container อื่นในเครื่อง
+- ตารางคำสั่ง 6 ตัวว่าแต่ละตัวเปลี่ยน image / container / network อย่างไร, restart (ตัวเดิม) กับ down + up (ตัวใหม่), คำสั่ง `restart` กับค่า `restart:` ในไฟล์
+- data-flow `site/flows/11-compose-basics.json` จาก config → pull → up (label `com.docker.compose.*`, `config-hash`) → logs → restart (Id/Created เดิม StartedAt ใหม่) → down → up ใหม่ → อัปเดต Hermes · ผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1)
+- อ้างอิง upstream: `docker-compose.windows.yml:10`, `:13`, `:15`, `:16`, `:28-29`, docs `docker.md:78`, `:300`, `:343-344`, `:538`, `:588`, `:809`, `:816`, `:835-836`
+- ตาราง data shape (name, image, command, NAME, SERVICE, CREATED/STATUS, บรรทัด log, `/boots.txt`, label project / config-hash, network), quiz 4 ข้อ · `lessons.json`: บท 11 เป็น done
+- ทุกกล่องของบท 11 ยังไม่ได้ทดสอบบน Windows (ยกเว้นคำสั่ง git/gh ที่ผ่านในบท 08-10)
+
 ## lesson-10: image กับ container (2026-12-04)
 
 issue #24 · PR #25
