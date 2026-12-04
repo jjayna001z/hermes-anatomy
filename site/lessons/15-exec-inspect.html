@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 15: docker compose exec และ docker inspect · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main>
+    <p class="meta">Phase 1: พื้นฐาน Docker · บท 15 · anatomy: Docker Engine ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/37">issue #37</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/38">PR #38</a></p>
+    <h1>บท 15: docker compose exec และ docker inspect</h1>
+    <p class="lead">เครื่องมือ 2 ตัวไว้ส่อง container ที่รันอยู่: <b><code>docker compose exec</code></b> รันคำสั่งเพิ่มใน container (เข้า shell หรือรันคำสั่งเดียวแล้วกลับมา) และ <b><code>docker inspect</code></b> อ่าน "ใบประวัติ" ของ container เป็น JSON (ข้อมูลรูปแบบ <code>{"ชื่อ": ค่า}</code>)
+      บทนี้ใช้ project <code>lesson15</code> ที่มี service เดียวคือ <code>app</code> (บน <code>alpine:3.24.4</code>) รันเป็น UID 10000 แบบโปรเซสของ Hermes แล้วตอบคำถามว่า <code>docker compose exec hermes ...</code> เข้าไปเป็นใคร และทำไม Hermes มี shim (ตัวคั่นกลาง) ที่ <code>/opt/hermes/bin/hermes</code></p>
+    <p><span class="badge untested">ยังไม่ได้ทดสอบบน Windows</span>
+      output ที่แสดงเป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-04) กล่องที่ผลบน Windows น่าจะต่าง (path ใน label, <code>%TEMP%</code>) เขียนไว้ว่า "บน Windows คาดว่า"
+      · กล่องที่มี 📋 ขอแค่บรรทัดที่บอก <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> หรือพิมพ์ "ผ่าน" · <b>เปิด Docker Desktop ให้ขึ้น Engine running ก่อน</b></p>
+    <p><b>ปลอดภัยกับของเดิมในเครื่อง:</b> ทุกอย่างที่บทนี้สร้างชื่อขึ้นต้นด้วย <code>lesson15</code> (container <code>lesson15-app-1</code>, network <code>lesson15_default</code>) และไฟล์ <code>%TEMP%\lesson15-inspect.json</code> · ไม่เปิด port
+      · <b>ไม่ดาวน์โหลด image ของ Hermes</b> (ราว 4.6 GB กินดิสก์ C:) ผลของ Hermes ในบทนี้เป็นผลจริงจาก cloud · ขั้นลบใช้ <code>docker compose down</code> ในโฟลเดอร์ <code>labs\15-exec</code></p>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (CMD สั่ง <code>docker compose exec</code> / <code>docker inspect</code>, ไฟล์ JSON ใน <code>%TEMP%</code>) → <b>Docker Desktop (WSL2)</b> ที่ engine เก็บ config ของ container และ image → <b>container</b> ที่ exec เพิ่มโปรเซสเข้าไป ·
+      ฝั่ง Hermes: exec เข้าไปเป็น root ที่ <code>/opt/hermes</code> ส่วนงานจริงรันเป็น <code>hermes</code> และเขียนลง <b>volume</b> <code>/opt/data</code></p>
+    <div class="anatomy" data-current="docker"></div>
+
+    <h2 id="concept">2. exec, run และ inspect</h2>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>คำสั่ง</th><th>ทำอะไร</th><th>container</th><th>ใช้เมื่อ</th></tr>
+      <tr><td><code>docker compose exec app sh</code></td><td>เปิด shell ใน container ที่รันอยู่ ค้างไว้จน <code>exit</code></td><td>ตัวเดิม</td><td>ส่องไฟล์ โปรเซส env หลายคำสั่ง</td></tr>
+      <tr><td><code>docker compose exec app id</code></td><td>รันคำสั่งเดียวแล้วกลับมาที่ CMD</td><td>ตัวเดิม</td><td>เช็กเร็ว ๆ หรือสั่ง <code>hermes ...</code></td></tr>
+      <tr><td><code>docker compose run --rm app id</code></td><td>สร้าง container ตัวใหม่ รันคำสั่ง แล้วลบ</td><td>ตัวใหม่</td><td>งานครั้งเดียว เช่น setup wizard ตอนยังไม่มี container หลัก</td></tr>
+      <tr><td><code>docker inspect lesson15-app-1</code></td><td>JSON ทุกอย่างที่ engine รู้เกี่ยวกับ container</td><td>ไม่แตะ</td><td>ดูค่าจริงหลังรวม image + compose</td></tr>
+      <tr><td><code>docker image inspect alpine:3.24.4</code></td><td>JSON ของ image</td><td>ไม่แตะ</td><td>เทียบค่าเริ่มต้นใน image กับที่ compose ทับ</td></tr>
+    </table></div>
+    <ul>
+      <li><b>exec ทำงานยังไง:</b> PID 1 = <code>command:</code> · exec เพิ่มโปรเซสใน namespace เดียวกัน เห็นไฟล์/network/โปรเซสชุดเดียวกัน · ได้ user, working directory, env จาก config ของ container ทับด้วย <code>-u</code> <code>-w</code> <code>-e</code> (วาง<b>ก่อน</b>ชื่อ service) · <code>exit</code> ปิดแค่โปรเซสของ exec · container หยุดอยู่ exec ไม่ได้</li>
+      <li><b>เข้าและออก:</b> <code>D:\...&gt;</code> = CMD · <code>/tmp $</code> = shell ใน container (<code>$</code> ผู้ใช้ทั่วไป, <code>#</code> root) · ออกด้วย <code>exit</code> หรือ Ctrl+D · ใน container ใช้ <code>ls</code> <code>cat</code> <code>$VAR</code> ใน CMD ใช้ <code>dir</code> <code>type</code> <code>%VAR%</code></li>
+      <li><b>JSON ของ inspect</b> (~220 บรรทัด): <code>State</code> (สถานะ, PID, เวลา, exit code) · <code>Config</code> (User, WorkingDir, Env, Cmd, Entrypoint, Labels) · <code>HostConfig</code> (port, restart policy) · <code>Mounts</code> (บท 13) · <code>NetworkSettings</code> (บท 14) · เลือกบางช่องด้วย <code>--format "{{.State.Status}}"</code></li>
+    </ul>
+
+    <h3>Hermes: exec เข้าไปเป็นใคร (ผลจริงจาก cloud กับ v0.23.6)</h3>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>สิ่งที่ดู</th><th>ผลจริงจาก cloud</th><th>อ้างอิงโค้ด</th></tr>
+      <tr><td>image <code>Config.User</code> / <code>WorkingDir</code></td><td><code>root</code> / <code>/opt/hermes</code></td><td><code>Dockerfile:415</code> <code>USER root</code>, <code>:181</code> <code>WORKDIR /opt/hermes</code></td></tr>
+      <tr><td><code>Entrypoint</code> / <code>Cmd</code></td><td><code>entrypoint-dispatch.sh</code> / <code>null</code></td><td><code>Dockerfile:591-592</code></td></tr>
+      <tr><td><code>docker exec ... id</code></td><td><code>uid=0(root)</code> · <code>-u hermes</code> ได้ <code>uid=10000(hermes)</code></td><td>exec ได้ user จาก config</td></tr>
+      <tr><td><code>ps</code></td><td>PID 1 <code>s6-svscan</code> (root) · คำสั่งหลักรันเป็น <code>hermes</code></td><td><code>docker/entrypoint-dispatch.sh:17-26</code>, <code>docker/main-wrapper.sh:31</code> <code>drop()</code></td></tr>
+      <tr><td><code>command -v hermes</code></td><td><code>/opt/hermes/bin/hermes</code> (shim)</td><td><code>Dockerfile:527</code>, <code>:541</code> PATH ให้ shim มาก่อน</td></tr>
+      <tr><td><code>touch /opt/hermes/y</code> เป็น <code>hermes</code></td><td><code>Permission denied</code> (root เขียนได้)</td><td>docs <code>docker.md:398-400</code></td></tr>
+    </table></div>
+    <ul>
+      <li><code>docker compose exec hermes sh</code> = <b>root shell</b> ใช้ส่องดูเท่านั้น อย่าสร้างไฟล์ใน <code>/opt/data</code> ด้วย root (docs <code>docker.md:406</code>, <code>:769</code>)</li>
+      <li><code>docker compose exec hermes hermes &lt;คำสั่ง&gt;</code> ปลอดภัย: shim เห็น root แล้ว <code>exec s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:54-56</code>, <code>:87</code>) · ตั้งใจใช้ root ต้อง <code>-e HERMES_DOCKER_EXEC_AS_ROOT=1</code> (<code>:59-63</code>)</li>
+      <li><b>ห้ามใส่ <code>user:</code> ใน compose ของ Hermes</b> แบบ lab นี้: <code>docker/main-wrapper.sh:40-58</code> ปฏิเสธ UID ที่ไม่ใช่ root/hermes ให้ใช้ <code>HERMES_UID</code>/<code>HERMES_GID</code> แทน</li>
+      <li>ไฟล์ใน <code>/opt/hermes/docker</code> ของ image ตรงกับ <code>upstream\hermes-agent\docker</code> ทุกชื่อ (13 รายการ) และ <code>install-stamp.json</code> บอก commit <code>a6d60eda...</code></li>
+    </ul>
+
+    <h2 id="flow">3. ข้อมูลวิ่งยังไง</h2>
+    <p>กด ▶ เล่น หรือ ถัดไป ▶ แล้วคลิกจุดสีส้มเพื่อดู payload จริง: exec เพิ่มโปรเซสเข้า container, inspect ดึง JSON ออกมา, image + compose รวมเป็น config และ shim ของ Hermes</p>
+    <div class="flow" data-src="flows/15-exec-inspect.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+      <tr><td><code>user: "10000:10000"</code></td><td>string</td><td>UID:GID ของ PID 1 และของ exec</td><td><code>labs/15-exec/compose.yaml:16</code></td><td>engine → <code>Config.User</code></td><td>ไม่มี</td><td><code>labs\15-exec\compose.yaml</code></td></tr>
+      <tr><td><code>working_dir: /tmp</code></td><td>path</td><td>โฟลเดอร์เริ่มต้น</td><td><code>compose.yaml:17</code></td><td>engine → <code>Config.WorkingDir</code></td><td><code>/tmp</code></td><td>ไม่มี</td></tr>
+      <tr><td><code>State</code></td><td>object</td><td><code>Status</code>, <code>Pid</code> (บน VM), <code>StartedAt</code>, <code>FinishedAt</code>, <code>ExitCode</code></td><td>engine</td><td><code>docker inspect</code></td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td><code>Config</code></td><td>object</td><td><code>User</code>, <code>WorkingDir</code>, <code>Env[]</code>, <code>Cmd[]</code>, <code>Entrypoint[]</code>, <code>Labels{}</code> = image + compose</td><td>engine ตอน <code>up</code></td><td><code>docker inspect</code></td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td><code>Labels</code> <code>com.docker.compose.*</code></td><td>map</td><td><code>project</code>, <code>service</code>, <code>config-hash</code>, <code>project.working_dir</code></td><td>compose</td><td>compose ใช้หา container</td><td>ไม่มี</td><td>บน Windows คาดว่า <code>D:\hermes-learn\hermes-anatomy\labs\15-exec</code></td></tr>
+      <tr><td>image <code>Config</code></td><td>object</td><td>ค่าเริ่มต้นใน image (alpine: <code>Cmd ["/bin/sh"]</code>, <code>User ""</code>, <code>WorkingDir "/"</code>)</td><td><code>docker pull</code></td><td><code>docker image inspect</code></td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td><code>%TEMP%\lesson15-inspect.json</code></td><td>JSON (list 1 object)</td><td>สำเนาผล inspect ไว้อ่านใน VS Code</td><td>กล่อง 18</td><td>VS Code</td><td>ไม่มี</td><td><code>%TEMP%</code> อยู่บน C: (ไม่ใช่ D:)</td></tr>
+      <tr><td>Hermes <code>Config.User</code></td><td>string</td><td><code>root</code> → exec ได้ root</td><td><code>Dockerfile:415</code></td><td>engine</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td><code>HERMES_DOCKER_EXEC_AS_ROOT</code></td><td>env</td><td><code>1</code> = shim ไม่ลดสิทธิ์</td><td><code>-e</code> ตอน exec</td><td><code>hermes-exec-shim.sh:59</code></td><td>ไม่มี</td><td>ไม่มี</td></tr>
+    </table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>ไฟล์ทดลองของบทนี้ (repo hermes-anatomy):</p>
+    <ul>
+      <li><a class="code-ref" data-repo="self" data-path="labs/15-exec/compose.yaml" data-line="11" data-expect="name: lesson15">labs/15-exec/compose.yaml:11</a> <code>name: lesson15</code> ·
+        <a class="code-ref" data-repo="self" data-path="labs/15-exec/compose.yaml" data-line="16" data-expect="user: &quot;10000:10000&quot;">:16</a> <code>user:</code> ·
+        <a class="code-ref" data-repo="self" data-path="labs/15-exec/compose.yaml" data-line="17" data-expect="working_dir: /tmp">:17</a> <code>working_dir:</code> ·
+        <a class="code-ref" data-repo="self" data-path="labs/15-exec/compose.yaml" data-line="21-27" data-expect="trap">:21-27</a> คำสั่งหลัก</li>
+    </ul>
+    <p>Hermes รันใน Docker (ความหมาย ก) ที่ commit ที่ปักหมุด:</p>
+    <ul>
+      <li><a class="code-ref" data-path="Dockerfile" data-line="181" data-expect="WORKDIR /opt/hermes">Dockerfile:181</a> <code>WORKDIR</code> ·
+        <a class="code-ref" data-path="Dockerfile" data-line="415" data-expect="USER root">:415</a> <code>USER root</code> ·
+        <a class="code-ref" data-path="Dockerfile" data-line="527" data-expect="hermes-exec-shim.sh /opt/hermes/bin/hermes">:527</a> วาง shim ·
+        <a class="code-ref" data-path="Dockerfile" data-line="541" data-expect="ENV PATH=&quot;/opt/hermes/bin:">:541</a> PATH ·
+        <a class="code-ref" data-path="Dockerfile" data-line="591" data-expect="ENTRYPOINT">:591</a> <code>ENTRYPOINT</code></li>
+      <li><a class="code-ref" data-path="docker/entrypoint-dispatch.sh" data-line="17-26" data-expect="exec /init /opt/hermes/docker/main-wrapper.sh">docker/entrypoint-dispatch.sh:17-26</a> PID 1 → s6 <code>/init</code> ·
+        <a class="code-ref" data-path="docker/main-wrapper.sh" data-line="31" data-expect="drop()">docker/main-wrapper.sh:31</a> <code>drop()</code> ·
+        <a class="code-ref" data-path="docker/main-wrapper.sh" data-line="40-58" data-expect="not supported">:40-58</a> ปฏิเสธ <code>--user</code></li>
+      <li><a class="code-ref" data-path="docker/hermes-exec-shim.sh" data-line="54-56" data-expect="id -u">docker/hermes-exec-shim.sh:54-56</a> ไม่ใช่ root รันตรง ·
+        <a class="code-ref" data-path="docker/hermes-exec-shim.sh" data-line="59-63" data-expect="HERMES_DOCKER_EXEC_AS_ROOT">:59-63</a> opt-out ·
+        <a class="code-ref" data-path="docker/hermes-exec-shim.sh" data-line="85-87" data-expect="exec &quot;$S6_SUID&quot; hermes">:85-87</a> ลดสิทธิ์</li>
+      <li>docs <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="398" data-expect="Immutable install tree">docker.md:398</a> ·
+        <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="406" data-expect="use a root shell intentionally">:406</a> ·
+        <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="789" data-expect="automatically drops to the">:789</a> ·
+        <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="796" data-expect="HERMES_DOCKER_EXEC_AS_ROOT=1">:796</a></li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) ทำทีละกล่องตามลำดับ กล่อง 4-30 เริ่มที่ <code>labs\15-exec</code> · <b>กล่อง 7-12 อยู่ใน container</b> (prompt <code>/tmp $</code>) เข้าด้วยกล่อง 6 ออกด้วยกล่อง 13</p>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เริ่มจาก repo บทเรียน</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cd</code> = เปลี่ยนโฟลเดอร์ · <code>/d</code> = เปลี่ยนไดรฟ์ด้วย · เปลี่ยนอะไร: แค่ตำแหน่ง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>The system cannot find the path specified.</code>:</b> ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้โฟลเดอร์ <code>labs\15-exec</code> ที่ยังอยู่ใน PR #38</p>
+      <pre class="run">gh pr checkout 38</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch ของ PR #38 แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 15 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><pre><code>Switched to a new branch 'claude/project-thread-ykln6n'</code></pre><p>ถ้าเคย checkout PR #36 ไว้ (ชื่อ branch เดียวกัน) อาจเห็น <code>Switched to branch ...</code> และ <code>Your branch is behind</code> แทน แล้ว gh จะดึงของใหม่ให้เอง</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ... would be overwritten</code>:</b> แปะ <code>git status</code></li><li><b><code>fatal: Not possible to fast-forward</code>:</b> branch เก่าของบท 14 ค้างอยู่ ใช้ <code>gh pr checkout 38 --force</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> compose ใช้ <code>compose.yaml</code> ของโฟลเดอร์ปัจจุบัน</p>
+      <pre class="run">cd labs\15-exec</pre>
+      <div class="explain"><b>อธิบาย:</b> path สัมพัทธ์ต่อจากโฟลเดอร์ปัจจุบัน · เปลี่ยนอะไร: แค่ตำแหน่ง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy\labs\15-exec&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>The system cannot find the path specified.</code>:</b> ยังไม่ได้ทำขั้นที่ 2</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\15-exec" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หาบรรทัด <code>user:</code>, <code>working_dir:</code> และ <code>environment:</code> ที่จะไปโผล่ใน exec และ inspect</p>
+      <pre class="run">type compose.yaml</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>type</code> = แสดงเนื้อไฟล์ · จุดที่ต้องดู: <code>user: "10000:10000"</code>, <code>working_dir: /tmp</code>, <code>APP_MODE: lab</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>เนื้อไฟล์ ขึ้นต้นด้วย <code># labs/15-exec/compose.yaml</code> (ภาษาไทยในคอมเมนต์อาจเพี้ยนใน CMD เปิด <code>code compose.yaml</code> จะอ่านชัด)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>The system cannot find the file specified.</code>:</b> อยู่ผิดโฟลเดอร์ ดูขั้นที่ 3</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\15-exec" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้าง container <code>lesson15-app-1</code></p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> แบบบท 11 · <code>alpine:3.24.4</code> มีจากบท 10 · เปลี่ยนอะไร: มี network <code>lesson15_default</code> และ container <code>lesson15-app-1</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code> Network lesson15_default Created
+ Container lesson15-app-1 Created
+ Container lesson15-app-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Conflict. The container name "/lesson15-app-1" is already in use</code>:</b> <code>docker rm -f lesson15-app-1</code> แล้วรันใหม่</li><li>undo: <code>docker compose down</code> (ขั้นที่ 28)
+
+&gt; <b>ก่อนขั้นที่ 6:</b> ขั้นที่ 6 พาเข้า shell ใน container prompt จะเปลี่ยนจาก <code>D:\...&gt;</code> เป็น <code>/tmp $</code> ตั้งแต่ตรงนั้นคุณอยู่ใน Linux จนกว่าจะพิมพ์ <code>exit</code> (ขั้นที่ 13)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\15-exec" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เปิด shell ข้างใน <code>lesson15-app-1</code></p>
+      <pre class="run">docker compose exec app sh</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec</code> = รันคำสั่งเพิ่มใน container ที่รันอยู่ · <code>app</code> = ชื่อ <b>service</b> ในไฟล์ (ไม่ใช่ชื่อ container) · <code>sh</code> = shell ของ Alpine · compose ต่อ keyboard และหน้าจอให้เอง (เทียบได้กับ <code>docker exec -it lesson15-app-1 sh</code>) · เปลี่ยนอะไร: มีโปรเซส <code>sh</code> เพิ่มใน container</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><p>prompt เป็น</p><pre><code>/tmp $</code></pre><p><code>/tmp</code> มาจาก <code>working_dir:</code> และ <code>$</code> เพราะไม่ใช่ root</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>service "app" is not running</code>:</b> ทำขั้นที่ 5 ก่อน</li><li><b><code>exec: "bash": executable file not found</code>:</b> พิมพ์ <code>sh</code> (Alpine ไม่มี <code>bash</code>)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="container" data-cwd="ใน lesson15-app-1 (prompt /tmp $)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า exec ได้ผู้ใช้จาก <code>user:</code> ของ compose <span class="badge">📋</span></p>
+      <pre class="run">id</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>id</code> = บอก UID (เลขผู้ใช้), GID (เลขกลุ่ม) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>uid=10000 gid=10000 groups=10000</code></pre><p>ไม่มีชื่อในวงเล็บเพราะ Alpine ไม่มีผู้ใช้ UID 10000 ใน <code>/etc/passwd</code> (ใน image ของ Hermes จะเห็น <code>uid=10000(hermes)</code>)</p><p>📋 แปะบรรทัดนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>uid=0(root)</code>:</b> compose.yaml ไม่ใช่ของบทนี้ แปะ <code>type compose.yaml</code> กลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="container" data-cwd="ใน lesson15-app-1 (prompt /tmp $)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า UID ทำงานได้แม้ไม่มีชื่อ ชื่อเป็นแค่ป้ายใน <code>/etc/passwd</code></p>
+      <pre class="run">whoami</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>whoami</code> = แปลง UID เป็นชื่อ หาไม่เจอจึง error · Hermes สร้างผู้ใช้ <code>hermes</code> UID 10000 ไว้ใน image (<code>docker exec -u hermes</code> จึงใช้ชื่อได้) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>whoami: unknown uid 10000</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มี (error นี้คือผลที่ถูก)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="container" data-cwd="ใน lesson15-app-1 (prompt /tmp $)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นโปรเซสหลัก (PID 1) กับโปรเซสที่ exec เพิ่มเข้ามา <span class="badge">📋</span></p>
+      <pre class="run">ps</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>ps</code> = รายการโปรเซส · PID 1 = <code>command:</code> ใน compose.yaml ถ้ามันจบ container ก็หยุด · <code>sh</code> และ <code>ps</code> = ของ exec · container เห็นแค่โปรเซสของตัวเอง ไม่เห็นของ Windows หรือ container อื่น · ใน Hermes PID 1 คือ <code>s6-svscan</code> (หัวข้อ 2) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud เลข PID อาจต่าง)</summary><pre><code>PID   USER     TIME  COMMAND
+    1 10000     0:00 sh -c echo "app started as uid $(id -u) in $(pwd)" trap 'e
+    9 10000     0:00 sleep 3600
+   16 10000     0:00 sh
+   22 10000     0:00 ps</code></pre><p>บรรทัดยาวถูกตัดตามความกว้างหน้าต่าง</p><p>📋 แปะบรรทัด PID 1 (ตัดท้ายได้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มี</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="container" data-cwd="ใน lesson15-app-1 (prompt /tmp $)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า <code>working_dir:</code> เป็นจุดเริ่มของ exec</p>
+      <pre class="run">pwd</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>pwd</code> = print working directory · ได้ <code>/tmp</code> ตาม <code>working_dir:</code> (ของ Hermes คือ <code>/opt/hermes</code> ตาม <code>Dockerfile:181</code>) · ลอง <code>echo $HOME</code> จะได้ <code>/</code> เพราะผู้ใช้ไม่มีบ้าน · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>/tmp</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มี</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="container" data-cwd="ใน lesson15-app-1 (prompt /tmp $)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> อ่าน env ใน shell ของ Linux (ใช้ <code>$</code> ไม่ใช่ <code>%</code> แบบ CMD)</p>
+      <pre class="run">echo $APP_MODE</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>$APP_MODE</code> = ค่าของตัวแปร (ใน CMD จะเขียน <code>%APP_MODE%</code>) · ค่ามาจาก <code>environment:</code> (บท 12) · <code>env</code> จะแสดงทั้งหมด · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>lab</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>บรรทัดว่าง:</b> พิมพ์ชื่อตัวแปรผิด (ตัวพิมพ์ใหญ่-เล็กต่างกันใน Linux)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="container" data-cwd="ใน lesson15-app-1 (prompt /tmp $)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นผลของการไม่ใช่ root แบบเดียวกับที่ผู้ใช้ <code>hermes</code> แก้ <code>/opt/hermes</code> ไม่ได้</p>
+      <pre class="run">touch /root/x</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>touch ไฟล์</code> = สร้างไฟล์ว่าง · <code>/root</code> เป็นของ root · ใน cloud ผู้ใช้ <code>hermes</code> ลอง <code>touch /opt/hermes/y</code> ก็ได้ <code>Permission denied</code> เหมือนกัน (docs <code>docker.md:400</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>touch: /root/x: Permission denied</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ถ้าสร้างได้:</b> กำลังเป็น root ดูขั้นที่ 7</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="container" data-cwd="ใน lesson15-app-1 (prompt /tmp $)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับมาที่ CMD</p>
+      <pre class="run">exit</pre>
+      <div class="explain"><b>อธิบาย:</b> ปิด <code>sh</code> ของ exec · container ยังรันต่อเพราะ PID 1 ยังอยู่ · Ctrl+D ได้ผลเหมือนกัน · เปลี่ยนอะไร: โปรเซส <code>sh</code> หาย</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt กลับเป็น <code>D:\hermes-learn\hermes-anatomy\labs\15-exec&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>prompt ยังเป็น <code>/tmp $</code>:</b> พิมพ์ <code>exit</code> อีกครั้ง</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\15-exec" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รันคำสั่งใน container โดยไม่ต้องเข้า shell</p>
+      <pre class="run">docker compose exec app id</pre>
+      <div class="explain"><b>อธิบาย:</b> ทุกอย่างหลังชื่อ service คือคำสั่งที่รันใน container · รันเสร็จกลับมาที่ CMD ทันที · แบบนี้คือวิธีที่จะใช้กับ Hermes: <code>docker compose exec hermes hermes config get ...</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>uid=10000 gid=10000 groups=10000</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>service "app" is not running</code>:</b> ทำขั้นที่ 5</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\15-exec" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า <code>-u</code> ทับผู้ใช้ได้ (Hermes ได้ root เป็นค่าเริ่มต้นเพราะ <code>Dockerfile:415</code> <code>USER root</code>) <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -u root app id</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-u root</code> (หรือ <code>--user</code>) = รันเป็นผู้ใช้นี้แทนค่าใน compose · ต้องวาง flag <b>ก่อน</b>ชื่อ service · กลับกันกับ Hermes ใช้ <code>-u hermes</code> เพื่อลดสิทธิ์ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud ตัดท้าย)</summary><pre><code>uid=0(root) gid=0(root) groups=0(root),1(bin),2(daemon),...</code></pre><p>📋 แปะคำแรก <code>uid=...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>exec: "-u": executable file not found in $PATH</code>:</b> วาง <code>-u</code> หลัง <code>app</code> (Docker คิดว่า <code>-u</code> คือคำสั่ง) ให้ย้ายมาก่อนชื่อ service</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\15-exec" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า <code>-w</code> ทับ <code>working_dir:</code></p>
+      <pre class="run">docker compose exec -w / app pwd</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-w /</code> (หรือ <code>--workdir</code>) = เริ่มที่ <code>/</code> ของ container · <code>/</code> ตรงนี้เป็น path ฝั่ง Linux ไม่เกี่ยวกับ D: · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>/</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>no such file or directory</code>:</b> path ไม่มีใน container</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\15-exec" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า <code>-e</code> เพิ่ม env ให้เฉพาะโปรเซสของ exec ครั้งนี้ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -e GREETING=hi app printenv GREETING APP_MODE</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-e ชื่อ=ค่า</code> = env เพิ่มเฉพาะครั้งนี้ (PID 1 ไม่เห็น) · <code>printenv ชื่อ...</code> = พิมพ์ค่าของตัวแปรที่ระบุทีละบรรทัด · แบบเดียวกับ <code>docker exec -e HERMES_DOCKER_EXEC_AS_ROOT=1 hermes &lt;cmd&gt;</code> ของ Hermes (docs <code>docker.md:796</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>hi
+lab</code></pre><p>📋 แปะ 2 บรรทัดนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>exec: "-e": executable file not found</code>:</b> <code>-e</code> อยู่หลัง <code>app</code> ให้ย้ายมาก่อน</li><li><b>ได้แค่ <code>lab</code>:</b> ลืม <code>-e GREETING=hi</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\15-exec" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้ JSON ทั้งก้อนไว้เปิดอ่านใน VS Code (ยาวเกินจะอ่านใน CMD)</p>
+      <pre class="run">docker inspect lesson15-app-1 &gt; &quot;%TEMP%\lesson15-inspect.json&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker inspect</code> ใช้ชื่อ <b>container</b> (ไม่ใช่ชื่อ service) · <code>&gt;</code> = ส่ง output ลงไฟล์แทนหน้าจอ (ทับถ้ามีอยู่แล้ว) · ใส่ <code>"..."</code> ครอบ path เผื่อชื่อผู้ใช้ Windows มีช่องว่าง · <code>%TEMP%</code> = ตัวแปรของ Windows ชี้ไปโฟลเดอร์ไฟล์ชั่วคราวของคุณ (ใช้ที่นี่เพื่อไม่ให้ไฟล์ไปอยู่ใน repo) · เปลี่ยนอะไร: มีไฟล์ใหม่ใน <code>%TEMP%</code> · ลบในขั้นที่ 29</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output · เช็กได้ด้วย <code>dir "%TEMP%\lesson15-inspect.json"</code> (ขนาดราว 8-10 KB)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Error: No such object: lesson15-app-1</code>:</b> container ไม่ได้รัน ดูขั้นที่ 5</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\15-exec" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> อ่านโครงสร้างทั้งหมด พับ/กางหัวข้อ <code>State</code>, <code>Config</code>, <code>HostConfig</code>, <code>Mounts</code>, <code>NetworkSettings</code> ได้</p>
+      <pre class="run">code &quot;%TEMP%\lesson15-inspect.json&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิดไฟล์ใน VS Code (ติดตั้งในบท 03) · ไฟล์ขึ้นต้นด้วย <code>[</code> เพราะ inspect คืนค่าเป็น list (รับหลายชื่อได้) · ใช้ Ctrl+F หา <code>"User"</code>, <code>"WorkingDir"</code>, <code>"Env"</code>, <code>"com.docker.compose.project.working_dir"</code> · เปลี่ยนอะไร: ไม่เปลี่ยน (อย่ากดบันทึกถ้าแก้)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud 5 บรรทัดแรก)</summary><pre><code>[
+    {
+        "Id": "406c8653010da09f81b872b2edb0de0135bd9392a4c57923dd2eef470c61e675",
+        "Created": "2026-12-04T07:26:34.900018992Z",
+        "Path": "sh",</code></pre><p>บน Windows คาดว่า label <code>com.docker.compose.project.working_dir</code> เป็น <code>D:\hermes-learn\hermes-anatomy\labs\15-exec</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>'code' is not recognized</code>:</b> เปิดหน้าต่าง CMD ใหม่ (บท 03) หรือใช้ <code>notepad "%TEMP%\lesson15-inspect.json"</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\15-exec" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เลือกอ่านเฉพาะ <code>State</code> ด้วย <code>--format</code> <span class="badge">📋</span></p>
+      <pre class="run">docker inspect lesson15-app-1 --format &quot;{{.State.Status}} pid={{.State.Pid}} started={{.State.StartedAt}}&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--format "..."</code> = Go template (บท 14) · <code>.State.Status</code> = เดินเข้าไปในก้อน JSON ตามชื่อ (<code>State</code> → <code>Status</code>) · <code>Pid</code> = เลขโปรเซสของ PID 1 <b>บน VM</b> (ไม่ใช่ 1 เพราะมองจากนอก container) · เวลาเป็น UTC (ไทย = +7 ชั่วโมง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>running pid=1339 started=2026-12-04T07:26:34.915187755Z</code></pre><p>📋 แปะบรรทัดนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Template parsing error</code>:</b> เครื่องหมายคำพูดหรือ <code>{{ }}</code> ไม่ครบ copy ใหม่ทั้งบรรทัด</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\15-exec" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นค่าที่ compose ใส่ลงไปจริง <span class="badge">📋</span></p>
+      <pre class="run">docker inspect lesson15-app-1 --format &quot;user={{.Config.User}} wd={{.Config.WorkingDir}} cmd={{json .Config.Cmd}}&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>{{json ...}}</code> = พิมพ์ค่าเป็น JSON (list ของคำสั่ง) · <code>\n</code> ใน <code>cmd</code> คือขึ้นบรรทัดใหม่ของสคริปต์ใน compose.yaml · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud ตัดท้าย)</summary><pre><code>user=10000:10000 wd=/tmp cmd=["sh","-c","echo \"app started as uid $(id -u) in $(pwd)\"\ntrap 'exit 0' TERM\n..."]</code></pre><p>📋 แปะส่วน <code>user=... wd=...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>แบบขั้นที่ 20</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\15-exec" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า container = ค่าใน image + ค่าที่ compose ทับ <span class="badge">📋</span></p>
+      <pre class="run">docker image inspect alpine:3.24.4 --format &quot;user={{.Config.User}} wd={{.Config.WorkingDir}} cmd={{json .Config.Cmd}}&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker image inspect</code> = inspect ของ image · alpine ไม่กำหนด user (= root), อยู่ที่ <code>/</code>, คำสั่ง <code>/bin/sh</code> · compose ทับทั้ง 3 ค่า · ของ Hermes image: <code>user=root wd=/opt/hermes cmd=null</code> และ <code>Entrypoint</code> เป็น <code>entrypoint-dispatch.sh</code> (ผลจริงจาก cloud) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>user= wd=/ cmd=["/bin/sh"]</code></pre><p>📋 แปะบรรทัดนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>No such image</code>:</b> ลบ alpine ไปแล้ว รัน <code>docker pull alpine:3.24.4</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\15-exec" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า compose จำ container ของตัวเองได้ยังไง</p>
+      <pre class="run">docker inspect lesson15-app-1 --format &quot;{{json .Config.Labels}}&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> label = ป้ายชื่อ-ค่าที่แปะกับ container · compose หา container ของ project จาก <code>com.docker.compose.project</code> + <code>service</code> (บท 11) · <code>project.working_dir</code> = โฟลเดอร์ของ compose.yaml · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud ตัดบางส่วน)</summary><pre><code>{"com.docker.compose.config-hash":"78a82243...","com.docker.compose.container-number":"1","com.docker.compose.oneoff":"False","com.docker.compose.project":"lesson15","com.docker.compose.project.working_dir":"/home/user/hermes-anatomy/labs/15-exec","com.docker.compose.service":"app","com.docker.compose.version":"5.7.1"}</code></pre><p>บน Windows คาดว่า <code>working_dir</code> เป็น <code>D:\\hermes-learn\\hermes-anatomy\\labs\\15-exec</code> (<code>\\</code> = <code>\</code> ใน JSON)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>แบบขั้นที่ 20</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\15-exec" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เตรียมดูว่าเกิดอะไรเมื่อ exec ใส่ container ที่ไม่ได้รัน</p>
+      <pre class="run">docker compose stop</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>stop</code> = หยุด แต่ไม่ลบ container (ต่างจาก <code>down</code>) · เปลี่ยนอะไร: container เป็น <code>Exited</code> ยังเห็นใน <code>docker ps -a</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code> Container lesson15-app-1 Stopped</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ถ้าค้างราว 10 วินาที:</b> <code>trap</code> ไม่ทำงาน (จะเห็น <code>exit=137</code> ในขั้นที่ 26) แปะกลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\15-exec" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า exec ต้องมีโปรเซสหลักรันอยู่</p>
+      <pre class="run">docker compose exec app id</pre>
+      <div class="explain"><b>อธิบาย:</b> container หยุดแล้วไม่มี namespace ให้เข้า · ถ้า Hermes boot ไม่ขึ้น (container restart วน) ก็จะ exec ไม่ได้ ต้องดู <code>docker compose logs</code> แทน (บท 24) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>service "app" is not running</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ถ้าได้ <code>uid=10000</code>:</b> ขั้นที่ 24 ยังไม่เสร็จ</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\15-exec" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า inspect ยังอ่านได้แม้ container หยุด และบอก exit code <span class="badge">📋</span></p>
+      <pre class="run">docker inspect lesson15-app-1 --format &quot;{{.State.Status}} exit={{.State.ExitCode}} finished={{.State.FinishedAt}}&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>exited</code> = หยุดแล้ว · <code>ExitCode</code> 0 = จบแบบปกติ (<code>trap 'exit 0' TERM</code>) ถ้าโปรแกรมพังจะเป็นเลขอื่น เช่น 1 หรือ 137 (ถูก kill) · ใช้ตรวจ Hermes ตอน boot ไม่ขึ้น · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>exited exit=0 finished=2026-12-04T07:26:51.504802272Z</code></pre><p>📋 แปะบรรทัดนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>exit=137</code>:</b> หยุดไม่ทันใน 10 วินาทีเลยถูก kill แปะกลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\15-exec" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบ <code>run</code> กับ <code>exec</code>: run ไม่ต้องให้ container หลักรันอยู่</p>
+      <pre class="run">docker compose run --rm app id</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>run</code> = สร้าง container ใหม่จาก service <code>app</code> (ได้ <code>user:</code>, env เดียวกัน) แล้วรัน <code>id</code> แทน <code>command:</code> · <code>--rm</code> = ลบทิ้งเมื่อจบ · ชื่อเป็น <code>lesson15-app-run-&lt;เลขสุ่ม&gt;</code> · docs ของ Hermes ใช้หลักเดียวกันกับ setup wizard (<code>docker run -it --rm ... setup</code>, <code>docker.md:49-53</code>) ตอนยังไม่มี container หลัก · เปลี่ยนอะไร: ไม่เหลืออะไรหลังจบ</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code> Container lesson15-app-run-482b19354496 Created
+uid=10000 gid=10000 groups=10000</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>เหลือ container <code>lesson15-app-run-...</code> ใน <code>docker ps -a</code>:</b> ลืม <code>--rm</code> ลบด้วย <code>docker rm &lt;ชื่อ&gt;</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\15-exec" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เก็บกวาดของ <code>lesson15</code></p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> ลบ container ที่หยุดอยู่และ network · เปลี่ยนอะไร: ไม่เหลือของ <code>lesson15</code> ใน Docker</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code> Container lesson15-app-1 Removed
+ Network lesson15_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>แปะ <code>docker ps -a --filter name=lesson15</code> กลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\15-exec" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เก็บกวาดไฟล์จากขั้นที่ 18</p>
+      <pre class="run">del &quot;%TEMP%\lesson15-inspect.json&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>del</code> = ลบไฟล์ (ไม่ลงถังขยะ) · ปิดแท็บใน VS Code ก่อน · เปลี่ยนอะไร: ไฟล์ใน <code>%TEMP%</code> หาย</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Could Not Find</code>:</b> ลบไปแล้ว ข้ามได้</li><li><b><code>The process cannot access the file</code>:</b> ปิดไฟล์ใน VS Code ก่อน</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\15-exec" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เตรียมดูไฟล์ของ upstream</p>
+      <pre class="run">cd ..\..</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>..</code> = ถอยขึ้นหนึ่งชั้น สองครั้ง · เปลี่ยนอะไร: แค่ตำแหน่ง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>prompt ไม่ตรง:</b> ใช้ <code>cd /d D:\hermes-learn\hermes-anatomy</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นบรรทัดใน Dockerfile ที่ทำให้ <code>exec</code> เข้าไปเป็น root ที่ <code>/opt/hermes</code> <span class="badge">📋</span></p>
+      <pre class="run">findstr /n /i /b /c:&quot;USER&quot; /c:&quot;WORKDIR&quot; /c:&quot;ENTRYPOINT&quot; upstream\hermes-agent\Dockerfile</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>findstr</code> = หาข้อความ · <code>/n</code> = เลขบรรทัด · <code>/i</code> = ไม่สนตัวพิมพ์ใหญ่-เล็ก (กัน bug ของ findstr ตอนใช้ <code>/c:</code> หลายตัว) · <code>/b</code> = เฉพาะที่อยู่ต้นบรรทัด · ใส่ <code>/c:"..."</code> หลายตัว = หาคำไหนก็ได้ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>181:WORKDIR /opt/hermes
+415:USER root
+591:ENTRYPOINT [ "/opt/hermes/docker/entrypoint-dispatch.sh" ]</code></pre><p>📋 แปะ 3 บรรทัดนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>FINDSTR: Cannot open</code>:</b> submodule ว่าง รัน <code>git submodule update --init</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นบรรทัดที่ทำให้ <code>docker compose exec hermes hermes ...</code> รันเป็นผู้ใช้ <code>hermes</code> แม้ exec เข้าไปเป็น root <span class="badge">📋</span></p>
+      <pre class="run">findstr /n /i /c:&quot;exec \&quot;$S6_SUID\&quot;&quot; /c:&quot;id -u&quot; upstream\hermes-agent\docker\hermes-exec-shim.sh</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>/i</code> = ไม่สนตัวพิมพ์ใหญ่-เล็ก · <code>\"</code> ใน <code>/c:"..."</code> = เครื่องหมายคำพูดที่เป็นส่วนของคำค้น (findstr รองรับ) · บรรทัด 54 = ถ้าไม่ใช่ root รันตรง · บรรทัด 87 = ถ้าเป็น root ส่งต่อผ่าน <code>s6-setuidgid hermes</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>54:if [ "$(id -u)" != "0" ]; then
+87:exec "$S6_SUID" hermes "$REAL" "$@"</code></pre><p>📋 แปะ 2 บรรทัดนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่มี output:</b> เครื่องหมายคำพูดเพี้ยนตอน copy ลอง <code>findstr /n /c:"S6_SUID" upstream\hermes-agent\docker\hermes-exec-shim.sh</code> (จะได้หลายบรรทัด รวม 71 และ 87)</li></ul></details>
+    </div>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> (ออกจาก <code>labs\15-exec</code> แล้วตามกล่อง 30) คำสั่งชุดนี้ผ่านบน Windows แล้วในบท 11-14 <b>ยังไม่ต้อง merge: เริ่มหลังแปะผล 📋 ทั้งหมด (กล่อง 1-32) ในข้อความเดียว และ Claude อัปเดต PR แล้วเท่านั้น</b></p>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เปิดเว็บบทเรียนแล้วดูบท 15 ก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> ที่ root ของ repo = project <code>hermes-anatomy</code> (ไม่ใช่ <code>lesson15</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/15-exec-inspect.html</code> เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>port ชน:</b> <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li><b>undo:</b> <code>docker compose down</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดึง commit ที่ Claude แก้ตามผลจริงของคุณลงมา (ยังอยู่บน branch ของ PR)</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Updating ...
+Fast-forward</code></pre><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>There is no tracking information</code>:</b> รัน <code>gh pr checkout 38</code> อีกครั้ง</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็ก build ของ PR ก่อน merge</p>
+      <pre class="run">gh pr checks 38</pre>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติของ PR เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>fail</code>:</b> ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><b><code>pending</code>:</b> รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> merge บท 15 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 38 --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 15 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#38 (...)</code></pre><p>(ตัวอย่าง)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>not mergeable หรือ check ไม่ผ่าน:</b> หยุดแล้วบอก Claude</li><li><b>undo:</b> ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับ <code>main</code> หลัง merge</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> ออกจาก branch ของ PR เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 15 และ <code>labs\15-exec</code> หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ...</code>:</b> แปะ <code>git status</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดึง <code>main</code> ที่มีบท 15 ลงเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #38 เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Updating ...
+Fast-forward</code></pre><p>(ตัวอย่าง)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ... would be overwritten</code>:</b> แปะ <code>git status</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ submodule ตรงกับหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> หมุดของ hermes-agent ไม่เปลี่ยนในบทนี้ จึงไม่มี output เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>fatal: ...</code>:</b> แปะกลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็กว่า merge ลงเครื่องแล้ว</p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #38 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่เห็น #38:</b> ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ติด tag <code>lesson-15</code> ที่ <code>main</code> บน GitHub</p>
+      <pre class="run">gh release create lesson-15 --target main --title &quot;Lesson 15&quot; --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-15</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-15</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>tag already exists</code>:</b> ติดไปแล้ว ข้ามได้</li><li><b>undo:</b> <code>gh release delete lesson-15 --cleanup-tag</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ <code>/v/15/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag <code>lesson-15</code> จึงยังไม่มี <code>/v/15/</code> ต้องสั่ง workflow อีกรอบ เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>✓ Created workflow_dispatch event for pages.yml at main</code> (ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #37</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>HTTP 403</code>:</b> token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิดเว็บบทเรียนเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>error during connect</code>:</b> Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+
+
+
+    <h2 id="checklist">8. Checklist</h2>
+    <ul class="checklist" data-key="lesson-15">
+      <li data-id="enter">เข้า container ด้วย <code>docker compose exec app sh</code> และออกด้วย <code>exit</code></li>
+      <li data-id="id"><code>id</code> ใน container = <code>uid=10000</code> 📋 · <code>whoami</code> = <code>unknown uid</code></li>
+      <li data-id="ps"><code>ps</code> เห็น PID 1 = <code>command:</code> ของ compose 📋</li>
+      <li data-id="flags"><code>exec -u root</code> ได้ <code>uid=0(root)</code> 📋 · <code>-w /</code> ได้ <code>/</code> · <code>-e GREETING=hi</code> ได้ <code>hi</code> + <code>lab</code> 📋</li>
+      <li data-id="json">เปิด <code>%TEMP%\lesson15-inspect.json</code> ใน VS Code</li>
+      <li data-id="format"><code>--format</code> อ่าน <code>State</code> 📋, <code>Config</code> 📋 และ image config 📋</li>
+      <li data-id="stopped">exec ใส่ container ที่หยุดไม่ได้ · inspect บอก <code>exited exit=0</code> 📋</li>
+      <li data-id="run"><code>run --rm</code> สร้าง container ใหม่แล้วลบเอง</li>
+      <li data-id="clean"><code>down</code> + <code>del</code> แล้วไม่เหลือของ <code>lesson15</code></li>
+      <li data-id="hermes">เจอ <code>415:USER root</code> และบรรทัด 54, 87 ของ shim 📋</li>
+      <li data-id="quiz">ตอบ quiz ครบ</li>
+      <li data-id="merge">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #38, ติด tag <code>lesson-15</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">9. Quiz</h2>
+    <div class="quiz" data-answer="2">
+      <p class="q">1. <code>docker compose exec app sh</code> กับ <code>docker compose run --rm app sh</code> ต่างกันยังไง</p>
+      <ol><li>เหมือนกันทุกอย่าง</li><li>exec สร้าง container ใหม่ run เข้าตัวเดิม</li><li>exec เข้า container ตัวที่รันอยู่ (ต้องรันอยู่) run สร้าง container ตัวใหม่แล้วลบเมื่อจบ</li><li>run ใช้ได้เฉพาะ root</li></ol>
+      <p class="why">กล่อง 25 exec ใส่ container ที่หยุดไม่ได้ · กล่อง 27 run ได้ <code>lesson15-app-run-...</code></p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">2. พิมพ์ <code>exit</code> ใน shell ของ exec แล้ว container เป็นยังไง</p>
+      <ol><li>ยังรันต่อ เพราะ exit ปิดแค่ <code>sh</code> ของ exec ส่วน PID 1 ยังอยู่</li><li>หยุดทันที</li><li>ถูกลบ</li><li>restart</li></ol>
+      <p class="why">container อยู่ตราบที่ PID 1 (<code>command:</code>) ยังรัน (กล่อง 9, 13)</p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">3. <code>docker compose exec hermes sh</code> จะได้ผู้ใช้อะไร</p>
+      <ol><li><code>hermes</code> เพราะ gateway รันเป็น hermes</li><li>UID 10000 เพราะ <code>HERMES_UID</code></li><li>ผู้ใช้ของ Windows</li><li>root เพราะ <code>Dockerfile:415</code> <code>USER root</code> และ exec ได้ user จาก config ของ container</li></ol>
+      <p class="why">ผลจริงจาก cloud: <code>uid=0(root)</code> · ใช้ <code>-u hermes</code> ถ้าอยากเป็น hermes</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">4. ทำไม <code>docker compose exec hermes hermes config set ...</code> ไม่สร้างไฟล์ของ root ใน <code>/opt/data</code></p>
+      <ol><li>เพราะ <code>/opt/data</code> อ่านอย่างเดียว</li><li><code>hermes</code> บน PATH คือ shim ที่เห็น root แล้วส่งต่อผ่าน <code>s6-setuidgid hermes</code></li><li>เพราะ Docker แปลง root เป็น hermes เอง</li><li>เพราะ config ไม่ใช่ไฟล์</li></ol>
+      <p class="why"><code>Dockerfile:541</code> PATH ให้ <code>/opt/hermes/bin</code> มาก่อน · <code>hermes-exec-shim.sh:87</code></p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">5. อยากรู้ env และ working directory ที่ container ได้จริง (หลังรวม image + compose) ใช้อะไร</p>
+      <ol><li><code>type compose.yaml</code></li><li><code>docker images</code></li><li><code>docker inspect &lt;container&gt; --format "{{.Config.Env}} {{.Config.WorkingDir}}"</code></li><li><code>docker compose logs</code></li></ol>
+      <p class="why">compose.yaml บอกแค่ส่วนที่เราทับ inspect บอกค่าที่ engine ใช้จริง (กล่อง 19 หา <code>"Env"</code>, กล่อง 21-22)</p>
+    </div>
+
+    <h2 id="open">10. คำถามค้าง</h2>
+    <ul>
+      <li>ผลบน Windows ของ: path ใน label <code>project.working_dir</code>, ไฟล์ <code>%TEMP%</code>, <code>code</code> เปิด JSON ได้</li>
+      <li><code>docker compose exec</code> บน Windows ต่อ TTY ให้ CMD ปกติไหม (ใน cloud ทดสอบผ่าน <code>script</code> ได้ prompt <code>/tmp $</code>)</li>
+      <li>บท 20-21: exec เข้า Hermes จริงด้วย <code>-u hermes</code> และดู <code>ps</code> ของ s6 บนเครื่อง Windows</li>
+    </ul>
+  </main>
+  <footer>บท 15 · อ้างอิงโค้ด <span data-upstream-label></span></footer>
+</body>
+</html>

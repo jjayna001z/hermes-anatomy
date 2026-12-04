@@ -1,0 +1,118 @@
+{
+  "title": "exec และ inspect: เข้าไปใน container ที่รันอยู่ และอ่านใบประวัติของมัน",
+  "intro": "payload เป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-04) รวมการทดสอบ image nousresearch/hermes-agent:v0.23.6 ใน container ชั่วคราว ยังไม่ได้ทดสอบบน Windows",
+  "nodes": [
+    {
+      "id": "cmd",
+      "label": "CMD: docker compose",
+      "zone": "host"
+    },
+    {
+      "id": "engine",
+      "label": "Docker Engine",
+      "zone": "vm"
+    },
+    {
+      "id": "pid1",
+      "label": "PID 1: command: ของ app",
+      "zone": "container"
+    },
+    {
+      "id": "exec",
+      "label": "โปรเซสของ exec (sh, id)",
+      "zone": "container"
+    },
+    {
+      "id": "json",
+      "label": "%TEMP%\\lesson15-inspect.json",
+      "zone": "host"
+    },
+    {
+      "id": "image",
+      "label": "image alpine:3.24.4",
+      "zone": "vm"
+    },
+    {
+      "id": "hroot",
+      "label": "Hermes: exec เป็น root",
+      "zone": "container"
+    },
+    {
+      "id": "hshim",
+      "label": "shim → s6-setuidgid hermes",
+      "zone": "container"
+    }
+  ],
+  "steps": [
+    {
+      "from": "cmd",
+      "to": "engine",
+      "label": "docker compose exec app sh",
+      "explain": "compose หา container ของ service <code>app</code> จาก label แล้วขอ engine สร้างโปรเซสใหม่ใน container นั้น ต่อ keyboard/หน้าจอให้ (กล่อง 6)",
+      "payload": {
+        "title": "label ที่ compose ใช้หา container (ผลจริงจาก cloud)",
+        "body": "com.docker.compose.project = lesson15\ncom.docker.compose.service = app\ncom.docker.compose.container-number = 1\n→ container lesson15-app-1"
+      }
+    },
+    {
+      "from": "engine",
+      "to": "exec",
+      "label": "โปรเซสใหม่ได้ user/wd/env จาก Config",
+      "explain": "exec ไม่สร้าง container ใหม่ แค่เพิ่มโปรเซสใน namespace เดิม ค่าเริ่มต้นคือ <code>Config.User</code>, <code>Config.WorkingDir</code>, <code>Config.Env</code> ทับได้ด้วย <code>-u</code> <code>-w</code> <code>-e</code> (กล่อง 7-17)",
+      "payload": {
+        "title": "ใน container (ผลจริงจาก cloud)",
+        "body": "/tmp $ id\nuid=10000 gid=10000 groups=10000\n/tmp $ whoami\nwhoami: unknown uid 10000\n/tmp $ echo $APP_MODE\nlab\n\nD:\\...> docker compose exec -u root app id\nuid=0(root) gid=0(root) ...\nD:\\...> docker compose exec -e GREETING=hi app printenv GREETING APP_MODE\nhi\nlab"
+      }
+    },
+    {
+      "from": "exec",
+      "to": "pid1",
+      "label": "เห็นโปรเซสชุดเดียวกัน",
+      "explain": "PID 1 คือ <code>command:</code> ถ้ามันจบ container หยุด และ exec จะใช้ไม่ได้ (กล่อง 9, 24-25) <code>exit</code> ปิดแค่ sh ของ exec",
+      "payload": {
+        "title": "ps (ผลจริงจาก cloud)",
+        "body": "PID   USER     TIME  COMMAND\n    1 10000     0:00 sh -c echo \"app started as uid $(id -u) in $(pwd)\" trap 'e\n    9 10000     0:00 sleep 3600\n   16 10000     0:00 sh\n   22 10000     0:00 ps\n\n(หลัง docker compose stop)\nservice \"app\" is not running"
+      }
+    },
+    {
+      "from": "engine",
+      "to": "json",
+      "label": "docker inspect → JSON",
+      "explain": "engine เก็บทุกอย่างของ container ไว้ <code>&gt;</code> ส่งลงไฟล์ใน <code>%TEMP%</code> แล้วเปิดใน VS Code ส่วนที่ใช้บ่อย: State, Config, HostConfig, Mounts, NetworkSettings (กล่อง 18-23)",
+      "payload": {
+        "title": "docker inspect lesson15-app-1 --format ... (ผลจริงจาก cloud)",
+        "body": "top-level keys: Id, Created, Path, Args, State, Image, ..., HostConfig, Mounts, Config, NetworkSettings\n\nrunning pid=1339 started=2026-12-04T07:26:34.915187755Z\nuser=10000:10000 wd=/tmp cmd=[\"sh\",\"-c\",\"echo \\\"app started ...\"]\n\n(หลัง stop) exited exit=0 finished=2026-12-04T07:26:51.504802272Z"
+      }
+    },
+    {
+      "from": "image",
+      "to": "engine",
+      "label": "image config + compose = container config",
+      "explain": "image กำหนดค่าเริ่มต้น compose ทับ: alpine ไม่มี user (root), wd <code>/</code>, cmd <code>/bin/sh</code> → container ได้ 10000:10000, <code>/tmp</code>, คำสั่งของเรา (กล่อง 21-22)",
+      "payload": {
+        "title": "docker image inspect (ผลจริงจาก cloud)",
+        "body": "alpine:3.24.4\n  user= wd=/ cmd=[\"/bin/sh\"]\n\nnousresearch/hermes-agent:v0.23.6\n  Entrypoint [\"/opt/hermes/docker/entrypoint-dispatch.sh\"]\n  Cmd null  User root  WorkingDir /opt/hermes\n  Volumes {\"/opt/data\":{}}"
+      }
+    },
+    {
+      "from": "cmd",
+      "to": "hroot",
+      "label": "exec เข้า Hermes = root",
+      "explain": "<code>Dockerfile:415</code> <code>USER root</code> ทำให้ exec ได้ root PID 1 เป็น s6-svscan ส่วนงานจริงรันเป็น <code>hermes</code> root เขียน <code>/opt/hermes</code> ได้ hermes เขียนไม่ได้",
+      "payload": {
+        "title": "container ชั่วคราว lesson15-hermes (ผลจริงจาก cloud)",
+        "body": "$ docker exec lesson15-hermes id\nuid=0(root) gid=0(root) groups=0(root)\n$ docker exec -u hermes lesson15-hermes id\nuid=10000(hermes) gid=10000(hermes) groups=10000(hermes)\n$ docker exec lesson15-hermes ps -eo pid,user,args\n  1 root     /package/admin/s6/command/s6-svscan -d4 -- /run/service\n 28 root     s6-supervise main-hermes\n215 hermes   sleep infinity\n$ docker exec -u hermes lesson15-hermes touch /opt/hermes/y\ntouch: cannot touch '/opt/hermes/y': Permission denied"
+      }
+    },
+    {
+      "from": "hroot",
+      "to": "hshim",
+      "label": "hermes ... ผ่าน shim",
+      "explain": "<code>hermes</code> บน PATH คือ <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:541</code>) ถ้าเป็น root shim ส่งต่อด้วย <code>s6-setuidgid hermes</code> ไฟล์ใน <code>/opt/data</code> จึงเป็นของ UID 10000 (กล่อง 32)",
+      "payload": {
+        "title": "docker/hermes-exec-shim.sh (a6d60eda) + ผลจริงจาก cloud",
+        "body": "43: REAL=/opt/hermes/.venv/bin/hermes\n54: if [ \"$(id -u)\" != \"0\" ]; then exec \"$REAL\" \"$@\"\n59: case \"${HERMES_DOCKER_EXEC_AS_ROOT:-}\" in 1|true|...) exec \"$REAL\"\n85: export HOME=/opt/data\n87: exec \"$S6_SUID\" hermes \"$REAL\" \"$@\"\n\n$ docker exec lesson15-hermes sh -c 'command -v hermes'\n/opt/hermes/bin/hermes\n$ docker exec lesson15-hermes hermes --version\nHermes Agent v0.23.6 (2026.9.24) · upstream a6d60eda"
+      }
+    }
+  ]
+}
