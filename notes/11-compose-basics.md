@@ -152,7 +152,7 @@ upstream (a6d60eda):
     Container lesson11-ticker-1 Started
    ```
    📋 แปะแค่บรรทัด `Container lesson11-ticker-1 Started`
-6. **ถ้า error:** `Conflict. The container name "/lesson11-ticker-1" is already in use` = เหลือของเก่า รัน `docker compose down` แล้วรันใหม่ · undo: `docker compose down` (ขั้นที่ 13)
+6. **ถ้า error:** `Conflict. The container name "/lesson11-ticker-1" is already in use` = มี container ชื่อนี้ที่ compose ไม่ได้สร้าง (`down` ลบให้ไม่ได้) ดูด้วย `docker ps -a --filter name=lesson11` แล้วลบเฉพาะตัวนั้น `docker rm -f lesson11-ticker-1` แล้วรันใหม่ · undo: `docker compose down` (ขั้นที่ 13)
 
 #### ขั้นที่ 7: ดูสถานะ 📋
 
