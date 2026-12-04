@@ -54,7 +54,7 @@ upstream (a6d60eda):
   - `_image_available_locally()` `:996-1008` = `docker image inspect <image>` ถ้าไม่มีจึง `docker pull`
   - `_run_command()` `:1018-1033` = `docker run -d --name <name> ... <image> sleep infinity` (container ไม่จบเพราะ `sleep infinity`)
   - `_docker_run()` `:1039` = ตั้งชื่อ `hermes-<8 hex>`
-  - `reap_orphan_containers()` `:187-192` = `docker ps -a --filter label=hermes-agent=1 --filter status=exited` แล้ว `:214` `docker rm` = เก็บกวาด container ที่ `Exited` ค้าง แบบเดียวกับขั้นที่ 11
+  - `reap_orphan_containers()` `:187-192` = `docker ps -a --filter label=hermes-agent=1 --filter status=exited` แล้ว `:214` `docker rm` = เก็บกวาด container ที่ `Exited` ค้าง แบบเดียวกับขั้นที่ 11 (`docker rm`)
 
 ## 4. ขั้นตอนบนเครื่องผู้เรียน
 
@@ -270,7 +270,7 @@ upstream (a6d60eda):
 
 ## 5. ขั้นตอน GitHub ท้ายบท
 
-[CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ผลที่ควรเห็นและถ้า error อยู่ในหน้าเว็บหัวข้อ 6 · ทุกคำสั่งผ่านบน Windows แล้วในบท 08-09 ยกเว้นที่ติดป้าย
+[CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ผลที่ควรเห็นและถ้า error อยู่ในหน้าเว็บหัวข้อ 7 (กล่องละคำสั่ง) · ทุกคำสั่งผ่านบน Windows แล้วในบท 08-09 ยกเว้นที่ติดป้าย
 
 1. `git switch main` แล้ว `git pull` = เริ่มจาก `main` ล่าสุด
 2. `gh pr checkout 25` แล้ว `docker compose up -d` = เปิดบท 10 ก่อน merge ที่ `http://127.0.0.1:8080/lessons/10-image-container.html` (container `web` ก็คือ container จาก image `node@sha256:1314...` แบบเดียวกับบทนี้ ลอง `docker ps -a` ดู)
