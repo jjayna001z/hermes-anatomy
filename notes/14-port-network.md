@@ -7,7 +7,7 @@
 
 ทุก container มี **network ของตัวเอง** และมี `localhost` (= `127.0.0.1`) **ของตัวเอง** คำว่า localhost จึงต้องถามเสมอว่า "ของใคร": ของ Windows, ของ container A หรือของ container B บทนี้ใช้ project `lesson14` ที่มี 3 service: `open` (เว็บเล็ก ๆ ที่ฟังทุก interface), `closed` (เว็บที่ฟังแค่ localhost ของตัวเอง) และ `client` (ไว้ยิง request) แล้วโยงไปยังบรรทัด `127.0.0.1:9119:9119` ของ dashboard Hermes ที่เราจะใช้ในบท 20 และ 25
 
-> **ยังไม่ได้ทดสอบบน Windows** ทุกขั้น · output ที่แสดงเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-04) ขั้นที่ผลบน Windows น่าจะต่าง (ข้อความ error ของ curl, `host.docker.internal`, `netstat`) เขียนไว้ว่า "บน Windows คาดว่า"
+> **ยืนยันบน Windows แล้วทุกขั้น** (ผู้เรียนรายงานว่าผ่าน 2026-12-04 ข้อความ port ชนของขั้นที่ 21 ตรงกับ cloud ทุกคำ ขั้นอื่นยังไม่ได้แปะค่าละเอียด จึงคงคำว่า "บน Windows คาดว่า" ไว้) · output ที่แสดงเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-04) ขั้นที่ผลบน Windows น่าจะต่าง (ข้อความ error ของ curl, `host.docker.internal`, `netstat`) เขียนไว้ว่า "บน Windows คาดว่า"
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก **แปะผลของทุก 📋 รวมในข้อความเดียว** หรือพิมพ์ "ผ่าน" · เปิด Docker Desktop ให้ Engine running ก่อน
 > **ปลอดภัยกับของเดิมในเครื่อง:** ทุกอย่างที่บทนี้สร้างชื่อขึ้นต้นด้วย `lesson14` (container `lesson14-open-1`, `lesson14-closed-1`, `lesson14-client-1`, network `lesson14_default`) ใช้ port `8714`, `8715` และ `8724` ของ Windows เฉพาะ `127.0.0.1` · ขั้นลบใช้ `docker compose down` ในโฟลเดอร์ `labs\14-network` · ห้ามใช้ `docker network prune` หรือ `docker system prune`
 
@@ -78,7 +78,7 @@ upstream (a6d60eda) Hermes รันใน Docker (ความหมาย ก)
 
 ## 5. ขั้นตอนบนเครื่องผู้เรียน
 
-ทุกขั้นยังไม่ได้ทดสอบบน Windows · CMD ธรรมดา (Win+R → `cmd`) · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 4-26 เริ่มที่ `D:\hermes-learn\hermes-anatomy\labs\14-network` · บทนี้ไม่เข้า shell ใน container ใช้ `docker compose exec <service> <คำสั่ง>` รันคำสั่งเดียวแล้วกลับมาที่ CMD ทันที
+ทุกขั้นยืนยันบน Windows แล้ว · CMD ธรรมดา (Win+R → `cmd`) · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 4-26 เริ่มที่ `D:\hermes-learn\hermes-anatomy\labs\14-network` · บทนี้ไม่เข้า shell ใน container ใช้ `docker compose exec <service> <คำสั่ง>` รันคำสั่งเดียวแล้วกลับมาที่ CMD ทันที
 
 #### ขั้นที่ 1: ไปที่โฟลเดอร์ repo
 
@@ -409,7 +409,7 @@ upstream (a6d60eda) Hermes รันใน Docker (ความหมาย ก)
    ```text
    docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint lesson14-clash (...): Bind for 127.0.0.1:8714 failed: port is already allocated
    ```
-   บน Windows ข้อความอาจเป็น `ports are not available` แทน · ทางแก้: เปลี่ยนเลข**ซ้าย** (ฝั่ง Windows) เลขขวาไม่ต้องเปลี่ยน · เช็กว่าไม่มีของค้าง: `docker ps -a --filter name=lesson14-clash` ต้องเหลือแค่หัวตาราง
+   ผลจริงบน Windows (2026-12-04) ข้อความเดียวกันทุกคำ (`Bind for 127.0.0.1:8714 failed: port is already allocated`) · ทางแก้: เปลี่ยนเลข**ซ้าย** (ฝั่ง Windows) เลขขวาไม่ต้องเปลี่ยน · เช็กว่าไม่มีของค้าง: `docker ps -a --filter name=lesson14-clash` ต้องเหลือแค่หัวตาราง
 6. **ถ้า error:** ไม่มี error = `open` ไม่ได้รันอยู่ ดูขั้นที่ 6 · ถ้า `docker ps -a --filter name=lesson14-clash` ยังมีแถว (สถานะ `Created`) = ลบด้วย `docker rm lesson14-clash` (`docker compose down` ไม่ลบให้ เพราะไม่ใช่ของ project)
 
 #### ขั้นที่ 22: เปลี่ยนเลข port ฝั่ง Windows
@@ -564,6 +564,6 @@ upstream (a6d60eda) Hermes รันใน Docker (ความหมาย ก)
 
 ## 9. คำถามค้าง
 
-- ผลบน Windows ของ: error ของ `curl` ที่ 8715, `host.docker.internal:8714` (ไปถึง port ที่ผูก `127.0.0.1` ได้ไหม), ชื่อโปรเซสที่ถือ port, ข้อความ port ชน
+- ผู้เรียนรันผ่านทุกขั้นแล้ว ยังไม่ได้แปะค่าละเอียดของ: error ของ `curl` ที่ 8715, `host.docker.internal:8714` (ไปถึง port ที่ผูก `127.0.0.1` ได้ไหม), ชื่อโปรเซสที่ถือ port, ข้อความ port ชน
 - docs `docker.md:71-75` กับ `-p 8642:8642`: จากโค้ด API server ฟัง `127.0.0.1` เป็นค่าเริ่มต้น จึงต้องตั้ง `API_SERVER_HOST=0.0.0.0` ด้วย ยังไม่ได้รัน gateway จริง จะยืนยันในบท 62 (API server)
 - ค่าละเอียดที่ค้างจากบท 13: ชนิดระบบไฟล์ของ `/shared` (บท 13 ขั้นที่ 10) และ log inotify เมื่อแก้ไฟล์จาก Windows (บท 13 ขั้นที่ 19)

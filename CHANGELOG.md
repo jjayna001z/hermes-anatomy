@@ -13,7 +13,8 @@ issue #35 · PR #36
 - อ้างอิง upstream: `docker-compose.windows.yml:5-6`, `:35`, `:36-38`, `docker-compose.yml:14-17`, `:35`, `:41-44`, `:67`, `:75-76`, `docker/s6-rc.d/dashboard/run:28-29`, `:31-33`, `:52-54`, `hermes_cli/subcommands/dashboard.py:17-19`, `gateway/platforms/api_server.py:170-171`, `:175-185`, `docker/stage2-hook.sh:437`, docs `docker.md:71-75`, `:115`, `:141`, `:194`, `:996`, `:1055`
 - จุดที่ docs ขัดกับโค้ด: `docker.md:71-75` ให้ `-p 8642:8642` แต่ API server ฟัง `127.0.0.1` เป็นค่าเริ่มต้น (`api_server.py:170`) ต้องตั้ง `API_SERVER_HOST=0.0.0.0` ด้วย (อ่านจากโค้ด ยังไม่ได้รัน gateway จริง)
 - ตาราง data shape (ports, OPEN_PORT, BIND, NetworkSettings.Ports, lesson14_default, 127.0.0.11, HERMES_DASHBOARD_HOST/_PORT, API_SERVER_HOST/_PORT), quiz 5 ข้อ · `lessons.json`: บท 14 เป็น done
-- ทุกกล่องของบท 14 ยังไม่ได้ทดสอบบน Windows (รอผล: error ของ curl, `host.docker.internal`, ชื่อโปรเซสที่ถือ port, ข้อความ port ชน)
+- ทุกกล่องของบท 14 ยังไม่ได้ทดสอบบน Windows ตอน merge
+- ผลจริงจาก Windows (หลัง merge, ใน PR ของบท 15): ผู้เรียนรันครบ 28 กล่องผ่านทั้งหมด จึงเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 14 ออก ข้อความ port ชน (กล่อง 21) ตรงกับ cloud ทุกคำ · snapshot `/v/14/` เป็นเวอร์ชันก่อนแก้ป้าย
 
 ## lesson-13: volume กับ bind mount (2026-12-04)
 
