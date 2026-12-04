@@ -2,6 +2,19 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-09: รันเว็บบทเรียนผ่าน Docker และ workflow PR ท้ายบท (2026-12-03)
+
+issue #22 · PR #23
+
+- หน้า `site/lessons/09-run-site.html` และ `notes/09-run-site.md` 16 กล่อง: `cd /d`, `git switch main`, `git pull`, `docker compose version`, `type compose.yaml`, `docker compose config`, `gh pr checkout 23`, `docker compose up -d`, `docker compose ps`, [เบราว์เซอร์] `http://127.0.0.1:8080/`, `docker compose logs -f web`, `docker compose run --rm check`, `docker compose run --rm build`, `dir dist`, (port ชน) `set WEB_PORT=8081` + `up -d`
+- ขั้นตอน GitHub ท้ายบทแบบดูเว็บเปลี่ยนตาม branch: `git switch main` (บท 09 เป็น 404 โดยไม่ restart), `gh pr checks / merge`, `git pull`, `git submodule update --init`, `gh release create lesson-09`, `git fetch --tags`, `git switch --detach lesson-08` (ดูเว็บเก่าในเครื่อง), `git switch main`, `docker compose down`, `gh workflow run pages.yml`
+- `compose.yaml`: port เป็น `127.0.0.1:${WEB_PORT:-8080}:8080` เปลี่ยน port ฝั่ง Windows ได้โดยไม่แก้ไฟล์ · `serve.mjs` บอก WEB_PORT ในข้อความเริ่มต้น
+- data-flow `site/flows/09-run-site.json` จาก CMD → compose → engine → container → bind mount และ request จากเบราว์เซอร์ → port → `resolveRequest()` → ไฟล์บน D: · ผลจริงจาก cloud: `compose config`, `up -d`, `ps`, `inspect` (Ports, Mounts), log, 404 → 200 หลังสลับ branch, port ชน (`address already in use`), `Read-only file system`, Chromium โหลด Timeline 6 ไฟล์ 200
+- อ้างอิง upstream: `docker-compose.windows.yml:5-6`, `:18`, `:37`, `docker-compose.yml:14-17`, `:73-74`
+- ตาราง data shape (name, volumes, ports, WEB_PORT, profiles, PORTS, log, config.js, dist), quiz 4 ข้อ · `lessons.json`: บท 09 เป็น done
+- บท 08: ผู้เรียนยืนยันว่า `gh pr checkout`, `git pull`, `git fetch --tags`, `git switch --detach` ผ่านบน Windows เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของ 4 กล่องนั้นออก
+- ผลจริงจาก Windows: `docker compose config` ได้ `source: D:\hermes-learn\hermes-anatomy` (+ `create_host_path: true`), `ps` = `Up 7 seconds` / `127.0.0.1:8080->8080/tcp`, เปิดเว็บและหน้าบท 09 ได้, `check` ผ่าน 11 หน้า · กล่องอื่น (logs, build, WEB_PORT, ขั้น GitHub หลัง merge) ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-08: git clone --recurse-submodules และ submodule คืออะไร (2026-12-03)
 
 issue #20 · PR #21

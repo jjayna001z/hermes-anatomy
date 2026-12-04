@@ -58,6 +58,6 @@ function handle(req, res) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   http.createServer(handle).listen(PORT, HOST, () => {
     console.log(`hermes-anatomy dev server: เสิร์ฟ ${ROOT}`);
-    console.log(`ฟังที่ ${HOST}:${PORT} ใน container → เปิด http://127.0.0.1:8080/ บน Windows`);
+    console.log(`ฟังที่ ${HOST}:${PORT} ใน container → เปิด http://127.0.0.1:8080/ บน Windows (หรือ port ที่ตั้งใน WEB_PORT)`);
   });
 }

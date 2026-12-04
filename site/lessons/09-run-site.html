@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 09: รันเว็บบทเรียนผ่าน Docker · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main>
+    <p class="meta">Phase 0: เตรียมเครื่อง · บท 09 · anatomy: เว็บบทเรียน + Docker (container <code>web</code>) ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/22">issue #22</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/23">PR #23</a></p>
+    <h1>บท 09: รันเว็บบทเรียนผ่าน Docker และ workflow PR ท้ายบท</h1>
+    <p class="lead">บทนี้เปิดเว็บบทเรียนจากเครื่องตัวเองครั้งแรก: Node อยู่ใน container <code>web</code> (image <code>node:22-alpine</code> ล็อก digest) ไม่ได้ลงบน Windows
+      แล้วใช้มันลองของใน PR ก่อน merge: <code>gh pr checkout</code> เปลี่ยนไฟล์บน D: กด refresh ก็เห็นบทใหม่ทันทีโดยไม่ต้อง restart container
+      เป็นการซ้อมใหญ่ของสิ่งที่จะทำกับ Hermes ในบท 20 (<code>compose.yaml</code>, port ที่ <code>127.0.0.1</code>, bind mount จาก D:)</p>
+    <p><span class="badge untested">ยืนยันบน Windows แล้วบางส่วน</span>
+      กล่อง 1, 2, 6, 8, 9, 10, 12 ผ่านบนเครื่องผู้เรียนแล้ว (<code>source: D:\hermes-learn\hermes-anatomy</code>, <code>127.0.0.1:8080-&gt;8080/tcp</code>, เปิดเว็บได้, check ผ่าน) กล่องอื่นที่มีป้ายยังไม่ได้ทดสอบ output เป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux) path ใน cloud จึงเป็น <code>/home/user/...</code> ที่เขียนว่าตัวอย่างคือยังไม่ได้รันจริง
+      กล่อง 3, 7 และคำสั่ง git บางตัวท้ายบทผ่านแล้วตั้งแต่บท 08 · กล่องที่มี 📋 ขอแค่บรรทัดที่บอก หรือพิมพ์ "ผ่าน" · <b>เปิด Docker Desktop ให้ขึ้น Engine running ก่อน</b></p>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p>บทนี้ใช้ครบทุกขอบเขตเป็นครั้งแรก: เบราว์เซอร์และโฟลเดอร์ repo อยู่ใน <b>Windows host</b>, port และ engine อยู่ใน <b>Docker Desktop (WSL2)</b>,
+      <code>serve.mjs</code> รันใน <b>container</b> <code>web</code> และ <b>bind mount</b> <code>D:\hermes-learn\hermes-anatomy</code> ↔ <code>/repo</code> ต่อสองฝั่งเข้าหากัน
+      ชิ้น <code>hermes</code> ยังจางอยู่ จะเปิดในบท 20 ด้วยรูปแบบเดียวกัน</p>
+    <div class="anatomy" data-current="site"></div>
+
+    <h2 id="flow">2. ข้อมูลวิ่งยังไง</h2>
+    <p>กด ▶ เล่น หรือ ถัดไป ▶ แล้วคลิกจุดสีส้มเพื่อดู payload: ช่วงแรกคือ <code>docker compose up -d</code> สร้าง container ช่วงหลังคือ request หนึ่งตัวจากเบราว์เซอร์วิ่งไปถึงไฟล์บน D: แล้วกลับมา
+      ขั้นสุดท้ายคือเหตุผลที่ <code>gh pr checkout</code> / <code>git switch</code> เปลี่ยนเว็บได้ทันที</p>
+    <div class="flow" data-src="flows/09-run-site.json"></div>
+
+    <h2 id="shape">3. รูปแบบข้อมูล: compose.yaml และสิ่งที่เกิดขึ้นจริง</h2>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+      <tr><td><code>name</code></td><td>string</td><td>ชื่อโปรเจกต์ compose นำหน้าชื่อ container และ network (<code>hermes-anatomy</code>)</td><td>ผู้ดูแล repo</td><td><code>docker compose</code></td><td>ไม่มี</td><td><code>D:\hermes-learn\hermes-anatomy\compose.yaml</code></td></tr>
+      <tr><td><code>services.web.volumes</code></td><td>list <code>ต้นทาง:ปลายทาง:โหมด</code></td><td><code>./:/repo:ro</code> หลัง <code>config</code> เป็น <code>source</code> (path เต็ม) / <code>target: /repo</code> / <code>read_only: true</code></td><td>ผู้ดูแล repo</td><td><code>docker compose</code>, engine</td><td><code>/repo</code></td><td><code>D:\hermes-learn\hermes-anatomy</code></td></tr>
+      <tr><td><code>services.web.ports</code></td><td>string <code>IP:port เครื่อง:port container</code></td><td><code>127.0.0.1:${WEB_PORT:-8080}:8080</code></td><td>ผู้ดูแล repo</td><td><code>docker compose</code>, engine</td><td>port 8080</td><td>ไม่มี (อยู่ที่ Docker Desktop)</td></tr>
+      <tr><td><code>WEB_PORT</code></td><td>ตัวแปร environment ของ CMD (ไม่บังคับ)</td><td>port ฝั่ง Windows ไม่ตั้ง = 8080</td><td>ผู้เรียน (<code>set WEB_PORT=8081</code>)</td><td><code>docker compose</code> ตอนแทนค่า</td><td>ไม่มี</td><td>ไม่มี (อยู่ในหน้าต่าง CMD นั้น)</td></tr>
+      <tr><td><code>profiles</code></td><td>list</td><td><code>["tools"]</code> = ไม่เปิดตอน <code>up</code> เรียกด้วย <code>run</code></td><td>ผู้ดูแล repo</td><td><code>docker compose</code></td><td>ไม่มี</td><td><code>compose.yaml</code></td></tr>
+      <tr><td>PORTS ของ <code>compose ps</code></td><td>string</td><td><code>127.0.0.1:8080-&gt;8080/tcp</code> = การจับคู่ที่ engine ทำจริง</td><td>engine</td><td>ผู้เรียน</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td>log ของ <code>serve.mjs</code></td><td>ข้อความ บรรทัดละ request</td><td><code>เวลา(UTC) METHOD URL → code (ms)</code></td><td><code>scripts/serve.mjs</code> (stdout)</td><td><code>docker compose logs</code></td><td>ไม่เป็นไฟล์ (engine เก็บ)</td><td>ไม่มี</td></tr>
+      <tr><td><code>config.js</code></td><td>JS (<code>window.HERMES_ANATOMY</code>)</td><td><code>mode</code> = dev / latest / snapshot และ commit ที่ปักหมุด (ป้าย "dev server บนเครื่อง")</td><td>ผู้ดูแล repo, <code>build.mjs</code> เขียนทับใน <code>dist</code></td><td><code>site.js</code> ในเบราว์เซอร์</td><td><code>/repo/site/assets/config.js</code></td><td><code>site\assets\config.js</code></td></tr>
+      <tr><td><code>dist\</code></td><td>โฟลเดอร์</td><td>เว็บที่ build แล้ว อยู่ใน <code>.gitignore</code></td><td><code>docker compose run --rm build</code></td><td>เปิดดูเฉย ๆ</td><td><code>/repo/dist</code></td><td><code>D:\hermes-learn\hermes-anatomy\dist</code></td></tr>
+    </table></div>
+
+    <h2 id="code">4. Code walkthrough</h2>
+    <p>repo นี้:</p>
+    <ul>
+      <li><a class="code-ref" data-repo="self" data-path="compose.yaml" data-line="27" data-expect="127.0.0.1:${WEB_PORT:-8080}:8080">compose.yaml:27</a>
+        = port ฝั่งเครื่อง <code>127.0.0.1</code> + <code>${WEB_PORT:-8080}</code> (บทนี้เพิ่มตัวแปรนี้ ใช้ค่าในตัวแปรถ้ามี ไม่มีใช้ 8080) → 8080 ใน container
+        ส่วน <a class="code-ref" data-repo="self" data-path="compose.yaml" data-line="23" data-expect="./:/repo:ro">compose.yaml:23</a> คือ bind mount แบบอ่านอย่างเดียว
+        และ <a class="code-ref" data-repo="self" data-path="compose.yaml" data-line="33" data-expect="profiles">compose.yaml:33</a> ซ่อน <code>check</code> จาก <code>up</code></li>
+      <li><a class="code-ref" data-repo="self" data-path="scripts/serve.mjs" data-expect="export function resolveRequest">resolveRequest()</a>
+        = <code>decodeURIComponent</code> → <code>path.posix.normalize</code> → เช็กว่ายังอยู่ใต้ <code>site/</code> ถ้าหลุดคืน <code>null</code> (ตอบ 400) ในทางปฏิบัติ <code>/../x</code> ถูก normalize กลับมาใต้ <code>site/</code> จึงได้ 404 ส่วน 400 เกิดจาก %-encoding เสีย · <code>HOST</code> default <code>0.0.0.0</code> และส่ง <code>Cache-Control: no-store</code> ทุกไฟล์ จึง refresh แล้วเห็นไฟล์ใหม่เสมอ</li>
+      <li><a class="code-ref" data-repo="self" data-path="scripts/build.mjs" data-expect="export function build">build()</a>
+        เรียก <a class="code-ref" data-repo="self" data-path="scripts/check.mjs" data-expect="export function runChecks">runChecks()</a> ก่อน ถ้ามีข้อผิดจะไม่ build (แบบเดียวกับ GitHub Actions)</li>
+    </ul>
+    <p>upstream hermes-agent (ใช้รูปแบบเดียวกันกับที่บท 20 จะเขียนให้ Hermes):</p>
+    <ul>
+      <li><a class="code-ref" data-path="docker-compose.windows.yml" data-line="5-6" data-expect="Uses explicit port mappings instead">docker-compose.windows.yml:5-6</a>
+        = บน Docker Desktop Windows ใช้ <code>network_mode: host</code> ไม่ได้ จึงต้องจับคู่ port เองด้วย <code>ports:</code> เหมือน compose ของเรา</li>
+      <li><a class="code-ref" data-path="docker-compose.windows.yml" data-line="37" data-expect="127.0.0.1:9119:9119">docker-compose.windows.yml:37</a>
+        = dashboard ของ Hermes เปิดที่ <code>127.0.0.1:9119:9119</code> รูปแบบเดียวกับ <code>127.0.0.1:8080:8080</code></li>
+      <li><a class="code-ref" data-path="docker-compose.yml" data-line="14-17" data-expect="binds to 127.0.0.1 by default">docker-compose.yml:14-17</a>
+        = เหตุผลที่ต้อง 127.0.0.1: dashboard เก็บ API key เปิดให้ LAN โดยไม่มี auth ไม่ปลอดภัย (บท 25)</li>
+      <li><a class="code-ref" data-path="docker-compose.windows.yml" data-line="18" data-expect="${USERPROFILE}/.hermes:/opt/data">docker-compose.windows.yml:18</a>
+        และ <a class="code-ref" data-path="docker-compose.yml" data-line="73-74" data-expect="HERMES_UID=${HERMES_UID:-10000}">docker-compose.yml:73-74</a>
+        = compose แทนค่า <code>${ตัวแปร}</code> และ <code>${ตัวแปร:-ค่า default}</code> จาก environment ของเครื่อง กลไกเดียวกับ <code>WEB_PORT</code> (บท 12 ลงรายละเอียด)</li>
+    </ul>
+    <p>ทำไมไม่ติดปัญหา 9p: <code>serve.mjs</code> ไม่ได้ใช้ file watch (ซึ่ง bind mount ข้าม VM แบบ 9p มักไม่ส่งสัญญาณไฟล์เปลี่ยน) แต่เปิดอ่านไฟล์ใหม่ทุก request ส่วน container อ่านอย่างเดียว จึงไม่เกี่ยวกับปัญหา SQLite บน 9p ที่บท 07 พูดถึง</p>
+
+    <h2 id="handson">5. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) ทำทีละกล่องตามลำดับ กล่อง 15-16 ทำเฉพาะเมื่อ port 8080 ชน</p>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไปที่โฟลเดอร์ repo ที่มี <code>compose.yaml</code></p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cd</code> = เปลี่ยนโฟลเดอร์, <code>/d</code> = เปลี่ยนไดรฟ์ด้วย (C: → D:) docker compose หา <code>compose.yaml</code> ในโฟลเดอร์ปัจจุบัน จึงต้องอยู่ตรงนี้ทุกครั้ง เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่าง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>The system cannot find the path specified.</code>:</b> ยังไม่ได้ clone ทำบท 08</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับสายหลักก่อน (เผื่อค้างอยู่ที่ branch ของ PR บท 08)</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>switch</code> = สลับ branch เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ตาม <code>main</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผ่านบน Windows แล้ว)</summary><pre><code>Already on &#x27;main&#x27;
+Your branch is up to date with &#x27;origin/main&#x27;.</code></pre><p>หรือ <code>Switched to branch 'main'</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ... would be overwritten</code>:</b> มีไฟล์ที่แก้ค้าง แปะ <code>git status</code> กลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดึง <code>main</code> ล่าสุดจาก GitHub</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง commit ใหม่แล้วรวมเข้า branch ปัจจุบัน (ผ่านบน Windows แล้วในบท 08) เปลี่ยนอะไร: ไฟล์ในเครื่องตาม GitHub · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Already up to date.</code></pre><p>หรือรายการไฟล์ที่เปลี่ยน ถ้ามีของใหม่</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Could not resolve host</code>:</b> เน็ตหลุด รันใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่ามี Docker Compose (มากับ Docker Desktop)</p>
+      <pre class="run">docker compose version</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose</code> = plugin ของ docker ที่อ่านไฟล์ compose, <code>version</code> = บอกเวอร์ชัน เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><pre><code>Docker Compose version v2.x.x-desktop.x</code></pre><p>cloud ได้ <code>v5.7.1</code> (ไม่ใช่ Docker Desktop เลขจึงต่างได้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>'docker' is not recognized</code>:</b> เปิด CMD ใหม่หลังติดตั้ง Docker Desktop (บท 07)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> อ่าน <code>compose.yaml</code> ว่ามี service อะไรบ้าง</p>
+      <pre class="run">type compose.yaml</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>type</code> = พิมพ์ไฟล์ข้อความ หรือเปิดด้วย <code>code compose.yaml</code> ดู 3 อย่าง: <code>x-node: &amp;node</code> (ค่าร่วม image + working_dir ที่ service ดึงไปใช้ด้วย <code>&lt;&lt;: *node</code>), <code>profiles: ["tools"]</code> ของ <code>check</code>/<code>build</code> (ไม่เปิดตอน <code>up</code>) และบรรทัด <code>volumes</code> / <code>ports</code> ของ <code>web</code> เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>เนื้อไฟล์ที่ขึ้นต้นด้วย <code># compose.yaml ของ repo บทเรียน</code> มี <code>services:</code> <code>web:</code> <code>check:</code> <code>build:</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ภาษาไทยในคอมเมนต์เป็นตัวแปลก:</b> เรื่องฟอนต์ของ CMD ไฟล์ไม่เสีย เปิดด้วย VS Code แทน</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดู compose.yaml หลังแทนค่าแล้ว: <code>./</code> กลายเป็น path จริงบน D: <span class="badge">📋 แปะบรรทัด source:</span></p>
+      <pre class="run">docker compose config</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>config</code> = อ่านไฟล์ แทนค่า <code>${WEB_PORT:-8080}</code> ขยาย anchor แปลง path สัมพัทธ์เป็น path เต็ม แล้วพิมพ์ออกมา ยังไม่สร้างอะไร แสดงแค่ <code>web</code> เพราะอีก 2 ตัวอยู่ใน profile <code>tools</code> เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจากเครื่องผู้เรียน ตัดบรรทัด networks/x-node ท้ายไฟล์)</summary><pre><code>name: hermes-anatomy
+services:
+  web:
+    command:
+      - node
+      - scripts/serve.mjs
+    environment:
+      PORT: &quot;8080&quot;
+    image: node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        host_ip: 127.0.0.1
+        target: 8080
+        published: &quot;8080&quot;
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: D:\hermes-learn\hermes-anatomy
+        target: /repo
+        read_only: true
+        bind:
+          create_host_path: true
+    working_dir: /repo</code></pre><p><code>source:</code> เป็น path Windows <code>D:\hermes-learn\hermes-anatomy</code> ↔ <code>target: /repo</code> = สองฝั่งของ bind mount · <code>create_host_path: true</code> = ถ้าไม่มีโฟลเดอร์ต้นทาง Docker สร้างให้ (บรรทัดนี้ไม่มีใน cloud เพราะ Compose คนละเวอร์ชัน)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>no configuration file provided: not found</code>:</b> ไม่ได้อยู่ในโฟลเดอร์ที่มี <code>compose.yaml</code> (กล่อง 1)</li><li><b><code>yaml: line N: ...</code>:</b> ไฟล์ถูกแก้จนพัง กู้ด้วย <code>git restore compose.yaml</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เอาบท 09 จาก PR มาไว้ในเครื่อง เพื่อเปิดดูก่อน merge</p>
+      <pre class="run">gh pr checkout 23</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch ของ PR #23 มาเป็น branch ในเครื่องแล้วสลับไป (ผ่านบน Windows แล้วในบท 08) เปลี่ยนอะไร: บนเครื่องไฟล์บท 09 ปรากฏ (<code>dir notes</code> เห็น <code>09-run-site.md</code>) · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><pre><code>Switched to a new branch &#x27;claude/project-thread-d9ko67&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ... would be overwritten</code>:</b> แปะ <code>git status</code></li><li><b>undo:</b> <code>git switch main</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างและเริ่ม container ที่เสิร์ฟเว็บบทเรียน <span class="badge">📋 แปะว่า Started ไหม</span></p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>up</code> = สร้าง network + container ตาม <code>compose.yaml</code> แล้วเริ่ม, <code>-d</code> = detached รันเบื้องหลัง หน้าต่างไม่ค้าง image <code>node:22-alpine</code> pull ไว้แล้วจึงไม่ดาวน์โหลด เปลี่ยนอะไร: Docker Desktop มี container <code>hermes-anatomy-web-1</code> (เห็นในแท็บ Containers) · ไฟล์บน D: ไม่เปลี่ยน (<code>:ro</code>)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผ่านบน Windows แล้ว)</summary><pre><code> Network hermes-anatomy_default Created
+ Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>error during connect</code> ... <code>dockerDesktopLinuxEngine</code>:</b> Docker Desktop ยังไม่เปิด หรือยังไม่ขึ้น Engine running รอแล้วรันใหม่</li><li><b><code>port is already allocated</code> / <code>address already in use</code> / <code>Ports are not available</code>:</b> มีโปรแกรมอื่นใช้ 8080 อยู่ ทำกล่อง 15-16 (ข้อความบน Windows ยังไม่ยืนยัน cloud ได้ <code>failed to bind host port 127.0.0.1:8080/tcp: address already in use</code>)</li><li><b>Windows Firewall ถาม:</b> ไม่ควรเกิดเพราะเปิดแค่ 127.0.0.1 ถ้าเกิดกดยกเลิกได้ แล้วบอก Claude</li><li><b>undo:</b> <code>docker compose down</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูสถานะและการจับคู่ port <span class="badge">📋 แปะ STATUS และ PORTS</span></p>
+      <pre class="run">docker compose ps</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>ps</code> = container ของโปรเจกต์นี้ ชื่อ = <code>name</code> ใน compose.yaml + service + เลขลำดับ เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผ่านบน Windows แล้ว)</summary><pre><code>NAME                   IMAGE                       COMMAND                  SERVICE   CREATED         STATUS         PORTS
+hermes-anatomy-web-1   node:22-alpine@sha256:...   &quot;docker-entrypoint.s…&quot;   web       7 seconds ago   Up 7 seconds   127.0.0.1:8080-&gt;8080/tcp</code></pre><p><code>127.0.0.1:8080-&gt;8080/tcp</code> = port 8080 บนเครื่องนี้เท่านั้น → port 8080 ใน container</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่มีแถว:</b> container ไม่ได้ถูกสร้าง ดูกล่องก่อนหน้า</li><li><b>STATUS เป็น <code>Exited</code>:</b> แปะ <code>docker compose logs web</code> กลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="browser" data-cwd="แท็บใหม่ใน Edge/Chrome">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เปิดเว็บบทเรียนที่เสิร์ฟจากเครื่องตัวเอง <span class="badge">📋 "ผ่าน" ถ้าเห็นบท 09</span></p>
+      <pre class="run">http://127.0.0.1:8080/</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>http://</code> (dev server ไม่มี https), <code>127.0.0.1</code> = เครื่องตัวเอง (เหมือน <code>localhost</code>), <code>:8080</code> = port ที่ Docker Desktop ฟังให้, <code>/</code> = หน้า Timeline จากนั้นคลิกบท 09 หรือพิมพ์ <code>http://127.0.0.1:8080/lessons/09-run-site.html</code> เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>หน้า Learning Timeline ป้ายแถบบนเป็น <code>dev server บนเครื่อง</code> และกล่อง "ตอนนี้อยู่บท 09" (เพราะอยู่บน branch ของ PR) ผ่านบน Windows แล้ว · ใน cloud เปิดด้วย Chromium บน <code>main</code> ได้ "ตอนนี้อยู่บท 08" และขอไฟล์ 6 ตัว (<code>/</code>, <code>style.css</code>, <code>config.js</code>, <code>site.js</code>, <code>lessons.json</code>, <code>anatomy.json</code>) ได้ 200 ทุกตัว</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>ERR_CONNECTION_REFUSED</code> / This site can't be reached:</b> container ไม่ได้รัน ดู <code>docker compose ps</code></li><li><b>ใช้ <code>https://</code>:</b> เปิดไม่ได้ ใช้ <code>http://</code></li><li><b><code>404 ไม่พบไฟล์</code>:</b> URL ผิด หรือยังไม่ได้ <code>gh pr checkout 23</code></li><li><b>ตั้ง WEB_PORT ไว้:</b> เปลี่ยน 8080 เป็นเลขนั้น</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าทุก request จากเบราว์เซอร์วิ่งเข้า container</p>
+      <pre class="run">docker compose logs -f web</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>logs</code> = ข้อความที่ container พิมพ์, <code>-f</code> = follow ค้างดูต่อ, <code>web</code> = เฉพาะ service นี้ ระหว่างนี้กด refresh ในเบราว์เซอร์จะเห็นบรรทัดใหม่ ออกด้วย <b>Ctrl+C</b> (หยุดดู log เท่านั้น container ยังรัน) เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows)</summary><pre><code>web-1  | hermes-anatomy dev server: เสิร์ฟ /repo/site
+web-1  | ฟังที่ 0.0.0.0:8080 ใน container → เปิด http://127.0.0.1:8080/ บน Windows (หรือ port ที่ตั้งใน WEB_PORT)
+web-1  | 2026-12-03T09:31:14.295Z GET /lessons/08-clone.html → 200 (1ms)</code></pre><p>เวลาเป็น UTC (ตัว <code>Z</code>) ช้ากว่าเวลาไทย 7 ชั่วโมง</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่มีบรรทัด GET:</b> เบราว์เซอร์อาจเปิดคนละ port</li><li><b>Ctrl+C แล้ว container หยุดไปด้วย:</b> ไม่ควรเกิด เช็กด้วย <code>docker compose ps</code> ถ้าหยุดให้ <code>docker compose up -d</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ตรวจเว็บแบบเดียวกับ GitHub Actions <span class="badge">📋 แปะบรรทัด ตรวจ ... และเวลาที่ใช้</span></p>
+      <pre class="run">docker compose run --rm check</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>run</code> = สร้าง container ใหม่ของ service นั้นรันครั้งเดียว (เรียก service ใน profile ได้), <code>--rm</code> = ลบ container ทิ้งเมื่อจบ, <code>check</code> = <code>node scripts/check.mjs</code> ตรวจลิงก์โค้ดเทียบ upstream, กล่องคำสั่ง 6 ส่วน และ secret เปลี่ยนอะไร: ไม่เปลี่ยน (mount <code>:ro</code>)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผ่านบน Windows แล้ว)</summary><pre><code>ตรวจ 11 หน้า, 52 บทใน lessons.json → ผ่าน</code></pre><p>ผ่านบน Windows แล้ว (ผลตรงกับ cloud ทุกตัวอักษร)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>คำเตือน: ไม่พบ upstream/hermes-agent</code>:</b> submodule ยังไม่ init รัน <code>git submodule update --init</code></li><li><b><code>ผิด: ...</code>:</b> แปะบรรทัดนั้นกลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> build เว็บไปไว้ที่ <code>dist</code></p>
+      <pre class="run">docker compose run --rm build</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>build</code> = <code>node scripts/build.mjs --out dist</code> เรียก check ก่อน ผ่านแล้วคัดลอก <code>site</code> และเขียน <code>config.js</code> ใหม่เป็นโหมด latest service นี้ mount แบบเขียนได้ (ไม่มี <code>:ro</code>) <code>dist</code> อยู่ใน <code>.gitignore</code> เปลี่ยนอะไร: เกิด <code>D:\hermes-learn\hermes-anatomy\dist</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows)</summary><pre><code>build latest → /repo/dist (29 ไฟล์)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>ตรวจไม่ผ่าน N ข้อ จึงไม่ build</code>:</b> แปะบรรทัด <code>ผิด:</code></li><li><b>undo:</b> <code>rmdir /s dist</code> (ตอบ <code>Y</code>)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูผล build บน D:</p>
+      <pre class="run">dir dist</pre>
+      <div class="explain"><b>อธิบาย:</b> แสดงโฟลเดอร์ที่ container เพิ่งเขียนลงไดรฟ์ D: ผ่าน bind mount เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>&lt;DIR&gt;</code> <code>assets</code>, <code>data</code>, <code>flows</code>, <code>lessons</code> และไฟล์ <code>index.html</code> (ผลจริงจาก cloud: <code>ls dist</code>) <code>git status</code> ยังสะอาดเพราะ <code>.gitignore</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>File Not Found</code>:</b> build ไม่สำเร็จ ดูกล่องก่อนหน้า</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> (เฉพาะเมื่อ port 8080 ชน) ตั้ง port ฝั่ง Windows เป็น 8081</p>
+      <pre class="run">set WEB_PORT=8081</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>set ชื่อ=ค่า</code> = ตั้งตัวแปร environment ของ CMD <b>ห้ามเว้นวรรครอบ <code>=</code></b> มีผลเฉพาะหน้าต่างนี้จนกว่าจะปิด (PowerShell ใช้ <code>$env:WEB_PORT="8081"</code>) compose แทน <code>${WEB_PORT:-8080}</code> ด้วยค่านี้ ดูว่าใครใช้ 8080 ได้ด้วย <code>netstat -ano | findstr :8080</code> (<code>|</code> ส่ง output ให้ <code>findstr</code> กรอง เลขท้ายบรรทัดคือ PID) เปลี่ยนอะไร: แค่ตัวแปรในหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output ตรวจด้วย <code>echo %WEB_PORT%</code> ได้ <code>8081</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>echo</code> ได้ <code>%WEB_PORT%</code>:</b> ยังไม่ได้ตั้ง หรือพิมพ์ <code>set WEB_PORT = 8081</code> (มีวรรค) ทำใหม่</li><li><b>undo:</b> <code>set WEB_PORT=</code> (ว่าง = ลบตัวแปร)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> (ต่อจากกล่องก่อน) สร้าง container ใหม่ด้วย port ใหม่</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> compose เห็นว่า port เปลี่ยนจึงสร้าง container ใหม่ (Recreate) ฝั่ง container ยังเป็น 8080 เปลี่ยนอะไร: container ถูกสร้างใหม่</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows)</summary><p><code>docker compose ps</code> คอลัมน์ PORTS เป็น <code>127.0.0.1:8081-&gt;8080/tcp</code> แล้วเปิด <code>http://127.0.0.1:8081/</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ยังเป็น 8080:</b> รันในหน้าต่างที่ไม่ได้ <code>set</code> ไว้</li></ul></details>
+    </div>
+
+    <h2 id="github">6. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> <b>ปล่อย container <code>web</code> รันไว้</b> และเปิดเบราว์เซอร์ค้างไว้ หลัง <code>git switch</code> / <code>git pull</code> ทุกครั้งให้กด refresh ดูว่าเว็บเปลี่ยนตามไฟล์บน D: แต่ละกล่องบอกว่าเปลี่ยนอะไรบนเครื่อง และเปลี่ยนอะไรบน GitHub</p>
+
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับ <code>main</code> แล้ว refresh เบราว์เซอร์</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> ไฟล์บท 09 หายจากโฟลเดอร์เพราะยังไม่ merge กด refresh: Timeline กลับเป็น "ตอนนี้อยู่บท 08" และหน้าบท 09 เป็น 404 ทั้งที่ container ไม่ได้ restart (serve.mjs อ่านไฟล์ใหม่ทุก request) เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows)</summary><pre><code>Switched to branch &#x27;main&#x27;
+Your branch is up to date with &#x27;origin/main&#x27;.</code></pre><p>log ของ web: <code>GET /lessons/09-run-site.html → 404</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ...</code>:</b> แปะ <code>git status</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็ก build ของ PR ก่อน merge</p>
+      <pre class="run">gh pr checks 23</pre>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติของ PR เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>fail</code>:</b> ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><b><code>pending</code>:</b> รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> merge บทนี้เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 23 --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บทนี้ · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#23 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>not mergeable หรือ check ไม่ผ่าน:</b> หยุดแล้วบอก Claude</li><li><b>undo:</b> ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดึง <code>main</code> ที่มีบท 09 ลงเครื่อง แล้ว refresh</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> บท 09 กลับมา คราวนี้มาจาก <code>main</code> (ผ่านบน Windows แล้วในบท 08) เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><pre><code>Updating b452081..xxxxxxx
+Fast-forward
+ compose.yaml | ...</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ... would be overwritten</code>:</b> แปะ <code>git status</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ submodule ตรงหมุดของ <code>main</code></p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> ทำทุกครั้งหลัง <code>git pull</code> บทนี้หมุดไม่เปลี่ยนจึงไม่มี output เปลี่ยนอะไร: ไฟล์ใน <code>upstream</code> เฉพาะเมื่อหมุดเปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ขึ้น <code>Cloning into</code>:</b> ยังไม่เคย init ปล่อยให้จบ</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็กว่าบทนี้เข้ามาแล้ว</p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> commit บนสุดควรเป็น merge ของ PR #23 แล้วรัน <code>git status</code> ได้ working tree clean (<code>dist</code> ไม่โผล่เพราะ <code>.gitignore</code>) เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><pre><code>xxxxxxx Merge pull request #23 from jjayna001z/claude/project-thread-d9ko67
+...</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่เห็น merge:</b> ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ติด tag <code>lesson-09</code> บน GitHub</p>
+      <pre class="run">gh release create lesson-09 --target main --title &quot;Lesson 09&quot; --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release และ tag <code>lesson-09</code> ที่ปลาย <code>main</code> บน GitHub เปลี่ยนอะไร: บน GitHub เกิด tag · บนเครื่องยังไม่มีจนกว่าจะ fetch</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>URL <code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-09</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>a release with the same tag name already exists</code>:</b> มีแล้ว</li><li><b>undo:</b> <code>gh release delete lesson-09 --cleanup-tag</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดึง tag ใหม่ลงเครื่อง</p>
+      <pre class="run">git fetch --tags</pre>
+      <div class="explain"><b>อธิบาย:</b> ดาวน์โหลดของใหม่รวม tag โดยไม่แตะไฟล์ในโฟลเดอร์ (ผ่านบน Windows แล้วในบท 08) ดูรายการด้วย <code>git tag</code> เปลี่ยนอะไร: เฉพาะใน <code>.git</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><pre><code> * [new tag]         lesson-09  -&gt; lesson-09</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่มี output:</b> มี tag ครบแล้ว</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ย้อนดูเว็บตอนจบบท 08 จากเครื่องตัวเอง แล้ว refresh</p>
+      <pre class="run">git switch --detach lesson-08</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--detach</code> = ไปที่ commit ของ tag แบบ detached HEAD (ผ่านบน Windows แล้วในบท 08) กด refresh: Timeline เป็นตอนจบบท 08 ตรงกับ <code>/v/08/</code> บน GitHub Pages เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ย้อนไป · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>HEAD is now at b452081 Merge pull request #21 from jjayna001z/claude/project-thread-ps8m3v</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>invalid reference: lesson-08</code>:</b> รัน <code>git fetch --tags</code></li><li><b>undo:</b> กล่องถัดไป</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับมาที่ปัจจุบัน</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> กลับ branch <code>main</code> refresh แล้วเห็นบท 09 เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Previous HEAD position was b452081 ...
+Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ค้างอยู่ detached:</b> รัน <code>git status</code> ดูว่าอยู่ไหน</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิดเว็บเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>down</code> = หยุดและลบ container + network ของโปรเจกต์นี้ image ยังอยู่ ไฟล์บน D: ไม่หาย เปิดใหม่เมื่อไรก็ <code>docker compose up -d</code> เปลี่ยนอะไร: container หายจากแท็บ Containers ของ Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows)</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>error during connect</code>:</b> Docker Desktop ปิดอยู่ (container ก็หยุดไปแล้ว)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บเวอร์ชันล่าสุดและ <code>/v/09/</code> บน GitHub Pages (รันหลังติด tag)</p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> สั่ง workflow <code>pages</code> บน GitHub ให้ build จาก <code>main</code> ใส่ <code>-R</code> ไว้ใช้ได้จากทุกโฟลเดอร์ เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>✓ Created workflow_dispatch event for pages.yml at main</code> (ตัวอย่าง) จากนั้นบอก Claude เพื่อปิด issue #22</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>HTTP 403</code>:</b> token ไม่มี scope <code>workflow</code> (บท 05)</li><li><b>เว็บยังเป็นของเก่า:</b> รอ 1-2 นาทีแล้ว refresh</li></ul></details>
+    </div>
+
+    <h2 id="checklist">7. Checklist</h2>
+    <ul class="checklist" data-key="lesson-09">
+      <li data-id="config"><code>docker compose config</code> บรรทัด <code>source:</code> เป็น path บน D: 📋</li>
+      <li data-id="up"><code>docker compose ps</code> เป็น <code>Up</code> และ <code>127.0.0.1:8080-&gt;8080/tcp</code> 📋</li>
+      <li data-id="browser">เปิด <code>http://127.0.0.1:8080/</code> เห็นป้าย dev server และหน้าบท 09 📋</li>
+      <li data-id="logs">เห็นบรรทัด <code>GET ... → 200</code> ใน <code>logs -f</code> แล้วออกด้วย Ctrl+C</li>
+      <li data-id="check"><code>run --rm check</code> ผ่าน และ <code>run --rm build</code> ได้ <code>dist</code> 📋</li>
+      <li data-id="switch"><code>git switch main</code> แล้ว refresh บท 09 หาย (ไม่ได้ restart container)</li>
+      <li data-id="quiz">ตอบ quiz ครบ</li>
+      <li data-id="merge">merge PR #23, ติด tag <code>lesson-09</code>, ลอง <code>git switch --detach lesson-08</code> ดูเว็บเก่า แล้ว <code>docker compose down</code></li>
+    </ul>
+
+    <h2 id="quiz">8. Quiz</h2>
+    <div class="quiz" data-answer="1">
+      <p class="q">1. ทำไม <code>docker compose up -d</code> เปิดแค่ <code>web</code> ไม่เปิด <code>check</code> กับ <code>build</code></p>
+      <ol><li>เพราะสอง service นั้นพัง</li><li>เพราะมี <code>profiles: ["tools"]</code> จึงรันเฉพาะเมื่อเรียกเองด้วย <code>docker compose run --rm ...</code></li><li>เพราะ <code>-d</code> เปิดได้ทีละ service</li><li>เพราะไม่มี <code>ports</code></li></ol>
+      <p class="why">service ที่มี profile จะถูกข้ามตอน <code>up</code> ถ้าไม่ได้สั่ง <code>--profile tools</code> ดูได้จาก <code>docker compose config</code> ที่แสดงแค่ <code>web</code></p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">2. <code>"127.0.0.1:8080:8080"</code> ตัวเลขไหนเป็นของฝั่งไหน</p>
+      <ol><li>8080 ตัวแรกอยู่ใน container ตัวหลังอยู่บน Windows</li><li>ทั้งสองตัวอยู่ใน container</li><li><code>127.0.0.1:8080</code> = ฝั่งเครื่อง Windows (เฉพาะเครื่องนี้) และ <code>8080</code> ตัวหลัง = port ใน container</li><li>127.0.0.1 คือ IP ของ container</li></ol>
+      <p class="why">รูปแบบคือ <code>IP เครื่อง:port เครื่อง:port container</code> ถ้า <code>set WEB_PORT=8081</code> จะเปลี่ยนแค่ตัวกลาง <code>docker compose ps</code> แสดงเป็น <code>127.0.0.1:8081-&gt;8080/tcp</code></p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">3. หลัง <code>gh pr checkout 23</code> ต้องทำอะไรถึงจะเห็นบท 09 ในเบราว์เซอร์ (container รันอยู่แล้ว)</p>
+      <ol><li>กด refresh เฉย ๆ</li><li><code>docker compose down</code> แล้ว <code>up -d</code> ใหม่</li><li><code>docker compose pull</code></li><li><code>docker compose run --rm build</code></li></ol>
+      <p class="why"><code>/repo</code> คือโฟลเดอร์บน D: ผ่าน bind mount ไม่ใช่สำเนา และ <code>serve.mjs</code> อ่านไฟล์ใหม่ทุก request พร้อม <code>Cache-Control: no-store</code></p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">4. ทำไม <code>serve.mjs</code> ฟังที่ <code>0.0.0.0</code> ใน container แต่ใน compose.yaml ใส่ <code>127.0.0.1:</code> หน้า port</p>
+      <ol><li>เขียนผิด ควรเป็น 127.0.0.1 ทั้งคู่</li><li>เพื่อให้เครื่องอื่นใน Wi-Fi เปิดได้</li><li>0.0.0.0 เร็วกว่า</li><li>ใน container ต้องรับทุก interface ไม่งั้น Docker ส่งต่อเข้ามาไม่ได้ ส่วนการจำกัดเฉพาะเครื่องนี้ทำที่ฝั่ง Windows</li></ol>
+      <p class="why">127.0.0.1 ใน container คือตัว container เอง ไม่ใช่ Windows แนวเดียวกับ dashboard ของ Hermes ใน <code>docker-compose.windows.yml:35-38</code> ที่ฟัง <code>0.0.0.0</code> ข้างในแต่ publish ที่ <code>127.0.0.1:9119</code> (บท 14)</p>
+    </div>
+
+    <h2 id="open">9. คำถามค้าง</h2>
+    <ul>
+      <li>ยังไม่ยืนยัน: Windows Firewall เด้งถามตอน <code>up</code> ครั้งแรกไหม (คาดว่าไม่ เพราะเปิดแค่ <code>127.0.0.1</code>)</li>
+      <li>ยังไม่ยืนยัน: <code>check</code> / <code>build</code> บน bind mount 9p จาก D: ใช้เวลาเท่าไร (cloud ext4 ไม่ถึง 1 วินาที)</li>
+      <li>ยังไม่ยืนยัน: ข้อความ error ตอน port ชนบน Docker Desktop Windows (cloud: <code>failed to bind host port 127.0.0.1:8080/tcp: address already in use</code>)</li>
+      <li>ยังไม่ยืนยัน: <code>gh pr merge</code> ใน repo ที่ clone แล้วจะถามลบ branch หรือไม่ (ค้างจากบท 08)</li>
+    </ul>
+  </main>
+  <footer>บท 09 · อ้างอิงโค้ด <span data-upstream-label></span></footer>
+</body>
+</html>
