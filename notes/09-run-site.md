@@ -75,7 +75,7 @@ upstream (a6d60eda):
 #### ขั้นที่ 1: ไปที่ repo และอัปเดต main
 
 1. **ทำไปเพื่ออะไร:** ให้คำสั่ง docker compose เจอ `compose.yaml` และไฟล์ล่าสุดของ `main`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ (หลัง `cd` อยู่ที่ `D:\hermes-learn\hermes-anatomy`)
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -203,7 +203,7 @@ upstream (a6d60eda):
    web-1  | 2026-12-03T09:31:14.295Z GET /lessons/08-clone.html → 200 (1ms)
    ```
    เวลาใน log เป็น UTC (ตัว `Z`) ช้ากว่าเวลาไทย 7 ชั่วโมง
-6. **ถ้า error:** ไม่มีบรรทัด GET = เบราว์เซอร์อาจเปิดคนละ port · ถาม `Terminate batch job (Y/N)?` หลัง Ctrl+C = ตอบ `Y` ได้ (container ไม่หยุด)
+6. **ถ้า error:** ไม่มีบรรทัด GET = เบราว์เซอร์อาจเปิดคนละ port · Ctrl+C แล้ว container หยุดไปด้วย = ไม่ควรเกิด เช็ก `docker compose ps` แล้ว `up -d` ใหม่
 
 #### ขั้นที่ 8: ตรวจและ build เว็บใน container 📋
 
@@ -247,7 +247,7 @@ upstream (a6d60eda):
 
 ## 5. ขั้นตอน GitHub ท้ายบท
 
-[CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · **ปล่อย container `web` รันไว้** เพื่อดูเว็บเปลี่ยนตาม branch · ผลที่ควรเห็นและถ้า error อยู่ในหน้าเว็บหัวข้อ 6 · ข้อ 1, 3, 9 ผ่านบน Windows แล้วในบท 08 ข้ออื่นยังไม่ได้ทดสอบบน Windows
+[CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · **ปล่อย container `web` รันไว้** เพื่อดูเว็บเปลี่ยนตาม branch · ผลที่ควรเห็นและถ้า error อยู่ในหน้าเว็บหัวข้อ 6 · ข้อ 4, 8, 9 ผ่านบน Windows แล้วในบท 08 ข้ออื่นยังไม่ได้ทดสอบบน Windows
 
 1. `git switch main` = กลับ `main` แล้ว refresh เบราว์เซอร์: Timeline กลับเป็น "ตอนนี้อยู่บท 08" และหน้าบท 09 เป็น 404 (ยังไม่ merge) โดยไม่ได้ restart container
 2. `gh pr checks 23` ต้องเห็น `build` `pass`
