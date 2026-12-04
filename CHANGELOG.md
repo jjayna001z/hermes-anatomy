@@ -13,7 +13,7 @@ issue #22 · PR #23
 - อ้างอิง upstream: `docker-compose.windows.yml:5-6`, `:18`, `:37`, `docker-compose.yml:14-17`, `:73-74`
 - ตาราง data shape (name, volumes, ports, WEB_PORT, profiles, PORTS, log, config.js, dist), quiz 4 ข้อ · `lessons.json`: บท 09 เป็น done
 - บท 08: ผู้เรียนยืนยันว่า `gh pr checkout`, `git pull`, `git fetch --tags`, `git switch --detach` ผ่านบน Windows เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของ 4 กล่องนั้นออก
-- ทุกกล่องของบท 09 ยังไม่ได้ทดสอบบน Windows (ยกเว้นคำสั่ง git ที่ผ่านในบท 08)
+- ผลจริงจาก Windows: `docker compose config` ได้ `source: D:\hermes-learn\hermes-anatomy` (+ `create_host_path: true`), `ps` = `Up 7 seconds` / `127.0.0.1:8080->8080/tcp`, เปิดเว็บและหน้าบท 09 ได้, `check` ผ่าน 11 หน้า · กล่องอื่น (logs, build, WEB_PORT, ขั้น GitHub หลัง merge) ยังไม่ได้ทดสอบบน Windows
 
 ## lesson-08: git clone --recurse-submodules และ submodule คืออะไร (2026-12-03)
 

@@ -8,7 +8,8 @@
 แล้วใช้มันลองของใน PR ก่อน merge: `gh pr checkout` เปลี่ยนไฟล์บน D: แล้วกด refresh เห็นบทใหม่ทันทีโดยไม่ต้อง restart container
 เป็นการซ้อมใหญ่ของสิ่งที่จะทำกับ Hermes ในบท 20 (compose.yaml, port 127.0.0.1, bind mount จาก D:)
 
-> **ยังไม่ได้ทดสอบบน Windows** ทุกขั้น · output เป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux วันที่ 2026-12-03) ยกเว้นที่เขียนว่าตัวอย่าง · path ใน cloud เป็น `/home/user/...` บน Windows จะเป็น `D:\hermes-learn\...`
+> **ยืนยันบน Windows แล้ว:** ขั้นที่ 1, 3 (`source: D:\hermes-learn\hermes-anatomy`), 4, 5 (`Up 7 seconds`, `127.0.0.1:8080->8080/tcp`), 6 (เปิดเว็บได้), 8 (check ผ่าน)
+> ขั้นอื่น **ยังไม่ได้ทดสอบบน Windows** · output เป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux วันที่ 2026-12-03) ยกเว้นที่เขียนว่าตัวอย่าง · path ใน cloud เป็น `/home/user/...` บน Windows จะเป็น `D:\hermes-learn\...`
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก หรือพิมพ์ "ผ่าน" · ต้องเปิด Docker Desktop ก่อน (ไอคอนวาฬที่ taskbar ขึ้น Engine running)
 
 ## 1. ภาพรวม
@@ -72,7 +73,7 @@ upstream (a6d60eda):
 
 **ยังไม่ได้ทดสอบบน Windows** ทุกขั้น · CMD ธรรมดา (Win+R → `cmd`) · เปิด Docker Desktop รอจน Engine running ก่อน
 
-#### ขั้นที่ 1: ไปที่ repo และอัปเดต main
+#### ขั้นที่ 1: ไปที่ repo และอัปเดต main (ยืนยันบน Windows แล้ว)
 
 1. **ทำไปเพื่ออะไร:** ให้คำสั่ง docker compose เจอ `compose.yaml` และไฟล์ล่าสุดของ `main`
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ (หลัง `cd` อยู่ที่ `D:\hermes-learn\hermes-anatomy`)
@@ -105,7 +106,7 @@ upstream (a6d60eda):
 5. **ผลที่ควรเห็น:** `Docker Compose version v2.x.x-desktop.x` (ตัวอย่าง: cloud ได้ `v5.7.1` ไม่ใช่ Desktop) และเนื้อไฟล์ที่มี `services:` `web:` `check:` `build:`
 6. **ถ้า error:** `'docker' is not recognized` = เปิด CMD ใหม่หลังติดตั้ง Docker Desktop (บท 07) · ภาษาไทยในคอมเมนต์เป็นตัวแปลก = เรื่องฟอนต์ของ CMD ไฟล์ไม่เสีย เปิดด้วย VS Code แทน
 
-#### ขั้นที่ 3: ดู compose.yaml หลังแทนค่าแล้ว 📋
+#### ขั้นที่ 3: ดู compose.yaml หลังแทนค่าแล้ว 📋 (ยืนยันบน Windows แล้ว)
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า `./` กลายเป็น path จริงบน D: และ `${WEB_PORT:-8080}` กลายเป็น 8080
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy`
@@ -136,10 +137,10 @@ upstream (a6d60eda):
            published: "8080"
            protocol: tcp
    ```
-   บน Windows บรรทัด `source:` ควรเป็น `D:\hermes-learn\hermes-anatomy` (ตัวอย่าง) 📋 แปะบรรทัด `source:` กลับมา
+   ผลจริงจากเครื่องผู้เรียน: `source: D:\hermes-learn\hermes-anatomy` และมีบรรทัดเพิ่ม `bind:` / `create_host_path: true` (ถ้าไม่มีโฟลเดอร์ต้นทาง Docker สร้างให้ ไม่มีใน cloud เพราะ Compose คนละเวอร์ชัน)
 6. **ถ้า error:** `no configuration file provided: not found` = ไม่ได้อยู่ในโฟลเดอร์ที่มี `compose.yaml` · `yaml: line N: ...` = ไฟล์ถูกแก้จนพัง กู้ด้วย `git restore compose.yaml`
 
-#### ขั้นที่ 4: เอาบท 09 จาก PR มาไว้ในเครื่อง
+#### ขั้นที่ 4: เอาบท 09 จาก PR มาไว้ในเครื่อง (ยืนยันบน Windows แล้ว)
 
 1. **ทำไปเพื่ออะไร:** ให้เว็บบนเครื่องมีหน้าบท 09 ที่ยังไม่ได้ merge (ลองของก่อน merge)
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy`
@@ -151,7 +152,7 @@ upstream (a6d60eda):
 5. **ผลที่ควรเห็น (ตัวอย่าง):** `Switched to a new branch 'claude/project-thread-d9ko67'` · `dir notes` เห็น `09-run-site.md`
 6. **ถ้า error:** `Your local changes ... would be overwritten` = แปะ `git status` · undo: `git switch main`
 
-#### ขั้นที่ 5: เปิด container web 📋
+#### ขั้นที่ 5: เปิด container web 📋 (ยืนยันบน Windows แล้ว)
 
 1. **ทำไปเพื่ออะไร:** สร้างและเริ่ม container ที่เสิร์ฟเว็บบทเรียน
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy`
@@ -172,10 +173,10 @@ upstream (a6d60eda):
    NAME                   IMAGE                       COMMAND                  SERVICE   CREATED         STATUS         PORTS
    hermes-anatomy-web-1   node:22-alpine@sha256:...   "docker-entrypoint.s…"   web       3 seconds ago   Up 2 seconds   127.0.0.1:8080->8080/tcp
    ```
-   📋 แปะคอลัมน์ STATUS และ PORTS
+   ผลจริงจากเครื่องผู้เรียน: `Up 7 seconds` และ `127.0.0.1:8080->8080/tcp` ตรงกับ cloud
 6. **ถ้า error:** `error during connect: ... dockerDesktopLinuxEngine ... cannot find the file specified` = Docker Desktop ยังไม่เปิด/ยังไม่ Engine running รอแล้วรันใหม่ · `Bind for 127.0.0.1:8080 failed: port is already allocated` หรือ `address already in use` (cloud) หรือ `Ports are not available` = มีโปรแกรมอื่นใช้ 8080 ทำขั้นที่ 9 · STATUS เป็น `Exited` = แปะ `docker compose logs web` · undo: `docker compose down`
 
-#### ขั้นที่ 6: เปิดเว็บในเบราว์เซอร์ 📋
+#### ขั้นที่ 6: เปิดเว็บในเบราว์เซอร์ 📋 (ยืนยันบน Windows แล้ว)
 
 1. **ทำไปเพื่ออะไร:** ดูเว็บบทเรียนที่เสิร์ฟจากเครื่องตัวเอง
 2. **เปิดที่ไหน:** [เบราว์เซอร์] (Edge/Chrome) ช่อง address
@@ -184,7 +185,7 @@ upstream (a6d60eda):
    http://127.0.0.1:8080/
    ```
 4. **อธิบาย:** `http://` (ไม่ใช่ https เพราะ dev server ไม่มีใบรับรอง) · `127.0.0.1` = เครื่องตัวเอง (เหมือน `localhost`) · `:8080` = port ที่ Docker Desktop ฟังให้ · `/` = หน้า Timeline (`site/index.html`) · จากนั้นคลิกบท 09 หรือเปิด `http://127.0.0.1:8080/lessons/09-run-site.html` · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** หน้า Learning Timeline ป้ายบนแถบบนเป็น `dev server บนเครื่อง` และกล่อง "ตอนนี้อยู่บท 09 ..." (เพราะอยู่บน branch ของ PR) ภาพจริงจาก Chromium ใน cloud ตอนอยู่บน `main`: "ตอนนี้อยู่บท 08" 📋 พิมพ์ "ผ่าน" ถ้าเห็นหน้าบท 09
+5. **ผลที่ควรเห็น:** หน้า Learning Timeline ป้ายบนแถบบนเป็น `dev server บนเครื่อง` และกล่อง "ตอนนี้อยู่บท 09 ..." (เพราะอยู่บน branch ของ PR) ภาพจริงจาก Chromium ใน cloud ตอนอยู่บน `main`: "ตอนนี้อยู่บท 08" ผู้เรียนเปิดหน้าบท 09 ได้แล้ว
 6. **ถ้า error:** `This site can't be reached` / `ERR_CONNECTION_REFUSED` = container ไม่ได้รัน ดู `docker compose ps` · ใส่ `https://` = เปิดไม่ได้ ใช้ `http://` · `404 ไม่พบไฟล์` = URL ผิด หรือยังไม่ได้ `gh pr checkout` (ขั้นที่ 4) · ใช้ `WEB_PORT` (ขั้นที่ 9) = เปลี่ยน 8080 เป็นเลขนั้น
 
 #### ขั้นที่ 7: ดู log ของ dev server
@@ -205,7 +206,7 @@ upstream (a6d60eda):
    เวลาใน log เป็น UTC (ตัว `Z`) ช้ากว่าเวลาไทย 7 ชั่วโมง
 6. **ถ้า error:** ไม่มีบรรทัด GET = เบราว์เซอร์อาจเปิดคนละ port · Ctrl+C แล้ว container หยุดไปด้วย = ไม่ควรเกิด เช็ก `docker compose ps` แล้ว `up -d` ใหม่
 
-#### ขั้นที่ 8: ตรวจและ build เว็บใน container 📋
+#### ขั้นที่ 8: ตรวจและ build เว็บใน container 📋 (check ยืนยันบน Windows แล้ว)
 
 1. **ทำไปเพื่ออะไร:** รันตัวตรวจ (ลิงก์โค้ด, กล่องคำสั่ง 6 ส่วน, secret) และ build แบบเดียวกับที่ GitHub Actions ทำ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy`
@@ -227,7 +228,7 @@ upstream (a6d60eda):
    ```text
    build latest → /repo/dist (29 ไฟล์)
    ```
-   `dir dist` เห็น `<DIR>` `assets`, `data`, `flows`, `lessons` และ `index.html` · 📋 แปะบรรทัด `ตรวจ ...` และบอกว่าใช้เวลานานไหม (cloud < 1 วินาที บน D: ผ่าน 9p อาจช้ากว่า)
+   `dir dist` เห็น `<DIR>` `assets`, `data`, `flows`, `lessons` และ `index.html` · ผลจริงจากเครื่องผู้เรียน: `ตรวจ 11 หน้า, 52 บทใน lessons.json → ผ่าน` ตรงกับ cloud
 6. **ถ้า error:** `คำเตือน: ไม่พบ upstream/hermes-agent` = submodule ยังไม่ init (`git submodule update --init`) · `ผิด: ...` = แปะบรรทัดนั้นกลับมา · undo: `rmdir /s dist` (ตอบ `Y`)
 
 #### ขั้นที่ 9: (ถ้า port 8080 ชน) เปลี่ยน port ฝั่ง Windows
@@ -272,5 +273,5 @@ upstream (a6d60eda):
 
 - [x] `notes/09-run-site.md`, หน้า `lessons/09-run-site.html`, flow `flows/09-run-site.json`
 - [x] check และ build ผ่าน (ทดสอบใน cloud), `compose.yaml` รองรับ `WEB_PORT`
-- [ ] ผู้เรียนรันขั้นที่ 3, 5, 6, 8 บน Windows
+- [x] ผู้เรียนรันขั้นที่ 3, 5, 6, 8 บน Windows
 - [ ] ผู้เรียน merge PR, ติด tag `lesson-09`, `/v/09/` เปิดได้, ปิด issue #22
