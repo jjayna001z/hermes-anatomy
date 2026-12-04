@@ -8,7 +8,7 @@
 บท 09 ใช้ compose เปิดเว็บไปแล้ว บทนี้ฝึกคำสั่งหลัก 6 ตัวกับ project เล็ก ๆ ชื่อ `lesson11` ที่มี service เดียวคือ `ticker` (อาศัย `alpine:3.24.4` จากบท 10) ซึ่งพิมพ์ `boot #N` ตอนเริ่ม แล้วพิมพ์ `tick` ทุก 2 วินาที ตัวเลข `boot #N` ทำให้เห็นด้วยตาว่า container เป็น**ตัวเดิม**หรือ**ตัวใหม่**
 ทั้งหมดนี้คือคำสั่งที่จะใช้กับ Hermes ตั้งแต่บท 20: เปิด (`up -d`), ดูสถานะ (`ps`), ดู log (`logs -f`), รีสตาร์ต (`restart`), อัปเดต (`pull` + `up -d`), ปิด (`down`)
 
-> **ยังไม่ได้ทดสอบบน Windows** ทุกขั้น · output เป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-04) บน Docker Desktop หน้าตาอาจต่างเล็กน้อย (เช่นมี ✔ และเวลา) · hostname ของ container สุ่มใหม่ทุกตัว
+> **ยืนยันบน Windows แล้วทุกขั้น** (ผู้เรียนรันผ่าน 2026-12-04) · output ที่แสดงเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-04) บน Docker Desktop หน้าตาอาจต่างเล็กน้อย (เช่นมี ✔ และเวลา) · hostname ของ container สุ่มใหม่ทุกตัว
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก หรือพิมพ์ "ผ่าน" · เปิด Docker Desktop ให้ Engine running ก่อน
 > **ปลอดภัยกับของเดิมในเครื่อง:** ทุกอย่างที่บทนี้สร้างชื่อขึ้นต้นด้วย `lesson11` และคำสั่ง `docker compose` ทำงานกับ project ของโฟลเดอร์ปัจจุบันเท่านั้น ไม่แตะ container อื่น (grafana, postgres, `hermes` ฯลฯ)
 
@@ -63,7 +63,7 @@ upstream (a6d60eda):
 
 ## 4. ขั้นตอนบนเครื่องผู้เรียน
 
-ทุกขั้น**ยังไม่ได้ทดสอบบน Windows** · CMD ธรรมดา (Win+R → `cmd`) · เปิด Docker Desktop ให้ Engine running ก่อน · ทำตามลำดับ
+ทุกขั้นยืนยันบน Windows แล้ว · CMD ธรรมดา (Win+R → `cmd`) · เปิด Docker Desktop ให้ Engine running ก่อน · ทำตามลำดับ
 
 #### ขั้นที่ 1: ไปที่โฟลเดอร์ repo
 
@@ -349,17 +349,17 @@ upstream (a6d60eda):
 
 ## 5. ขั้นตอน GitHub ท้ายบท
 
-ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · คำสั่งชุดนี้ผ่านบน Windows แล้วในบท 08-10 ยกเว้นที่บอก · รายละเอียด 6 ส่วนครบในหน้าเว็บหัวข้อ 7
+ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · ทุกขั้นผ่านบน Windows แล้ว · รายละเอียด 6 ส่วนครบในหน้าเว็บหัวข้อ 7
 
 1. **ดูเว็บบท 11 ก่อน merge:** `docker compose up -d` แล้วเปิด `http://127.0.0.1:8080/lessons/11-compose-basics.html` · บนเครื่อง: มี container `hermes-anatomy-web-1` · GitHub: ไม่เปลี่ยน · (นี่คือ project `hermes-anatomy` ของ `compose.yaml` ที่ root ไม่ใช่ `lesson11`)
-2. **เช็ก build ของ PR:** `gh pr checks 27` ต้องเห็น `build` `pass` · ไม่เปลี่ยนอะไร · (ยังไม่ได้ทดสอบบน Windows)
-3. **merge:** `gh pr merge 27 --merge` (`--merge` เก็บทุก commit, `--squash` รวมเป็นหนึ่ง, `--rebase` ต่อท้ายทีละตัว) · GitHub: `main` ได้บท 11 · บนเครื่อง: ยังไม่เปลี่ยน · undo: ปุ่ม Revert ในหน้า PR · (ยังไม่ได้ทดสอบบน Windows)
+2. **เช็ก build ของ PR:** `gh pr checks 27` ต้องเห็น `build` `pass` · ไม่เปลี่ยนอะไร
+3. **merge:** `gh pr merge 27 --merge` (`--merge` เก็บทุก commit, `--squash` รวมเป็นหนึ่ง, `--rebase` ต่อท้ายทีละตัว) · GitHub: `main` ได้บท 11 · บนเครื่อง: ยังไม่เปลี่ยน · undo: ปุ่ม Revert ในหน้า PR
 4. **กลับ main:** `git switch main` · บนเครื่อง: ไฟล์บท 11 หายชั่วคราว
 5. **ดึงของล่าสุด:** `git pull` · บนเครื่อง: ได้บท 11 จาก `main`
 6. **submodule:** `git submodule update --init` · หมุดไม่เปลี่ยนในบทนี้ ไม่มี output
 7. **เช็ก:** `git log --oneline -5` บรรทัดบนสุดเป็น `Merge pull request #27 ...` และ `git status` = `nothing to commit, working tree clean`
-8. **ติด tag:** `gh release create lesson-11 --target main --title "Lesson 11" --generate-notes` · GitHub: มี tag + release `lesson-11` · บนเครื่อง: ไม่เปลี่ยน · undo: `gh release delete lesson-11 --cleanup-tag` · (ยังไม่ได้ทดสอบบน Windows)
-9. **สร้าง /v/11/ (หลังติด tag เท่านั้น):** `gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main` · GitHub: deploy เว็บใหม่ · (ยังไม่ได้ทดสอบบน Windows)
+8. **ติด tag:** `gh release create lesson-11 --target main --title "Lesson 11" --generate-notes` · GitHub: มี tag + release `lesson-11` · บนเครื่อง: ไม่เปลี่ยน · undo: `gh release delete lesson-11 --cleanup-tag`
+9. **สร้าง /v/11/ (หลังติด tag เท่านั้น):** `gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main` · GitHub: deploy เว็บใหม่
 10. **ปิดเว็บ:** `docker compose down` (ที่ root = project `hermes-anatomy`)
 
 ## 6. Checklist
@@ -382,6 +382,5 @@ upstream (a6d60eda):
 
 ## 8. คำถามค้าง
 
-- รูปแบบ output ของ `docker compose pull / up / restart / down` บน Docker Desktop 4.55 (Windows) ต่างจาก cloud (Compose v5.7.1) แค่ไหน
-- `findstr "boot SIGTERM"` ใน CMD กรองได้เหมือน `grep -E` ใน cloud หรือไม่
+- ปิดแล้ว: ผู้เรียนรันทุกขั้นบน Windows ผ่าน (Docker Desktop 4.55) รวม `findstr "boot SIGTERM"` ขั้นที่ 12 และ 16
 - ข้อสังเกตสำหรับบท 20: เครื่องผู้เรียนมี container ชื่อ `hermes` อยู่แล้ว (ไม่ได้มาจากบทเรียน) ถ้าใช้ `container_name: hermes` แบบ `docker-compose.windows.yml:15` จะขึ้น `Conflict` บท 20 ต้องเลือกชื่ออื่น และห้ามลบตัวเดิม
