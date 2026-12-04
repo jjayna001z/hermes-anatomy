@@ -133,9 +133,9 @@ upstream (a6d60eda) Hermes รันใน Docker (ความหมาย ก)
    gh pr checkout 42
    ```
 4. **อธิบาย:** ดึง branch ของ PR #42 แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 17 · GitHub ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** (ตัวอย่าง) ถ้าเคย checkout PR #40 (ชื่อ branch เดียวกัน) gh จะดึงของใหม่ให้เอง
+5. **ผลที่ควรเห็น:** (ตัวอย่าง) gh สร้าง branch ในเครื่องชื่อเดียวกับ branch ของ PR แล้วสลับไปให้
    ```text
-   Switched to branch 'claude/project-thread-4km7ci'
+   Switched to a new branch 'claude/lesson-17-1796372428'
    ```
 6. **ถ้า error:** `fatal: Not possible to fast-forward` = branch เก่าของบท 16 ค้างอยู่ ใช้ `gh pr checkout 42 --force` · undo: `git switch main`
 
