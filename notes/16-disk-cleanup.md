@@ -104,7 +104,7 @@ Docker กันพลาดให้บางส่วน: `docker rmi` ลบ 
 
 repo นี้:
 - `labs/16-disk/Dockerfile:3` `FROM alpine:3.24.4` · `:5` `LABEL lesson="16"` · `:7` layer 40 MB · `:9-10` `ARG VERSION` + layer เล็ก
-- `labs/16-disk/compose.yaml:12` `name: lesson16` · `:16-19` `build:` + `VERSION` · `:20-21` `labels:` · `:22-23` volume `data:/data` · `:30-31` เขียน 30 MB / 20 MB · `:37-39` volume มี label
+- `labs/16-disk/compose.yaml:12` `name: lesson16` · `:16-19` `build:` + `VERSION` · `:20-21` `labels:` · `:22-23` volume `data:/data` · `:30-31` เขียน 30 MB / 20 MB · `:36-39` volume มี label
 
 upstream (a6d60eda) Hermes รันใน Docker (ความหมาย ก):
 - `Dockerfile:503` `ENV HERMES_HOME=/opt/data` · `:557` `VOLUME [ "/opt/data" ]` (ลืม mount = anonymous volume)
@@ -256,7 +256,7 @@ upstream (a6d60eda) Hermes รันใน Docker (ความหมาย ก)
     Network lesson16_default Created
     Container lesson16-fat-1 Started
    ```
-6. **ถ้า error:** `failed to solve: alpine:3.24.4: not found` = ไม่มี alpine ในเครื่อง รัน `docker pull alpine:3.24.4` (บท 10) · `Conflict. The container name ... is already in use` = `docker rm -f lesson16-fat-1` แล้วรันใหม่ · undo: `docker compose down -v --rmi local` (ขั้นที่ 26)
+6. **ถ้า error:** ถ้าไม่มี alpine ในเครื่อง build จะดาวน์โหลดให้เอง (~4 MB) · `failed to solve: alpine:3.24.4: not found` = พิมพ์ tag ผิดหรือไม่มีอินเทอร์เน็ต ลอง `docker pull alpine:3.24.4` (บท 10) · `Conflict. The container name ... is already in use` = `docker rm -f lesson16-fat-1` แล้วรันใหม่ · undo: `docker compose down -v --rmi local` (ขั้นที่ 26)
 
 #### ขั้นที่ 11: ดู log ว่าเขียนไฟล์เสร็จ
 
@@ -358,7 +358,7 @@ upstream (a6d60eda) Hermes รันใน Docker (ความหมาย ก)
    ```text
    Error response from daemon: remove lesson16_data: volume is in use - [7bc8c0e95ca3...]
    ```
-   เลขในวงเล็บ = ID ของ container ที่ผูกอยู่ (เทียบกับขั้นที่ 13)
+   เลขในวงเล็บ = ID ของ container ที่ผูกอยู่ (ตรงกับ CONTAINER ID ของ `docker ps -a --filter label=lesson=16` บนเครื่องคุณ · ID ในตัวอย่างแต่ละขั้นมาจากคนละรอบใน cloud จึงไม่ตรงกัน)
 6. **ถ้า error:** ถ้าลบได้ แปลว่าไม่มี container ผูก ข้อมูลทดลอง 20 MB หายไป ไม่เสียหาย รันขั้นที่ 10 ใหม่
 
 #### ขั้นที่ 17: ตั้งเวอร์ชันใหม่
@@ -485,7 +485,7 @@ upstream (a6d60eda) Hermes รันใน Docker (ความหมาย ก)
     Image lesson16-fat:latest Removed
    ```
    คำว่า `Removed` ในโหมดซ้อม**ไม่ได้ลบจริง** (ขั้นถัดไปพิสูจน์) · `Resource is still in use` ของ network ขึ้นเพราะในการซ้อม container ยังอยู่จริง · ทุกชื่อขึ้นต้นด้วย `lesson16` = ปลอดภัย
-6. **ถ้า error:** `unknown flag: --dry-run` = Compose เก่ากว่า v2.21 อัปเดต Docker Desktop หรือข้ามขั้นนี้แล้วเช็กชื่อด้วยขั้นที่ 13 แทน · ถ้าเห็นชื่อที่ไม่ใช่ `lesson16` = อยู่ผิดโฟลเดอร์ **หยุด** แล้วดูขั้นที่ 3
+6. **ถ้า error:** `unknown flag: --dry-run` = Compose รุ่นเก่า อัปเดต Docker Desktop หรือข้ามขั้นนี้แล้วเช็กชื่อด้วยขั้นที่ 13 แทน · ถ้าเห็นชื่อที่ไม่ใช่ `lesson16` = อยู่ผิดโฟลเดอร์ **หยุด** แล้วดูขั้นที่ 3
 
 #### ขั้นที่ 25: พิสูจน์ว่าการซ้อมไม่ได้ลบ
 
