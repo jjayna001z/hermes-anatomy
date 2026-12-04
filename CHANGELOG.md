@@ -2,6 +2,19 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-15: docker compose exec และ docker inspect (2026-12-04)
+
+issue #37 · PR #38
+
+- หน้า `site/lessons/15-exec-inspect.html` และ `notes/15-exec-inspect.md` 32 กล่อง: `cd /d`, `gh pr checkout 38`, `cd labs\15-exec`, `type compose.yaml`, `up -d`, `exec app sh` + [Container] `id`, `whoami`, `ps`, `pwd`, `echo $APP_MODE`, `touch /root/x` (ตั้งใจให้ error), `exit` · [CMD] `exec app id`, `exec -u root`, `exec -w /`, `exec -e GREETING=hi ... printenv`, `docker inspect > %TEMP%\lesson15-inspect.json`, `code`, `--format` ของ `State` / `Config` / image config / `Labels`, `stop`, `exec` ใส่ container ที่หยุด (ตั้งใจให้ error), inspect `ExitCode`, `run --rm app id`, `down`, `del`, `cd ..\..`, `findstr` `USER`/`WORKDIR`/`ENTRYPOINT` ใน Dockerfile และบรรทัด shim ใน `docker/hermes-exec-shim.sh`
+- ไฟล์ทดลองใหม่ `labs/15-exec/compose.yaml`: project `lesson15` service `app` บน `alpine:3.24.4` รันเป็น `user: "10000:10000"`, `working_dir: /tmp`, `APP_MODE: lab`
+- ตาราง exec / run / inspect, การเข้า-ออก container, โครง JSON ของ inspect, image config + compose = container config
+- ทดสอบจริงใน cloud กับ `nousresearch/hermes-agent:v0.23.6`: `Config.User` = `root`, exec ได้ `uid=0(root)`, `-u hermes` ได้ UID 10000, PID 1 = `s6-svscan`, `hermes` บน PATH = shim `/opt/hermes/bin/hermes`, `hermes` เขียน `/opt/hermes` ไม่ได้, ไฟล์ใน `/opt/hermes/docker` ตรงกับ upstream
+- data-flow `site/flows/15-exec-inspect.json` ผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1)
+- อ้างอิง upstream: `Dockerfile:181`, `:415`, `:416-418`, `:527`, `:541`, `:557`, `:591-592`, `docker/entrypoint-dispatch.sh:17-26`, `docker/main-wrapper.sh:31`, `:40-58`, `:79-80`, `docker/hermes-exec-shim.sh:43`, `:54-56`, `:59-63`, `:71`, `:85-87`, docs `docker.md:49-53`, `:398-400`, `:406`, `:769`, `:789-796`
+- ตาราง data shape (user, working_dir, State, Config, Labels, image Config, %TEMP% JSON, Hermes Config.User, HERMES_DOCKER_EXEC_AS_ROOT), quiz 5 ข้อ · `lessons.json`: บท 15 เป็น done
+- ทุกกล่องของบท 15 ยังไม่ได้ทดสอบบน Windows · PR นี้รวมการเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 14 ออกด้วย
+
 ## lesson-14: port และ network: localhost ของใคร (2026-12-04)
 
 issue #35 · PR #36
