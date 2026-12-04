@@ -2,6 +2,18 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-13: volume กับ bind mount (2026-12-04)
+
+issue #32 · PR #33
+
+- หน้า `site/lessons/13-volume-bind.html` และ `notes/13-volume-bind.md` 28 กล่อง: `cd /d`, `gh pr checkout 33`, `cd labs\13-volume`, `type compose.yaml`, `up -d`, `docker volume ls --filter name=lesson13`, `exec box sh` + [Container] `echo > /data/note.txt`, `echo > /shared/note.txt`, `grep` mountinfo, `chown 10000:10000`, `ls -ln`, `sh /lab/perf.sh`, `echo >> /lab/perf.sh` (ตั้งใจให้ error `:ro`), `exit` · [CMD] `type shared\note.txt`, `echo from-windows>>`, `exec box cat -A`, `logs --tail 4 box`, `docker volume inspect`, `down`, `volume ls`, `up -d`, `exec box cat /data/note.txt`, `down -v`, `del shared\note.txt`, `cd ..\..`, `findstr /n /c:"VOLUME"` ใน Dockerfile ของ upstream
+- ไฟล์ทดลองใหม่ `labs/13-volume/`: `compose.yaml` (project `lesson13` service `box` บน `alpine:3.24.4`, named volume `notes:/data`, bind mount `./shared:/shared`, ไฟล์เดียว `./perf.sh:/lab/perf.sh:ro`, `inotifyd` พิมพ์ event), `perf.sh` (เขียน 1000 ไฟล์จับเวลา), `shared/.gitignore`
+- ตารางที่เก็บ 3 แบบ (ชั้นเขียนได้ / named volume / bind mount), path สองฝั่ง, anonymous volume จาก `VOLUME`, ตาราง 9p (drvfs) เทียบ ext4: ความเร็ว, เจ้าของไฟล์, inotify, SQLite WAL, CRLF, ดิสก์ C: กับ D: และการตัดสินใจใช้ bind mount `hermes-data`
+- data-flow `site/flows/13-volume-bind.json` ผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1, bind mount เป็น ext4) รวมทดสอบ anonymous volume จาก `VOLUME [ "/opt/data" ]`
+- อ้างอิง upstream: `Dockerfile:503`, `:557`, `docker/main-wrapper.sh:65`, `docker-compose.windows.yml:17-18`, `:30-31`, `docker-compose.yml:36-37`, `docker/stage2-hook.sh:219-220`, `:228-232`, `:244-245`, `sqlite_support.py:205-212`, `:262-282`, `:285-289`, `hermes_cli/config.py:173-178`, docs `docker.md:14`, `:367-383`, `:387`, `:394`, `:519`
+- ตาราง data shape (lesson13_notes, /data/note.txt, ./shared, /shared/note.txt, ./perf.sh, Mounts[], mountinfo, HERMES_HOME, VOLUME), quiz 5 ข้อ · `lessons.json`: บท 13 เป็น done
+- กล่อง 4-28 ยังไม่ได้ทดสอบบน Windows (รอผล: fstype, chown บน 9p, เวลา perf, inotify, CRLF)
+
 ## lesson-12: environment และ .env ของ compose (2026-12-04)
 
 issue #29 · PR #30

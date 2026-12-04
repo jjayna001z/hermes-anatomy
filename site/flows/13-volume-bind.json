@@ -1,0 +1,148 @@
+{
+  "title": "named volume กับ bind mount: ไฟล์วิ่งข้าม Windows → 9p → container และอยู่รอด down",
+  "intro": "payload เป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-04) ซึ่ง bind mount เป็น ext4 ส่วนบรรทัดที่เขียนว่า 'บน Windows คาดว่า' ยังไม่ได้ทดสอบบน Windows",
+  "nodes": [
+    {
+      "id": "shell",
+      "label": "CMD: docker compose",
+      "zone": "host"
+    },
+    {
+      "id": "shared",
+      "label": "D:\\...\\labs\\13-volume\\shared",
+      "zone": "host"
+    },
+    {
+      "id": "p9",
+      "label": "9p / drvfs (ข้าม VM)",
+      "zone": "vm"
+    },
+    {
+      "id": "engine",
+      "label": "Docker Engine",
+      "zone": "vm"
+    },
+    {
+      "id": "vol",
+      "label": "named volume lesson13_notes",
+      "zone": "vm"
+    },
+    {
+      "id": "c",
+      "label": "lesson13-box-1",
+      "zone": "container"
+    },
+    {
+      "id": "hdata",
+      "label": "D:\\hermes-learn\\hermes-data",
+      "zone": "host"
+    },
+    {
+      "id": "hermes",
+      "label": "Hermes: /opt/data",
+      "zone": "container"
+    }
+  ],
+  "steps": [
+    {
+      "from": "shell",
+      "to": "engine",
+      "label": "up -d: สร้าง volume + container",
+      "explain": "compose อ่าน <code>volumes:</code> ของ service และ <code>volumes: notes:</code> ระดับบนสุด แล้วสั่ง engine สร้าง volume ชื่อ <code>lesson13_notes</code> (= project + ชื่อ) ก่อน container (ขั้นที่ 5)",
+      "payload": {
+        "title": "docker compose up -d (ผลจริงจาก cloud)",
+        "body": " Volume lesson13_notes Created\n Network lesson13_default Created\n Container lesson13-box-1 Created\n Container lesson13-box-1 Started\n\n# compose.yaml\n    volumes:\n      - notes:/data            # named volume\n      - ./shared:/shared       # bind mount\n      - ./perf.sh:/lab/perf.sh:ro\nvolumes:\n  notes:"
+      }
+    },
+    {
+      "from": "engine",
+      "to": "vol",
+      "label": "named volume อยู่ในดิสก์ของ Docker",
+      "explain": "<code>Mountpoint</code> เป็น path ใน VM ของ Docker Desktop ไม่ใช่บน D: เปิดจาก File Explorer ไม่ได้ และกินดิสก์ของ Docker (C: ในเครื่องผู้เรียน) (ขั้นที่ 20)",
+      "payload": {
+        "title": "docker volume inspect lesson13_notes (ผลจริงจาก cloud ตัดบางส่วน)",
+        "body": "\"Driver\": \"local\",\n\"Labels\": {\n    \"com.docker.compose.project\": \"lesson13\",\n    \"com.docker.compose.volume\": \"notes\"\n},\n\"Mountpoint\": \"/var/lib/docker/volumes/lesson13_notes/_data\",\n\"Name\": \"lesson13_notes\""
+      }
+    },
+    {
+      "from": "c",
+      "to": "vol",
+      "label": "echo > /data/note.txt (ext4)",
+      "explain": "container เขียนลง <code>/data</code> ซึ่งต่อกับ volume ระบบไฟล์เป็น <code>ext4</code> ใน VM เร็ว และ <code>chown</code> ได้จริง (ขั้นที่ 8, 10-12)",
+      "payload": {
+        "title": "/proc/self/mountinfo บรรทัด /data (ผลจริงจาก cloud)",
+        "body": "110 92 254:0 /var/lib/docker/volumes/lesson13_notes/_data /data rw,relatime master:1 - ext4 /dev/vda rw,...\n                                                                           ^^^^ ชนิดระบบไฟล์ = คำแรกหลัง ' - '"
+      }
+    },
+    {
+      "from": "c",
+      "to": "p9",
+      "label": "echo > /shared/note.txt",
+      "explain": "<code>/shared</code> เป็น bind mount ไฟล์ต้องวิ่งออกจาก VM ไปที่ NTFS ของ Windows ผ่าน 9p (drvfs) ทุกครั้งที่เปิด/เขียน จึงช้ากว่า โดยเฉพาะไฟล์เล็กจำนวนมาก (ขั้นที่ 9-10, 13)",
+      "payload": {
+        "title": "mountinfo บรรทัด /shared",
+        "body": "# cloud (Linux ไม่มี VM คั่น):\n111 92 254:0 /home/user/hermes-anatomy/labs/13-volume/shared /shared rw,relatime - ext4 /dev/vda rw,...\n\n# บน Windows คาดว่า (ยังไม่ยืนยัน):\n... /shared rw,... - 9p ... aname=drvfs;path=D:\\...\n\n# perf.sh ใน cloud (ext4 ทั้งคู่):\n== /data:   real 0m 0.05s\n== /shared: real 0m 0.04s"
+      }
+    },
+    {
+      "from": "p9",
+      "to": "shared",
+      "label": "ไฟล์โผล่บน D:",
+      "explain": "ไฟล์เดียวกันมีสองชื่อ: <code>/shared/note.txt</code> ใน container = <code>labs\\13-volume\\shared\\note.txt</code> บน Windows <code>./shared</code> นับจากโฟลเดอร์ของ <code>compose.yaml</code> (ขั้นที่ 16)",
+      "payload": {
+        "title": "type shared\\note.txt",
+        "body": "D:\\hermes-learn\\hermes-anatomy\\labs\\13-volume> type shared\\note.txt\nfrom-container"
+      }
+    },
+    {
+      "from": "shared",
+      "to": "c",
+      "label": "Windows เขียนต่อ → container เห็น แต่อาจไม่ได้ event",
+      "explain": "container อ่านค่าที่ Windows เขียนได้ทันที (บรรทัดจาก CMD จบด้วย CRLF = <code>^M$</code>) แต่ inotify ของ Linux อาจไม่รู้ว่าไฟล์ถูกแก้จากฝั่ง Windows Hermes ไม่พึ่ง inotify: config ใช้ mtime/ขนาดไฟล์ (<code>hermes_cli/config.py:173-178</code>) (ขั้นที่ 17-19)",
+      "payload": {
+        "title": "cat -A และ logs --tail 4 box",
+        "body": "$ docker compose exec box cat -A /shared/note.txt\nfrom-container$\nfrom-windows^M$          # บน Windows คาดว่า (CMD เขียน CRLF)\n\n$ docker compose logs --tail 4 box   # cloud: ได้ event\nbox-1  | n\t/shared\tperf\nbox-1  | d\t/shared\tperf\nbox-1  | c\t/shared\tnote.txt\nbox-1  | w\t/shared\tnote.txt\n# บน Windows คาดว่า 2 บรรทัดท้ายเป็น n/d ของ perf (ไม่ได้ event) ยังไม่ยืนยัน"
+      }
+    },
+    {
+      "from": "shell",
+      "to": "vol",
+      "label": "down: volume อยู่ · up: ข้อมูลกลับมา",
+      "explain": "<code>down</code> ลบ container + network แต่ไม่ลบ volume container ตัวใหม่จาก <code>up -d</code> ต่อกับ volume เดิมและอ่านไฟล์เก่าได้ (ขั้นที่ 21-24)",
+      "payload": {
+        "title": "ผลจริงจาก cloud",
+        "body": "$ docker compose down\n Container lesson13-box-1 Removed\n Network lesson13_default Removed\n$ docker volume ls --filter name=lesson13\nDRIVER    VOLUME NAME\nlocal     lesson13_notes\n$ docker compose up -d\n$ docker compose exec box cat /data/note.txt\nfrom-container"
+      }
+    },
+    {
+      "from": "shell",
+      "to": "engine",
+      "label": "down -v: ลบ volume ของ project นี้",
+      "explain": "<code>-v</code> ลบเฉพาะ volume ที่ประกาศใน <code>compose.yaml</code> นี้ ไม่แตะ volume อื่นและไม่แตะไฟล์บน D: (ขั้นที่ 25-26)",
+      "payload": {
+        "title": "docker compose down -v (ผลจริงจาก cloud)",
+        "body": " Container lesson13-box-1 Removed\n Volume lesson13_notes Removed\n Network lesson13_default Removed\n$ docker volume ls --filter name=lesson13\nDRIVER    VOLUME NAME"
+      }
+    },
+    {
+      "from": "hdata",
+      "to": "hermes",
+      "label": "บท 20: hermes-data → /opt/data (bind mount)",
+      "explain": "<code>HERMES_HOME=/opt/data</code> (<code>Dockerfile:503</code>) เราจะ bind mount <code>D:\\hermes-learn\\hermes-data</code> ไว้ตรงนี้ บน 9p Hermes ตรวจ mountinfo แล้วสร้าง <code>state.db</code> ในโหมด <code>DELETE</code> แทน WAL (<code>sqlite_support.py:212</code>, <code>:262-289</code>)",
+      "payload": {
+        "title": "upstream a6d60eda",
+        "body": "docker-compose.windows.yml:17-18\n    volumes:\n      - ${USERPROFILE}/.hermes:/opt/data\n\nsqlite_support.py:212\n_CROSS_VM_FSTYPES = frozenset({\"virtiofs\", \"fuse.virtiofs\", \"9p\", \"9p2000\", \"9p2000.l\", \"9p2000.u\"})\n\nsqlite_support.py:262  def _mountinfo_fstype(directory, mountinfo_path=\"/proc/self/mountinfo\")\nsqlite_support.py:285  def _detect_cross_vm_fs(directory, ...)"
+      }
+    },
+    {
+      "from": "engine",
+      "to": "hermes",
+      "label": "ลืม mount → anonymous volume",
+      "explain": "<code>Dockerfile:557</code> <code>VOLUME [ \"/opt/data\" ]</code> ถ้าไม่ mount อะไรไว้ Docker สร้าง volume ไม่มีชื่อ (เลข 64 ตัว) ข้อมูลไปอยู่ในดิสก์ของ Docker หาเจอยาก (ขั้นที่ 28)",
+      "payload": {
+        "title": "ทดสอบใน cloud: image เล็กที่มี VOLUME [ \"/opt/data\" ]",
+        "body": "$ docker run -d --name lesson13-anon lesson13-anon sleep 60\n$ docker volume ls\nDRIVER    VOLUME NAME\nlocal     47587673ce8fbf5a652c41d92fda72d50fdb398fcd9e649cebdf4cade16770cf\n$ docker inspect -f '{{range .Mounts}}{{.Type}} {{.Name}} -> {{.Destination}}{{end}}' lesson13-anon\nvolume 47587673ce8f...16770cf -> /opt/data"
+      }
+    }
+  ]
+}

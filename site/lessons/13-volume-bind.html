@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 13: volume กับ bind mount · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main>
+    <p class="meta">Phase 1: พื้นฐาน Docker · บท 13 · anatomy: Docker Engine ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/32">issue #32</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/33">PR #33</a></p>
+    <h1>บท 13: volume กับ bind mount</h1>
+    <p class="lead">บท 10 เห็นแล้วว่าไฟล์ในชั้นเขียนได้ของ container หายไปพร้อม <code>docker rm</code> ถ้าอยากให้ข้อมูลอยู่รอด ต้องเก็บไว้ "นอก" container มี 2 แบบ:
+      <b>named volume</b> (volume ที่มีชื่อ Docker เก็บให้ในดิสก์ของตัวเอง) และ <b>bind mount</b> (ผูกโฟลเดอร์บน Windows เข้าไปใน container)
+      บทนี้ใช้ project ชื่อ <code>lesson13</code> ที่มี service เดียวคือ <code>box</code> (บน <code>alpine:3.24.4</code>) ซึ่งมีทั้งสองแบบพร้อมกัน
+      แล้วโยงไปยัง Hermes ที่เก็บทุกอย่างไว้ใน <code>/opt/data</code> ซึ่งเราจะ bind mount <code>D:\hermes-learn\hermes-data</code> เข้าไปในบท 20</p>
+    <p><span class="badge untested">ยังไม่ได้ทดสอบบน Windows</span>
+      output ที่แสดงเป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-04) ซึ่ง bind mount เป็น <code>ext4</code> ไม่ใช่ <code>9p</code> แบบบน Windows
+      กล่องที่ผลบน Windows น่าจะต่างเขียนไว้ว่า "บน Windows คาดว่า" · กล่องที่มี 📋 ขอแค่บรรทัดที่บอก หรือพิมพ์ "ผ่าน" · <b>เปิด Docker Desktop ให้ขึ้น Engine running ก่อน</b></p>
+    <p><b>ปลอดภัยกับของเดิมในเครื่อง:</b> ทุกอย่างที่บทนี้สร้างชื่อขึ้นต้นด้วย <code>lesson13</code> (container <code>lesson13-box-1</code>, network <code>lesson13_default</code>, volume <code>lesson13_notes</code>)
+      ขั้นลบใช้ <code>docker compose down -v</code> ในโฟลเดอร์ <code>labs\13-volume</code> ซึ่งลบเฉพาะ volume ที่ประกาศในไฟล์นี้ <b>ห้ามใช้ <code>docker volume prune</code> หรือ <code>docker system prune</code></b>
+      · named volume กินดิสก์ของ Docker (ไดรฟ์ C: ของคุณ) บทนี้เขียนแค่ไฟล์เล็กและลบทิ้งตอนจบ</p>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p>ข้อมูลข้ามขอบเขต 4 ชั้น: <b>Windows host</b> (โฟลเดอร์บน D:) → <b>Docker Desktop (WSL2)</b> ที่ต่อ D: เข้ามาผ่านระบบไฟล์ 9p และเก็บ named volume ไว้ในดิสก์ของ VM →
+      <b>container</b> ที่เห็นทั้งสองแบบเป็น path ธรรมดา (<code>/data</code>, <code>/shared</code>) → <b>volume</b> ของ Hermes คือ <code>/opt/data</code> ที่เก็บ config, sessions, memory, skills, logs</p>
+    <div class="anatomy" data-current="docker"></div>
+
+    <h2 id="concept">2. ที่เก็บไฟล์ 3 แบบ และ path สองฝั่ง</h2>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>แบบ</th><th>เขียนใน compose</th><th>ข้อมูลอยู่ที่ไหนจริง</th><th>เห็นใน File Explorer</th><th>รอด <code>down</code></th><th>ลบด้วย</th></tr>
+      <tr><td>ชั้นเขียนได้ของ container (บท 10)</td><td>ไม่ต้องเขียน</td><td>ใน container</td><td>ไม่เห็น</td><td><b>ไม่รอด</b></td><td><code>docker rm</code> / <code>down</code></td></tr>
+      <tr><td><b>named volume</b></td><td><code>notes:/data</code> + <code>volumes: notes:</code></td><td>ดิสก์ของ Docker Desktop <code>/var/lib/docker/volumes/lesson13_notes/_data</code></td><td>ไม่เห็น</td><td>รอด</td><td><code>down -v</code> / <code>docker volume rm</code></td></tr>
+      <tr><td><b>bind mount</b></td><td><code>./shared:/shared</code></td><td>โฟลเดอร์บน D: ของคุณเอง</td><td><b>เห็น</b> แก้ได้ทั้งสองฝั่ง</td><td>รอด (Docker ไม่ลบไฟล์ของคุณ)</td><td>ลบไฟล์เองบน Windows</td></tr>
+    </table></div>
+    <ul>
+      <li><b>อ่านบรรทัด <code>volumes:</code>:</b> <code>ต้นทาง:ปลายทาง[:ro]</code> · ซ้ายขึ้นต้นด้วย <code>.</code> <code>/</code> <code>~</code> หรือไดรฟ์ = bind mount (path บน Windows) · ซ้ายเป็นชื่อเฉย ๆ = named volume · ขวา = path ใน container (Linux ใช้ <code>/</code>) · <code>:ro</code> = อ่านอย่างเดียว</li>
+      <li><b><code>./shared</code></b> นับจาก<b>โฟลเดอร์ของ <code>compose.yaml</code></b> = <code>D:\hermes-learn\hermes-anatomy\labs\13-volume\shared</code> · named volume ต้องประกาศใต้ <code>volumes:</code> ระดับบนสุด ชื่อจริง = <code>&lt;project&gt;_&lt;ชื่อ&gt;</code> = <code>lesson13_notes</code></li>
+      <li><b>path สองฝั่ง:</b> <code>D:\...\labs\13-volume\shared\note.txt</code> (Windows ใช้ <code>\</code> มีไดรฟ์) = <code>/shared/note.txt</code> (container) · Hermes บท 20: <code>D:\hermes-learn\hermes-data</code> ↔ <code>/opt/data</code> (upstream <code>${USERPROFILE}/.hermes:/opt/data</code>) · path ที่มีช่องว่างต้องใส่เครื่องหมายคำพูด</li>
+      <li><b>anonymous volume:</b> <code>Dockerfile:557</code> ของ Hermes มี <code>VOLUME [ "/opt/data" ]</code> ถ้าลืม mount Docker สร้าง volume ชื่อเป็นเลขฐาน 16 ยาว 64 ตัวให้เอง ข้อมูลไปอยู่ในดิสก์ของ Docker (C:) หาเจอยาก (ผลทดสอบในหัวข้อ 3 ขั้นสุดท้าย)</li>
+    </ul>
+
+    <h3>bind mount จาก D: บน Docker Desktop = 9p (drvfs)</h3>
+    <p>container รันใน VM ของ WSL2 แต่ไฟล์อยู่บน NTFS ของ Windows ไฟล์จึงวิ่งข้าม VM ผ่าน <b>9p</b> (โปรโตคอลแชร์ไฟล์) ที่ WSL เรียกว่า <b>drvfs</b> ส่วน named volume อยู่บน <code>ext4</code> ในดิสก์ของ VM เอง</p>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>เรื่อง</th><th>named volume (ext4)</th><th>bind mount จาก D: (9p)</th><th>ผลกับ Hermes</th><th>กล่อง</th></tr>
+      <tr><td>ความเร็ว</td><td>เร็ว</td><td>ช้ากว่า โดยเฉพาะไฟล์เล็กจำนวนมาก</td><td>skills, sessions, logs ช้ากว่าแต่ใช้ได้</td><td>13</td></tr>
+      <tr><td>เจ้าของ/สิทธิ์</td><td><code>chown</code> ได้จริง</td><td>คาดว่าเห็นเจ้าของ <code>0</code> และ <code>chown</code> ไม่มีผล (<b>ยังไม่ยืนยัน</b>)</td><td><code>stage2-hook.sh</code> พยายาม <code>chown</code> <code>/opt/data</code> ให้ UID 10000 ทำไม่ได้ก็แค่เตือน</td><td>11-12</td></tr>
+      <tr><td>เฝ้าไฟล์ (inotify = กลไกที่ Linux แจ้งเมื่อไฟล์เปลี่ยน)</td><td>ได้</td><td>เขียนจากใน container แจ้งได้ · แก้จาก Windows คาดว่าไม่แจ้ง (<b>ยังไม่ยืนยัน</b>)</td><td>config ใช้ mtime/ขนาดไฟล์ ไม่ใช้ inotify แก้จาก VS Code แล้ว Hermes เห็น</td><td>17-19</td></tr>
+      <tr><td>SQLite WAL</td><td>ใช้ได้</td><td>WAL พังเงียบได้</td><td>เจอ <code>9p</code> ใน mountinfo → <code>state.db</code> ใหม่ใช้โหมด <code>DELETE</code></td><td>10</td></tr>
+      <tr><td>ตัวจบบรรทัด</td><td>-</td><td>ไฟล์จาก CMD/Notepad = CRLF</td><td>repo นี้บังคับ LF ด้วย <code>.gitattributes</code> (บท 04)</td><td>18</td></tr>
+      <tr><td>เปิดดูจาก Windows / ดิสก์</td><td>ไม่ได้ · กิน C:</td><td><b>ได้</b> · อยู่บน D:</td><td>เหตุผลที่โปรเจกต์นี้เลือก bind mount</td><td>16, 20</td></tr>
+    </table></div>
+    <p><b>การตัดสินใจของโปรเจกต์:</b> ใช้ bind mount <code>D:\hermes-learn\hermes-data</code> ↔ <code>/opt/data</code> เพราะเปิดไฟล์จริงดูได้และไม่กิน C: ยอมแลกกับความเร็ว และพึ่งโค้ดของ Hermes ที่เลี่ยง WAL บน 9p เอง
+      docs เสนอ named volume เป็นอีกทางแก้ (<code>docker.md:394</code>) · กฎ: <b>ห้ามให้ container 2 ตัวใช้โฟลเดอร์ data เดียวกันพร้อมกัน</b> (<code>docker.md:519</code>)</p>
+
+    <h2 id="flow">3. ข้อมูลวิ่งยังไง</h2>
+    <p>กด ▶ เล่น หรือ ถัดไป ▶ แล้วคลิกจุดสีส้มเพื่อดู payload จริง: ไฟล์จาก container ไปลง volume (ext4) กับลง D: (ผ่าน 9p), อยู่รอด <code>down</code>, แล้วโยงไปยัง <code>/opt/data</code> ของ Hermes</p>
+    <div class="flow" data-src="flows/13-volume-bind.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+      <tr><td><code>notes</code> → <code>lesson13_notes</code></td><td>named volume</td><td>ที่เก็บของ Docker ชื่อ = project + ชื่อใน compose</td><td><code>docker compose up</code></td><td>engine</td><td><code>/data</code></td><td>ไม่มี (ใน VM <code>/var/lib/docker/volumes/lesson13_notes/_data</code>)</td></tr>
+      <tr><td><code>/data/note.txt</code></td><td>ไฟล์ข้อความ</td><td>รอด <code>down</code> หายเมื่อ <code>down -v</code></td><td>กล่อง 8</td><td>กล่อง 24</td><td><code>/data/note.txt</code></td><td>ไม่มี</td></tr>
+      <tr><td><code>./shared</code></td><td>bind mount</td><td>โฟลเดอร์ของคุณที่ container เห็น</td><td>git (มี <code>.gitignore</code>)</td><td>engine</td><td><code>/shared</code></td><td><code>labs\13-volume\shared</code></td></tr>
+      <tr><td><code>/shared/note.txt</code></td><td>ไฟล์ข้อความ</td><td>เขียนได้ทั้งสองฝั่ง (LF จาก container, CRLF จาก CMD)</td><td>กล่อง 9, 17</td><td>กล่อง 16, 18</td><td><code>/shared/note.txt</code></td><td><code>labs\13-volume\shared\note.txt</code></td></tr>
+      <tr><td><code>./perf.sh</code></td><td>bind mount ไฟล์เดียว <code>:ro</code></td><td>สคริปต์จับเวลา container แก้ไม่ได้</td><td>git</td><td><code>sh</code> ใน container</td><td><code>/lab/perf.sh</code></td><td><code>labs\13-volume\perf.sh</code></td></tr>
+      <tr><td><code>Mounts[]</code></td><td>list</td><td><code>Type</code> (<code>volume</code>/<code>bind</code>), <code>Source</code>, <code>Destination</code>, <code>RW</code> ของ container</td><td>engine ตอน <code>up</code></td><td><code>docker inspect</code> (บท 15)</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td><code>/proc/self/mountinfo</code></td><td>ข้อความ บรรทัดละ mount</td><td>คำแรกหลัง <code> - </code> = ชนิดระบบไฟล์ (<code>ext4</code>, <code>9p</code>)</td><td>kernel</td><td><code>grep</code> (กล่อง 10), <code>_mountinfo_fstype()</code></td><td><code>/proc/self/mountinfo</code></td><td>ไม่มี</td></tr>
+      <tr><td><code>HERMES_HOME</code></td><td>path</td><td>บ้านของ Hermes ที่จะ bind mount</td><td><code>Dockerfile:503</code></td><td><code>get_process_hermes_home()</code></td><td><code>/opt/data</code></td><td><code>D:\hermes-learn\hermes-data</code> (บท 20)</td></tr>
+      <tr><td><code>VOLUME /opt/data</code></td><td>คำสั่งใน image</td><td>ถ้าไม่ mount เอง Docker สร้าง anonymous volume</td><td><code>Dockerfile:557</code></td><td>engine ตอนสร้าง container</td><td><code>/opt/data</code></td><td>ไม่มี (ถ้าลืม mount)</td></tr>
+    </table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>ไฟล์ทดลองของบทนี้ (repo hermes-anatomy):</p>
+    <ul>
+      <li><a class="code-ref" data-repo="self" data-path="labs/13-volume/compose.yaml" data-line="12" data-expect="name: lesson13">labs/13-volume/compose.yaml:12</a> <code>name: lesson13</code> ·
+        <a class="code-ref" data-repo="self" data-path="labs/13-volume/compose.yaml" data-line="18" data-expect="- notes:/data">:18</a> named volume ·
+        <a class="code-ref" data-repo="self" data-path="labs/13-volume/compose.yaml" data-line="19" data-expect="- ./shared:/shared">:19</a> bind mount ·
+        <a class="code-ref" data-repo="self" data-path="labs/13-volume/compose.yaml" data-line="20" data-expect="- ./perf.sh:/lab/perf.sh:ro">:20</a> ไฟล์เดียว <code>:ro</code></li>
+      <li><a class="code-ref" data-repo="self" data-path="labs/13-volume/compose.yaml" data-line="28" data-expect="inotifyd - /data:wcdn /shared:wcdn &amp;">:28</a> <code>inotifyd</code> พิมพ์ event (<code>n</code> สร้าง, <code>c</code> แก้, <code>w</code> เขียนเสร็จ, <code>d</code> ลบ) ·
+        <a class="code-ref" data-repo="self" data-path="labs/13-volume/compose.yaml" data-line="33-34" data-expect="notes:">:33-34</a> ประกาศ <code>volumes: notes:</code></li>
+      <li><a class="code-ref" data-repo="self" data-path="labs/13-volume/perf.sh" data-line="8" data-expect="time sh -c">labs/13-volume/perf.sh:8</a> เขียน 1000 ไฟล์แล้ว <code>time</code> ·
+        <a class="code-ref" data-repo="self" data-path="labs/13-volume/shared/.gitignore" data-line="3" data-expect="*">shared/.gitignore</a> กันไฟล์ที่ container เขียนไม่ให้ขึ้น Git</li>
+    </ul>
+    <p>Hermes รันใน Docker (ความหมาย ก) ที่ commit ที่ปักหมุด:</p>
+    <ul>
+      <li><a class="code-ref" data-path="Dockerfile" data-line="503" data-expect="ENV HERMES_HOME=/opt/data">Dockerfile:503</a> <code>ENV HERMES_HOME=/opt/data</code> ·
+        <a class="code-ref" data-path="Dockerfile" data-line="557" data-expect="VOLUME [ &quot;/opt/data&quot; ]">:557</a> <code>VOLUME [ "/opt/data" ]</code> ·
+        <a class="code-ref" data-path="docker/main-wrapper.sh" data-line="65" data-expect="export HOME=/opt/data">docker/main-wrapper.sh:65</a> <code>HOME</code> ก็เป็น <code>/opt/data</code></li>
+      <li><a class="code-ref" data-path="docker-compose.windows.yml" data-line="17-18" data-expect="${USERPROFILE}/.hermes:/opt/data">docker-compose.windows.yml:17-18</a> bind mount ของ Windows ·
+        <a class="code-ref" data-path="docker-compose.windows.yml" data-line="30-31" data-expect="${USERPROFILE}/.hermes:/opt/data">:30-31</a> service <code>dashboard</code> ใช้ที่เดียวกัน (คนละโปรแกรม ไม่ใช่ 2 gateway) ·
+        <a class="code-ref" data-path="docker-compose.yml" data-line="36-37" data-expect="~/.hermes:/opt/data">docker-compose.yml:36-37</a> ของ Linux</li>
+      <li><a class="code-ref" data-path="docker/stage2-hook.sh" data-line="228-232" data-expect="needs_chown=true">docker/stage2-hook.sh:228-232</a> เจ้าของ <code>/opt/data</code> ไม่ใช่ผู้ใช้ <code>hermes</code> → ต้อง <code>chown</code> ·
+        <a class="code-ref" data-path="docker/stage2-hook.sh" data-line="244-245" data-expect="continuing">:244-245</a> และ
+        <a class="code-ref" data-path="docker/stage2-hook.sh" data-line="219-220" data-expect="continuing">:219-220</a> <code>chown</code> ไม่สำเร็จแค่เตือน "continuing"</li>
+      <li><a class="code-ref" data-path="sqlite_support.py" data-line="205-212" data-expect="_CROSS_VM_FSTYPES = frozenset">sqlite_support.py:205-212</a> <code>_CROSS_VM_FSTYPES</code> มี <code>9p</code> ·
+        <a class="code-ref" data-path="sqlite_support.py" data-line="262-282" data-expect="def _mountinfo_fstype(">:262-282</a> <code>_mountinfo_fstype()</code> อ่าน <code>/proc/self/mountinfo</code> แบบกล่อง 10 ·
+        <a class="code-ref" data-path="sqlite_support.py" data-line="285-289" data-expect="def _detect_cross_vm_fs(">:285-289</a> <code>_detect_cross_vm_fs()</code></li>
+      <li><a class="code-ref" data-path="hermes_cli/config.py" data-line="173-178" data-expect="mtime_ns">hermes_cli/config.py:173-178</a> cache ของ config ผูกกับ <code>mtime_ns</code> + ขนาดไฟล์ (ไม่ใช้ inotify ค้นด้วย grep ไม่พบ <code>inotify</code>/<code>watchdog</code> ในโค้ดที่รันจริง)</li>
+      <li>docs <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="14" data-expect="The image itself is stateless">docker.md:14</a> image ไม่เก็บสถานะ ·
+        <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="367-383" data-expect="## Persistent volumes">:367-383</a> ของใน <code>/opt/data</code> ·
+        <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="387" data-expect="9p / drvfs">:387</a> WAL บน 9p/drvfs ·
+        <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="394" data-expect="named Docker volume">:394</a> ทางเลือก named volume ·
+        <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="519" data-expect="never point two containers at the same">:519</a> ห้ามสอง container ใช้ data เดียวกัน</li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) ทำทีละกล่องตามลำดับ กล่อง 4-26 อยู่ที่ <code>labs\13-volume</code> · <b>กล่อง 8-15 อยู่ใน container</b> (prompt <code>/ #</code>) เข้าด้วยกล่อง 7 ออกด้วยกล่อง 15</p>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เริ่มจาก repo บทเรียน</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cd</code> = เปลี่ยนโฟลเดอร์ · <code>/d</code> = เปลี่ยนไดรฟ์ด้วย · เปลี่ยนอะไร: แค่ตำแหน่ง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้โฟลเดอร์ <code>labs\13-volume</code> ที่ยังอยู่ใน PR #33</p>
+      <pre class="run">gh pr checkout 33</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch ของ PR #33 แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 13 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><pre><code>Switched to a new branch 'claude/project-thread-ig2pia'</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> compose ใช้ <code>compose.yaml</code> ของโฟลเดอร์ปัจจุบัน และ <code>./shared</code> นับจากโฟลเดอร์นี้</p>
+      <pre class="run">cd labs\13-volume</pre>
+      <div class="explain"><b>อธิบาย:</b> path สัมพัทธ์ต่อจากโฟลเดอร์ปัจจุบัน · เปลี่ยนอะไร: แค่ตำแหน่ง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy\labs\13-volume&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ทำขั้นที่ 2</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\13-volume" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หาบรรทัด <code>volumes:</code> ทั้ง 3 แบบ</p>
+      <pre class="run">type compose.yaml</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>type</code> = แสดงเนื้อไฟล์ · จุดที่ต้องดู: <code>- notes:/data</code>, <code>- ./shared:/shared</code>, <code>- ./perf.sh:/lab/perf.sh:ro</code> และ <code>volumes: notes:</code> ท้ายไฟล์ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>เนื้อไฟล์ ขึ้นต้นด้วย <code># labs/13-volume/compose.yaml</code> (ภาษาไทยในคอมเมนต์อาจเพี้ยนใน CMD เปิด <code>code compose.yaml</code> จะอ่านชัด)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the file specified.</code> = อยู่ผิดโฟลเดอร์ ดูขั้นที่ 3</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\13-volume" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้าง volume <code>lesson13_notes</code> และ container <code>lesson13-box-1</code></p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> แบบบท 11 แต่ตอนนี้มีบรรทัด <code>Volume ... Created</code> เพิ่ม · <code>alpine:3.24.4</code> มีจากบท 10 ไม่ต้องดาวน์โหลด · Docker Desktop อาจถามสิทธิ์แชร์โฟลเดอร์ D: (กด Allow/Share) · เปลี่ยนอะไร: มี network <code>lesson13_default</code>, volume <code>lesson13_notes</code>, container <code>lesson13-box-1</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code> Volume lesson13_notes Created
+ Network lesson13_default Created
+ Container lesson13-box-1 Created
+ Container lesson13-box-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Conflict. The container name "/lesson13-box-1" is already in use</code> = <code>docker rm -f lesson13-box-1</code> แล้วรันใหม่</li><li><code>mounts denied</code> / <code>file sharing</code> = เปิด Docker Desktop → Settings → Resources → File sharing ให้ D: (ถ้ามีหน้านี้)</li><li>undo: <code>docker compose down -v</code> (ขั้นที่ 25)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\13-volume" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็น named volume ที่ compose สร้าง <span class="badge">📋</span></p>
+      <pre class="run">docker volume ls --filter name=lesson13</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker volume ls</code> = รายการ volume ทั้งเครื่อง (ของเดิมของคุณก็จะขึ้นด้วย ดูอย่างเดียวไม่เป็นไร) · <code>--filter name=lesson13</code> = เอาเฉพาะชื่อที่มีคำว่า <code>lesson13</code> · <code>DRIVER local</code> = เก็บในดิสก์ของ Docker เอง · bind mount <b>ไม่ขึ้น</b>ในรายการนี้ เพราะไม่ใช่ของที่ Docker ดูแล · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>DRIVER    VOLUME NAME
+local     lesson13_notes</code></pre><p>📋 แปะบรรทัด <code>local     lesson13_notes</code> หรือ "ผ่าน"</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ว่าง = ขั้นที่ 5 ไม่สำเร็จ ดู <code>docker compose ps</code></li></ul></details>
+    </div>
+    <p class="note"><b>ก่อนขั้นที่ 7:</b> ขั้นที่ 7 พาเข้า shell ใน container prompt จะเปลี่ยนจาก <code>D:\...&gt;</code> เป็น <code>/ #</code> ตั้งแต่ตรงนั้นคุณอยู่ใน Linux: ใช้ <code>ls</code>, <code>cat</code>, path ขึ้นต้นด้วย <code>/</code> ไม่มีไดรฟ์ จนกว่าจะพิมพ์ <code>exit</code> (ขั้นที่ 15) container <b>ไม่ถูกลบ</b>ตอน exit เพราะคำสั่งหลักของมันยังวิ่งอยู่ (ต่างจาก <code>docker run -it --rm</code> ในบท 10)</p>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\13-volume" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เปิด shell ข้างใน <code>lesson13-box-1</code></p>
+      <pre class="run">docker compose exec box sh</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>exec</code> = รันคำสั่งเพิ่มใน container ที่วิ่งอยู่ (รายละเอียดบท 15) · <code>box</code> = ชื่อ service · <code>sh</code> = shell ของ Alpine · เปลี่ยนอะไร: มีโปรเซส <code>sh</code> เพิ่มใน container</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>/ #</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>service "box" is not running</code> = ทำขั้นที่ 5 ก่อน</li><li><code>exec: "bash": not found</code> = พิมพ์ <code>bash</code> แทน <code>sh</code> (Alpine มีแค่ <code>sh</code>)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="container" data-cwd="ใน lesson13-box-1 (prompt / #)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> มีไฟล์ใน <code>/data</code> ไว้พิสูจน์ว่ารอด <code>down</code></p>
+      <pre class="run">echo from-container &gt; /data/note.txt</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>echo ข้อความ &gt; ไฟล์</code> = เขียนข้อความทับลงไฟล์ (สร้างใหม่ถ้าไม่มี) · <code>/data</code> = จุดที่ named volume <code>lesson13_notes</code> ต่ออยู่ · เปลี่ยนอะไร: มีไฟล์ใหม่ใน volume</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>can't create /data/note.txt: nonexistent directory</code> = ไม่ได้อยู่ใน container ของบทนี้ (prompt ต้องเป็น <code>/ #</code>)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="container" data-cwd="ใน lesson13-box-1 (prompt / #)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไฟล์นี้จะโผล่บน D: ทันที</p>
+      <pre class="run">echo from-container &gt; /shared/note.txt</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>/shared</code> = <code>labs\13-volume\shared</code> บน D: · ลองเปิด File Explorer ไปที่โฟลเดอร์นั้นจะเห็น <code>note.txt</code> · เปลี่ยนอะไร: มีไฟล์ใหม่บน D: (Git ไม่เห็นเพราะ <code>shared\.gitignore</code>)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Permission denied</code> = แปะกลับมา (บน Windows ยังไม่ยืนยันเรื่องสิทธิ์)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="container" data-cwd="ใน lesson13-box-1 (prompt / #)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า <code>/data</code> เป็น <code>ext4</code> และ <code>/shared</code> เป็น <code>9p</code> (วิธีเดียวกับที่ Hermes ใช้ตรวจ) <span class="badge">📋</span></p>
+      <pre class="run">grep -E ' /(data|shared) ' /proc/self/mountinfo</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>/proc/self/mountinfo</code> = ตารางที่ kernel บอกว่ามีอะไร mount อยู่ที่ไหน (บรรทัดละ mount) · <code>grep -E</code> = กรองบรรทัดด้วย pattern · <code>' /(data|shared) '</code> = บรรทัดที่มีคำว่า <code> /data </code> หรือ <code> /shared </code> · อ่านคำแรก**หลัง <code> - </code>** = ชนิดระบบไฟล์ · Hermes อ่านไฟล์เดียวกันนี้ใน <code>_mountinfo_fstype()</code> (<code>sqlite_support.py:262</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud ตัดท้าย)</summary><pre><code>110 92 254:0 /var/lib/docker/volumes/lesson13_notes/_data /data rw,relatime master:1 - ext4 /dev/vda rw,...
+111 92 254:0 /home/user/hermes-anatomy/labs/13-volume/shared /shared rw,relatime - ext4 /dev/vda rw,...</code></pre><p>บน Windows คาดว่าบรรทัด <code>/shared</code> เป็น <code>- 9p ...</code> และมีคำว่า <code>aname=drvfs</code> · <code>/data</code> ยังเป็น <code>ext4</code></p><p>📋 แปะคำหลัง <code> - </code> ของแต่ละบรรทัด เช่น <code>/data ext4, /shared 9p</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มี output = พิมพ์ช่องว่างในเครื่องหมายคำพูดไม่ครบ ลอง <code>cat /proc/self/mountinfo</code> แล้วหาบรรทัดเอง</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="container" data-cwd="ใน lesson13-box-1 (prompt / #)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำแบบที่ <code>stage2-hook.sh</code> ของ Hermes ทำกับ <code>/opt/data</code> (เจ้าของ = ผู้ใช้ <code>hermes</code> UID 10000)</p>
+      <pre class="run">chown 10000:10000 /shared/note.txt /data/note.txt</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>chown UID:GID ไฟล์...</code> = เปลี่ยนเจ้าของไฟล์ (UID = เลขผู้ใช้, GID = เลขกลุ่ม) · ใน container เราเป็น <code>root</code> จึงทำได้ · เปลี่ยนอะไร: เจ้าของไฟล์ (ถ้าระบบไฟล์ยอม)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output (บน 9p อาจไม่มี error แต่ไม่มีผลจริง ดูขั้นที่ 12)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Operation not permitted</code> = ระบบไฟล์ไม่ยอมเปลี่ยนเจ้าของ แปะกลับมา ไม่เสียหาย (Hermes เจอแบบนี้แล้วแค่เตือน <code>stage2-hook.sh:219-220</code>)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="container" data-cwd="ใน lesson13-box-1 (prompt / #)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบผลของ <code>chown</code> บนสองระบบไฟล์ <span class="badge">📋</span></p>
+      <pre class="run">ls -ln /data /shared</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>ls</code> = รายการไฟล์ · <code>-l</code> = แบบยาว (สิทธิ์, เจ้าของ, ขนาด, เวลา) · <code>-n</code> = แสดงเจ้าของเป็นตัวเลข · คอลัมน์ที่ 3-4 = UID GID · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>/data:
+total 4
+-rw-rw-rw-    1 10000    10000           15 Dec  4 04:22 note.txt
+
+/shared:
+total 4
+-rw-rw-rw-    1 10000    10000           15 Dec  4 04:22 note.txt</code></pre><p>บน Windows คาดว่า <code>/data</code> เป็น <code>10000 10000</code> แต่ <code>/shared</code> ยังเป็น <code>0 0</code> และสิทธิ์อาจเป็น <code>-rwxrwxrwx</code> (<b>ยังไม่ยืนยัน</b>) · <code>.gitignore</code> ใน <code>/shared</code> อาจโผล่ด้วย</p><p>📋 แปะบรรทัด <code>note.txt</code> ทั้งสองบรรทัด</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>No such file or directory</code> = ยังไม่ได้ทำขั้นที่ 8-9</li></ul></details>
+    </div>
+    <p class="note"><b>ก่อนขั้นที่ 13:</b> <code>perf.sh</code> (ต่อเข้ามาที่ <code>/lab/perf.sh</code> แบบ <code>:ro</code>) เขียนไฟล์เล็ก 1000 ไฟล์ลง <code>/data/perf</code> แล้วลง <code>/shared/perf</code> จับเวลาด้วย <code>time</code> แล้วลบทิ้ง ใช้เวลาไม่กี่วินาที</p>
+    <div class="cmd" data-shell="container" data-cwd="ใน lesson13-box-1 (prompt / #)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า bind mount จาก D: ช้ากว่า named volume เท่าไร <span class="badge">📋</span></p>
+      <pre class="run">sh /lab/perf.sh</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>sh ไฟล์</code> = รันสคริปต์ · <code>real</code> = เวลาจริงที่ผ่านไป · ระหว่างรันอาจเห็นโฟลเดอร์ <code>perf</code> โผล่แล้วหายใน File Explorer · เปลี่ยนอะไร: ไม่เหลืออะไร (สคริปต์ลบเอง)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>== /data: write 1000 small files ==
+real	0m 0.05s
+user	0m 0.00s
+sys	0m 0.05s
+== /shared: write 1000 small files ==
+real	0m 0.04s
+user	0m 0.00s
+sys	0m 0.04s</code></pre><p>ใน cloud ทั้งคู่เป็น <code>ext4</code> จึงเร็วเท่ากัน บน Windows คาดว่า <code>/shared</code> ช้ากว่าหลายเท่า (<b>ยังไม่ยืนยัน</b> ตัวเลขขึ้นกับเครื่อง)</p><p>📋 แปะ 2 บรรทัด <code>real</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>sh: syntax error</code> หรือเห็น <code>\r</code> = ไฟล์ <code>perf.sh</code> ถูกบันทึกเป็น CRLF (เช่นเปิดแก้ใน Notepad) ใช้ <code>git checkout -- perf.sh</code> ใน CMD เพื่อคืนไฟล์</li><li><code>can't open '/lab/perf.sh'</code> = ไม่ได้ <code>up -d</code> จากโฟลเดอร์ <code>labs\13-volume</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="container" data-cwd="ใน lesson13-box-1 (prompt / #)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า <code>:ro</code> กัน container ไม่ให้แก้ไฟล์ของเครื่อง</p>
+      <pre class="run">echo x &gt;&gt; /lab/perf.sh</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>&gt;&gt;</code> = ต่อท้ายไฟล์ · <code>/lab/perf.sh</code> ถูก mount เป็น <code>:ro</code> (<code>compose.yaml:20</code>) · ใช้กับไฟล์ที่ container ควรอ่านอย่างเดียว เช่น config ที่ไม่อยากให้ถูกแก้ · เปลี่ยนอะไร: ไม่เปลี่ยน (ถูกปฏิเสธ)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>sh: can't create /lab/perf.sh: Read-only file system</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มี error = ไฟล์ถูกแก้ (ไม่ควรเกิด) ใน CMD ใช้ <code>git checkout -- perf.sh</code> คืนไฟล์ แล้วแปะกลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="container" data-cwd="ใน lesson13-box-1 (prompt / #)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับไปที่ CMD</p>
+      <pre class="run">exit</pre>
+      <div class="explain"><b>อธิบาย:</b> ปิด <code>sh</code> ที่ <code>exec</code> เปิดไว้ · container ยังวิ่งต่อ (ดูด้วย <code>docker compose ps</code>) · เปลี่ยนอะไร: โปรเซส <code>sh</code> หายไป</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt กลับเป็น <code>D:\hermes-learn\hermes-anatomy\labs\13-volume&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยังเป็น <code>/ #</code> = พิมพ์ <code>exit</code> อีกครั้ง หรือกด Ctrl+D</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\13-volume" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า <code>/shared/note.txt</code> คือ <code>shared\note.txt</code> บน D:</p>
+      <pre class="run">type shared\note.txt</pre>
+      <div class="explain"><b>อธิบาย:</b> path ฝั่ง Windows ใช้ <code>\</code> · ไฟล์ใน <code>/data</code> ทำแบบนี้ไม่ได้ เพราะ named volume ไม่อยู่บน D: · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>from-container</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the file specified.</code> = ขั้นที่ 9 ไม่สำเร็จ หรือ <code>up -d</code> จากโฟลเดอร์อื่น (<code>./shared</code> นับจากโฟลเดอร์ของ <code>compose.yaml</code>)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\13-volume" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> แก้ไฟล์จาก Windows แล้วดูว่า container เห็นไหม</p>
+      <pre class="run">echo from-windows&gt;&gt; shared\note.txt</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>&gt;&gt;</code> = ต่อท้ายไฟล์ (CMD) · **ไม่เว้นวรรคก่อน <code>&gt;&gt;</code>** ไม่งั้น CMD เก็บช่องว่างท้ายข้อความด้วย · CMD เขียนตัวจบบรรทัดเป็น CRLF · เปลี่ยนอะไร: ไฟล์บน D: มี 2 บรรทัด</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Access is denied.</code> = ไฟล์ถูกล็อก ปิดโปรแกรมที่เปิดไฟล์อยู่แล้วลองใหม่</li><li>undo: ไม่ต้อง (ลบทั้งไฟล์ในขั้นที่ 26)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\13-volume" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นทั้งสองบรรทัด และเห็นตัวจบบรรทัดที่ต่างกัน <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec box cat -A /shared/note.txt</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>exec box คำสั่ง</code> = รันคำสั่งเดียวใน container แล้วกลับมา CMD ทันที (ไม่ต้องเข้า shell) · <code>cat -A</code> = แสดงอักขระที่มองไม่เห็น: <code>$</code> = ท้ายบรรทัด (LF), <code>^M</code> = CR · บรรทัดจาก Linux จบด้วย <code>$</code> บรรทัดจาก CMD จบด้วย <code>^M$</code> (CRLF บท 04) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (คาดการณ์บน Windows)</summary><pre><code>from-container$
+from-windows^M$</code></pre><p>(ใน cloud เขียนด้วย bash ได้ <code>from-windows$</code> ไม่มี <code>^M</code>)</p><p>📋 แปะ 2 บรรทัดนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>เห็นบรรทัดเดียว = ขั้นที่ 17 เขียนไปที่อื่น ดู <code>type shared\note.txt</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\13-volume" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดู event ของ <code>inotifyd</code> ว่าการแก้จาก Windows ถูกแจ้งไหม <span class="badge">📋</span></p>
+      <pre class="run">docker compose logs --tail 4 box</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--tail 4</code> = 4 บรรทัดสุดท้าย · ตัวอักษรหน้าบรรทัด <code>n</code> สร้าง, <code>c</code> แก้, <code>w</code> เขียนเสร็จ, <code>d</code> ลบ · <code>inotifyd</code> เฝ้าแค่ระดับโฟลเดอร์ (ไม่ลงไปใน <code>perf/</code>) · ถ้า 2 บรรทัดท้ายเป็น <code>c</code>/<code>w</code> ของ <code>/shared note.txt</code> = แจ้ง · ถ้าท้ายสุดยังเป็น <code>d /shared perf</code> (จากขั้นที่ 13) = การแก้จาก Windows <b>ไม่ถูกแจ้ง</b> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud ซึ่งแจ้ง เพราะไม่มี 9p)</summary><pre><code>box-1  | n	/shared	perf
+box-1  | d	/shared	perf
+box-1  | c	/shared	note.txt
+box-1  | w	/shared	note.txt</code></pre><p>บน Windows คาดว่า 2 บรรทัดท้ายเป็น <code>n /shared perf</code> และ <code>d /shared perf</code> (ไม่แจ้ง <b>ยังไม่ยืนยัน</b>)</p><p>📋 แปะ 4 บรรทัด</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มี event เลยแม้แต่ของขั้นที่ 8-9 = แปะ <code>docker compose logs box</code> ทั้งหมดกลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\13-volume" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า volume อยู่ในดิสก์ของ Docker ไม่ใช่บน D:</p>
+      <pre class="run">docker volume inspect lesson13_notes</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>inspect</code> = รายละเอียดเป็น JSON · <code>Mountpoint</code> = path <b>ใน VM ของ Docker Desktop</b> (ไม่ใช่ path บน Windows เปิดจาก File Explorer ไม่ได้) · <code>Labels</code> <code>com.docker.compose.project: lesson13</code> = compose เป็นเจ้าของ <code>down -v</code> จึงลบได้ถูกตัว · ดิสก์ของ Docker บนเครื่องคุณอยู่ที่ C: volume จึงกิน C: · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud ตัดบางส่วน)</summary><pre><code>[
+    {
+        "Driver": "local",
+        "Labels": {
+            "com.docker.compose.project": "lesson13",
+            "com.docker.compose.volume": "notes"
+        },
+        "Mountpoint": "/var/lib/docker/volumes/lesson13_notes/_data",
+        "Name": "lesson13_notes",
+        "Scope": "local"
+    }
+]</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>no such volume</code> = ชื่อผิด ดูขั้นที่ 6</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\13-volume" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> พิสูจน์ว่า <code>down</code> ไม่ลบ named volume</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> ลบ container + network (บท 11) แต่<b>ไม่มีบรรทัด Volume</b> · เปลี่ยนอะไร: container หาย ชั้นเขียนได้หาย volume และไฟล์บน D: อยู่</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code> Container lesson13-box-1 Removed
+ Network lesson13_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\13-volume" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นด้วยตาว่า volume ยังอยู่หลัง <code>down</code> <span class="badge">📋</span></p>
+      <pre class="run">docker volume ls --filter name=lesson13</pre>
+      <div class="explain"><b>อธิบาย:</b> เหมือนขั้นที่ 6 · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>DRIVER    VOLUME NAME
+local     lesson13_notes</code></pre><p>📋 "ผ่าน" ถ้ายังเห็น <code>lesson13_notes</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ว่าง = เผลอใช้ <code>down -v</code> ไปแล้ว ไปขั้นที่ 26 ได้เลย</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\13-volume" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> container ตัวใหม่ต่อเข้ากับ volume เดิม</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> ไม่มีบรรทัด <code>Volume ... Created</code> เพราะมีอยู่แล้ว · เปลี่ยนอะไร: container ใหม่ (hostname ใหม่)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code> Network lesson13_default Created
+ Container lesson13-box-1 Created
+ Container lesson13-box-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>แบบเดียวกับขั้นที่ 5</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\13-volume" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า <code>/data/note.txt</code> ข้ามมาถึง container ตัวใหม่ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec box cat /data/note.txt</pre>
+      <div class="explain"><b>อธิบาย:</b> ไฟล์นี้เขียนใน container ตัวก่อน (ขั้นที่ 8) · นี่คือเหตุผลที่ Hermes เก็บทุกอย่างใน <code>/opt/data</code> (docs <code>docker.md:14</code>): อัปเดต image ลบ container ได้ ข้อมูลไม่หาย · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>from-container</code></pre><p>📋 แปะบรรทัดนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>No such file or directory</code> = volume ถูกลบไปแล้ว (ใช้ <code>down -v</code> ในขั้นที่ 21)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\13-volume" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เก็บกวาดของ <code>lesson13</code> ทั้งหมด</p>
+      <pre class="run">docker compose down -v</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-v</code> = ลบ volume ที่ประกาศใน <code>compose.yaml</code> นี้ด้วย (<code>lesson13_notes</code> เท่านั้น ไม่แตะ volume อื่นในเครื่อง) · <b>ไม่ลบไฟล์บน D:</b> (bind mount ไม่ใช่ของ Docker) · **อย่าใช้ <code>down -v</code> กับ Hermes** ถ้าวันหลังย้ายไปใช้ named volume เพราะข้อมูลจะหายหมด · เปลี่ยนอะไร: container, network, volume หาย</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code> Container lesson13-box-1 Removed
+ Volume lesson13_notes Removed
+ Network lesson13_default Removed</code></pre><p>เช็กซ้ำได้ด้วย <code>docker volume ls --filter name=lesson13</code> ต้องว่าง</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>volume is in use</code> = ยังมี container อื่นใช้ (ไม่ควรเกิด) แปะ <code>docker ps -a --filter name=lesson13</code> กลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\13-volume" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เก็บกวาดฝั่ง bind mount ที่ Docker ไม่ลบให้</p>
+      <pre class="run">del shared\note.txt</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>del</code> = ลบไฟล์ (ไม่ลงถังขยะ) · เหลือแค่ <code>shared\.gitignore</code> ที่มากับ repo · เปลี่ยนอะไร: ไฟล์บน D: หาย · Git ไม่เห็นความต่าง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output · <code>git status</code> ต้อง clean</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Could Not Find</code> = ลบไปแล้ว ข้ามได้</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\13-volume" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เตรียมดูไฟล์ของ upstream และขั้นตอน GitHub</p>
+      <pre class="run">cd ..\..</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>..</code> = ถอยขึ้นหนึ่งชั้น สองครั้ง · เปลี่ยนอะไร: แค่ตำแหน่ง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>prompt ไม่ตรง = ใช้ <code>cd /d D:\hermes-learn\hermes-anatomy</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นด้วยตาว่า image ของ Hermes ประกาศ <code>/opt/data</code> เป็น volume <span class="badge">📋</span></p>
+      <pre class="run">findstr /n /c:"VOLUME" upstream\hermes-agent\Dockerfile</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>findstr</code> = หาข้อความในไฟล์ · <code>/n</code> = แสดงเลขบรรทัด · <code>/c:"..."</code> = หาทั้งวลี · ถ้าไม่ mount อะไรที่ <code>/opt/data</code> Docker จะสร้าง anonymous volume ให้ (หัวข้อ 1) บท 20 เราจะ bind mount <code>D:\hermes-learn\hermes-data</code> ไว้ตรงนี้ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>557:VOLUME [ "/opt/data" ]</code></pre><p>📋 แปะบรรทัดนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>FINDSTR: Cannot open</code> = submodule ว่าง รัน <code>git submodule update --init</code></li></ul></details>
+    </div>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> (ออกจาก <code>labs\13-volume</code> แล้วตามกล่อง 27) คำสั่งชุดนี้ผ่านบน Windows แล้วในบท 11-12 <b>ยังไม่ต้อง merge: เริ่มหลังแปะผลจริงจากกล่อง 1-28 และ Claude อัปเดต PR แล้วเท่านั้น</b></p>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เปิดเว็บบทเรียนแล้วดูบท 13 ก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> ที่ root ของ repo = project <code>hermes-anatomy</code> (ไม่ใช่ <code>lesson13</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/13-volume-bind.html</code> เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>port ชน:</b> <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li><b>undo:</b> <code>docker compose down</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดึง commit ที่ Claude แก้ตามผลจริงของคุณลงมา (ยังอยู่บน branch ของ PR)</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Updating ...
+Fast-forward</code></pre><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>There is no tracking information</code>:</b> รัน <code>gh pr checkout 33</code> อีกครั้ง</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็ก build ของ PR ก่อน merge</p>
+      <pre class="run">gh pr checks 33</pre>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติของ PR เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>fail</code>:</b> ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><b><code>pending</code>:</b> รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> merge บท 13 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 33 --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 13 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#33 (...)</code></pre><p>(ตัวอย่าง)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>not mergeable หรือ check ไม่ผ่าน:</b> หยุดแล้วบอก Claude</li><li><b>undo:</b> ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับ <code>main</code> หลัง merge</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> ออกจาก branch ของ PR เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 13 และ <code>labs\13-volume</code> หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ...</code>:</b> แปะ <code>git status</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดึง <code>main</code> ที่มีบท 13 ลงเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #33 เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Updating ...
+Fast-forward</code></pre><p>(ตัวอย่าง)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ... would be overwritten</code>:</b> แปะ <code>git status</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ submodule ตรงกับหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> หมุดของ hermes-agent ไม่เปลี่ยนในบทนี้ จึงไม่มี output เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>fatal: ...</code>:</b> แปะกลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็กว่า merge ลงเครื่องแล้ว</p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #33 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่เห็น #33:</b> ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ติด tag <code>lesson-13</code> ที่ <code>main</code> บน GitHub</p>
+      <pre class="run">gh release create lesson-13 --target main --title &quot;Lesson 13&quot; --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-13</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-13</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>tag already exists</code>:</b> ติดไปแล้ว ข้ามได้</li><li><b>undo:</b> <code>gh release delete lesson-13 --cleanup-tag</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ <code>/v/13/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag <code>lesson-13</code> จึงยังไม่มี <code>/v/13/</code> ต้องสั่ง workflow อีกรอบ เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>✓ Created workflow_dispatch event for pages.yml at main</code> (ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #32</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>HTTP 403</code>:</b> token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิดเว็บบทเรียนเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>error during connect</code>:</b> Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+
+
+    <h2 id="checklist">8. Checklist</h2>
+    <ul class="checklist" data-key="lesson-13">
+      <li data-id="volls"><code>docker volume ls --filter name=lesson13</code> เห็น <code>lesson13_notes</code> 📋</li>
+      <li data-id="fstype">mountinfo: <code>/data</code> = <code>ext4</code>, <code>/shared</code> = <code>9p</code> 📋</li>
+      <li data-id="chown"><code>ls -ln</code> หลัง <code>chown 10000:10000</code> 📋</li>
+      <li data-id="perf"><code>perf.sh</code>: เวลา <code>real</code> ของ <code>/data</code> กับ <code>/shared</code> 📋</li>
+      <li data-id="ro"><code>:ro</code> ขึ้น <code>Read-only file system</code></li>
+      <li data-id="both"><code>type shared\note.txt</code> เห็น <code>from-container</code> · <code>cat -A</code> เห็นสองบรรทัด 📋</li>
+      <li data-id="inotify"><code>logs --tail 4 box</code>: การแก้จาก Windows ถูกแจ้งไหม 📋</li>
+      <li data-id="persist">หลัง <code>down</code> + <code>up -d</code> ยังอ่าน <code>/data/note.txt</code> ได้ 📋</li>
+      <li data-id="clean"><code>down -v</code> + <code>del shared\note.txt</code> แล้วไม่เหลือของ <code>lesson13</code></li>
+      <li data-id="hermes">เจอ <code>557:VOLUME [ "/opt/data" ]</code> 📋</li>
+      <li data-id="quiz">ตอบ quiz ครบ</li>
+      <li data-id="merge">แปะผลจริง → Claude อัปเดต PR → merge PR #33, ติด tag <code>lesson-13</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">9. Quiz</h2>
+    <div class="quiz" data-answer="2">
+      <p class="q">1. บรรทัด <code>- notes:/data</code> กับ <code>- ./shared:/shared</code> ต่างกันยังไง</p>
+      <ol><li>เหมือนกัน แค่ชื่อต่าง</li><li><code>notes</code> เป็น bind mount ส่วน <code>./shared</code> เป็น named volume</li><li><code>notes</code> เป็น named volume ส่วน <code>./shared</code> (ขึ้นต้นด้วย <code>.</code>) เป็น bind mount ของโฟลเดอร์บน D:</li><li>ทั้งคู่หายเมื่อ <code>down</code></li></ol>
+      <p class="why">ซ้ายเป็นชื่อเฉย ๆ = named volume (ต้องประกาศใต้ <code>volumes:</code> ระดับบนสุด) ซ้ายเป็น path = bind mount</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">2. <code>docker compose down</code> (ไม่มี <code>-v</code>) แล้วไฟล์ใน named volume เป็นยังไง</p>
+      <ol><li>หายพร้อม container</li><li>ยังอยู่ ลบเมื่อ <code>down -v</code> หรือ <code>docker volume rm</code> เท่านั้น</li><li>ย้ายไปอยู่บน D:</li><li>กลายเป็น anonymous volume</li></ol>
+      <p class="why">กล่อง 21-24: หลัง <code>down</code> ยังเห็น <code>lesson13_notes</code> และ container ตัวใหม่อ่าน <code>/data/note.txt</code> ได้</p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">3. bind mount จาก D: ใน container บน Docker Desktop เป็นระบบไฟล์อะไร และ Hermes ทำอะไรกับมัน</p>
+      <ol><li><code>9p</code> (drvfs) Hermes อ่าน <code>/proc/self/mountinfo</code> เจอแล้วสร้าง <code>state.db</code> ใหม่ในโหมด <code>DELETE</code> แทน WAL</li><li><code>ext4</code> Hermes ไม่ทำอะไร</li><li><code>ntfs</code> Hermes ปฏิเสธไม่ยอมรัน</li><li><code>tmpfs</code> ข้อมูลหายตอน restart</li></ol>
+      <p class="why"><code>sqlite_support.py:212</code> <code>_CROSS_VM_FSTYPES</code> และ <code>:262-289</code> ใช้ mountinfo แบบเดียวกับกล่อง 10 (docs <code>docker.md:387-394</code>)</p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">4. ลืมใส่ <code>volumes:</code> ให้ Hermes แล้วรัน ข้อมูลใน <code>/opt/data</code> ไปอยู่ไหน</p>
+      <ol><li>หายทันทีที่เขียน</li><li>ไปอยู่ที่ <code>D:\hermes-learn\hermes-data</code> อัตโนมัติ</li><li>อยู่ใน <code>C:\Users\...\.hermes</code></li><li>anonymous volume ชื่อเลขยาว ในดิสก์ของ Docker เพราะ <code>Dockerfile:557</code> <code>VOLUME [ "/opt/data" ]</code></li></ol>
+      <p class="why">ผลทดสอบใน cloud (หัวข้อ 3 ขั้นสุดท้าย): <code>docker volume ls</code> เห็น volume ชื่อเลข 64 ตัว ต่ออยู่ที่ <code>/opt/data</code></p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">5. ทำไมโปรเจกต์นี้เลือก bind mount <code>D:\hermes-learn\hermes-data</code> แทน named volume</p>
+      <ol><li>เพราะเร็วกว่า named volume</li><li>เปิดไฟล์จริงดูได้จาก Windows และไม่กิน C: แลกกับความเร็วและเรื่องสิทธิ์ไฟล์</li><li>เพราะ Docker Desktop ไม่รองรับ named volume</li><li>เพราะ <code>down -v</code> ลบ bind mount ไม่ได้ จึงปลอดภัยกว่าทุกกรณี</li></ol>
+      <p class="why">ใช้ไฟล์จริงใน <code>hermes-data</code> เป็นสื่อสอนรูปแบบข้อมูล ส่วน WAL บน 9p Hermes เลี่ยงให้เอง</p>
+    </div>
+
+    <h2 id="open">10. คำถามค้าง</h2>
+    <ul>
+      <li>รอผลจริงจาก Windows: ชนิดระบบไฟล์ของ <code>/shared</code> (คาดว่า <code>9p</code>, <code>aname=drvfs</code>), ผล <code>chown</code> บน 9p, เวลา <code>perf.sh</code>, inotify ของการแก้จาก Windows, <code>cat -A</code> (คาดว่า <code>^M$</code>)</li>
+      <li>ระบบไฟล์ของ <code>D:\hermes-learn</code> เอง (NTFS หรืออื่น) ยังไม่ยืนยัน ไม่กระทบบทนี้ · Docker Desktop 4.55 จะถามสิทธิ์แชร์ D: ตอน <code>up -d</code> ครั้งแรกไหม ยังไม่ยืนยัน</li>
+      <li>สำหรับบท 20-21: bind mount <code>D:\hermes-learn\hermes-data:/opt/data</code> แล้วเช็ก fstype ของ <code>/opt/data</code>, log คำเตือน WAL ตอนบูตแรก และผลของ <code>chown</code> ใน <code>stage2-hook.sh</code> บน 9p</li>
+    </ul>
+  </main>
+  <footer>บท 13 · อ้างอิงโค้ด <span data-upstream-label></span></footer>
+</body>
+</html>
