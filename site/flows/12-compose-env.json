@@ -1,0 +1,128 @@
+{
+  "title": "env 3 ที่: CMD / .env → compose → container → Hermes อ่าน /opt/data/.env",
+  "intro": "payload ทั้งหมดเป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, วันที่ 2026-12-04) ขั้นสุดท้ายทดสอบกับ image nousresearch/hermes-agent:v0.23.6 · ค่าทั้งหมดเป็นค่าปลอม · ยังไม่ได้ทดสอบบน Windows",
+  "nodes": [
+    {
+      "id": "shell",
+      "label": "CMD: set GREETING=...",
+      "zone": "host"
+    },
+    {
+      "id": "dotenv",
+      "label": "labs\\12-env\\.env",
+      "zone": "host"
+    },
+    {
+      "id": "file",
+      "label": "compose.yaml + app.env",
+      "zone": "host"
+    },
+    {
+      "id": "compose",
+      "label": "docker compose (แทนค่า)",
+      "zone": "host"
+    },
+    {
+      "id": "engine",
+      "label": "Docker Engine (Config.Env)",
+      "zone": "vm"
+    },
+    {
+      "id": "c",
+      "label": "lesson12-show-1",
+      "zone": "container"
+    },
+    {
+      "id": "hermes",
+      "label": "Hermes: load_hermes_dotenv()",
+      "zone": "container"
+    },
+    {
+      "id": "data",
+      "label": "/opt/data/.env",
+      "zone": "volume"
+    }
+  ],
+  "steps": [
+    {
+      "from": "dotenv",
+      "to": "compose",
+      "label": "① compose อ่าน .env ของโฟลเดอร์",
+      "explain": "ทุกคำสั่ง <code>docker compose</code> อ่าน <code>.env</code> ข้าง <code>compose.yaml</code> เพื่อใช้แทน <code>${...}</code> ถ้าไม่มีไฟล์และไม่มีตัวแปรใน CMD <code>${FAKE_API_KEY:?...}</code> จะหยุดทันที (กล่อง 6)",
+      "payload": {
+        "title": "ไม่มี .env → แล้วมี .env (ผลจริงจาก cloud)",
+        "body": "$ docker compose config        # ยังไม่มี .env\nerror while interpolating services.show.environment.FAKE_API_KEY: required variable FAKE_API_KEY is missing a value: FAKE_API_KEY is missing - run copy .env.example .env\n\n$ cat .env                     # หลัง copy .env.example .env\nALPINE_TAG=3.24.4\nGREETING=hello-from-dotenv\nFAKE_API_KEY=xxx-not-a-real-key"
+      }
+    },
+    {
+      "from": "file",
+      "to": "compose",
+      "label": "แทนค่า + รวม env_file เข้า environment",
+      "explain": "<code>${ALPINE_TAG:-3.24.4}</code> → <code>3.24.4</code> · <code>${GREETING:-hello-from-default}</code> → ค่าจาก <code>.env</code> · <code>app.env</code> ถูกรวมเข้า <code>environment:</code> แต่ <code>COLOR: blue</code> ในไฟล์ชนะ <code>COLOR=red</code> ของ <code>app.env</code> ดูผลได้ด้วย <code>docker compose config</code> (กล่อง 8)",
+      "payload": {
+        "title": "docker compose config (ผลจริงจาก cloud ตัด command)",
+        "body": "name: lesson12\nservices:\n  show:\n    environment:\n      APP_MODE: lesson\n      COLOR: blue\n      FAKE_API_KEY: xxx-not-a-real-key\n      GREETING: hello-from-dotenv\n    image: alpine:3.24.4\n    networks:\n      default: null\nnetworks:\n  default:\n    name: lesson12_default"
+      }
+    },
+    {
+      "from": "compose",
+      "to": "engine",
+      "label": "up -d: ฝัง env ลง container",
+      "explain": "compose ส่งเฉพาะค่าใน <code>environment:</code> (หลังรวม <code>env_file:</code>) ไปให้ engine เก็บเป็น <code>Config.Env</code> ของ container <b>ไม่มี <code>ALPINE_TAG</code></b> เพราะมันถูกใช้แทนค่าใน <code>image:</code> เท่านั้น",
+      "payload": {
+        "title": "docker inspect lesson12-show-1 --format \"{{json .Config.Env}}\" (ผลจริงจาก cloud)",
+        "body": "[\"COLOR=blue\",\n \"APP_MODE=lesson\",\n \"FAKE_API_KEY=xxx-not-a-real-key\",\n \"GREETING=hello-from-dotenv\",\n \"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\"]\n\n# ลำดับไม่ตายตัว (รันแต่ละครั้งสลับได้) · PATH มาจาก ENV ใน image alpine เอง"
+      }
+    },
+    {
+      "from": "engine",
+      "to": "c",
+      "label": "โปรแกรมใน container อ่าน env",
+      "explain": "สคริปต์ <code>sh</code> ใน container อ่าน env ด้วย <code>$GREETING</code> (ในไฟล์เขียน <code>$$</code> เพื่อไม่ให้ compose แทนค่าเอง) แล้วพิมพ์ออกมา (กล่อง 10)",
+      "payload": {
+        "title": "docker compose logs show (ผลจริงจาก cloud)",
+        "body": "show-1  | --- env in container ---\nshow-1  | APP_MODE=lesson\nshow-1  | COLOR=blue\nshow-1  | FAKE_API_KEY=xxx-not-a-real-key\nshow-1  | GREETING=hello-from-dotenv\nshow-1  | ALPINE_TAG in container? no"
+      }
+    },
+    {
+      "from": "shell",
+      "to": "c",
+      "label": "set GREETING=... แล้ว restart: ไม่เปลี่ยน",
+      "explain": "ตัวแปรใน CMD ชนะ <code>.env</code> แต่ <code>restart</code> ใช้ container ตัวเดิมที่ env ฝังไว้แล้ว จึงยังเป็นค่าเดิม (กล่อง 11-14) docs ของ Hermes: \"a container's environment cannot change on restart\" (<code>docker.md:300</code>)",
+      "payload": {
+        "title": "restart แล้ว logs | grep GREETING (ผลจริงจาก cloud ใช้ bash · CMD ใช้ set / findstr)",
+        "body": "$ export GREETING=hello-from-cmd     # CMD: set GREETING=hello-from-cmd\n$ docker compose restart show\n Container lesson12-show-1 Restarting\n Container lesson12-show-1 Started\n$ docker compose logs show | grep GREETING\nshow-1  | GREETING=hello-from-dotenv\nshow-1  | GREETING=hello-from-dotenv"
+      }
+    },
+    {
+      "from": "compose",
+      "to": "c",
+      "label": "up -d: recreate ได้ค่าใหม่",
+      "explain": "<code>up -d</code> แทนค่าใหม่ (CMD &gt; <code>.env</code>) → ค่าตั้งเปลี่ยน → ลบตัวเก่าสร้างใหม่ (กล่อง 15-16) ลบตัวแปรใน CMD แล้ว <code>up -d</code> อีกครั้งก็จะกลับไปเป็นค่าใน <code>.env</code>",
+      "payload": {
+        "title": "up -d แล้ว logs | grep GREETING (ผลจริงจาก cloud ใช้ bash · CMD ใช้ findstr)",
+        "body": "$ docker compose up -d\n Container lesson12-show-1 Recreate\n Container lesson12-show-1 Recreated\n Container lesson12-show-1 Starting\n Container lesson12-show-1 Started\n$ docker compose logs show | grep GREETING\nshow-1  | GREETING=hello-from-cmd"
+      }
+    },
+    {
+      "from": "engine",
+      "to": "hermes",
+      "label": "Hermes: HERMES_HOME=/opt/data",
+      "explain": "image ของ Hermes ฝัง <code>ENV HERMES_HOME=/opt/data</code> ไว้ (ชั้นล่างสุดของ env ใน container) <code>get_process_hermes_home()</code> อ่านค่านี้เพื่อรู้ว่าบ้านของ Hermes อยู่ไหน",
+      "payload": {
+        "title": "upstream a6d60eda",
+        "body": "Dockerfile:503\n  ENV HERMES_HOME=/opt/data\n\nhermes_constants.py:257-266  get_process_hermes_home()\n  val = os.environ.get(\"HERMES_HOME\", \"\").strip()\n  return _expand_hermes_home(val) if val else _get_platform_default_hermes_home()\n\nhermes_cli/main.py:550\n  load_hermes_dotenv(project_env=PROJECT_ROOT / \".env\")"
+      }
+    },
+    {
+      "from": "data",
+      "to": "hermes",
+      "label": "③ Hermes อ่าน /opt/data/.env ทับ env เดิม",
+      "explain": "<code>load_hermes_dotenv()</code> ประกอบ <code>user_env = home_path / \".env\"</code> แล้วโหลดด้วย <code>override=True</code> ค่าในไฟล์จึง<b>ชนะ</b>ค่าที่ compose ส่งมาทาง <code>environment:</code> (docs <code>docker.md:553</code> เขียนกลับกัน ถือโค้ดเป็นหลัก) ทดสอบจริงด้วย image v0.23.6",
+      "payload": {
+        "title": "ทดสอบใน cloud: -e กับ /opt/data/.env ค่าต่างกัน",
+        "body": "# /opt/data/.env มี  OPENROUTER_API_KEY=xxx-from-dotenv-file\n# docker run -e OPENROUTER_API_KEY=xxx-from-compose-environment -e GREETING=only-in-env ...\nHERMES_HOME = /opt/data\nbefore load_hermes_dotenv: xxx-from-compose-environment\nloaded: ['/opt/data/.env']\nafter  load_hermes_dotenv: xxx-from-dotenv-file\nGREETING: only-in-env\n\n# hermes_cli/env_loader.py:1041  user_env = home_path / \".env\"\n# hermes_cli/env_loader.py:1063  _load_user_dotenv(user_env, load_pass=load_pass)\n# hermes_cli/env_loader.py:966   def _load_user_dotenv(..., override: bool = True)\n# docker/stage2-hook.sh:456      the .env value wins at runtime (loaded with override=True)"
+      }
+    }
+  ]
+}
