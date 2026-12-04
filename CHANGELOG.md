@@ -12,7 +12,8 @@ issue #32 · PR #33
 - data-flow `site/flows/13-volume-bind.json` ผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1, bind mount เป็น ext4) รวมทดสอบ anonymous volume จาก `VOLUME [ "/opt/data" ]`
 - อ้างอิง upstream: `Dockerfile:503`, `:557`, `docker/main-wrapper.sh:65`, `docker-compose.windows.yml:17-18`, `:30-31`, `docker-compose.yml:36-37`, `docker/stage2-hook.sh:175-252`, `:219-220`, `:228-232`, `:244-245`, `sqlite_support.py:205-212`, `:262-282`, `:285-289`, `hermes_cli/config.py:173-178`, docs `docker.md:14`, `:367-383`, `:387`, `:394`, `:519`, `:678`
 - ตาราง data shape (lesson13_notes, /data/note.txt, ./shared, /shared/note.txt, ./perf.sh, Mounts[], mountinfo, HERMES_HOME, VOLUME), quiz 5 ข้อ · `lessons.json`: บท 13 เป็น done
-- ทุกกล่องของบท 13 ยังไม่ได้ทดสอบบน Windows (รอผล: fstype, chown บน 9p, เวลา perf, inotify, CRLF)
+- ทุกกล่องของบท 13 ยังไม่ได้ทดสอบบน Windows (รอผล: fstype, chown บน 9p, เวลา perf, inotify, CRLF) ตอน merge
+- ผลจริงจาก Windows (หลัง merge, PR ติดตาม): ผู้เรียนรันครบ 28 กล่องและรายงานว่าผ่านทั้งหมด จึงเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 13 ออก ค่าละเอียดของกล่อง 10, 12, 13, 18, 19 ยังไม่ได้แปะ · snapshot `/v/13/` เป็นเวอร์ชันก่อนแก้ป้าย
 
 ## lesson-12: environment และ .env ของ compose (2026-12-04)
 

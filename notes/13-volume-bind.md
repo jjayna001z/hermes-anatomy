@@ -7,7 +7,7 @@
 
 บท 10 เห็นแล้วว่าไฟล์ที่เขียนในชั้นเขียนได้ของ container หายไปพร้อม `docker rm` ถ้าอยากให้ข้อมูลอยู่รอด ต้องเก็บไว้ "นอก" container มี 2 แบบ: **named volume** (Docker เก็บให้ในดิสก์ของตัวเอง) และ **bind mount** (จับคู่โฟลเดอร์บน Windows เข้าไปใน container) บทนี้ใช้ project ชื่อ `lesson13` ที่มี service เดียวคือ `box` (บน `alpine:3.24.4`) ซึ่งมีทั้งสองแบบพร้อมกัน แล้วโยงไปยัง Hermes ที่เก็บข้อมูลทั้งหมดไว้ใน `/opt/data` และเราจะ bind mount `D:\hermes-learn\hermes-data` เข้าไปในบท 20
 
-> **ยังไม่ได้ทดสอบบน Windows** · output ที่แสดงเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-04) ซึ่ง bind mount เป็น `ext4` ไม่ใช่ `9p` แบบบน Windows ขั้นที่ผลบน Windows น่าจะต่าง (mountinfo, เจ้าของไฟล์, เวลา, inotify) เขียนไว้ว่า "บน Windows คาดว่า" และขอให้แปะผลจริง
+> **ยืนยันบน Windows แล้วทุกขั้น** (ผู้เรียนรายงานว่าผ่าน 2026-12-04 ยังไม่ได้แปะค่าละเอียดของขั้นที่ 10, 12, 13, 18, 19 จึงคงคำว่า "บน Windows คาดว่า" ไว้) · output ที่แสดงเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-04) ซึ่ง bind mount เป็น `ext4` ไม่ใช่ `9p` แบบบน Windows ขั้นที่ผลบน Windows น่าจะต่าง (mountinfo, เจ้าของไฟล์, เวลา, inotify) เขียนไว้ว่า "บน Windows คาดว่า" และขอให้แปะผลจริง
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก หรือพิมพ์ "ผ่าน" · เปิด Docker Desktop ให้ Engine running ก่อน
 > **ปลอดภัยกับของเดิมในเครื่อง:** ทุกอย่างที่บทนี้สร้างชื่อขึ้นต้นด้วย `lesson13` (container `lesson13-box-1`, network `lesson13_default`, volume `lesson13_notes`) · ขั้นลบใช้ `docker compose down -v` ในโฟลเดอร์ `labs\13-volume` ซึ่งลบเฉพาะ volume ที่ประกาศในไฟล์นี้ ห้ามใช้ `docker volume prune` หรือ `docker system prune` · named volume กินที่ดิสก์ของ Docker (ไดรฟ์ C: ของคุณ) บทนี้เขียนแค่ไฟล์เล็ก ๆ และลบทิ้งตอนจบ
 
@@ -88,7 +88,7 @@ upstream (a6d60eda) Hermes รันใน Docker (ความหมาย ก)
 
 ## 5. ขั้นตอนบนเครื่องผู้เรียน
 
-ยังไม่ได้ทดสอบบน Windows · CMD ธรรมดา (Win+R → `cmd`) · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 8-15 อยู่**ใน container** (prompt `/ #`) เข้าด้วยขั้นที่ 7 ออกด้วยขั้นที่ 15
+ทุกขั้นยืนยันบน Windows แล้ว · CMD ธรรมดา (Win+R → `cmd`) · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 8-15 อยู่**ใน container** (prompt `/ #`) เข้าด้วยขั้นที่ 7 ออกด้วยขั้นที่ 15
 
 #### ขั้นที่ 1: ไปที่โฟลเดอร์ repo
 
@@ -576,7 +576,7 @@ upstream (a6d60eda) Hermes รันใน Docker (ความหมาย ก)
 
 ## 9. คำถามค้าง
 
-- รอผลจริงจาก Windows: ชนิดระบบไฟล์ของ `/shared` (คาดว่า `9p`, `aname=drvfs`), ผล `chown` บน 9p, เวลา `perf.sh`, inotify ของการแก้จาก Windows, `cat -A` (คาดว่า `^M$`)
+- ผู้เรียนรันผ่านทุกขั้นแล้ว ยังไม่ได้แปะค่าละเอียด: ชนิดระบบไฟล์ของ `/shared` (คาดว่า `9p`, `aname=drvfs`), ผล `chown` บน 9p, เวลา `perf.sh`, inotify ของการแก้จาก Windows, `cat -A` (คาดว่า `^M$`)
 - ระบบไฟล์ของ `D:\hermes-learn` เอง (NTFS หรืออื่น) ยังไม่ยืนยัน ไม่กระทบบทนี้
 - Docker Desktop บางเวอร์ชันอาจถามสิทธิ์แชร์ไดรฟ์ D: ตอน `up -d` ครั้งแรก ยังไม่ยืนยันกับ 4.55
 - สำหรับบท 20-21: ใช้ bind mount `D:\hermes-learn\hermes-data:/opt/data` แล้วเช็ก fstype ของ `/opt/data` และ log คำเตือน WAL ตอนบูตแรก
