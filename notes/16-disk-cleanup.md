@@ -7,7 +7,7 @@
 
 ทุกอย่างที่ Docker เก็บ (image, container, volume, build cache (ของที่เก็บไว้ให้ build ครั้งต่อไปเร็วขึ้น)) อยู่ในไฟล์ดิสก์เสมือน `docker_data.vhdx` บน C: บทนี้สอนให้ **ดูก่อน** ว่าอะไรกินที่เท่าไรด้วย `docker system df` แล้ว **ลบเฉพาะของที่เราสร้างเอง** โดยระบุชื่อ, label (ป้ายที่ติดไว้กับของใน Docker) หรือ filter (ตัวกรอง) ให้ชัด บทนี้ใช้ project `lesson16` ที่ build image เล็ก ๆ (`lesson16-fat`) แล้วเขียนไฟล์ลงชั้นเขียนได้ของ container 30 MB และลง volume 20 MB เพื่อให้เห็นตัวเลขขยับจริง
 
-> **ยังไม่ได้ทดสอบบน Windows** ทุกขั้น · output ที่แสดงเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, containerd image store, 2026-12-04) ตัวเลขบนเครื่องคุณจะรวมของเดิมทั้งหมดในเครื่อง จึงไม่ตรงกับ cloud ขั้นที่ผลบน Windows น่าจะต่างเขียนไว้ว่า "บน Windows คาดว่า"
+> **ยืนยันบน Windows แล้วทุกขั้น** (ผู้เรียนรายงานว่าผ่าน 2026-12-04 ยังไม่ได้แปะค่าละเอียด จึงคงคำว่า "บน Windows คาดว่า" ไว้) · output ที่แสดงเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, containerd image store, 2026-12-04) ตัวเลขบนเครื่องคุณจะรวมของเดิมทั้งหมดในเครื่อง จึงไม่ตรงกับ cloud ขั้นที่ผลบน Windows น่าจะต่างเขียนไว้ว่า "บน Windows คาดว่า"
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก **แปะผลของทุก 📋 รวมในข้อความเดียว** หรือพิมพ์ "ผ่าน" · เปิด Docker Desktop ให้ Engine running ก่อน
 > **ปลอดภัยกับของเดิมในเครื่อง:** บทนี้**ลบเฉพาะของที่ชื่อขึ้นต้นด้วย `lesson16`** (image `lesson16-fat` และ `lesson16-copy:lab`, container `lesson16-fat-1`, volume `lesson16_data`, network `lesson16_default`) ด้วยชื่อหรือ `docker compose down` ในโฟลเดอร์ `labs\16-disk` เท่านั้น · ขั้นที่ 5-9 เป็นการ**ดูอย่างเดียว** ไม่ลบอะไร · **ห้ามรันคำสั่ง `prune` ทุกตัวในบทนี้** (หัวข้อ 2 อธิบายอย่างเดียว) เพราะเครื่องคุณมีของโปรเจกต์อื่น (grafana, home-assistant, postgres, hermes-claude, container `hermes` ที่หยุดอยู่ ฯลฯ) ที่ prune จะกวาดไปด้วย · ไม่ดาวน์โหลด image ของ Hermes
 
@@ -112,7 +112,7 @@ upstream (a6d60eda) Hermes รันใน Docker (ความหมาย ก)
 
 ## 6. ขั้นตอนบนเครื่องผู้เรียน
 
-ทุกขั้นยังไม่ได้ทดสอบบน Windows · CMD ธรรมดา (Win+R → `cmd`) · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 4-32 เริ่มที่ `D:\hermes-learn\hermes-anatomy\labs\16-disk` · **ขั้นที่ 5-9 ดูอย่างเดียว** (ตัวเลขเป็นของเครื่องคุณทั้งเครื่อง แปะได้ ไม่มีความลับ แต่ถ้ามีชื่อที่ไม่อยากเปิดเผย ลบออกก่อนแปะได้)
+ทุกขั้นยืนยันบน Windows แล้ว · CMD ธรรมดา (Win+R → `cmd`) · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 4-32 เริ่มที่ `D:\hermes-learn\hermes-anatomy\labs\16-disk` · **ขั้นที่ 5-9 ดูอย่างเดียว** (ตัวเลขเป็นของเครื่องคุณทั้งเครื่อง แปะได้ ไม่มีความลับ แต่ถ้ามีชื่อที่ไม่อยากเปิดเผย ลบออกก่อนแปะได้)
 
 #### ขั้นที่ 1: ไปที่โฟลเดอร์ repo
 
@@ -684,6 +684,6 @@ upstream (a6d60eda) Hermes รันใน Docker (ความหมาย ก)
 
 ## 10. คำถามค้าง
 
-- ผลบน Windows ของ: Docker Desktop ใช้ containerd image store ไหม (ถ้าไม่ใช่ ขั้นที่ 19 อาจเห็น `<none>` ค้าง), ขนาด `docker_data.vhdx` หลังลบ, ค่า `builder.gc` ใน Docker Engine settings, `--dry-run` มีใน Compose ของ Docker Desktop 4.55
+- ผู้เรียนรันผ่านทุกขั้นแล้ว ยังไม่ได้แปะค่าละเอียดของ: Docker Desktop ใช้ containerd image store ไหม (ถ้าไม่ใช่ ขั้นที่ 19 อาจเห็น `<none>` ค้าง), ขนาด `docker_data.vhdx` หลังลบ, ค่า `builder.gc` ใน Docker Engine settings, `--dry-run` มีใน Compose ของ Docker Desktop 4.55
 - การบีบ `docker_data.vhdx` ให้เล็กลงบน Windows (ต้องปิด Docker และ `wsl --shutdown`) ยังไม่สอน ถ้าดิสก์ C: ใกล้เต็มจะทำเป็นบทเสริม
 - บท 26: ลบ image Hermes เวอร์ชันเก่าหลังอัปเดตด้วยชื่อ/digest ที่ระบุ
