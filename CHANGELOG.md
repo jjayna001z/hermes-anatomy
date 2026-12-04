@@ -8,11 +8,11 @@ issue #24 · PR #25
 
 - บทแรกของ Phase 1 · หน้า `site/lessons/10-image-container.html` และ `notes/10-image-container.md` 15 กล่อง: `docker images`, `docker pull alpine:3.24.4`, `docker image history`, `docker ps -a`, `docker run --name lesson10-a ... touch`, `docker ps -a -s`, `docker diff`, `docker run --rm ... ls`, `docker run -it --rm ... sh` + [Container] `hostname` / `cat /etc/alpine-release` / `exit`, `docker image rm` (ตั้งใจให้ `conflict`), `docker rm`, `docker images`
 - ใช้ `alpine:3.24.4` (ดาวน์โหลด ~4 MB) เพื่อไม่เปลือง C: · layer แรกใช้ร่วมกับ `node:22-alpine` (`sha256:75f1d965...`) จึงขึ้น `Already exists`
-- ตารางเทียบ image / container, tag กับ digest (ทำไม image ของบท 09 เป็น `node@sha256:1314...`)
+- ตารางเทียบ image / container, tag กับ digest (ID ของ image = 12 ตัวแรกของ digest ที่ compose บท 09 ล็อก)
 - data-flow `site/flows/10-image-container.json` จาก pull → image (layer, `Config.Cmd`) → container (ชั้นเขียนได้, `Exited (0)`, `docker diff`) → container ใหม่ไม่เห็นไฟล์ → `rm` → เหตุผลที่ Hermes เก็บข้อมูลที่ `/opt/data` · ผลจริงจาก cloud (Docker Engine 29.9.3, containerd image store)
 - อ้างอิง upstream: `docker-compose.windows.yml:14`, `:25` (image เดียว สอง container), `:15`, `:26`, docs `docker.md:14` (stateless), `:22` (pin ด้วย digest), `Dockerfile:47`, `:579-582`, `:591-592`, `terminal_backends/docker.py` `_image_available_locally()` `:996-1008`, `_run_command()` `:1018-1033`, `_docker_run()` `:1039`, `reap_orphan_containers()` `:187-192`, `:214`
 - ตาราง data shape (IMAGE, ID, DISK USAGE / CONTENT SIZE, EXTRA `U`, Digest, RootFS.Layers, Config.Cmd, NAMES, STATUS, SIZE, diff, hostname), quiz 4 ข้อ · `lessons.json`: บท 10 เป็น done (shell cmd + container)
-- ทุกกล่องใน Hands-on ยังไม่ได้ทดสอบบน Windows
+- ผลจริงจาก Windows: `docker images` หัวตารางแบบใหม่เหมือน cloud + บรรทัด `i Info → U In Use`, `node:22-alpine` แถวเดียว ID `1314fb30ec37` (= digest ที่ compose ล็อก, cloud เป็น `node@sha256:...`), `docker pull alpine:3.24.4` Digest ตรงกับ cloud แต่ไม่แสดง `Already exists`, `docker ps -a -s` รูปแบบตรงกัน · เพิ่มคำอธิบาย `Exited (137)` และเปลี่ยน quiz ข้อ 3 เป็นเรื่อง ID = digest · กล่อง 5-15 ยังไม่ได้ทดสอบบน Windows
 
 ## lesson-09: รันเว็บบทเรียนผ่าน Docker และ workflow PR ท้ายบท (2026-12-03)
 

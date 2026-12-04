@@ -7,7 +7,7 @@
 บทแรกของ Phase 1: แยก **image** (แม่พิมพ์อ่านอย่างเดียว ประกอบจากชั้น ๆ เรียกว่า layer) กับ **container** (ของที่รันจาก image บวกชั้นเขียนได้ของตัวเอง) ให้ออก
 ลองกับ `alpine:3.24.4` (Linux จิ๋ว ดาวน์โหลดราว 4 MB) จะได้ไม่เปลือง C: แล้วโยงกลับไปที่ Hermes: image ของ Hermes เป็น stateless ข้อมูลจริงอยู่ใน `/opt/data` ซึ่งบท 20 จะ bind mount ออกมาที่ `D:\hermes-learn\hermes-data`
 
-> **ยังไม่ได้ทดสอบบน Windows** ทุกขั้น · output เป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3 บน Linux, containerd image store, วันที่ 2026-12-04) ยกเว้นที่เขียนว่าตัวอย่าง · ID และเวลาของ container บนเครื่องคุณจะไม่ตรงกับนี้ (สุ่มใหม่ทุกครั้ง)
+> **ยืนยันบน Windows แล้ว:** ขั้นที่ 1, 2, 4 (ผู้เรียนแปะผลจริง 2026-12-04) ขั้นอื่น**ยังไม่ได้ทดสอบบน Windows** · output เป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3 บน Linux, containerd image store, วันที่ 2026-12-04) ยกเว้นที่เขียนว่าตัวอย่าง · ID และเวลาของ container บนเครื่องคุณจะไม่ตรงกับนี้ (สุ่มใหม่ทุกครั้ง)
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก หรือพิมพ์ "ผ่าน" · ต้องเปิด Docker Desktop ก่อน (ไอคอนวาฬที่ taskbar ขึ้น Engine running)
 
 ## 1. ภาพรวม
@@ -21,8 +21,8 @@
 | ลบ | `docker image rm` (ลบไม่ได้ถ้ายังมี container ใช้อยู่) | `docker rm` (ไฟล์ที่ container เขียนหายไปด้วย) |
 | เทียบ | ไฟล์ติดตั้งโปรแกรม / แม่พิมพ์ขนม | โปรแกรมที่เปิดอยู่ / ขนมแต่ละชิ้น |
 
-1. **tag กับ digest:** `alpine:3.24.4` = ป้ายชื่อ ย้ายไปชี้ของใหม่ได้ (เช่น `latest`) · `sha256:f59abe...` = ลายนิ้วมือของเนื้อหา เปลี่ยนไม่ได้ · compose ของบท 09 ใช้ `node:22-alpine@sha256:1314...` เมื่อมี digest Docker ไม่สนใจ tag image จึงแสดงเป็น `node@sha256:1314...` (ผลจริงจาก cloud)
-2. **layer ใช้ร่วมกันได้:** `node:22-alpine` = layer ของ alpine 3.24.4 (`sha256:75f1d965...`) + อีก 3 layer ตอน pull alpine จึงขึ้น `Already exists` (ผลจริงจาก cloud) ดิสก์ไม่เสียซ้ำ
+1. **tag กับ digest:** `alpine:3.24.4` = ป้ายชื่อ ย้ายไปชี้ของใหม่ได้ (เช่น `latest`) · `sha256:f59abe...` = ลายนิ้วมือของเนื้อหา เปลี่ยนไม่ได้ · compose ของบท 09 ล็อก `node:22-alpine@sha256:1314...` · ใน cloud ที่ pull ด้วย digest อย่างเดียว image แสดงเป็น `node@sha256:1314...` (ไม่มี tag) · บนเครื่องผู้เรียนแสดงเป็น `node:22-alpine` แถวเดียว ID `1314fb30ec37` = 12 ตัวแรกของ digest ที่ล็อก แปลว่าเป็น image ตัวเดียวกันเป๊ะ (ผลจริงจาก Windows)
+2. **layer ใช้ร่วมกันได้:** `node:22-alpine` = layer ของ alpine 3.24.4 (`sha256:75f1d965...`) + อีก 3 layer ตอน pull alpine จึงไม่ต้องดาวน์โหลด layer นั้นซ้ำ (cloud ขึ้น `Already exists` ส่วน Windows ไม่แสดงบรรทัดของ layer นั้นเลย) ดิสก์ไม่เสียซ้ำ
 3. **container มีชั้นเขียนได้ของตัวเอง:** `touch /hello-from-a.txt` ใน `lesson10-a` → `docker diff` เห็น `A /hello-from-a.txt` · container ใหม่จาก image เดียวกันไม่เห็นไฟล์นี้ · `docker rm` แล้วไฟล์หายไปด้วย
 4. **container จบเมื่อคำสั่งหลักจบ:** `touch` เสร็จใน 0.1 วินาที STATUS จึงเป็น `Exited (0)` (เลข 0 = สำเร็จ) container ยังอยู่จนกว่าจะ `docker rm` ยกเว้นใส่ `--rm`
 5. **ทำไมเรื่องนี้สำคัญกับ Hermes:** ถ้าเก็บ config/session ไว้ในชั้นเขียนได้ของ container พอลบ container (เช่นตอนอัปเดต image) ข้อมูลหายหมด Hermes จึงเก็บทุกอย่างที่ `/opt/data` และ docs บอกว่า image เป็น stateless (`docker.md:14`) บท 13 และ 20 จะ mount `/opt/data` ออกมาที่ D:
@@ -58,9 +58,9 @@ upstream (a6d60eda):
 
 ## 4. ขั้นตอนบนเครื่องผู้เรียน
 
-**ยังไม่ได้ทดสอบบน Windows** ทุกขั้น · CMD ธรรมดา (Win+R → `cmd`) · คำสั่ง docker รันที่โฟลเดอร์ไหนก็ได้ (ไม่ได้ใช้ไฟล์ในโฟลเดอร์) · เปิด Docker Desktop ให้ Engine running ก่อน
+ขั้นที่ 1, 2, 4 ยืนยันบน Windows แล้ว ขั้นอื่น**ยังไม่ได้ทดสอบบน Windows** · CMD ธรรมดา (Win+R → `cmd`) · คำสั่ง docker รันที่โฟลเดอร์ไหนก็ได้ (ไม่ได้ใช้ไฟล์ในโฟลเดอร์) · เปิด Docker Desktop ให้ Engine running ก่อน
 
-#### ขั้นที่ 1: ดู image ที่มีในเครื่อง 📋
+#### ขั้นที่ 1: ดู image ที่มีในเครื่อง 📋 (ยืนยันบน Windows แล้ว)
 
 1. **ทำไปเพื่ออะไร:** เห็นว่าเครื่องเก็บ image อะไรไว้แล้วบ้าง (จากบท 07 และ 09)
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้
@@ -69,16 +69,17 @@ upstream (a6d60eda):
    docker images
    ```
 4. **อธิบาย:** `docker images` = รายการ image ในเครื่อง (ชื่อยาวคือ `docker image ls`) · `IMAGE` = ชื่อ:tag · `ID` = 12 ตัวแรกของ sha256 · `DISK USAGE` = ที่ใช้บนดิสก์ · `CONTENT SIZE` = ขนาดดาวน์โหลด · `EXTRA` = `U` ถ้ามี container ใช้อยู่ · image เก็บใน `docker_data.vhdx` บน C: ไม่ได้อยู่ใน D: · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น (ผลจริงจาก cloud):**
+5. **ผลที่ควรเห็น (ผลจริงจาก Windows ตัดเหลือแถวที่เกี่ยวกับบทนี้):**
    ```text
-   IMAGE                                                                          ID             DISK USAGE   CONTENT SIZE   EXTRA
-   hello-world:latest                                                             1e4c05b897a7       25.9kB         9.49kB
-   node@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a   1314fb30ec37        239MB         61.8MB
+                                                                       i Info →   U  In Use
+   IMAGE                                          ID             DISK USAGE   CONTENT SIZE   EXTRA
+   hello-world:latest                             1e4c05b897a7       25.9kB         9.49kB
+   node:22-alpine                                 1314fb30ec37        239MB         61.8MB
    ```
-   `node@sha256:...` ไม่มี tag เพราะ compose บท 09 ล็อกด้วย digest · เครื่องคุณอาจมี `node:22-alpine` อีกแถวจากบท 06-07 (ยังไม่ยืนยัน) · ถ้าเห็นหัวตารางแบบเก่า `REPOSITORY TAG IMAGE ID CREATED SIZE` ก็ใช้ได้เหมือนกัน
+   บรรทัดบนสุด `i Info → U In Use` = คำอธิบายว่า `U` ในคอลัมน์ EXTRA แปลว่ามี container ใช้อยู่ · ID `1314fb30ec37` = 12 ตัวแรกของ digest ที่ `compose.yaml` ล็อกไว้ (`sha256:1314fb30ec37...`) จึงเป็น image เดียวกับที่ container `web` ใช้ · ใน cloud ที่ pull ด้วย digest อย่างเดียว แถวนี้แสดงเป็น `node@sha256:1314...` แทน · เครื่องที่ใช้ Docker มาก่อนจะมี image อื่นอีกหลายแถว ไม่เป็นไร (บท 16 สอนดูพื้นที่และลบของที่ไม่ใช้)
 6. **ถ้า error:** `error during connect` ... `dockerDesktopLinuxEngine` = Docker Desktop ยังไม่เปิด รอ Engine running แล้วรันใหม่ · `'docker' is not recognized` = เปิด CMD ใหม่หลังติดตั้ง (บท 07)
 
-#### ขั้นที่ 2: ดาวน์โหลด image เล็ก ๆ 📋
+#### ขั้นที่ 2: ดาวน์โหลด image เล็ก ๆ 📋 (ยืนยันบน Windows แล้ว)
 
 1. **ทำไปเพื่ออะไร:** ได้ image ไว้ทดลอง และเห็น digest กับ layer ตอนดาวน์โหลด
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้
@@ -87,15 +88,16 @@ upstream (a6d60eda):
    docker pull alpine:3.24.4
    ```
 4. **อธิบาย:** `pull` = ดาวน์โหลดจาก registry (ไม่ใส่ชื่อ registry = Docker Hub, `docker.io/library/`) · `alpine` = ชื่อ image (Linux ขนาดเล็ก) · `:3.24.4` = tag ระบุเวอร์ชันตายตัว ไม่ใช้ `latest` ที่ขยับได้ · เปลี่ยนอะไร: image ใหม่ ~13MB ใน Docker Desktop (C:)
-5. **ผลที่ควรเห็น (ผลจริงจาก cloud):**
+5. **ผลที่ควรเห็น (ผลจริงจาก Windows):**
    ```text
    3.24.4: Pulling from library/alpine
-   881fc932939e: Already exists
+   c35a7d82b8fa: Download complete
+   86ff264fe568: Download complete
    Digest: sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
    Status: Downloaded newer image for alpine:3.24.4
    docker.io/library/alpine:3.24.4
    ```
-   `Already exists` = layer นี้มีอยู่แล้วเพราะ `node:22-alpine` สร้างทับ alpine 3.24.4 · บรรทัด `Digest:` ต้องตรงกับข้างบน (Docker Hub ให้ digest เดียวกันทุกเครื่อง) · บางเครื่องอาจขึ้น `Pull complete` แทน `Already exists`
+   `Digest:` ตรงกับ cloud ทุกตัวอักษร (Docker Hub ให้ digest เดียวกันทุกเครื่อง) · layer ของไฟล์ระบบ alpine (`881fc932939e`) ไม่ขึ้นเลย เพราะมีอยู่แล้วจาก `node:22-alpine` (cloud แสดงเป็นบรรทัด `881fc932939e: Already exists`) ที่ดาวน์โหลดจริงมีแค่ 2 ชิ้นเล็ก ๆ (ข้อมูลกำกับของ image)
 6. **ถ้า error:** `manifest for alpine:3.24.4 not found` = พิมพ์ tag ผิด · `TLS handshake timeout` / `dial tcp ... i/o timeout` = เน็ตช้า รันใหม่ · undo: `docker image rm alpine:3.24.4`
 
 #### ขั้นที่ 3: ดู layer ของ image
@@ -115,7 +117,7 @@ upstream (a6d60eda):
    ```
 6. **ถ้า error:** `No such image: alpine:3.24.4` = ยังไม่ได้ทำขั้นที่ 2
 
-#### ขั้นที่ 4: ดู container ทั้งหมด (ก่อนทดลอง)
+#### ขั้นที่ 4: ดู container ทั้งหมด (ก่อนทดลอง) (ยืนยันบน Windows แล้ว)
 
 1. **ทำไปเพื่ออะไร:** จำไว้ว่าตอนนี้มี container อะไรอยู่ เพื่อเทียบหลังทดลอง
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้
@@ -128,7 +130,7 @@ upstream (a6d60eda):
    ```text
    CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
    ```
-   มีแค่หัวตาราง = ไม่มี container (บท 07 ใช้ `--rm`, บท 09 `docker compose down` แล้ว) · ถ้ายังเห็น `hermes-anatomy-web-1` แปลว่าเว็บบทเรียนยังเปิดอยู่ ไม่เป็นไร
+   มีแค่หัวตาราง = ไม่มี container (บท 07 ใช้ `--rm`, บท 09 `docker compose down` แล้ว) · ถ้าเคยใช้ Docker มาก่อนจะเห็น container เก่าที่ `Exited` อยู่ด้วย ไม่เป็นไร ไม่ต้องลบ (ผลจริงจาก Windows: มี 3 ตัวที่ `Exited` อยู่แล้ว) · `Exited (137)` = ถูกบังคับหยุด (137 = 128 + 9 คือสัญญาณ KILL เช่นตอนปิด Docker Desktop) ต่างจาก `Exited (0)` ที่จบเองสำเร็จ
 6. **ถ้า error:** `error during connect` = Docker Desktop ยังไม่เปิด
 
 #### ขั้นที่ 5: สร้าง container ที่เขียนไฟล์แล้วจบ
@@ -273,24 +275,26 @@ upstream (a6d60eda):
 [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ผลที่ควรเห็นและถ้า error อยู่ในหน้าเว็บหัวข้อ 7 (กล่องละคำสั่ง) · ทุกคำสั่งผ่านบน Windows แล้วในบท 08-09 ยกเว้นที่ติดป้าย
 
 1. `git switch main` แล้ว `git pull` = เริ่มจาก `main` ล่าสุด
-2. `gh pr checkout 25` แล้ว `docker compose up -d` = เปิดบท 10 ก่อน merge ที่ `http://127.0.0.1:8080/lessons/10-image-container.html` (container `web` ก็คือ container จาก image `node@sha256:1314...` แบบเดียวกับบทนี้ ลอง `docker ps -a` ดู)
+2. `gh pr checkout 25` แล้ว `docker compose up -d` = เปิดบท 10 ก่อน merge ที่ `http://127.0.0.1:8080/lessons/10-image-container.html` (container `web` ก็คือ container จาก image `node:22-alpine` (digest `1314...`) แบบเดียวกับบทนี้ ลอง `docker ps -a` ดู)
 3. `gh pr checks 25` ต้องเห็น `build` `pass`
 4. `gh pr merge 25 --merge` = merge บน GitHub · undo: ปุ่ม Revert ในหน้า PR
 5. `git switch main` แล้ว `git pull` และ `git submodule update --init` = ดึง `main` ที่มีบท 10
 6. `git log --oneline -5` และ `git status` = บนสุดเป็น `Merge pull request #25`
 7. `gh release create lesson-10 --target main --title "Lesson 10" --generate-notes` = tag `lesson-10` บน GitHub · undo: `gh release delete lesson-10 --cleanup-tag`
 8. **`gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main` ต้องรันหลังข้อ 7** (build ตอน merge เกิดก่อนมี tag จึงยังไม่มี `/v/10/`) แล้วบอก Claude ปิด issue #24
-9. `docker compose down` = ปิดเว็บ (image `node@sha256:...` ยังอยู่)
+9. `docker compose down` = ปิดเว็บ (image `node:22-alpine` ยังอยู่)
 
 ## 6. คำถามค้าง
 
-- ยังไม่ยืนยัน: Docker Desktop 4.55 (CLI 29.1.3) ของผู้เรียนแสดง `docker images` หัวตารางแบบใหม่ (`IMAGE / ID / DISK USAGE / CONTENT SIZE / EXTRA`) เหมือน cloud ไหม และใช้ containerd image store หรือไม่
-- ยังไม่ยืนยัน: `node:22-alpine` (pull จากบท 06-07) กับ `node@sha256:1314...` (compose บท 09) แสดงเป็นแถวเดียวหรือสองแถว
-- ยังไม่ยืนยัน: ตอน pull alpine บนเครื่องผู้เรียนขึ้น `Already exists` เหมือน cloud ไหม (ขึ้นกับว่า `node:22-alpine` ที่มีสร้างจาก alpine 3.24.4 หรือไม่)
+- ปิดแล้ว: Docker Desktop 4.55 แสดง `docker images` หัวตารางแบบใหม่เหมือน cloud และมีบรรทัดคำอธิบาย `i Info → U In Use` เพิ่ม · ใช้ containerd image store หรือไม่ ยังไม่ยืนยัน
+- ปิดแล้ว: เครื่องผู้เรียนมี `node:22-alpine` แถวเดียว ID `1314fb30ec37` ตรงกับ digest ที่ compose ล็อก · สาเหตุที่ไม่มีแถว `node@sha256:...` แยก (cloud มี) ยังไม่ยืนยัน คาดว่า compose เจอ image digest ตรงในเครื่องแล้วจึงไม่ pull ใหม่ (ใน cloud ถ้า tag `node:22-alpine` ให้ image เดียวกันจะเห็น 2 แถว ID เดียวกัน)
+- ปิดแล้ว: pull alpine บน Windows ไม่แสดงบรรทัด `Already exists` แต่ก็ไม่ดาวน์โหลด layer ไฟล์ระบบซ้ำ
+- ข้อสังเกตสำหรับบท 20: เครื่องผู้เรียนมี `nousresearch/hermes-agent:latest` / `:stable` (ID `bc79a80fc9cb`) อยู่แล้ว ซึ่งไม่ใช่ `v0.23.6` ที่ปักหมุด (digest `0baca7f8...`) บท 20 จะ pull ด้วย digest ที่ล็อกไว้
 
 ## 7. Definition of Done
 
 - [x] `notes/10-image-container.md`, หน้า `lessons/10-image-container.html`, flow `flows/10-image-container.json`
 - [x] check และ build ผ่าน (ทดสอบใน cloud)
-- [ ] ผู้เรียนรันขั้นที่ 1, 2, 6, 11 บน Windows
+- [x] ผู้เรียนรันขั้นที่ 1, 2, 4 บน Windows
+- [ ] ผู้เรียนรันขั้นที่ 5-11 บน Windows (📋 ขั้นที่ 6 หลังสร้าง `lesson10-a` และขั้นที่ 11)
 - [ ] ผู้เรียน merge PR, ติด tag `lesson-10`, รัน pages workflow, `/v/10/` เปิดได้, ปิด issue #24
