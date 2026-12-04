@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 14: port และ network · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main>
+    <p class="meta">Phase 1: พื้นฐาน Docker · บท 14 · anatomy: Docker Engine ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/35">issue #35</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/36">PR #36</a></p>
+    <h1>บท 14: port และ network: localhost ของใคร</h1>
+    <p class="lead">ทุก container มี network และมี <code>localhost</code> (= <code>127.0.0.1</code>) <b>ของตัวเอง</b> คำว่า localhost จึงต้องถามเสมอว่า "ของใคร": ของ Windows, ของ container A หรือของ container B
+      บทนี้ใช้ project <code>lesson14</code> ที่มี 3 service บน <code>alpine:3.24.4</code>: <code>open</code> (เว็บเล็ก ๆ ที่ฟังทุก interface), <code>closed</code> (ฟังแค่ localhost ของตัวเอง) และ <code>client</code> (ไว้ยิง request)
+      แล้วโยงไปยังบรรทัด <code>127.0.0.1:9119:9119</code> ของ dashboard Hermes ที่จะใช้ในบท 20 และ 25</p>
+    <p><span class="badge untested">ยังไม่ได้ทดสอบบน Windows</span>
+      output ที่แสดงเป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-04) กล่องที่ผลบน Windows น่าจะต่าง (error ของ curl, <code>host.docker.internal</code>, <code>netstat</code>) เขียนไว้ว่า "บน Windows คาดว่า"
+      · กล่องที่มี 📋 ขอแค่บรรทัดที่บอก <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> หรือพิมพ์ "ผ่าน" · <b>เปิด Docker Desktop ให้ขึ้น Engine running ก่อน</b></p>
+    <p><b>ปลอดภัยกับของเดิมในเครื่อง:</b> ทุกอย่างที่บทนี้สร้างชื่อขึ้นต้นด้วย <code>lesson14</code> (container <code>lesson14-open-1</code>, <code>lesson14-closed-1</code>, <code>lesson14-client-1</code>, network <code>lesson14_default</code>) ใช้ port <code>8714</code>, <code>8715</code>, <code>8724</code> ของ Windows เฉพาะ <code>127.0.0.1</code>
+      ขั้นลบใช้ <code>docker compose down</code> ในโฟลเดอร์ <code>labs\14-network</code> <b>ห้ามใช้ <code>docker network prune</code> หรือ <code>docker system prune</code></b></p>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p>request ข้ามขอบเขต: <b>Windows host</b> (CMD, เบราว์เซอร์, ประตู <code>127.0.0.1:8714</code>) → <b>Docker Desktop (WSL2)</b> ที่ส่งต่อ port และมี bridge network <code>lesson14_default</code> กับ DNS <code>127.0.0.11</code> →
+      <b>container</b> ที่แต่ละตัวมี IP และ localhost ของตัวเอง · ฝั่ง Hermes: dashboard <code>9119</code> และ API server <code>8642</code> ใน container ส่วนข้อมูลยังอยู่ใน <b>volume</b> <code>/opt/data</code> ตามบท 13</p>
+    <div class="anatomy" data-current="docker"></div>
+
+    <h2 id="concept">2. localhost มีหลายตัว และสองเงื่อนไขของการเปิดจาก Windows</h2>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>คำที่เห็น</th><th>หมายถึง</th><th>ใครเปิดได้</th></tr>
+      <tr><td><code>127.0.0.1</code> / <code>localhost</code> ใน CMD หรือเบราว์เซอร์</td><td>localhost ของ <b>Windows</b></td><td>โปรแกรมบนเครื่องคุณ</td></tr>
+      <tr><td><code>127.0.0.1</code> ใน container</td><td>localhost ของ <b>container ตัวนั้นเท่านั้น</b></td><td>โปรแกรมใน container ตัวเดียวกัน</td></tr>
+      <tr><td><code>0.0.0.0</code> (ตอนโปรแกรมฟัง port)</td><td>ฟัง<b>ทุก interface</b> (ทุกขาของ network)</td><td>ทุกคนที่มาถึง interface นั้นได้</td></tr>
+      <tr><td>ชื่อ service เช่น <code>open</code></td><td>DNS ของ Docker ตอบเป็น IP ของ container</td><td>container อื่นใน network เดียวกัน</td></tr>
+      <tr><td><code>host.docker.internal</code></td><td>ชื่อพิเศษของ Docker Desktop ที่ชี้กลับไปหา Windows</td><td>container (เช่น Hermes เรียก Ollama บน Windows)</td></tr>
+    </table></div>
+    <ul>
+      <li><b>อ่านบรรทัด <code>ports:</code>:</b> <code>"IP_Windows:PORT_Windows:PORT_ใน_container"</code> · <code>"127.0.0.1:8714:80"</code> = ประตู <code>127.0.0.1:8714</code> บน Windows ส่งต่อเข้า port 80 ใน container</li>
+      <li><b>ไม่ใส่ IP ซ้ายสุด</b> (<code>"8714:80"</code>) Docker ฟัง <code>0.0.0.0</code> บน Windows = เครื่องอื่นใน Wi-Fi/LAN เปิดได้ (ถ้า firewall ยอม) บทนี้และ Hermes <b>ใส่ <code>127.0.0.1</code> เสมอ</b> เพราะ dashboard เก็บ API key (<code>docker-compose.yml:14-17</code>)</li>
+      <li><b>เลขซ้ายห้ามชน</b>กับโปรแกรมอื่นบน Windows เลขขวาเป็นของแต่ละ container ซ้ำกันได้ · ใส่เครื่องหมายคำพูดเสมอ (YAML อาจอ่าน <code>xx:yy</code> เป็นเลขฐาน 60) · container คุยกันเองไม่ต้องมี <code>ports:</code></li>
+      <li><b>สองเงื่อนไขที่ต้องครบ</b>: (1) มี <code>ports:</code> และ (2) โปรแกรมใน container ฟัง <code>0.0.0.0</code> · <code>closed</code> มีแค่ข้อ 1 จึงเปิดไม่ได้</li>
+      <li><b>network ของ compose:</b> ทุก project ได้ <code>&lt;project&gt;_default</code> (driver <code>bridge</code> = สวิตช์เสมือนใน VM) container ได้ IP <code>172.x.x.x</code> และเรียกกันด้วยชื่อ service ผ่าน DNS <code>127.0.0.11</code></li>
+    </ul>
+
+    <h3>Hermes: port ไหน ฟังที่ไหน</h3>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>อะไร</th><th>port</th><th>ฟังที่ (ค่าเริ่มต้น)</th><th>อ้างอิง</th><th>ผลบน Docker Desktop</th></tr>
+      <tr><td>Dockerfile</td><td>-</td><td>ไม่มี <code>EXPOSE</code> (<code>ExposedPorts</code> = <code>null</code>)</td><td><code>Dockerfile</code>, <code>docker image inspect</code></td><td>ต้องประกาศ <code>ports:</code> เอง</td></tr>
+      <tr><td><code>hermes dashboard</code> ปกติ</td><td>9119</td><td><code>127.0.0.1</code></td><td><code>hermes_cli/subcommands/dashboard.py:17-19</code></td><td>แบบ <code>closed</code></td></tr>
+      <tr><td>dashboard ใน image (s6)</td><td>9119</td><td><code>0.0.0.0</code></td><td><code>docker/s6-rc.d/dashboard/run:28-29</code></td><td>แบบ <code>open</code> และบังคับ login (<code>:31-33</code>, บท 25)</td></tr>
+      <tr><td>compose ของ Windows</td><td>9119</td><td><code>127.0.0.1:9119:9119</code> + <code>--host 0.0.0.0</code></td><td><code>docker-compose.windows.yml:36-38</code></td><td>ครบสองเงื่อนไขเรื่อง network แต่ตามที่แจกมา dashboard ยังไม่ยอมเริ่ม: <code>--insecure</code> เป็น no-op แล้ว (<code>dashboard.py:20-25</code>) bind <code>0.0.0.0</code> ต้องมีระบบ login (<code>run:31-41</code>, บท 25)</td></tr>
+      <tr><td>compose ของ Linux</td><td>9119</td><td><code>network_mode: host</code> + <code>--host 127.0.0.1</code></td><td><code>docker-compose.yml:35</code>, <code>:67</code>, <code>:75-76</code></td><td>ใช้ไม่ได้บน Windows (<code>docker-compose.windows.yml:5-6</code>) · Docker Desktop 4.34+ มี host networking ที่ต้องเปิดเอง ซึ่ง namespace อยู่ใน VM แต่ Docker Desktop ส่งต่อ localhost ให้ทั้งสองทาง (TCP/UDP) · บทนี้ไม่ใช้</td></tr>
+      <tr><td>API server ของ gateway</td><td>8642</td><td><code>127.0.0.1</code></td><td><code>gateway/platforms/api_server.py:170-171</code>, <code>listen_address()</code></td><td>ต้องตั้ง <code>API_SERVER_HOST=0.0.0.0</code> ถ้าจะ publish (<code>docker-compose.yml:41-44</code>)</td></tr>
+    </table></div>
+    <p><b>จุดที่ docs ขัดกับโค้ด:</b> docs <code>docker.md:71-75</code> ให้ <code>-p 8642:8642</code> แล้วบอกว่าเปิดให้ external tools ได้ แต่โค้ด <code>api_server.py:170</code> ฟัง <code>127.0.0.1</code> และ <code>stage2-hook.sh:437</code> เขียนว่า "Loopback-only" ดังนั้น <code>-p 8642:8642</code> อย่างเดียวจะเป็นแบบ <code>closed</code> (อ่านจากโค้ด <b>ยังไม่ได้รัน gateway จริง</b> จะยืนยันในบท 62) · docs <code>:141</code> (dashboard) และ <code>:194</code> (webapp 9120 หลักเดียวกัน) ตรงกับบทนี้</p>
+
+    <h2 id="flow">3. ข้อมูลวิ่งยังไง</h2>
+    <p>กด ▶ เล่น หรือ ถัดไป ▶ แล้วคลิกจุดสีส้มเพื่อดู payload จริง: request จาก Windows ผ่านประตู port เข้า <code>open</code>, ถูกตัดที่ <code>closed</code>, container คุยกันด้วยชื่อ service และ port ของ Hermes</p>
+    <div class="flow" data-src="flows/14-port-network.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+      <tr><td><code>ports:</code> <code>"127.0.0.1:8714:80"</code></td><td>string</td><td>IP:port ฝั่ง Windows → port ใน container</td><td><code>labs/14-network/compose.yaml:37</code></td><td>compose → engine</td><td>ไม่มี</td><td><code>labs\14-network\compose.yaml</code></td></tr>
+      <tr><td><code>OPEN_PORT</code></td><td>env ของ compose</td><td>เปลี่ยนเลข port ฝั่ง Windows (default 8714)</td><td>CMD <code>set</code> (กล่อง 22)</td><td>compose ตอนแทนค่า (บท 12)</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td><code>BIND</code></td><td>env ใน container</td><td>address ที่ <code>nc</code> ฟัง</td><td><code>compose.yaml:34</code>, <code>:43</code></td><td><code>nc -s</code></td><td>env ของโปรเซส</td><td>ไม่มี</td></tr>
+      <tr><td><code>NetworkSettings.Ports</code></td><td>map</td><td><code>{"80/tcp":[{"HostIp":"127.0.0.1","HostPort":"8714"}]}</code></td><td>engine ตอน <code>up</code></td><td><code>compose ps</code>, <code>compose port</code>, <code>docker inspect</code> (บท 15)</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td><code>lesson14_default</code></td><td>network (bridge)</td><td><code>Containers{}</code> มี <code>Name</code> + <code>IPv4Address</code> · subnet <code>172.18.0.0/16</code> (cloud)</td><td>compose ตอน <code>up</code></td><td><code>docker network inspect</code></td><td>ไม่มี</td><td>ไม่มี (ใน VM)</td></tr>
+      <tr><td><code>127.0.0.11</code></td><td>DNS ของ Docker</td><td>ชื่อ service → IP</td><td>engine</td><td><code>nslookup</code>, <code>wget</code></td><td><code>/etc/resolv.conf</code></td><td>ไม่มี</td></tr>
+      <tr><td><code>HERMES_DASHBOARD_HOST</code> / <code>_PORT</code></td><td>env</td><td>default <code>0.0.0.0</code> / <code>9119</code></td><td><code>compose.yaml</code> ของเรา (บท 20)</td><td><code>docker/s6-rc.d/dashboard/run:28-29</code></td><td>ไม่มี</td><td><code>D:\hermes-learn\hermes-docker\compose.yaml</code></td></tr>
+      <tr><td><code>API_SERVER_HOST</code> / <code>_PORT</code></td><td>env</td><td>default <code>127.0.0.1</code> / <code>8642</code></td><td><code>hermes-data\.env</code> หรือ compose</td><td><code>listen_address()</code></td><td><code>/opt/data/.env</code></td><td><code>D:\hermes-learn\hermes-data\.env</code></td></tr>
+    </table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>ไฟล์ทดลองของบทนี้ (repo hermes-anatomy):</p>
+    <ul>
+      <li><a class="code-ref" data-repo="self" data-path="labs/14-network/compose.yaml" data-line="12" data-expect="name: lesson14">labs/14-network/compose.yaml:12</a> <code>name: lesson14</code> ·
+        <a class="code-ref" data-repo="self" data-path="labs/14-network/compose.yaml" data-line="25" data-expect="nc -lk -s">:25</a> <code>nc -lk -s "$$BIND" -p 80</code> ·
+        <a class="code-ref" data-repo="self" data-path="labs/14-network/compose.yaml" data-line="34" data-expect="BIND: 0.0.0.0">:34</a> <code>BIND: 0.0.0.0</code> ·
+        <a class="code-ref" data-repo="self" data-path="labs/14-network/compose.yaml" data-line="37" data-expect="127.0.0.1:${OPEN_PORT:-8714}:80">:37</a> port ของ <code>open</code></li>
+      <li><a class="code-ref" data-repo="self" data-path="labs/14-network/compose.yaml" data-line="43" data-expect="BIND: 127.0.0.1">:43</a> <code>BIND: 127.0.0.1</code> ·
+        <a class="code-ref" data-repo="self" data-path="labs/14-network/compose.yaml" data-line="45" data-expect="127.0.0.1:${CLOSED_PORT:-8715}:80">:45</a> port ของ <code>closed</code> ·
+        <a class="code-ref" data-repo="self" data-path="labs/14-network/compose.yaml" data-line="47-49" data-expect="client:">:47-49</a> <code>client</code> ไม่มี <code>ports:</code> ·
+        <a class="code-ref" data-repo="self" data-path="labs/14-network/reply.sh" data-line="8" data-expect="hello from $WHO">reply.sh:8</a> ข้อความตอบ</li>
+      <li><a class="code-ref" data-repo="self" data-path="compose.yaml" data-line="27" data-expect="127.0.0.1:${WEB_PORT:-8080}:8080">compose.yaml:27</a> เว็บบทเรียนของ repo นี้ใช้หลักเดียวกัน (บท 09)</li>
+    </ul>
+    <p>Hermes รันใน Docker (ความหมาย ก) ที่ commit ที่ปักหมุด:</p>
+    <ul>
+      <li><a class="code-ref" data-path="docker-compose.windows.yml" data-line="5-6" data-expect="network_mode: host">docker-compose.windows.yml:5-6</a> เอา <code>network_mode: host</code> ออก ใช้ port mapping ·
+        <a class="code-ref" data-path="docker-compose.windows.yml" data-line="35" data-expect="HERMES_DASHBOARD_HOST=0.0.0.0">:35</a> ·
+        <a class="code-ref" data-path="docker-compose.windows.yml" data-line="37" data-expect="127.0.0.1:9119:9119">:37</a> <code>"127.0.0.1:9119:9119"</code> ·
+        <a class="code-ref" data-path="docker-compose.windows.yml" data-line="38" data-expect="&quot;--host&quot;, &quot;0.0.0.0&quot;">:38</a> <code>--host 0.0.0.0</code> · <code>--insecure</code> ไม่มีผลแล้ว <a class="code-ref" data-path="hermes_cli/subcommands/dashboard.py" data-line="20-25" data-expect="DEPRECATED / NO-OP">hermes_cli/subcommands/dashboard.py:20-25</a></li>
+      <li><a class="code-ref" data-path="docker-compose.yml" data-line="14-17" data-expect="binds to 127.0.0.1 by default">docker-compose.yml:14-17</a> คำเตือนเรื่อง LAN ·
+        <a class="code-ref" data-path="docker-compose.yml" data-line="35" data-expect="network_mode: host">:35</a> <code>network_mode: host</code> ·
+        <a class="code-ref" data-path="docker-compose.yml" data-line="41-44" data-expect="API_SERVER_HOST=0.0.0.0">:41-44</a> API server ต้องตั้ง host ·
+        <a class="code-ref" data-path="docker-compose.yml" data-line="76" data-expect="&quot;--host&quot;, &quot;127.0.0.1&quot;">:76</a> dashboard <code>127.0.0.1</code></li>
+      <li><a class="code-ref" data-path="docker/s6-rc.d/dashboard/run" data-line="28-29" data-expect="dash_host=&quot;${HERMES_DASHBOARD_HOST:-0.0.0.0}&quot;">docker/s6-rc.d/dashboard/run:28-29</a> default <code>0.0.0.0:9119</code> ·
+        <a class="code-ref" data-path="docker/s6-rc.d/dashboard/run" data-line="31-33" data-expect="auth gate engages automatically on non-loopback">:31-33</a> ไม่ใช่ loopback ต้องมี auth</li>
+      <li><a class="code-ref" data-path="hermes_cli/subcommands/dashboard.py" data-line="17-19" data-expect="default=&quot;127.0.0.1&quot;">hermes_cli/subcommands/dashboard.py:17-19</a> <code>_add_server_runtime_args()</code> default <code>--host 127.0.0.1 --port 9119</code></li>
+      <li><a class="code-ref" data-path="gateway/platforms/api_server.py" data-line="170-171" data-expect="DEFAULT_HOST = &quot;127.0.0.1&quot;">gateway/platforms/api_server.py:170-171</a> <code>DEFAULT_HOST</code>, <code>DEFAULT_PORT = 8642</code> ·
+        <a class="code-ref" data-path="gateway/platforms/api_server.py" data-line="175-185" data-expect="def listen_address(">:175-185</a> <code>listen_address()</code> ·
+        <a class="code-ref" data-path="docker/stage2-hook.sh" data-line="437" data-expect="Loopback-only">docker/stage2-hook.sh:437</a> "Loopback-only"</li>
+      <li>docs <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="71" data-expect="-p 8642:8642">docker.md:71</a> ·
+        <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="141" data-expect="defaults to binding `0.0.0.0`">:141</a> dashboard ฟัง <code>0.0.0.0</code> ·
+        <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="194" data-expect="container's own loopback">:194</a> (webapp 9120) <code>127.0.0.1</code> = loopback ของ container ·
+        <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="1055" data-expect="host.docker.internal:11434">:1055</a> Ollama บน Windows</li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) ทำทีละกล่องตามลำดับ กล่อง 4-26 เริ่มที่ <code>labs\14-network</code> · บทนี้ไม่เข้า shell ใน container ใช้ <code>docker compose exec &lt;service&gt; &lt;คำสั่ง&gt;</code> รันคำสั่งเดียวแล้วกลับมาที่ CMD ทันที · กล่อง 8 เป็นเบราว์เซอร์</p>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เริ่มจาก repo บทเรียน</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cd</code> = เปลี่ยนโฟลเดอร์ · <code>/d</code> = เปลี่ยนไดรฟ์ด้วย · เปลี่ยนอะไร: แค่ตำแหน่ง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>The system cannot find the path specified.</code>:</b> ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้โฟลเดอร์ <code>labs\14-network</code> ที่ยังอยู่ใน PR #36</p>
+      <pre class="run">gh pr checkout 36</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch ของ PR #36 แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 14 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><pre><code>Switched to a new branch 'claude/project-thread-ykln6n'</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ... would be overwritten</code>:</b> แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> compose ใช้ <code>compose.yaml</code> ของโฟลเดอร์ปัจจุบัน</p>
+      <pre class="run">cd labs\14-network</pre>
+      <div class="explain"><b>อธิบาย:</b> path สัมพัทธ์ต่อจากโฟลเดอร์ปัจจุบัน · เปลี่ยนอะไร: แค่ตำแหน่ง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy\labs\14-network&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>The system cannot find the path specified.</code>:</b> ยังไม่ได้ทำขั้นที่ 2</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หาบรรทัด <code>ports:</code> และ <code>BIND:</code> ของ <code>open</code> กับ <code>closed</code></p>
+      <pre class="run">type compose.yaml</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>type</code> = แสดงเนื้อไฟล์ · จุดที่ต้องดู: <code>open</code> มี <code>BIND: 0.0.0.0</code> + <code>"127.0.0.1:${OPEN_PORT:-8714}:80"</code> · <code>closed</code> มี <code>BIND: 127.0.0.1</code> + <code>"127.0.0.1:${CLOSED_PORT:-8715}:80"</code> · <code>client</code> ไม่มี <code>ports:</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>เนื้อไฟล์ ขึ้นต้นด้วย <code># labs/14-network/compose.yaml</code> (ภาษาไทยในคอมเมนต์อาจเพี้ยนใน CMD เปิด <code>code compose.yaml</code> จะอ่านชัด)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>The system cannot find the file specified.</code>:</b> อยู่ผิดโฟลเดอร์ ดูขั้นที่ 3</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้าง network <code>lesson14_default</code> และ container 3 ตัว</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> แบบบท 11 · <code>alpine:3.24.4</code> มีจากบท 10 ไม่ต้องดาวน์โหลด · Windows Firewall อาจถามสิทธิ์ให้ Docker Desktop (port ผูกกับ <code>127.0.0.1</code> เท่านั้น เลือก Cancel ได้ ยังใช้บนเครื่องนี้ได้) · เปลี่ยนอะไร: มี network และ container 3 ตัว Windows เริ่มฟัง port 8714 และ 8715</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud ลำดับอาจสลับ)</summary><pre><code> Network lesson14_default Created
+ Container lesson14-client-1 Started
+ Container lesson14-open-1 Started
+ Container lesson14-closed-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Bind for 127.0.0.1:8714 failed: port is already allocated</code> หรือ <code>ports are not available</code>:</b> มีโปรแกรมอื่นใช้ 8714 อยู่ ข้ามไปทำขั้นที่ 22 ก่อน (เปลี่ยนเลข)</li><li><b><code>Conflict. The container name ... is already in use</code>:</b> <code>docker rm -f lesson14-open-1</code> (ตามชื่อที่ขึ้น) แล้วรันใหม่</li><li>undo: <code>docker compose down</code> (ขั้นที่ 24)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นคอลัมน์ <code>PORTS</code> ว่าใครเปิดประตูอะไรบน Windows <span class="badge">📋</span></p>
+      <pre class="run">docker compose ps</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>127.0.0.1:8714-&gt;80/tcp</code> อ่านว่า "Windows ที่ <code>127.0.0.1:8714</code> → container port <code>80</code>" · <code>client</code> ว่างเพราะไม่มี <code>ports:</code> · สังเกตว่า <code>closed</code> ก็มี PORTS ครบ แต่เดี๋ยวจะเปิดไม่ได้ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud ตัดคอลัมน์ COMMAND ออก)</summary><pre><code>NAME                IMAGE           SERVICE   STATUS         PORTS
+lesson14-client-1   alpine:3.24.4   client    Up 2 seconds
+lesson14-closed-1   alpine:3.24.4   closed    Up 2 seconds   127.0.0.1:8715-&gt;80/tcp
+lesson14-open-1     alpine:3.24.4   open      Up 2 seconds   127.0.0.1:8714-&gt;80/tcp</code></pre><p>📋 แปะคอลัมน์ PORTS ของ <code>open</code> และ <code>closed</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>STATUS เป็น <code>Exited</code>:</b> แปะ <code>docker compose logs</code> กลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยิง HTTP จาก Windows เข้าไปที่ container ที่ฟัง <code>0.0.0.0</code> <span class="badge">📋</span></p>
+      <pre class="run">curl http://127.0.0.1:8714</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>curl</code> = โปรแกรมเปิด URL แล้วพิมพ์ผลออกมา (มากับ Windows 10/11 ใน CMD ส่วนใน PowerShell 5 คำว่า <code>curl</code> เป็นชื่อเล่นของ <code>Invoke-WebRequest</code> ซึ่งต่างกัน จึงใช้ CMD) · <code>127.0.0.1</code> ตรงนี้ = localhost ของ <b>Windows</b> · ข้อความตอบบอกชื่อ container (hostname = 12 ตัวแรกของ container ID) · เปลี่ยนอะไร: ไม่เปลี่ยน (มีบรรทัด log เพิ่ม)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud เลข container จะต่าง)</summary><pre><code>hello from open (container 48577c824b1a, listening on 0.0.0.0:80)</code></pre><p>📋 แปะบรรทัดนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>'curl' is not recognized</code>:</b> Windows เก่ากว่า 10 (1803) ใช้เบราว์เซอร์ขั้นที่ 8 แทน</li><li><b><code>Failed to connect</code>:</b> container ไม่ได้รัน ดูขั้นที่ 6</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="browser" data-cwd="ช่อง address bar" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าเบราว์เซอร์ก็ใช้ประตูเดียวกัน</p>
+      <pre class="run">http://127.0.0.1:8714</pre>
+      <div class="explain"><b>อธิบาย:</b> พิมพ์ URL ในช่อง address แล้วกด Enter · <code>http://</code> จำเป็น เพราะเว็บนี้ไม่มี https · <code>localhost:8714</code> ก็ได้ผลเหมือนกัน · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>หน้าขาวมีบรรทัด <code>hello from open (...)</code> (เบราว์เซอร์อาจขอ <code>/favicon.ico</code> ด้วย จะเห็นใน log ขั้นที่ 18)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>เบราว์เซอร์เปลี่ยนเป็น <code>https://</code> เอง:</b> พิมพ์ <code>http://</code> ให้ครบอีกครั้ง</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่ามี <code>ports:</code> อย่างเดียวไม่พอ ถ้าโปรแกรมฟังแค่ localhost ของ container <span class="badge">📋</span></p>
+      <pre class="run">curl http://127.0.0.1:8715</pre>
+      <div class="explain"><b>อธิบาย:</b> Docker รับ connection ที่ Windows แล้วส่งต่อไปที่ IP ของ container port 80 แต่ใน <code>closed</code> ไม่มีใครฟังที่ IP นั้น (ฟังแค่ <code>127.0.0.1</code> ของตัวเอง) connection จึงถูกตัด · นี่คือเหตุที่ <code>docker-compose.windows.yml:38</code> ต้องสั่ง dashboard <code>--host 0.0.0.0</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>curl: (56) Recv failure: Connection reset by peer</code></pre><p>บน Windows คาดว่าเป็น <code>(56) Recv failure: Connection was reset</code> หรือ <code>(52) Empty reply from server</code></p><p>📋 แปะบรรทัด error</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ถ้าได้ <code>hello from closed</code> แปลว่าผิดคาด แปะกลับมาพร้อม <code>docker compose logs closed</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> พิสูจน์ว่าโปรแกรมใน <code>closed</code> ทำงานปกติ แค่ฟังที่ localhost ของมันเอง <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec closed wget -qO- http://127.0.0.1</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec closed</code> = รันคำสั่งใน container ของ service <code>closed</code> แล้วกลับมาที่ CMD (รายละเอียดบท 15) · <code>wget</code> = โปรแกรมเปิด URL ของ Alpine · <code>-q</code> = ไม่พิมพ์ความคืบหน้า · <code>-O-</code> = พิมพ์เนื้อหาออกจอ (ตัว O ใหญ่ ตามด้วย <code>-</code>) · <code>127.0.0.1</code> ตรงนี้ = localhost ของ <b>closed</b> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>hello from closed (container 92dacf9a94c6, listening on 127.0.0.1:80)</code></pre><p>📋 แปะบรรทัดนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>service "closed" is not running</code>:</b> ทำขั้นที่ 5 ก่อน</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นด้วยตาว่า <code>closed</code> ฟัง <code>127.0.0.1:80</code> ส่วน <code>open</code> ฟัง <code>0.0.0.0:80</code> <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec closed netstat -tln</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>netstat</code> ของ busybox ใน container · <code>-t</code> = เฉพาะ TCP · <code>-l</code> = เฉพาะที่กำลังฟัง (LISTEN) · <code>-n</code> = แสดงเป็นตัวเลข · ช่อง <code>Local Address</code> = address:port ที่โปรแกรมฟัง · บรรทัด <code>127.0.0.11:xxxxx</code> คือ DNS ของ Docker (ขั้นที่ 15) · ลองเปลี่ยน <code>closed</code> เป็น <code>open</code> จะเห็น <code>0.0.0.0:80</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>Proto Recv-Q Send-Q Local Address           Foreign Address         State
+tcp        0      0 127.0.0.11:45291        0.0.0.0:*               LISTEN
+tcp        0      0 127.0.0.1:80            0.0.0.0:*               LISTEN
+netstat: /proc/net/tcp6: No such file or directory</code></pre><p>บรรทัด <code>tcp6</code> เป็นแค่คำเตือน (container ไม่มี IPv6) ไม่ใช่ error</p><p>📋 แปะบรรทัดที่มี <code>:80</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>netstat: not found</code>:</b> ไม่ได้ใช้ image <code>alpine</code> (ไม่ควรเกิด) แปะกลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า container ใน network เดียวกันเรียกกันด้วยชื่อได้ โดยไม่ใช้ <code>ports:</code> <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec client wget -qO- http://open</pre>
+      <div class="explain"><b>อธิบาย:</b> รัน <code>wget</code> ใน <code>client</code> · <code>open</code> = ชื่อ service ซึ่ง DNS ของ Docker แปลงเป็น IP ของ <code>lesson14-open-1</code> · ไม่ใส่ port = 80 (port ใน container ไม่ใช่ 8714) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>hello from open (container 48577c824b1a, listening on 0.0.0.0:80)</code></pre><p>📋 แปะบรรทัดนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>bad address 'open'</code>:</b> <code>client</code> ไม่ได้อยู่ใน network เดียวกัน แปะ <code>docker network inspect lesson14_default</code> กลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าฟัง <code>127.0.0.1</code> ทำให้ container ข้าง ๆ ก็เข้าไม่ได้ ไม่ใช่แค่ Windows</p>
+      <pre class="run">docker compose exec client wget -qO- http://closed</pre>
+      <div class="explain"><b>อธิบาย:</b> DNS หา IP ของ <code>closed</code> ได้ แต่ที่ IP นั้นไม่มีใครฟัง · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud IP อาจต่าง)</summary><pre><code>wget: can't connect to remote host (172.18.0.4): Connection refused</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ถ้าได้ <code>hello from closed</code> แปะกลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นชัดว่า <code>127.0.0.1</code> ใน <code>client</code> คือ <code>client</code> เอง ไม่ใช่ Windows และไม่ใช่ <code>open</code></p>
+      <pre class="run">docker compose exec client wget -qO- http://127.0.0.1:8714</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>8714</code> เปิดอยู่บน <b>Windows</b> ไม่ได้เปิดใน <code>client</code> จึงไม่มีใครรับ · ความผิดพลาดยอดฮิต: ตั้งค่า Hermes ใน container ให้ไปหา <code>http://localhost:11434</code> (Ollama บน Windows) แล้วต่อไม่ติด ต้องใช้ <code>host.docker.internal</code> (ขั้นที่ 17) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>wget: can't connect to remote host (127.0.0.1): Connection refused</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ถ้าได้ <code>hello from open</code> แปะกลับมา (แปลว่า Docker Desktop ตั้ง network แปลกไป)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าชื่อ <code>open</code> แปลงเป็น IP อะไร และใครตอบ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec client nslookup open</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>nslookup ชื่อ</code> = ถาม DNS ว่าชื่อนี้คือ IP อะไร · <code>Server: 127.0.0.11</code> = DNS ที่ Docker ใส่ให้ทุก container ใน network ที่ compose สร้าง · <code>Non-authoritative answer</code> อาจขึ้นสองครั้ง เป็นเรื่องปกติของ busybox (ถาม IPv4 และ IPv6) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>Server:		127.0.0.11
+Address:	127.0.0.11:53
+
+Non-authoritative answer:
+Name:	open
+Address: 172.18.0.2</code></pre><p>📋 แปะบรรทัด <code>Address:</code> ของ <code>open</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>can't resolve</code>:</b> แปะกลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็น network ที่ compose สร้าง และ IP ของ container แต่ละตัว <span class="badge">📋</span></p>
+      <pre class="run">docker network inspect lesson14_default --format &quot;{{range .Containers}}{{.Name}} {{.IPv4Address}}{{println}}{{end}}&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker network inspect</code> = ดูรายละเอียด network (JSON ยาว) · <code>--format "..."</code> = เลือกเฉพาะบางช่องด้วย Go template: <code>{{range .Containers}}...{{end}}</code> = วนทุก container ที่ต่ออยู่ · <code>{{.Name}} {{.IPv4Address}}</code> = ชื่อ + IP · <code>{{println}}</code> = ขึ้นบรรทัดใหม่ · ใน CMD ใช้ <code>"</code> ครอบ (ไม่ใช่ <code>'</code>) · <code>docker network ls --filter name=lesson14</code> จะเห็น <code>DRIVER bridge</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud ลำดับและ IP อาจต่าง)</summary><pre><code>lesson14-client-1 172.18.0.3/16
+lesson14-open-1 172.18.0.2/16
+lesson14-closed-1 172.18.0.4/16</code></pre><p>📋 แปะ 3 บรรทัดนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Template parsing error</code>:</b> เครื่องหมายคำพูดหรือ <code>{{ }}</code> ไม่ครบ copy ใหม่ทั้งบรรทัด</li><li><b><code>network lesson14_default not found</code>:</b> ทำขั้นที่ 5 ก่อน</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ลองชื่อ <code>host.docker.internal</code> ที่ Hermes ใช้เรียกโปรแกรมบน Windows (เช่น Ollama, docs <code>docker.md:1055</code>) <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec client wget -qO- -T 5 http://host.docker.internal:8714</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>host.docker.internal</code> = ชื่อที่ Docker Desktop ชี้ไปหาเครื่อง Windows · <code>:8714</code> = ประตูบน Windows ที่ publish ไว้ (วิ่งออกไป Windows แล้ววนกลับเข้า <code>open</code>) · <code>-T 5</code> = รอไม่เกิน 5 วินาที · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ใน cloud (Linux ไม่ใช่ Docker Desktop) ได้ <code>wget: bad address 'host.docker.internal:8714'</code> เพราะชื่อนี้เป็นของ Docker Desktop · <b>บน Windows คาดว่า</b> ได้ <code>hello from open (...)</code> (<b>ยังไม่ยืนยัน</b> ว่าไปถึง port ที่ผูกกับ <code>127.0.0.1</code> ของ Windows ได้ไหม)</p><p>📋 แปะผลที่ได้ (ได้ hello หรือ error อะไร)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>bad address</code> บน Windows:</b> แปะกลับมา (Docker Desktop บางการตั้งค่าปิดชื่อนี้)</li><li><b>ค้างนาน:</b> <code>-T 5</code> จะตัดเอง</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า request จากขั้นที่ 7, 8, 12, 17 วิ่งถึง <code>open</code> จริง <span class="badge">📋</span></p>
+      <pre class="run">docker compose logs open</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>reply.sh:9</code> พิมพ์ <code>[open] GET /</code> ทุกครั้งที่มี request · <code>closed</code> ไม่มี log ของขั้นที่ 9 เพราะ request ไม่ถึงโปรแกรม · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>open-1  | [open] listening on 0.0.0.0:80
+open-1  | [open] GET /
+open-1  | [open] GET /</code></pre><p>บน Windows คาดว่ามี <code>GET /</code> 3-4 บรรทัด และ <code>GET /favicon.ico</code> จากเบราว์เซอร์</p><p>📋 แปะจำนวนบรรทัด <code>GET</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่มี <code>GET</code> เลย:</b> แปะกลับมาพร้อมผลขั้นที่ 7</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าฝั่ง Windows มีโปรเซสหนึ่งตัวถือประตู <code>127.0.0.1:8714</code> ไว้ <span class="badge">📋</span></p>
+      <pre class="run">netstat -ano | findstr :8714</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>netstat</code> = แสดง connection และ port ที่เปิดอยู่บน Windows · <code>-a</code> = ทุกตัวรวมที่กำลังฟัง · <code>-n</code> = แสดงเป็นตัวเลข · <code>-o</code> = แสดงเลข PID (เลขประจำโปรเซส) · <code>|</code> = ส่ง output ไปให้คำสั่งถัดไป · <code>findstr :8714</code> = เอาเฉพาะบรรทัดที่มี <code>:8714</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (บน Windows คาดว่า ยังไม่ยืนยัน)</summary><pre><code>  TCP    127.0.0.1:8714         0.0.0.0:0              LISTENING       12345</code></pre><p>ตัวเลขท้ายสุด = PID · ไม่มีบรรทัด <code>0.0.0.0:8714</code> เพราะเราผูก <code>127.0.0.1</code></p><p>📋 แปะบรรทัด <code>LISTENING</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่มี output:</b> container ไม่ได้รัน ดูขั้นที่ 6</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รู้ว่าตัวส่งต่อ port ของ Docker Desktop ชื่ออะไร <span class="meta">(เปลี่ยน <code>12345</code> เป็น PID จากขั้นที่ 19)</span> <span class="badge">📋</span></p>
+      <pre class="run">tasklist /fi &quot;PID eq 12345&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>tasklist</code> = รายการโปรเซสของ Windows · <code>/fi "PID eq 12345"</code> = กรองเฉพาะ PID นี้ (<code>eq</code> = เท่ากับ) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (บน Windows คาดว่า ยังไม่ยืนยัน)</summary><p>บรรทัดเดียว ชื่อน่าจะเป็น <code>com.docker.backend.exe</code> หรือ <code>wslrelay.exe</code></p><p>📋 แปะชื่อโปรเซส</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>INFO: No tasks are running which match</code>:</b> PID พิมพ์ผิด ดูเลขจากขั้นที่ 19 อีกครั้ง</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นข้อความ error ตอนเลข port ฝั่ง Windows ถูกใช้แล้ว ซึ่งจะเจอบ่อยกับ 8080 และ 9119</p>
+      <pre class="run">docker run --rm --name lesson14-clash -p 127.0.0.1:8714:80 alpine:3.24.4 true</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง container ชั่วคราว <code>lesson14-clash</code> ที่ขอ <code>127.0.0.1:8714</code> ซ้ำกับ <code>open</code> · <code>-p</code> = แบบเดียวกับ <code>ports:</code> ใน compose · <code>true</code> = คำสั่งที่จบทันที · <code>--rm</code> = ลบทิ้งเอง · เปลี่ยนอะไร: ไม่เปลี่ยน (container สร้างไม่สำเร็จและถูกลบ)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud ตัดกลาง)</summary><pre><code>docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint lesson14-clash (...): Bind for 127.0.0.1:8714 failed: port is already allocated</code></pre><p>บน Windows ข้อความอาจเป็น <code>ports are not available</code> แทน · ทางแก้: เปลี่ยนเลข<b>ซ้าย</b> (ฝั่ง Windows) เลขขวาไม่ต้องเปลี่ยน · เช็กว่าไม่มีของค้าง: <code>docker ps -a --filter name=lesson14-clash</code> ต้องเหลือแค่หัวตาราง</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่มี error:</b> <code>open</code> ไม่ได้รันอยู่ ดูขั้นที่ 6</li><li><b>ถ้า <code>docker ps -a --filter name=lesson14-clash</code> ยังมีแถว (สถานะ <code>Created</code>):</b> ลบด้วย <code>docker rm lesson14-clash</code> (<code>docker compose down</code> ไม่ลบให้ เพราะไม่ใช่ของ project)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ใช้ตัวแปร <code>OPEN_PORT</code> (บท 12) ย้ายประตูไปที่ 8724 โดยไม่แก้ไฟล์</p>
+      <pre class="run">set OPEN_PORT=8724</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>set ชื่อ=ค่า</code> = ตั้งตัวแปรใน CMD หน้าต่างนี้ (ไม่มีช่องว่างรอบ <code>=</code> และ<b>อย่าให้มีช่องว่างท้ายบรรทัด</b> CMD จะนับเป็นส่วนของค่า) · compose แทน <code>${OPEN_PORT:-8714}</code> ด้วย 8724 · เปลี่ยนอะไร: ตัวแปรของหน้าต่าง CMD นี้เท่านั้น · undo: <code>set OPEN_PORT=</code> (ขั้นที่ 25)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output · <code>echo %OPEN_PORT%</code> ได้ <code>8724</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>echo</code> ได้ <code>%OPEN_PORT%</code>:</b> พิมพ์ผิด ลองใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ compose สร้าง <code>open</code> ใหม่ เพราะ port เปลี่ยนตอน <code>restart</code> ไม่ได้ (เหมือน env ในบท 12) <span class="badge">📋</span></p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> compose เห็นว่า config ของ <code>open</code> เปลี่ยน จึง <code>Recreate</code> เฉพาะตัวนั้น <code>closed</code>/<code>client</code> เหมือนเดิม · ตามด้วย <code>curl http://127.0.0.1:8724</code> จะได้ <code>hello from open</code> · เปลี่ยนอะไร: <code>open</code> เป็น container ใหม่ ประตูย้ายจาก 8714 ไป 8724</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code> Container lesson14-open-1 Recreated
+ Container lesson14-open-1 Started</code></pre><p>แล้ว <code>docker compose port open 80</code> ได้ <code>127.0.0.1:8724</code></p><p>📋 แปะผลของ <code>docker compose port open 80</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>port 8724 ก็ชน:</b> <code>set OPEN_PORT=8734</code> แล้วรันใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เก็บกวาดของ <code>lesson14</code> ทั้งหมด</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> ลบ container 3 ตัวและ network <code>lesson14_default</code> (ไม่มี volume ในบทนี้) · ไม่แตะ network อื่นในเครื่อง · เปลี่ยนอะไร: ประตู 8724 และ 8715 บน Windows ปิด</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud ลำดับอาจสลับ)</summary><pre><code> Container lesson14-open-1 Removed
+ Container lesson14-client-1 Removed
+ Container lesson14-closed-1 Removed
+ Network lesson14_default Removed</code></pre><p>เช็กซ้ำ: <code>docker network ls --filter name=lesson14</code> เหลือแค่หัวตาราง</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>network ... has active endpoints</code>:</b> ยังมี container ค้าง แปะ <code>docker ps -a --filter name=lesson14</code> กลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> คืนค่า <code>OPEN_PORT</code> ไม่ให้ค้างในหน้าต่างนี้</p>
+      <pre class="run">set OPEN_PORT=</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>=</code> แล้วไม่ใส่ค่า = ลบตัวแปร · ปิดหน้าต่าง CMD ก็หายเหมือนกัน · เปลี่ยนอะไร: ตัวแปรของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output · <code>echo %OPEN_PORT%</code> ได้ <code>%OPEN_PORT%</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มี</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\14-network" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เตรียมดูไฟล์ของ upstream</p>
+      <pre class="run">cd ..\..</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>..</code> = ถอยขึ้นหนึ่งชั้น สองครั้ง · เปลี่ยนอะไร: แค่ตำแหน่ง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>prompt ไม่ตรง:</b> ใช้ <code>cd /d D:\hermes-learn\hermes-anatomy</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นสองเงื่อนไขของบทนี้ในไฟล์ของ Hermes เอง (<code>ports:</code> + <code>--host 0.0.0.0</code>) <span class="badge">📋</span></p>
+      <pre class="run">findstr /n /c:&quot;9119&quot; upstream\hermes-agent\docker-compose.windows.yml</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>findstr</code> = หาข้อความในไฟล์ · <code>/n</code> = แสดงเลขบรรทัด · <code>/c:"9119"</code> = หาคำนี้ · บรรทัด 37 = publish ที่ <code>127.0.0.1</code> ของ Windows · บรรทัด 38 = สั่ง dashboard ฟัง <code>0.0.0.0</code> ใน container (แบบ <code>open</code>) ส่วน <code>--insecure</code> ไม่มีผลแล้ว (<code>hermes_cli/subcommands/dashboard.py:20-25</code>) ต้องมีระบบ login (บท 25) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>37:      - "127.0.0.1:9119:9119"
+38:    command: ["dashboard", "--host", "0.0.0.0", "--port", "9119", "--no-open", "--insecure"]</code></pre><p>📋 แปะ 2 บรรทัดนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>FINDSTR: Cannot open</code>:</b> submodule ว่าง รัน <code>git submodule update --init</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า image ของ Hermes ตั้ง dashboard ให้ฟัง <code>0.0.0.0</code> เอง ถ้าเปิดด้วย <code>HERMES_DASHBOARD=1</code> <span class="badge">📋</span></p>
+      <pre class="run">findstr /n /c:&quot;dash_&quot; upstream\hermes-agent\docker\s6-rc.d\dashboard\run</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>${HERMES_DASHBOARD_HOST:-0.0.0.0}</code> = ใช้ค่าจาก env ถ้ามี ไม่มีใช้ <code>0.0.0.0</code> (แบบ <code>${VAR:-default}</code> ของบท 12 แต่เป็น shell ใน container) · เทียบกับ <code>hermes dashboard</code> ปกติที่ default <code>127.0.0.1</code> (<code>hermes_cli/subcommands/dashboard.py:19</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>28:dash_host="${HERMES_DASHBOARD_HOST:-0.0.0.0}"
+29:dash_port="${HERMES_DASHBOARD_PORT:-9119}"
+52:[ "$(id -u)" = 0 ] || exec hermes dashboard --host "$dash_host" --port "$dash_port" --no-open
+54:    --host "$dash_host" --port "$dash_port" --no-open</code></pre><p>📋 แปะบรรทัด 28-29</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>FINDSTR: Cannot open</code>:</b> path ผิด (ใช้ <code>\</code> ทั้งหมด) หรือ submodule ว่าง</li></ul></details>
+    </div>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> (ออกจาก <code>labs\14-network</code> แล้วตามกล่อง 26) คำสั่งชุดนี้ผ่านบน Windows แล้วในบท 11-13 <b>ยังไม่ต้อง merge: เริ่มหลังแปะผล 📋 ทั้งหมด (กล่อง 1-28) ในข้อความเดียว และ Claude อัปเดต PR แล้วเท่านั้น</b></p>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เปิดเว็บบทเรียนแล้วดูบท 14 ก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> ที่ root ของ repo = project <code>hermes-anatomy</code> (ไม่ใช่ <code>lesson14</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/14-port-network.html</code> เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>port ชน:</b> <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li><b>undo:</b> <code>docker compose down</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดึง commit ที่ Claude แก้ตามผลจริงของคุณลงมา (ยังอยู่บน branch ของ PR)</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Updating ...
+Fast-forward</code></pre><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>There is no tracking information</code>:</b> รัน <code>gh pr checkout 36</code> อีกครั้ง</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็ก build ของ PR ก่อน merge</p>
+      <pre class="run">gh pr checks 36</pre>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติของ PR เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>fail</code>:</b> ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><b><code>pending</code>:</b> รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> merge บท 14 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 36 --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 14 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#36 (...)</code></pre><p>(ตัวอย่าง)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>not mergeable หรือ check ไม่ผ่าน:</b> หยุดแล้วบอก Claude</li><li><b>undo:</b> ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับ <code>main</code> หลัง merge</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> ออกจาก branch ของ PR เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 14 และ <code>labs\14-network</code> หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ...</code>:</b> แปะ <code>git status</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดึง <code>main</code> ที่มีบท 14 ลงเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #36 เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Updating ...
+Fast-forward</code></pre><p>(ตัวอย่าง)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ... would be overwritten</code>:</b> แปะ <code>git status</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ submodule ตรงกับหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> หมุดของ hermes-agent ไม่เปลี่ยนในบทนี้ จึงไม่มี output เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>fatal: ...</code>:</b> แปะกลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็กว่า merge ลงเครื่องแล้ว</p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #36 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่เห็น #36:</b> ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ติด tag <code>lesson-14</code> ที่ <code>main</code> บน GitHub</p>
+      <pre class="run">gh release create lesson-14 --target main --title &quot;Lesson 14&quot; --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-14</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-14</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>tag already exists</code>:</b> ติดไปแล้ว ข้ามได้</li><li><b>undo:</b> <code>gh release delete lesson-14 --cleanup-tag</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ <code>/v/14/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag <code>lesson-14</code> จึงยังไม่มี <code>/v/14/</code> ต้องสั่ง workflow อีกรอบ เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>✓ Created workflow_dispatch event for pages.yml at main</code> (ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #35</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>HTTP 403</code>:</b> token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิดเว็บบทเรียนเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>error during connect</code>:</b> Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+
+
+
+    <h2 id="checklist">8. Checklist</h2>
+    <ul class="checklist" data-key="lesson-14">
+      <li data-id="ps"><code>docker compose ps</code> เห็น <code>127.0.0.1:8714->80/tcp</code> และ <code>127.0.0.1:8715->80/tcp</code> 📋</li>
+      <li data-id="open"><code>curl http://127.0.0.1:8714</code> และเบราว์เซอร์ได้ <code>hello from open</code> 📋</li>
+      <li data-id="closed"><code>curl http://127.0.0.1:8715</code> error เพราะ <code>closed</code> ฟังแค่ <code>127.0.0.1</code> ของตัวเอง 📋</li>
+      <li data-id="inside"><code>exec closed wget http://127.0.0.1</code> ได้ · <code>netstat -tln</code> เห็น <code>127.0.0.1:80</code> 📋</li>
+      <li data-id="byname"><code>exec client wget http://open</code> ได้ · <code>http://closed</code> และ <code>127.0.0.1:8714</code> ไม่ได้ 📋</li>
+      <li data-id="dns"><code>nslookup open</code> และ <code>docker network inspect</code> เห็น IP ของแต่ละตัว 📋</li>
+      <li data-id="hostint"><code>host.docker.internal:8714</code> จาก container 📋</li>
+      <li data-id="winport"><code>netstat</code> + <code>tasklist</code> รู้ชื่อโปรเซสที่ถือ port 📋</li>
+      <li data-id="clash">เห็น error port ชน และย้ายไป 8724 ได้ 📋</li>
+      <li data-id="clean"><code>down</code> แล้วไม่เหลือของ <code>lesson14</code></li>
+      <li data-id="hermes">เจอ <code>127.0.0.1:9119:9119</code> และ <code>dash_host="${HERMES_DASHBOARD_HOST:-0.0.0.0}"</code> 📋</li>
+      <li data-id="quiz">ตอบ quiz ครบ</li>
+      <li data-id="merge">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #36, ติด tag <code>lesson-14</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">9. Quiz</h2>
+    <div class="quiz" data-answer="1">
+      <p class="q">1. <code>"127.0.0.1:8714:80"</code> ใน <code>ports:</code> หมายถึงอะไร</p>
+      <ol><li>container ฟังที่ 8714 และ Windows ใช้ 80</li><li>ประตู <code>127.0.0.1:8714</code> บน Windows ส่งต่อเข้า port 80 ใน container เปิดได้จากเครื่องนี้เท่านั้น</li><li>เปิด 8714 ให้ทุกเครื่องใน LAN</li><li>container ชื่อ 127.0.0.1</li></ol>
+      <p class="why">ซ้าย = ฝั่ง Windows (IP + port) ขวา = port ใน container (กล่อง 6)</p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">2. ทำไม <code>closed</code> มี <code>ports:</code> แล้วยังเปิดจาก Windows ไม่ได้</p>
+      <ol><li>เพราะ port 8715 ชนกับโปรแกรมอื่น</li><li>เพราะ container ไม่ได้รัน</li><li>โปรแกรมฟังที่ <code>127.0.0.1</code> ของ container เอง request ที่ Docker ส่งมาทาง IP ของ container จึงไม่มีใครรับ ต้องฟัง <code>0.0.0.0</code></li><li>เพราะไม่มี <code>EXPOSE</code></li></ol>
+      <p class="why">กล่อง 9-11 · เหตุผลเดียวกับ <code>--host 0.0.0.0</code> ที่ <code>docker-compose.windows.yml:38</code></p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">3. container <code>client</code> อยากเรียกเว็บใน <code>open</code> ต้องใช้ URL อะไร</p>
+      <ol><li><code>http://open</code> (ชื่อ service, port ใน container 80) ไม่ต้องมี <code>ports:</code></li><li><code>http://127.0.0.1:8714</code></li><li><code>http://localhost</code></li><li>ต้องเพิ่ม <code>ports:</code> ให้ <code>client</code> ก่อน</li></ol>
+      <p class="why">DNS ของ Docker (<code>127.0.0.11</code>) แปลงชื่อ service เป็น IP · <code>127.0.0.1:8714</code> ใน client คือ client เอง (กล่อง 12-15)</p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">4. Hermes ใน container ต้องเรียก Ollama ที่รันบน Windows port 11434 ใช้ URL อะไร</p>
+      <ol><li><code>http://localhost:11434</code></li><li><code>http://127.0.0.1:11434</code></li><li><code>http://ollama:11434</code></li><li><code>http://host.docker.internal:11434</code></li></ol>
+      <p class="why"><code>localhost</code> ใน container คือ container เอง · <code>host.docker.internal</code> ชี้กลับไปหา Windows (docs <code>docker.md:1055</code>, กล่อง 17)</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">5. ทำไมเราใส่ <code>127.0.0.1:</code> หน้า <code>9119:9119</code> เสมอ</p>
+      <ol><li>เพราะไม่ใส่แล้ว compose error</li><li>ถ้าไม่ใส่ Docker ฟัง <code>0.0.0.0</code> บน Windows เครื่องอื่นใน LAN เปิด dashboard ที่เก็บ API key ได้</li><li>เพื่อให้เร็วขึ้น</li><li>เพื่อให้ container อื่นเรียกได้</li></ol>
+      <p class="why">คำเตือนใน <code>docker-compose.yml:14-17</code> · container อื่นเรียกกันผ่าน network ไม่เกี่ยวกับ <code>ports:</code></p>
+    </div>
+
+    <h2 id="open">10. คำถามค้าง</h2>
+    <ul>
+      <li>ผลบน Windows ของ: error ของ <code>curl</code> ที่ 8715, <code>host.docker.internal:8714</code> (ไปถึง port ที่ผูก <code>127.0.0.1</code> ของ Windows ได้ไหม), ชื่อโปรเซสที่ถือ port, ข้อความ port ชน</li>
+      <li>docs <code>docker.md:71-75</code> กับ <code>-p 8642:8642</code>: จากโค้ด API server ฟัง <code>127.0.0.1</code> เป็นค่าเริ่มต้น ต้องตั้ง <code>API_SERVER_HOST=0.0.0.0</code> ด้วย ยังไม่ได้รัน gateway จริง จะยืนยันในบท 62</li>
+      <li>ค่าละเอียดที่ค้างจากบท 13: ชนิดระบบไฟล์ของ <code>/shared</code> (บท 13 ขั้นที่ 10) และ log inotify เมื่อแก้ไฟล์จาก Windows (บท 13 ขั้นที่ 19)</li>
+    </ul>
+  </main>
+  <footer>บท 14 · อ้างอิงโค้ด <span data-upstream-label></span></footer>
+</body>
+</html>

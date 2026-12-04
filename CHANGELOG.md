@@ -2,6 +2,19 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-14: port และ network: localhost ของใคร (2026-12-04)
+
+issue #35 · PR #36
+
+- หน้า `site/lessons/14-port-network.html` และ `notes/14-port-network.md` 28 กล่อง: `cd /d`, `gh pr checkout 36`, `cd labs\14-network`, `type compose.yaml`, `up -d`, `ps` (คอลัมน์ PORTS), `curl http://127.0.0.1:8714`, [เบราว์เซอร์] `http://127.0.0.1:8714`, `curl http://127.0.0.1:8715` (ตั้งใจให้ error), `exec closed wget http://127.0.0.1`, `exec closed netstat -tln`, `exec client wget http://open` / `http://closed` / `http://127.0.0.1:8714`, `exec client nslookup open`, `docker network inspect lesson14_default --format`, `exec client wget http://host.docker.internal:8714`, `logs open`, `netstat -ano | findstr :8714`, `tasklist /fi`, `docker run ... -p 127.0.0.1:8714:80` (port ชน), `set OPEN_PORT=8724`, `up -d` (`Recreated`), `down`, `set OPEN_PORT=`, `cd ..\..`, `findstr` port 9119 ใน `docker-compose.windows.yml` และ `dash_` ใน `docker/s6-rc.d/dashboard/run`
+- ไฟล์ทดลองใหม่ `labs/14-network/`: `compose.yaml` (project `lesson14` service `open` ฟัง `0.0.0.0:80` publish `127.0.0.1:${OPEN_PORT:-8714}`, `closed` ฟัง `127.0.0.1:80` publish `127.0.0.1:${CLOSED_PORT:-8715}`, `client` ไม่มี `ports:` · ทุก service บน `alpine:3.24.4`, `open`/`closed` ใช้ `nc -lk`), `reply.sh` (ตอบ HTTP ง่าย ๆ และพิมพ์ request ลง log)
+- ตาราง localhost หลายตัว (Windows / container / `0.0.0.0` / ชื่อ service / `host.docker.internal`), การอ่าน `ports:`, สองเงื่อนไขของการเปิดจาก Windows, bridge network และ DNS `127.0.0.11`, ตาราง port ของ Hermes (dashboard 9119, API server 8642, ไม่มี `EXPOSE`, `network_mode: host` ของ Linux)
+- data-flow `site/flows/14-port-network.json` ผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1) รวม `NetworkSettings.Ports`, `netstat -tln` ใน container และ `ExposedPorts` = `null` ของ `nousresearch/hermes-agent:v0.23.6`
+- อ้างอิง upstream: `docker-compose.windows.yml:5-6`, `:35`, `:36-38`, `docker-compose.yml:14-17`, `:35`, `:41-44`, `:67`, `:75-76`, `docker/s6-rc.d/dashboard/run:28-29`, `:31-33`, `:52-54`, `hermes_cli/subcommands/dashboard.py:17-19`, `gateway/platforms/api_server.py:170-171`, `:175-185`, `docker/stage2-hook.sh:437`, docs `docker.md:71-75`, `:115`, `:141`, `:194`, `:996`, `:1055`
+- จุดที่ docs ขัดกับโค้ด: `docker.md:71-75` ให้ `-p 8642:8642` แต่ API server ฟัง `127.0.0.1` เป็นค่าเริ่มต้น (`api_server.py:170`) ต้องตั้ง `API_SERVER_HOST=0.0.0.0` ด้วย (อ่านจากโค้ด ยังไม่ได้รัน gateway จริง)
+- ตาราง data shape (ports, OPEN_PORT, BIND, NetworkSettings.Ports, lesson14_default, 127.0.0.11, HERMES_DASHBOARD_HOST/_PORT, API_SERVER_HOST/_PORT), quiz 5 ข้อ · `lessons.json`: บท 14 เป็น done
+- ทุกกล่องของบท 14 ยังไม่ได้ทดสอบบน Windows (รอผล: error ของ curl, `host.docker.internal`, ชื่อโปรเซสที่ถือ port, ข้อความ port ชน)
+
 ## lesson-13: volume กับ bind mount (2026-12-04)
 
 issue #32 · PR #33
