@@ -26,7 +26,7 @@
 - `./shared` = path สัมพัทธ์จาก**โฟลเดอร์ของ `compose.yaml`** ไม่ใช่โฟลเดอร์ที่คุณยืนอยู่ ในบทนี้ = `D:\hermes-learn\hermes-anatomy\labs\13-volume\shared`
 - named volume ต้องประกาศใต้ `volumes:` ระดับบนสุดด้วย compose ตั้งชื่อจริงเป็น `<project>_<ชื่อ>` = `lesson13_notes`
 
-**path สองฝั่ง:** ไฟล์เดียวกันมีสองชื่อ `D:\hermes-learn\hermes-anatomy\labs\13-volume\shared\note.txt` (ฝั่ง Windows ใช้ `\` และมีไดรฟ์) = `/shared/note.txt` (ฝั่ง container ใช้ `/`) bind mount คือการบอก Docker ว่าสองชื่อนี้เป็นที่เดียวกัน สำหรับ Hermes ในบท 20: `D:\hermes-learn\hermes-data` ↔ `/opt/data` (upstream ใช้ `${USERPROFILE}/.hermes:/opt/data` ที่ `docker-compose.windows.yml:18`) path ที่มีช่องว่างต้องใส่เครื่องหมายคำพูดทั้งใน CMD และใน YAML
+**path สองฝั่ง:** ไฟล์เดียวกันมีสองชื่อ `D:\hermes-learn\hermes-anatomy\labs\13-volume\shared\note.txt` (ฝั่ง Windows ใช้ `\` และมีไดรฟ์) = `/shared/note.txt` (ฝั่ง container ใช้ `/`) bind mount คือการบอก Docker ว่าสองชื่อนี้เป็นที่เดียวกัน สำหรับ Hermes ในบท 20: `D:\hermes-learn\hermes-data` ↔ `/opt/data` (upstream ใช้ `${USERPROFILE}/.hermes:/opt/data` ที่ `docker-compose.windows.yml:18`) path ที่มีช่องว่างต้องใส่เครื่องหมายคำพูดใน CMD และควรใส่ใน YAML ด้วยเพื่อให้อ่านชัด
 
 **anonymous volume (volume ไม่มีชื่อ):** `Dockerfile:557` ของ Hermes มี `VOLUME [ "/opt/data" ]` ถ้าลืม mount อะไรไว้ที่ `/opt/data` Docker จะสร้าง volume ชื่อเป็นเลขฐาน 16 ยาว 64 ตัวให้เอง ข้อมูลไปอยู่ในดิสก์ของ Docker (C:) และหายาก ทดสอบใน cloud ด้วย image เล็กที่มีบรรทัด `VOLUME` เดียวกัน:
 
@@ -263,7 +263,7 @@ upstream (a6d60eda) Hermes รันใน Docker (ความหมาย ก)
    total 4
    -rw-rw-rw-    1 10000    10000           15 Dec  4 04:22 note.txt
    ```
-   บน Windows คาดว่า `/data` เป็น `10000 10000` แต่ `/shared` ยังเป็น `0 0` และสิทธิ์อาจเป็น `-rwxrwxrwx` (**ยังไม่ยืนยัน**) · `.gitignore` ใน `/shared` อาจโผล่ด้วย
+   บน Windows คาดว่า `/data` เป็น `10000 10000` แต่ `/shared` ยังเป็น `0 0` และสิทธิ์อาจเป็น `-rwxrwxrwx` (**ยังไม่ยืนยัน**) · โหมด `-rw-rw-rw-` ใน cloud มาจาก umask `0000` ของ cloud บน Docker Desktop คาดว่า `/data/note.txt` เป็น `-rw-r--r--` · `.gitignore` ไม่ขึ้นเพราะ `ls` ไม่แสดงไฟล์ขึ้นต้นด้วย `.` (ใช้ `ls -lan` ถ้าอยากเห็น)
    📋 แปะบรรทัด `note.txt` ทั้งสองบรรทัด
 6. **ถ้า error:** `No such file or directory` = ยังไม่ได้ทำขั้นที่ 8-9
 
@@ -291,7 +291,7 @@ upstream (a6d60eda) Hermes รันใน Docker (ความหมาย ก)
    ```
    ใน cloud ทั้งคู่เป็น `ext4` จึงเร็วเท่ากัน บน Windows คาดว่า `/shared` ช้ากว่าหลายเท่า (**ยังไม่ยืนยัน** ตัวเลขขึ้นกับเครื่อง)
    📋 แปะ 2 บรรทัด `real`
-6. **ถ้า error:** `sh: syntax error` หรือเห็น `\r` = ไฟล์ `perf.sh` ถูกบันทึกเป็น CRLF (เช่นเปิดแก้ใน Notepad) ใช้ `git checkout -- perf.sh` ใน CMD เพื่อคืนไฟล์ · `can't open '/lab/perf.sh'` = ไม่ได้ `up -d` จากโฟลเดอร์ `labs\13-volume`
+6. **ถ้า error:** `sh: syntax error` หรือเห็น `\r` = ไฟล์ `perf.sh` ถูกบันทึกเป็น CRLF (เช่นเปิดแก้ใน Notepad) ใช้ `git checkout -- perf.sh` ใน CMD (หลัง exit ขั้นที่ 15) เพื่อคืนไฟล์ · `can't open '/lab/perf.sh'` = ไม่ได้ `up -d` จากโฟลเดอร์ `labs\13-volume`
 
 #### ขั้นที่ 14: ลองเขียนทับไฟล์ที่ mount แบบ :ro (ตั้งใจให้ error)
 
@@ -306,7 +306,7 @@ upstream (a6d60eda) Hermes รันใน Docker (ความหมาย ก)
    ```text
    sh: can't create /lab/perf.sh: Read-only file system
    ```
-6. **ถ้า error:** ไม่มี error = ไฟล์ถูกแก้ (ไม่ควรเกิด) ใน CMD ใช้ `git checkout -- perf.sh` คืนไฟล์ แล้วแปะกลับมา
+6. **ถ้า error:** ไม่มี error = ไฟล์ถูกแก้ (ไม่ควรเกิด) ใน CMD (หลัง exit ขั้นที่ 15) ใช้ `git checkout -- perf.sh` คืนไฟล์ แล้วแปะกลับมา
 
 #### ขั้นที่ 15: ออกจาก container
 
