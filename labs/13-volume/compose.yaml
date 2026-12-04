@@ -1,0 +1,34 @@
+# labs/13-volume/compose.yaml: ของทดลองบท 13 (volume กับ bind mount)
+#
+# container เดียว (box) แต่มีที่เก็บไฟล์ 3 แบบ:
+#   notes:/data          → named volume = Docker เก็บให้ในดิสก์ของ Docker Desktop (ไม่เห็นใน D:)
+#   ./shared:/shared     → bind mount = โฟลเดอร์ shared ข้างไฟล์นี้บน D: (เปิดใน File Explorer ได้)
+#   ./perf.sh:/lab/perf.sh:ro → bind mount ไฟล์เดียวแบบอ่านอย่างเดียว (:ro)
+#
+#   docker compose up -d         → สร้าง volume lesson13_notes + container
+#   docker compose exec box sh   → เข้าไปใน container (ออกด้วย exit)
+#   docker compose down          → ลบ container + network แต่ volume ยังอยู่
+#   docker compose down -v       → ลบ volume lesson13_notes ด้วย
+name: lesson13
+
+services:
+  box:
+    image: alpine:3.24.4
+    volumes:
+      - notes:/data
+      - ./shared:/shared
+      - ./perf.sh:/lab/perf.sh:ro
+    # inotifyd = ตัวเฝ้าไฟล์ของ busybox พิมพ์ event ทุกครั้งที่มีการเขียน/สร้าง/ลบไฟล์
+    # $$ = ให้ shell ใน container อ่านตัวแปร (บท 11)
+    command:
+      - sh
+      - -c
+      - |
+        echo "boot: /data and /shared ready"
+        inotifyd - /data:wcdn /shared:wcdn &
+        trap 'exit 0' TERM
+        while true; do sleep 3600 & wait $$!; done
+
+# named volume ต้องประกาศที่นี่ compose จะตั้งชื่อจริงเป็น <project>_<ชื่อ> = lesson13_notes
+volumes:
+  notes:
