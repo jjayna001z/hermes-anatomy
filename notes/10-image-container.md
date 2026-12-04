@@ -7,7 +7,7 @@
 บทแรกของ Phase 1: แยก **image** (แม่พิมพ์อ่านอย่างเดียว ประกอบจากชั้น ๆ เรียกว่า layer) กับ **container** (ของที่รันจาก image บวกชั้นเขียนได้ของตัวเอง) ให้ออก
 ลองกับ `alpine:3.24.4` (Linux จิ๋ว ดาวน์โหลดราว 4 MB) จะได้ไม่เปลือง C: แล้วโยงกลับไปที่ Hermes: image ของ Hermes เป็น stateless ข้อมูลจริงอยู่ใน `/opt/data` ซึ่งบท 20 จะ bind mount ออกมาที่ `D:\hermes-learn\hermes-data`
 
-> **ยืนยันบน Windows แล้ว:** ขั้นที่ 1, 2, 4 (ผู้เรียนแปะผลจริง 2026-12-04) ขั้นอื่น**ยังไม่ได้ทดสอบบน Windows** · output เป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3 บน Linux, containerd image store, วันที่ 2026-12-04) ยกเว้นที่เขียนว่าตัวอย่าง · ID และเวลาของ container บนเครื่องคุณจะไม่ตรงกับนี้ (สุ่มใหม่ทุกครั้ง)
+> **ยืนยันบน Windows แล้ว:** ขั้นที่ 1, 2, 4, 5, 6 (ผู้เรียนแปะผลจริง 2026-12-04) ขั้นอื่น**ยังไม่ได้ทดสอบบน Windows** · output เป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3 บน Linux, containerd image store, วันที่ 2026-12-04) ยกเว้นที่เขียนว่าตัวอย่าง · ID และเวลาของ container บนเครื่องคุณจะไม่ตรงกับนี้ (สุ่มใหม่ทุกครั้ง)
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก หรือพิมพ์ "ผ่าน" · ต้องเปิด Docker Desktop ก่อน (ไอคอนวาฬที่ taskbar ขึ้น Engine running)
 
 ## 1. ภาพรวม
@@ -58,7 +58,7 @@ upstream (a6d60eda):
 
 ## 4. ขั้นตอนบนเครื่องผู้เรียน
 
-ขั้นที่ 1, 2, 4 ยืนยันบน Windows แล้ว ขั้นอื่น**ยังไม่ได้ทดสอบบน Windows** · CMD ธรรมดา (Win+R → `cmd`) · คำสั่ง docker รันที่โฟลเดอร์ไหนก็ได้ (ไม่ได้ใช้ไฟล์ในโฟลเดอร์) · เปิด Docker Desktop ให้ Engine running ก่อน
+ขั้นที่ 1, 2, 4, 5, 6 ยืนยันบน Windows แล้ว ขั้นอื่น**ยังไม่ได้ทดสอบบน Windows** · CMD ธรรมดา (Win+R → `cmd`) · คำสั่ง docker รันที่โฟลเดอร์ไหนก็ได้ (ไม่ได้ใช้ไฟล์ในโฟลเดอร์) · เปิด Docker Desktop ให้ Engine running ก่อน
 
 #### ขั้นที่ 1: ดู image ที่มีในเครื่อง 📋 (ยืนยันบน Windows แล้ว)
 
@@ -133,7 +133,7 @@ upstream (a6d60eda):
    มีแค่หัวตาราง = ไม่มี container (บท 07 ใช้ `--rm`, บท 09 `docker compose down` แล้ว) · ถ้าเคยใช้ Docker มาก่อนจะเห็น container เก่าที่ `Exited` อยู่ด้วย ไม่เป็นไร ไม่ต้องลบ (ผลจริงจาก Windows: มี 3 ตัวที่ `Exited` อยู่แล้ว) · `Exited (137)` = ถูกบังคับหยุด (137 = 128 + 9 คือสัญญาณ KILL เช่นตอนปิด Docker Desktop) ต่างจาก `Exited (0)` ที่จบเองสำเร็จ
 6. **ถ้า error:** `error during connect` = Docker Desktop ยังไม่เปิด
 
-#### ขั้นที่ 5: สร้าง container ที่เขียนไฟล์แล้วจบ
+#### ขั้นที่ 5: สร้าง container ที่เขียนไฟล์แล้วจบ (ยืนยันบน Windows แล้ว)
 
 1. **ทำไปเพื่ออะไร:** สร้าง container ตั้งชื่อเอง ให้มันเขียนไฟล์หนึ่งไฟล์ลงชั้นเขียนได้ของตัวเอง
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้
@@ -145,7 +145,7 @@ upstream (a6d60eda):
 5. **ผลที่ควรเห็น (ผลจริงจาก cloud):** ไม่มี output กลับมาที่ prompt ทันที = สำเร็จ
 6. **ถ้า error:** `Conflict. The container name "/lesson10-a" is already in use` = เคยรันแล้ว ข้ามไปขั้นที่ 6 ได้เลย หรือ `docker rm lesson10-a` แล้วรันใหม่ · undo: `docker rm lesson10-a` (ขั้นที่ 11)
 
-#### ขั้นที่ 6: ดูสถานะและขนาด container 📋
+#### ขั้นที่ 6: ดูสถานะและขนาด container 📋 (ยืนยันบน Windows แล้ว)
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า container ยังอยู่ทั้งที่จบแล้ว และเขียนเพิ่มจาก image แค่นิดเดียว
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้
@@ -159,7 +159,7 @@ upstream (a6d60eda):
    CONTAINER ID   IMAGE           COMMAND                  CREATED        STATUS                              PORTS     NAMES        SIZE
    32a46b3723f6   alpine:3.24.4   "touch /hello-from-a…"   1 second ago   Exited (0) Less than a second ago             lesson10-a   4.1kB (virtual 9.11MB)
    ```
-   📋 แปะ STATUS กับ SIZE
+   ผลจริงจาก Windows: `Exited (0) 8 seconds ago` และ `4.1kB (virtual 9.11MB)` ตรงกับ cloud (ID `945c599cd98e` ต่างตามที่คาด)
 6. **ถ้า error:** ไม่เห็น `lesson10-a` = ลืม `-a` หรือขั้นที่ 5 ใส่ `--rm` ไป · `Exited (1)` = คำสั่งพัง แปะบรรทัดนั้นกลับมา
 
 #### ขั้นที่ 7: ดูไฟล์ที่ container เขียนเพิ่ม
@@ -295,6 +295,6 @@ upstream (a6d60eda):
 
 - [x] `notes/10-image-container.md`, หน้า `lessons/10-image-container.html`, flow `flows/10-image-container.json`
 - [x] check และ build ผ่าน (ทดสอบใน cloud)
-- [x] ผู้เรียนรันขั้นที่ 1, 2, 4 บน Windows
-- [ ] ผู้เรียนรันขั้นที่ 5-11 บน Windows (📋 ขั้นที่ 6 หลังสร้าง `lesson10-a` และขั้นที่ 11)
+- [x] ผู้เรียนรันขั้นที่ 1, 2, 4, 5, 6 บน Windows
+- [ ] ผู้เรียนรันขั้นที่ 7-11 บน Windows (📋 ขั้นที่ 11)
 - [ ] ผู้เรียน merge PR, ติด tag `lesson-10`, รัน pages workflow, `/v/10/` เปิดได้, ปิด issue #24
