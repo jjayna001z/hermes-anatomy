@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 16: ดูแลพื้นที่: docker system df และลบของแบบปลอดภัย · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main>
+    <p class="meta">Phase 1: พื้นฐาน Docker · บท 16 · anatomy: Docker Engine ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/39">issue #39</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/40">PR #40</a></p>
+    <h1>บท 16: ดูแลพื้นที่: docker system df และลบของแบบปลอดภัย</h1>
+    <p class="lead">ทุกอย่างที่ Docker เก็บ (image, container, volume, build cache (ของที่เก็บไว้ให้ build ครั้งต่อไปเร็วขึ้น)) อยู่ในไฟล์ดิสก์เสมือน <code>docker_data.vhdx</code> บน C:
+      บทนี้สอนให้ <b>ดูก่อน</b> ว่าอะไรกินที่เท่าไรด้วย <code>docker system df</code> แล้ว <b>ลบเฉพาะของที่เราสร้างเอง</b> ด้วยชื่อ, label (ป้ายที่ติดไว้กับของใน Docker) หรือ filter (ตัวกรอง) ที่ระบุชัด
+      project <code>lesson16</code> build image เล็ก ๆ <code>lesson16-fat</code> แล้วเขียน 30 MB ลงชั้นเขียนได้ของ container และ 20 MB ลง volume ให้เห็นตัวเลขขยับจริง</p>
+    <p><span class="badge untested">ยังไม่ได้ทดสอบบน Windows</span>
+      output ที่แสดงเป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, containerd image store, 2026-12-04) ตัวเลขบนเครื่องคุณจะรวมของเดิมทั้งเครื่องจึงไม่ตรงกับ cloud กล่องที่ผลบน Windows น่าจะต่างเขียนไว้ว่า "บน Windows คาดว่า"
+      · กล่องที่มี 📋 ขอแค่บรรทัดที่บอก <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> หรือพิมพ์ "ผ่าน" · <b>เปิด Docker Desktop ให้ขึ้น Engine running ก่อน</b></p>
+    <p><b>ปลอดภัยกับของเดิมในเครื่อง:</b> บทนี้<b>ลบเฉพาะของที่ชื่อขึ้นต้นด้วย <code>lesson16</code></b> (image <code>lesson16-fat</code>, <code>lesson16-copy:lab</code>, container <code>lesson16-fat-1</code>, volume <code>lesson16_data</code>, network <code>lesson16_default</code>) ด้วยชื่อหรือ <code>docker compose down</code> ในโฟลเดอร์ <code>labs\16-disk</code> เท่านั้น
+      · กล่อง 5-9 <b>ดูอย่างเดียว</b> · <b>ห้ามรันคำสั่ง <code>prune</code> ทุกตัว</b> (หัวข้อ 2 อธิบายอย่างเดียว) เพราะเครื่องคุณมีของโปรเจกต์อื่น (grafana, home-assistant, postgres, hermes-claude, container <code>hermes</code> ที่หยุดอยู่ ฯลฯ) ที่ prune จะกวาดไปด้วย · ไม่ดาวน์โหลด image ของ Hermes</p>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (CMD สั่ง <code>docker system df</code>, ไฟล์ <code>docker_data.vhdx</code> บน C:) → <b>Docker Desktop (WSL2)</b> ที่ <code>/var/lib/docker</code> เก็บ image, container, volume, build cache → <b>container</b> มีชั้นเขียนได้ของตัวเอง → <b>volume</b> แบบ named/anonymous อยู่ใน vhdx ส่วน bind mount บน D: อยู่นอก Docker ·
+      ฝั่ง Hermes: image ~4.67 GB อยู่ใน vhdx ส่วนข้อมูล <code>/opt/data</code> ต้องอยู่บน D: (<code>hermes-data</code>) เพื่อไม่ให้คำสั่งลบของ Docker แตะได้</p>
+    <div class="anatomy" data-current="docker"></div>
+
+    <h2 id="concept">2. อ่าน system df และคำสั่งอันตราย</h2>
+    <pre><code>Windows (C:)  %LOCALAPPDATA%\Docker\wsl\disk\docker_data.vhdx   ← ไฟล์เดียว ~31 GB (บท 07)
+   └─ WSL2 VM: /var/lib/docker
+        ├─ Images        layer ของ image (แชร์กันได้)
+        ├─ Containers    ชั้นเขียนได้ของแต่ละ container
+        ├─ Local Volumes named / anonymous volume (บท 13)
+        └─ Build Cache   ผลของแต่ละ RUN ตอน build
+Windows (D:)  D:\hermes-learn\...  ← bind mount: system df ไม่นับ และ prune ไม่แตะ</code></pre>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>คอลัมน์</th><th>ความหมาย</th></tr>
+      <tr><td><code>TOTAL</code></td><td>จำนวนทั้งหมด</td></tr>
+      <tr><td><code>ACTIVE</code></td><td>มี container ใช้อยู่ (<b>container ที่หยุดก็นับ</b>) · แถว Containers = กำลังรัน</td></tr>
+      <tr><td><code>SIZE</code></td><td>ที่ใช้บนดิสก์ (layer ที่แชร์นับครั้งเดียว)</td></tr>
+      <tr><td><code>RECLAIMABLE</code></td><td>ขนาดที่ <b><code>prune</code> จะลบได้</b> = image ไม่มี container, container ที่หยุด, volume ไม่มี container ผูก, build cache ที่ไม่ได้ใช้</td></tr>
+    </table></div>
+    <ul>
+      <li><b>RECLAIMABLE ≠ ขยะ:</b> แปลว่า "ไม่มี container ใช้ตอนนี้" เท่านั้น ผลจริงจาก cloud: image Hermes ที่ pull ไว้แต่ยังไม่รัน = RECLAIMABLE 4.675GB (98%) ลบไปต้องโหลดใหม่ 1.16 GB · บนเครื่องคุณ container <code>hermes</code> ที่หยุดและ <code>nousresearch/hermes-agent:latest</code> ก็นับด้วย</li>
+      <li><b><code>DISK USAGE</code> / <code>CONTENT SIZE</code>:</b> containerd image store เก็บทั้งไฟล์บีบอัด (CONTENT) และไฟล์ที่แตกแล้ว · Hermes v0.23.6 = 4.67GB / 1.16GB และ container มี <code>virtual 3.52GB</code> (3.52 + 1.16 ≈ 4.67)</li>
+      <li><b><code>SHARED SIZE</code> / <code>UNIQUE SIZE</code></b> (<code>system df -v</code>): <code>lesson16-fat</code> 54.9MB = แชร์กับ alpine 12.94MB + ของตัวเอง 42MB (ที่จะได้คืนถ้าลบ)</li>
+      <li><b>กฎ 5 ข้อ:</b> (1) ดูก่อนด้วย <code>system df</code> + <code>--filter</code> (2) ตั้งชื่อ (<code>name:</code>) และ label ของตัวเอง (3) ลบด้วยชื่อ/ID ที่ระบุ หรือ <code>docker compose down</code> ในโฟลเดอร์ของ project นั้น (4) ซ้อมด้วย <code>--dry-run</code> (5) ข้อมูลสำคัญอยู่บน D: และ backup เอง (บท 26)</li>
+      <li><b>Docker กันพลาดให้:</b> <code>rmi</code> ลบ image ที่ container ใช้ไม่ได้ · <code>volume rm</code> ลบ volume ที่ผูกอยู่ไม่ได้ (กล่อง 15-16) · <code>rmi</code> ชื่อที่ติดเพิ่มได้แค่ <code>Untagged</code> (กล่อง 21-23)</li>
+    </ul>
+
+    <h3>คำสั่งอันตราย: อธิบายอย่างเดียว ห้ามรันในบทนี้</h3>
+    <p><code>prune</code> (ตัดแต่ง) ทำงาน<b>ทั้งเครื่อง</b> ไม่สนว่าของเป็นของ project ไหน ข้อความเตือนเป็นผลจริงจาก cloud (ตอบ <code>N</code> ยกเลิก) · <code>-f</code> ข้ามคำถามทำให้อันตรายขึ้นอีก · <code>--filter</code> ของ prune ถ้าพิมพ์ผิดหรือลืม = ลบทั้งเครื่อง</p>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>คำสั่ง</th><th>ลบอะไร (ข้อความเตือนจริง)</th><th>บนเครื่องคุณน่าจะหาย</th><th>ได้คืนไหม</th></tr>
+      <tr><td><code>docker container prune</code></td><td><code>all stopped containers</code></td><td>container <code>hermes</code> ที่หยุด + ชั้นเขียนได้ + <code>docker logs</code></td><td>ไม่ได้</td></tr>
+      <tr><td><code>docker image prune</code></td><td><code>all dangling images</code></td><td>image <code>&lt;none&gt;</code> ของทุก project</td><td>build/pull ใหม่</td></tr>
+      <tr><td><code>docker image prune -a</code></td><td><code>all images without at least one container associated to them</code></td><td><code>nousresearch/hermes-agent:latest</code> และ image ที่ไม่มี container</td><td>pull/build ใหม่ (นาน)</td></tr>
+      <tr><td><code>docker volume prune</code></td><td><code>anonymous local volumes not used by at least one container</code></td><td>ข้อมูล Hermes ถ้าเคยรันโดยไม่ mount <code>/opt/data</code></td><td><b>ไม่ได้</b></td></tr>
+      <tr><td><code>docker volume prune -a</code></td><td><code>all local volumes not used by at least one container</code></td><td>named volume ที่ container ถูกลบแล้ว เช่นฐานข้อมูล postgres ของ app-db</td><td><b>ไม่ได้</b></td></tr>
+      <tr><td><code>docker system prune</code></td><td>stopped containers + unused networks + dangling images + <code>unused build cache</code></td><td>แถว container prune + build cache ของ hermes-claude</td><td>container ไม่ได้</td></tr>
+      <tr><td><code>docker system prune -a --volumes</code></td><td>ข้างบนทั้งหมด + image ไม่มี container + anonymous volume + <code>all build cache</code></td><td>เกือบทุกอย่างที่ไม่ได้รันอยู่</td><td><b>ส่วนใหญ่ไม่ได้</b></td></tr>
+      <tr><td><code>docker builder prune</code></td><td>build cache ที่ไม่ได้ใช้</td><td>ไม่เสียข้อมูล แต่ build ครั้งหน้าช้า</td><td>build ใหม่</td></tr>
+      <tr><td><code>docker compose down -v</code> ในโฟลเดอร์ project อื่น</td><td>named volume ของ project นั้น</td><td>เช่นฐานข้อมูลของ app-db</td><td><b>ไม่ได้</b></td></tr>
+      <tr><td>Docker Desktop → Troubleshoot → Clean / Purge data</td><td>ทุกอย่างใน vhdx</td><td>ทุก image/container/volume</td><td><b>ไม่ได้</b></td></tr>
+    </table></div>
+    <ul>
+      <li><b>ดูว่า prune จะลบอะไรโดยไม่ลบ</b> (กล่อง 7-9): <code>docker ps -a --filter status=exited --filter status=created</code> · <code>docker volume ls --filter dangling=true</code> · <code>docker images --filter dangling=true</code></li>
+      <li><b>build cache เก็บกวาดเอง:</b> Docker Desktop ตั้ง <code>defaultKeepStorage: "20GB"</code> เป็นค่าเริ่มต้น (<a href="https://docs.docker.com/build/cache/garbage-collection/">docs</a>, กล่อง 32) บทนี้ทิ้ง build cache ของ <code>lesson16</code> (~55 MB) ไว้ให้ระบบจัดการ</li>
+      <li><b>ลบใน Docker แล้ว C: ไม่ว่างทันที:</b> ที่ว่างเกิดข้างใน VM แต่ <code>docker_data.vhdx</code> มักไม่หดเอง (<a href="https://forums.docker.com/t/docker-desktop-wsl2-vhdx-grows-by-1-5gb-after-every-update-no-way-to-reclaim-space/151729">forum ของ Docker</a>) Docker ใช้ที่ว่างนั้นซ้ำก่อนขยายไฟล์ · การบีบไฟล์อยู่นอกขอบเขต (กล่อง 6 กับ 31 วัดให้ดู)</li>
+    </ul>
+
+    <h3>Hermes: อะไรกินที่ และอะไรห้ามหาย</h3>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>ของ</th><th>อยู่ที่ไหน</th><th>system df นับไหม</th><th>หายเมื่อ</th><th>อ้างอิง</th></tr>
+      <tr><td>image <code>v0.23.6</code></td><td>vhdx (Images)</td><td><code>4.67GB</code> (โหลด <code>1.16GB</code>) ผลจริงจาก cloud</td><td><code>rmi</code>, <code>image prune -a</code></td><td>docs <code>docker.md:14</code> image เป็น stateless</td></tr>
+      <tr><td>ชั้นเขียนได้ของ container</td><td>vhdx (Containers)</td><td>หลังบูต <code>705kB (virtual 3.52GB)</code> ผลจริงจาก cloud</td><td>ลบ/สร้าง container ใหม่ (เช่นอัปเดต)</td><td>docs <code>docker.md:313</code></td></tr>
+      <tr><td><code>docker logs</code></td><td>log ของ engine</td><td>ไม่อยู่ในตาราง</td><td><code>docker rm</code></td><td>docs <code>docker.md:538</code></td></tr>
+      <tr><td><code>/opt/data</code> bind mount → <code>D:\hermes-learn\hermes-data</code></td><td>D: (นอก Docker)</td><td><b>ไม่นับ</b> (cloud: data 3.9M แต่ Local Volumes 0B)</td><td>ลบไฟล์บน D: เองเท่านั้น</td><td><code>Dockerfile:503</code></td></tr>
+      <tr><td><code>/opt/data</code> ถ้า<b>ลืม</b> mount</td><td>anonymous volume</td><td>นับใน Local Volumes</td><td><code>rm -v</code>, <code>volume prune</code>, <code>system prune --volumes</code></td><td><code>Dockerfile:557</code> <code>VOLUME</code></td></tr>
+    </table></div>
+    <ul>
+      <li>ผลจริงจาก cloud ของกรณีลืม mount: <code>docker create</code> Hermes ไม่ใส่ <code>-v</code> → volume <code>0826242c63c5...</code> (label <code>com.docker.volume.anonymous</code>) ผูก <code>/opt/data</code> · <code>docker rm</code> container → volume ค้าง และขึ้นใน <code>docker volume ls --filter dangling=true</code> = ตัวที่ <code>volume prune</code> จะลบ · บท 20 จึง bind mount <code>hermes-data</code> เสมอ</li>
+      <li><b>ตอนอัปเดต (บท 26):</b> docs <code>docker.md:814-836</code> ให้ <code>docker pull</code> แล้วสร้าง container ใหม่ image เก่าค้าง (RECLAIMABLE) ให้ลบด้วยชื่อ/ID ที่ระบุ ไม่ใช่ <code>image prune -a</code></li>
+      <li><b>ระวัง:</b> docs <code>docker.md:303</code> และ <code>:824</code> ใช้ <code>docker rm -f hermes</code> ชื่อนี้<b>ชนกับ container <code>hermes</code> เดิมบนเครื่องคุณ</b> ลอกไปรันจะลบ container นั้นทิ้ง (กล่อง 34) บท 20 ใช้ compose project ชื่อของเราเอง</li>
+    </ul>
+
+    <h2 id="flow">3. ข้อมูลวิ่งยังไง</h2>
+    <p>กด ▶ เล่น หรือ ถัดไป ▶ แล้วคลิกจุดสีส้มเพื่อดู payload จริง: ของ 4 แบบเกิดขึ้นใน vhdx, RECLAIMABLE คือสิ่งที่ prune จะลบ, ซ้อมด้วย dry-run แล้วลบเฉพาะ lesson16, และข้อมูล Hermes บน D: ที่อยู่นอก Docker</p>
+    <div class="flow" data-src="flows/16-disk-cleanup.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+      <tr><td><code>name: lesson16</code></td><td>string</td><td>ชื่อ project = คำนำหน้าชื่อของทุกอย่าง</td><td><code>labs/16-disk/compose.yaml:12</code></td><td>compose</td><td>ไม่มี</td><td><code>labs\16-disk\compose.yaml</code></td></tr>
+      <tr><td><code>LABEL lesson="16"</code></td><td>label ของ image</td><td>ค้นด้วย <code>--filter label=lesson=16</code></td><td><code>labs/16-disk/Dockerfile:5</code></td><td>engine</td><td>ไม่มี</td><td><code>labs\16-disk\Dockerfile</code></td></tr>
+      <tr><td><code>labels: lesson: "16"</code></td><td>label ของ container / volume</td><td>ค้นด้วย filter เดียวกัน</td><td><code>compose.yaml:20-21</code>, <code>:38-39</code></td><td>engine</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td><code>VERSION</code></td><td>build arg</td><td><code>v1</code>/<code>v2</code> เปลี่ยน layer สุดท้าย</td><td><code>compose.yaml:19</code> (อ่าน <code>%VERSION%</code>)</td><td><code>Dockerfile:9-10</code></td><td><code>/version.txt</code></td><td>ไม่มี</td></tr>
+      <tr><td><code>/scratch.bin</code> 30 MB</td><td>ไฟล์</td><td>ชั้นเขียนได้ → <code>SIZE 31.5MB</code></td><td><code>compose.yaml:30</code></td><td><code>docker ps -s</code></td><td><code>/scratch.bin</code></td><td>ไม่มี (ใน vhdx บน C:)</td></tr>
+      <tr><td><code>/data/keep.bin</code> 20 MB</td><td>ไฟล์</td><td>อยู่ใน volume <code>lesson16_data</code></td><td><code>compose.yaml:31</code></td><td><code>docker system df -v</code></td><td><code>/data/keep.bin</code></td><td>ไม่มี (ใน vhdx บน C:)</td></tr>
+      <tr><td>ตาราง <code>system df</code></td><td>ข้อความ</td><td>TYPE / TOTAL / ACTIVE / SIZE / RECLAIMABLE</td><td>engine</td><td>ผู้เรียน</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td><code>SHARED SIZE</code> / <code>UNIQUE SIZE</code></td><td>ขนาด</td><td>layer ที่ใช้ร่วม / ที่ได้คืนถ้าลบ</td><td>engine</td><td><code>system df -v</code></td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td><code>docker_data.vhdx</code></td><td>ดิสก์เสมือน</td><td>เก็บทุกอย่างของ Docker</td><td>Docker Desktop</td><td>WSL2</td><td><code>/var/lib/docker</code> (ใน VM)</td><td><code>%LOCALAPPDATA%\Docker\wsl\disk\</code> (C:)</td></tr>
+      <tr><td><code>builder.gc.defaultKeepStorage</code></td><td>JSON</td><td>เพดาน build cache (ค่าเริ่มต้น <code>20GB</code>)</td><td>Docker Desktop</td><td>BuildKit</td><td>ไม่มี</td><td>ไม่มี (Settings → Docker Engine)</td></tr>
+    </table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>ไฟล์ทดลองของบทนี้ (repo hermes-anatomy):</p>
+    <ul>
+      <li><a class="code-ref" data-repo="self" data-path="labs/16-disk/Dockerfile" data-line="5" data-expect="LABEL lesson=&quot;16&quot;">labs/16-disk/Dockerfile:5</a> <code>LABEL</code> ·
+        <a class="code-ref" data-repo="self" data-path="labs/16-disk/Dockerfile" data-line="7" data-expect="count=40">:7</a> layer 40 MB ·
+        <a class="code-ref" data-repo="self" data-path="labs/16-disk/Dockerfile" data-line="9-10" data-expect="ARG VERSION">:9-10</a> <code>ARG VERSION</code></li>
+      <li><a class="code-ref" data-repo="self" data-path="labs/16-disk/compose.yaml" data-line="12" data-expect="name: lesson16">labs/16-disk/compose.yaml:12</a> <code>name:</code> ·
+        <a class="code-ref" data-repo="self" data-path="labs/16-disk/compose.yaml" data-line="16-19" data-expect="VERSION: ${VERSION:-v1}">:16-19</a> <code>build:</code> ·
+        <a class="code-ref" data-repo="self" data-path="labs/16-disk/compose.yaml" data-line="20-21" data-expect="lesson: &quot;16&quot;">:20-21</a> <code>labels:</code> ·
+        <a class="code-ref" data-repo="self" data-path="labs/16-disk/compose.yaml" data-line="30-31" data-expect="keep.bin">:30-31</a> เขียน 30/20 MB ·
+        <a class="code-ref" data-repo="self" data-path="labs/16-disk/compose.yaml" data-line="36-39" data-expect="lesson: &quot;16&quot;">:36-39</a> volume มี label</li>
+    </ul>
+    <p>Hermes รันใน Docker (ความหมาย ก) ที่ commit ที่ปักหมุด:</p>
+    <ul>
+      <li><a class="code-ref" data-path="Dockerfile" data-line="503" data-expect="HERMES_HOME=/opt/data">Dockerfile:503</a> <code>HERMES_HOME</code> ·
+        <a class="code-ref" data-path="Dockerfile" data-line="557" data-expect="VOLUME [ &quot;/opt/data&quot; ]">:557</a> <code>VOLUME</code> (ลืม mount = anonymous volume)</li>
+      <li>docs <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="14" data-expect="stateless">docker.md:14</a> image stateless ·
+        <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="303" data-expect="docker rm -f hermes">:303</a> ·
+        <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="313" data-expect="container's own filesystem is not">:313</a> ·
+        <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="538" data-expect="wiped on `docker rm`">:538</a> ·
+        <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="678" data-expect="grows with sessions/skills">:678</a> ·
+        <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="814-836" data-expect="docker rm -f hermes">:814-836</a> Upgrading</li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) ทำทีละกล่องตามลำดับ กล่อง 4-32 เริ่มที่ <code>labs\16-disk</code> · <b>กล่อง 5-9 ดูอย่างเดียว</b> (ตัวเลขของทั้งเครื่อง ไม่มีความลับ แต่ลบชื่อที่ไม่อยากเปิดเผยก่อนแปะได้) · กล่อง 32 เป็นหน้าจอ Docker Desktop</p>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เริ่มจาก repo บทเรียน</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cd</code> = เปลี่ยนโฟลเดอร์ · <code>/d</code> = เปลี่ยนไดรฟ์ด้วย · เปลี่ยนอะไร: แค่ตำแหน่ง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>The system cannot find the path specified.</code>:</b> ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้โฟลเดอร์ <code>labs\16-disk</code> ที่ยังอยู่ใน PR #40</p>
+      <pre class="run">gh pr checkout 40</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch ของ PR #40 แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 16 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่าง)</summary><pre><code>Switched to a new branch &#x27;claude/project-thread-4km7ci&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ... would be overwritten</code>:</b> แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> compose ใช้ <code>compose.yaml</code> ของโฟลเดอร์ปัจจุบัน</p>
+      <pre class="run">cd labs\16-disk</pre>
+      <div class="explain"><b>อธิบาย:</b> path สัมพัทธ์ต่อจากโฟลเดอร์ปัจจุบัน · เปลี่ยนอะไร: แค่ตำแหน่ง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy\labs\16-disk&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>The system cannot find the path specified.</code>:</b> ยังไม่ได้ทำกล่อง 2</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หา <code>name:</code>, <code>build:</code>, <code>labels:</code> และบรรทัดที่เขียนไฟล์ 30 MB / 20 MB</p>
+      <pre class="run">type compose.yaml</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>type</code> = แสดงเนื้อไฟล์ · <code>build: context: .</code> = build จาก <code>Dockerfile</code> ในโฟลเดอร์นี้ (ไม่มี <code>image:</code> จึงได้ชื่อ <code>lesson16-fat</code> = project + service) · <code>labels: lesson: "16"</code> ติดทั้ง container และ volume · ดู <code>type Dockerfile</code> ได้ด้วย · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>เนื้อไฟล์ ขึ้นต้นด้วย <code># labs/16-disk/compose.yaml</code> (ภาษาไทยในคอมเมนต์อาจเพี้ยนใน CMD เปิด <code>code compose.yaml</code> จะอ่านชัด)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>The system cannot find the file specified.</code>:</b> อยู่ผิดโฟลเดอร์ ดูกล่อง 3</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> จดตัวเลขพื้นที่ทั้งเครื่อง "ก่อน" ไว้เทียบตอนจบ <span class="badge">📋</span></p>
+      <pre class="run">docker system df</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>system df</code> = สรุปพื้นที่ที่ Docker ใช้ (ชื่อมาจาก <code>df</code> = disk free ของ Linux) · อ่านคอลัมน์ตามหัวข้อ 2 · RECLAIMABLE ของคุณรวม container <code>hermes</code> ที่หยุดและ image ที่ไม่ได้รัน ซึ่ง<b>ไม่ใช่ขยะ</b> · เปลี่ยนอะไร: ไม่เปลี่ยน (อ่านอย่างเดียว)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud ซึ่งมีแค่ alpine กับ Hermes)</summary><pre><code>TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          2         0         4.687GB   4.687GB (99%)
+Containers      0         0         0B        0B
+Local Volumes   0         0         0B        0B
+Build Cache     0         0         0B        0B</code></pre><p>บนเครื่องคุณตัวเลขจะใหญ่กว่ามาก · 📋 แปะทั้งตาราง 5 บรรทัด</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>error during connect</code>:</b> Docker Desktop ยังไม่ขึ้น Engine running</li><li><b>ช้ามาก (เกิน 1 นาที):</b> ปกติเมื่อมีของเยอะ รอได้</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูขนาด <code>docker_data.vhdx</code> บน C: "ก่อน" <span class="badge">📋</span></p>
+      <pre class="run">dir &quot;%LOCALAPPDATA%\Docker\wsl\disk\docker_data.vhdx&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>dir &lt;ไฟล์&gt;</code> = ขนาดและวันที่ของไฟล์ · <code>%LOCALAPPDATA%</code> = <code>C:\Users\&lt;ชื่อคุณ&gt;\AppData\Local</code> (ตัวแปรของ CMD) · <code>"..."</code> กันช่องว่างใน path · path นี้ยืนยันแล้วในบท 07 · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ตัวอย่างจากบท 07)</summary><pre><code>12/03/26  03:24 PM    31,365,005,312 docker_data.vhdx</code></pre><p>📋 แปะบรรทัดที่มี <code>docker_data.vhdx</code> (บรรทัด <code>Directory of</code> มีชื่อผู้ใช้ ไม่ต้องแปะ)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>File Not Found</code>:</b> ย้ายดิสก์ไปแล้ว ใช้ <code>dir /s "D:\hermes-learn\docker-disk\*.vhdx"</code> แทน (บท 07)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูอย่างเดียว: container ที่หยุดแล้ว = สิ่งที่ <code>docker container prune</code> จะลบ <span class="badge">📋</span></p>
+      <pre class="run">docker ps -a --filter status=exited --filter status=created</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>ps -a</code> = รวมที่หยุด · <code>status=exited</code> = หยุดแล้ว · <code>status=created</code> = สร้างแต่ไม่เคยเริ่ม · filter ชื่อเดียวกันสองตัว = "หรือ" · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>cloud มีแค่หัวตาราง · บนเครื่องคุณคาดว่าเห็น <code>hermes</code> (STATUS <code>Exited (...)</code>) และตัวอื่นที่หยุดอยู่ · 📋 แปะคอลัมน์ NAMES กับ STATUS</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มี error ที่คาด · เห็นตัวที่จำไม่ได้ <b>อย่าลบ</b> ถามก่อน</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูอย่างเดียว: volume ที่ไม่มี container ผูก = สิ่งที่ <code>volume prune</code> / <code>prune -a</code> จะลบ <span class="badge">📋</span></p>
+      <pre class="run">docker volume ls --filter dangling=true</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>dangling=true</code> = ไม่มี container ไหนผูก (ทั้งรันและหยุด) · ชื่อยาว 64 ตัว = anonymous volume · ชื่อปกติ (เช่น <code>xxx_data</code>) = named volume ของ project ที่เคย <code>down</code> แล้ว · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>cloud มีแค่หัวตาราง <code>DRIVER    VOLUME NAME</code> · 📋 แปะจำนวนแถว และชื่อที่ไม่ใช่เลขยาว</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มี error ที่คาด · ข้อมูลใน volume เหล่านี้อาจสำคัญ (เช่นฐานข้อมูล) <b>อย่าลบ</b> ในบทนี้</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูอย่างเดียว: dangling image (<code>&lt;none&gt;</code>) = สิ่งที่ <code>image prune</code> จะลบ <span class="badge">📋</span></p>
+      <pre class="run">docker images --filter dangling=true</pre>
+      <div class="explain"><b>อธิบาย:</b> dangling image = image ที่ถูกชื่อใหม่แย่งป้ายไปแล้ว (build ซ้ำ หรือ pull tag ใหม่ทับ) · image ที่ pull ด้วย digest ไม่นับเป็น dangling (ผลจริงจาก cloud: Hermes ที่ pull ด้วย digest ไม่ขึ้น) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>cloud มีแค่หัวตาราง · 📋 แปะจำนวนแถว</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มี error ที่คาด</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้าง image <code>lesson16-fat</code>, volume <code>lesson16_data</code> และ container <code>lesson16-fat-1</code></p>
+      <pre class="run">docker compose up -d --build</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--build</code> = build image จาก <code>Dockerfile</code> ก่อนเปิด (ใช้ <code>alpine:3.24.4</code> ที่มีจากบท 10) · ทุก <code>RUN</code> เป็น layer และเป็น build cache · เปลี่ยนอะไร: ใน vhdx มี image ~55 MB, volume, network, container</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud ตัดบางบรรทัด)</summary><pre><code>#6 [2/3] RUN dd if=/dev/zero of=/fat.bin bs=1M count=40
+#7 [3/3] RUN echo &quot;lesson16 image v1&quot; &gt; /version.txt
+#8 naming to docker.io/library/lesson16-fat:latest done
+ Image lesson16-fat Built
+ Volume lesson16_data Created
+ Network lesson16_default Created
+ Container lesson16-fat-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มี alpine ในเครื่อง build ดาวน์โหลดให้เอง (~4 MB) · <b><code>alpine:3.24.4: not found</code>:</b> พิมพ์ tag ผิดหรือไม่มีเน็ต ลอง <code>docker pull alpine:3.24.4</code> (บท 10)</li><li><b><code>Conflict. The container name ...</code>:</b> <code>docker rm -f lesson16-fat-1</code> แล้วรันใหม่</li><li><b>undo:</b> <code>docker compose down -v --rmi local</code> (กล่อง 26)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า container เขียน 30 MB และ 20 MB แล้ว</p>
+      <pre class="run">docker compose logs fat</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>logs fat</code> = log ของ service <code>fat</code> (บท 11) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>fat-1  | lesson16 image v1
+fat-1  | ready: 30 MB in container layer, 20 MB in volume</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ยังไม่เห็น <code>ready</code>:</b> รอ 2-3 วินาทีแล้วรันใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นทุกแถวขยับ เทียบกับกล่อง 5 <span class="badge">📋</span></p>
+      <pre class="run">docker system df</pre>
+      <div class="explain"><b>อธิบาย:</b> Images +1 (<code>ACTIVE</code> +1 เพราะมี container ใช้) · Containers +1 ~31 MB · Local Volumes +1 ~21 MB · Build Cache เพิ่ม · Images เพิ่มแค่ ~42 MB เพราะ layer ของ alpine แชร์กัน · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          3         1         4.729GB   4.675GB (98%)
+Containers      1         1         31.47MB   0B (0%)
+Local Volumes   1         1         20.97MB   0B (0%)
+Build Cache     5         0         54.96MB   12.29kB</code></pre><p>📋 แปะทั้งตาราง</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ตัวเลขไม่ขยับ:</b> กล่อง 10 ไม่สำเร็จ ดู <code>docker compose ps</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นขนาดของ image / container / volume ของ <code>lesson16</code> แยกจากของอื่น <span class="badge">📋</span></p>
+      <pre class="run">docker system df -v | findstr lesson16</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-v</code> = verbose แยกรายตัว (ยาวมากถ้ามีของเยอะ) · <code>|</code> = pipe ส่ง output ของคำสั่งซ้ายไปเป็น input ของคำสั่งขวา (CMD และ PowerShell ใช้เหมือนกัน) · <code>findstr lesson16</code> = เก็บเฉพาะบรรทัดที่มีคำนี้ (ตัวพิมพ์ต้องตรง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>lesson16-fat   latest    ab4cc93f012e   3 seconds ago   54.9MB    12.94MB       42MB          1
+9b90ba6dca8b   lesson16-fat   &quot;sh -c &#x27;cat /version…&quot;   1               31.5MB    2 seconds ago   Up 2 seconds   lesson16-fat-1
+lesson16_data   1         20.97MB</code></pre><p>บรรทัด 1 = image (SIZE / SHARED SIZE / UNIQUE SIZE / CONTAINERS) · 2 = container · 3 = volume (LINKS, SIZE) · 📋 แปะ 3 บรรทัด</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่มีบรรทัดออก:</b> ยังไม่ได้ทำกล่อง 10 หรือพิมพ์ตัวใหญ่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า container มีพื้นที่ของตัวเองแยกจาก image <span class="badge">📋</span></p>
+      <pre class="run">docker ps -a -s --filter label=lesson=16</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-s</code> = เพิ่มคอลัมน์ SIZE · <code>--filter label=lesson=16</code> = เฉพาะที่ติดป้าย <code>lesson=16</code> · SIZE = ชั้นเขียนได้ · <code>virtual</code> = รวม image · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud ตัดคอลัมน์)</summary><pre><code>NAMES            SIZE
+lesson16-fat-1   31.5MB (virtual 82.5MB)</code></pre><p>📋 แปะคอลัมน์ SIZE</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่มีแถว:</b> filter ต้องเป็น <code>label=lesson=16</code> ไม่มีช่องว่าง</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ตั้งใจให้ error: Docker กันไม่ให้ลบ image ที่ยังมี container ใช้ <span class="badge">📋</span></p>
+      <pre class="run">docker rmi lesson16-fat</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>rmi</code> = remove image (<code>docker image rm</code>) · ไม่ใส่ tag = <code>:latest</code> · เปลี่ยนอะไร: ไม่เปลี่ยน (ถูกปฏิเสธ)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>Error response from daemon: conflict: unable to delete lesson16-fat:latest (must be forced) - container 7bc8c0e95ca3 is using its referenced image 057d4a301d37</code></pre><p><code>must be forced</code> = ต้องใส่ <code>-f</code> ซึ่ง<b>ไม่ควรใช้</b> · 📋 แปะบรรทัด error</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ลบได้ (<code>Untagged</code> + <code>Deleted</code>):</b> container ไม่ได้รันอยู่ ไม่เสียหาย รันกล่อง 10 ใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ตั้งใจให้ error: Docker กันไม่ให้ลบ volume ที่ container ผูกอยู่</p>
+      <pre class="run">docker volume rm lesson16_data</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>volume rm &lt;ชื่อ&gt;</code> = ลบ volume ตามชื่อ (ข้อมูลหายถาวร) · <code>lesson16_data</code> = project + <code>_</code> + volume <code>data</code> · เปลี่ยนอะไร: ไม่เปลี่ยน (ถูกปฏิเสธ)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>Error response from daemon: remove lesson16_data: volume is in use - [7bc8c0e95ca3...]</code></pre><p>เลขในวงเล็บ = ID ของ container ที่ผูกอยู่ (ตรงกับ CONTAINER ID ของ <code>docker ps -a --filter label=lesson=16</code> บนเครื่องคุณ · ID ในตัวอย่างแต่ละกล่องมาจากคนละรอบใน cloud)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ลบได้:</b> ไม่มี container ผูก ข้อมูลทดลองหาย ไม่เสียหาย รันกล่อง 10 ใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ build ครั้งหน้าได้ layer สุดท้ายต่างไป</p>
+      <pre class="run">set VERSION=v2</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>set ชื่อ=ค่า</code> = ตัวแปรใน<b>หน้าต่าง CMD นี้เท่านั้น</b> (บท 12) ห้ามมีช่องว่างรอบ <code>=</code> · compose อ่านเป็น <code>${VERSION:-v1}</code> · PowerShell จะเป็น <code>$env:VERSION="v2"</code> · เปลี่ยนอะไร: แค่ตัวแปร</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output · <code>echo %VERSION%</code> ได้ <code>v2</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ได้ <code>v2 </code> มีช่องว่างท้าย:</b> ตั้งใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> build ใหม่: layer 40 MB ใช้ cache ซ้ำ และ container ถูกสร้างใหม่ (ชั้นเขียนได้เดิมหาย volume อยู่)</p>
+      <pre class="run">docker compose up -d --build</pre>
+      <div class="explain"><b>อธิบาย:</b> เหมือนกล่อง 10 แต่ <code>VERSION=v2</code> · ชื่อ <code>lesson16-fat:latest</code> ย้ายไปที่ image ใหม่ · <code>Recreate</code> = ลบ container เก่า (พร้อม <code>/scratch.bin</code>) สร้างใหม่ · volume ไม่ถูกแตะ · เปลี่ยนอะไร: image และ container ใหม่</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code> Image lesson16-fat Built
+ Container lesson16-fat-1 Recreate
+ Container lesson16-fat-1 Recreated
+ Container lesson16-fat-1 Started</code></pre><p><code>docker compose logs fat</code> เห็น <code>lesson16 image v2</code> · build log บรรทัด <code>RUN dd</code> ขึ้น <code>CACHED</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ยังได้ <code>v1</code>:</b> ตัวแปรไม่ถูกตั้ง (เปิดหน้าต่างใหม่?) ทำกล่อง 17 ใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูว่า image <code>v1</code> ที่ถูกแย่งชื่อค้างเป็น <code>&lt;none&gt;</code> ไหม (เฉพาะของบทนี้) <span class="badge">📋</span></p>
+      <pre class="run">docker images --filter label=lesson=16 --filter dangling=true</pre>
+      <div class="explain"><b>อธิบาย:</b> filter ต่างชื่อสองตัว = "และ" → dangling <b>และ</b> เป็นของบทนี้ (ไม่แตะ project อื่น) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud มีแค่หัวตาราง (containerd image store ลบ image เก่าที่ไม่มีใครอ้างให้เอง) · บน Windows ถ้าเห็นแถว <code>&lt;none&gt;</code> ให้ลบด้วย ID นั้นตรง ๆ: <code>docker rmi &lt;IMAGE ID&gt;</code> (เป็นของบทนี้แน่นอนเพราะผ่าน filter) · 📋 แปะผล</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>docker rmi &lt;ID&gt;</code> ได้ <code>image is being used</code>:</b> ID ผิดตัว อย่าใส่ <code>-f</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับไปใช้ค่าเริ่มต้น <code>v1</code></p>
+      <pre class="run">set VERSION=</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>set ชื่อ=</code> (ไม่มีค่า) = ลบตัวแปร · เปลี่ยนอะไร: แค่ตัวแปร</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output · <code>echo %VERSION%</code> ได้ <code>%VERSION%</code> (= ไม่มีตัวแปรนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มี error ที่คาด (ปิดหน้าต่าง CMD ก็ล้างเหมือนกัน)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า tag เป็นแค่ป้ายชื่อ ไม่ได้ copy ข้อมูล</p>
+      <pre class="run">docker tag alpine:3.24.4 lesson16-copy:lab</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker tag &lt;ของเดิม&gt; &lt;ชื่อใหม่&gt;</code> = เพิ่มชื่อให้ image เดิม · เปลี่ยนอะไร: มีชื่อ <code>lesson16-copy:lab</code> ชี้ image เดียวกับ alpine (ไม่กินที่เพิ่ม)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>No such image: alpine:3.24.4</code>:</b> ข้ามกล่อง 21-23 ได้</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า <code>lesson16-copy:lab</code> มี ID เดียวกับ alpine</p>
+      <pre class="run">docker images --filter &quot;reference=lesson16*&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>reference=lesson16*</code> = ชื่อขึ้นต้นด้วย <code>lesson16</code> (<code>*</code> Docker แปลเอง CMD ไม่แปล) · ใส่ <code>"..."</code> ทั้งก้อน · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>IMAGE                 ID             DISK USAGE   CONTENT SIZE   EXTRA
+lesson16-copy:lab     f59abe656b69         13MB         3.94MB
+lesson16-fat:latest   fa621a93e4e2       54.9MB          3.9MB   U</code></pre><p>ID <code>f59abe656b69</code> ตรงกับ <code>alpine:3.24.4</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่มีแถว:</b> กล่อง 21 ไม่สำเร็จ</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ลบชื่อที่ติดเพิ่ม: ได้แค่ "Untagged" ข้อมูลไม่หาย <span class="badge">📋</span></p>
+      <pre class="run">docker rmi lesson16-copy:lab</pre>
+      <div class="explain"><b>อธิบาย:</b> ใส่ชื่อเต็ม <code>ชื่อ:tag</code> เสมอ <b>ไม่ใช้ ID</b> (ID เดียวกับ alpine) · เปลี่ยนอะไร: ชื่อ <code>lesson16-copy:lab</code> หาย alpine อยู่ครบ</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>Untagged: lesson16-copy:lab</code></pre><p>ไม่มีบรรทัด <code>Deleted:</code> = ไม่ได้ลบข้อมูล · <code>docker images alpine</code> ยังเห็น alpine · 📋 แปะผล</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>No such image</code>:</b> กล่อง 21 ไม่สำเร็จ ข้ามได้</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ซ้อม: ดูรายการที่ <code>down</code> จะลบ โดยยังไม่ลบ</p>
+      <pre class="run">docker compose down -v --rmi local --dry-run</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>down</code> = หยุดและลบ container + network ของ project นี้ · <code>-v</code> = ลบ named volume ที่ประกาศในไฟล์นี้ (ข้อมูลหาย) · <code>--rmi local</code> = ลบ image ที่ compose build และไม่มี <code>image:</code> (= <code>lesson16-fat</code>) <b>ไม่แตะ</b> alpine · (<code>--rmi all</code> ลบ image ทุกตัวที่ service ใช้ จึงไม่ใช้) · <code>--dry-run</code> = ซ้อม ไม่ทำจริง · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code> Container lesson16-fat-1 Stopping
+ Container lesson16-fat-1 Stopped
+ Container lesson16-fat-1 Removing
+ Container lesson16-fat-1 Removed
+ Volume lesson16_data Removing
+ Volume lesson16_data Removed
+ Network lesson16_default Removing
+ Network lesson16_default Resource is still in use
+ Image lesson16-fat:latest Removing
+ Image lesson16-fat:latest Removed</code></pre><p><code>Removed</code> ในโหมดซ้อม<b>ไม่ได้ลบจริง</b> (กล่องถัดไปพิสูจน์) · <code>Resource is still in use</code> ขึ้นเพราะ container ยังอยู่จริง · ทุกชื่อขึ้นต้น <code>lesson16</code> = ปลอดภัย</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>unknown flag: --dry-run</code>:</b> Compose รุ่นเก่า ข้ามแล้วเช็กชื่อด้วยกล่อง 13</li><li><b>เห็นชื่อที่ไม่ใช่ <code>lesson16</code>:</b> อยู่ผิดโฟลเดอร์ <b>หยุด</b> ดูกล่อง 3</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> พิสูจน์ว่าการซ้อมไม่ได้ลบ</p>
+      <pre class="run">docker compose ps -a</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>ps -a</code> = container ของ project นี้รวมที่หยุด · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>NAME             IMAGE          COMMAND                  SERVICE   CREATED        STATUS                  PORTS
+lesson16-fat-1   lesson16-fat   &quot;sh -c &#x27;cat /version…&quot;   fat       1 second ago   Up Less than a second</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่มีแถว:</b> ลืม <code>--dry-run</code> ในกล่อง 24 ของ lesson16 ถูกลบแล้ว ข้ามไปกล่อง 27</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ลบของบทนี้จริง คืนพื้นที่</p>
+      <pre class="run">docker compose down -v --rmi local</pre>
+      <div class="explain"><b>อธิบาย:</b> เหมือนกล่อง 24 แต่ไม่มี <code>--dry-run</code> · compose แตะเฉพาะของที่มี label <code>com.docker.compose.project=lesson16</code> · เปลี่ยนอะไร: container, network, volume (20 MB) และ image <code>lesson16-fat</code> หาย · build cache ยังอยู่</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code> Container lesson16-fat-1 Removed
+ Volume lesson16_data Removed
+ Image lesson16-fat:latest Removed
+ Network lesson16_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>error during connect</code>:</b> Docker Desktop ปิด</li><li><b>undo:</b> ไม่มี (สร้างใหม่ได้ด้วยกล่อง 10)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่าไม่เหลือ container ของบทนี้</p>
+      <pre class="run">docker ps -a --filter label=lesson=16</pre>
+      <div class="explain"><b>อธิบาย:</b> filter เดียวกับกล่อง 14 · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>มีแค่หัวตาราง</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ยังมีแถว:</b> รันกล่อง 26 อีกครั้ง</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า <code>lesson16_data</code> หายแล้ว</p>
+      <pre class="run">docker volume ls --filter label=lesson=16</pre>
+      <div class="explain"><b>อธิบาย:</b> volume ก็มี label <code>lesson=16</code> (<code>compose.yaml:38-39</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>มีแค่หัวตาราง <code>DRIVER    VOLUME NAME</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ยังมี <code>lesson16_data</code>:</b> ลืม <code>-v</code> ลบด้วยชื่อ <code>docker volume rm lesson16_data</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า <code>lesson16-fat</code> หายแล้ว</p>
+      <pre class="run">docker images --filter label=lesson=16</pre>
+      <div class="explain"><b>อธิบาย:</b> image มี label จาก <code>Dockerfile:5</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>มีแค่หัวตาราง</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ยังมีแถว:</b> <code>docker rmi lesson16-fat</code> หรือ <code>docker rmi &lt;IMAGE ID&gt;</code> ที่เห็น</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบพื้นที่กับกล่อง 5 และ 12 <span class="badge">📋</span></p>
+      <pre class="run">docker system df</pre>
+      <div class="explain"><b>อธิบาย:</b> Images / Containers / Local Volumes กลับเท่ากล่อง 5 · Build Cache มากกว่าเดิม ~55 MB (ปล่อยให้ระบบเก็บเอง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          2         0         4.687GB   4.687GB (99%)
+Containers      0         0         0B        0B
+Local Volumes   0         0         0B        0B
+Build Cache     6         0         54.97MB   42.03MB</code></pre><p>📋 แปะทั้งตาราง</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่กลับเท่าเดิมเป๊ะ:</b> ของ project อื่นเปลี่ยนระหว่างนั้น ปกติ</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูว่าการลบใน Docker ทำให้ไฟล์บน C: เล็กลงไหม <span class="badge">📋</span></p>
+      <pre class="run">dir &quot;%LOCALAPPDATA%\Docker\wsl\disk\docker_data.vhdx&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> เหมือนกล่อง 6 · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บน Windows คาดว่าขนาด<b>เท่าเดิมหรือมากกว่า</b>กล่อง 6 เล็กน้อย (ที่ว่างอยู่ใน VM ไฟล์ไม่หดเอง) ยังไม่ยืนยัน · 📋 แปะบรรทัด <code>docker_data.vhdx</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>File Not Found</code>:</b> ดูกล่อง 6</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="ui" data-cwd="หน้าต่าง Docker Desktop" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รู้ว่า build cache ถูกเก็บกวาดอัตโนมัติเมื่อเกินเท่าไร <span class="badge">📋</span></p>
+      <pre class="run">Settings (เฟือง มุมขวาบน) → Docker Engine → อ่านกล่อง JSON (ไม่แก้ ไม่กด Apply)</pre>
+      <div class="explain"><b>อธิบาย:</b> กล่องนี้คือ <code>daemon.json</code> (ไฟล์ตั้งค่าของ engine) · <code>defaultKeepStorage: "20GB"</code> = เก็บ build cache ไม่เกินราว 20 GB เกินแล้วลบตัวเก่าที่ไม่ใช้เอง (<a href="https://docs.docker.com/build/cache/garbage-collection/">docs</a>) · เปลี่ยนอะไร: ไม่เปลี่ยน (เผลอแก้ให้กด Cancel)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ค่าเริ่มต้นตาม docs)</summary><pre><code>{
+  &quot;builder&quot;: {
+    &quot;gc&quot;: {
+      &quot;defaultKeepStorage&quot;: &quot;20GB&quot;,
+      &quot;enabled&quot;: true
+    }
+  },
+  &quot;experimental&quot;: false
+}</code></pre><p>📋 แปะค่า <code>defaultKeepStorage</code> และ <code>enabled</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่เห็นเมนู Docker Engine:</b> แปะชื่อเมนูใน Settings กลับมา</li><li><b>ไม่มี <code>builder</code>:</b> ใช้ค่าภายใน (ยังไม่ยืนยัน)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\16-disk" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับ root ของ repo เพื่อใช้ path ของ upstream</p>
+      <pre class="run">cd ..\..</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>..</code> = ขึ้นไปหนึ่งชั้น สองครั้ง · เปลี่ยนอะไร: แค่ตำแหน่ง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มี error ที่คาด</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า docs ของ Hermes ใช้ชื่อ <code>hermes</code> ซึ่งชนกับ container เดิมในเครื่อง <span class="badge">📋</span></p>
+      <pre class="run">findstr /n /c:&quot;docker rm -f hermes&quot; upstream\hermes-agent\website\docs\user-guide\docker.md</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>findstr</code> = หาข้อความในไฟล์ · <code>/n</code> = ใส่เลขบรรทัด · <code>/c:"..."</code> = หาทั้งวลี · <b>อย่ารัน <code>docker rm -f hermes</code> ที่เจอ</b> มันจะลบ container <code>hermes</code> เดิมของคุณ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>303:   docker rm -f hermes
+824:docker rm -f hermes</code></pre><p>บรรทัด 824 อยู่ในหัวข้อ Upgrading (<code>docker.md:814</code>) · 📋 แปะ 2 บรรทัด</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>FINDSTR: Cannot open ...</code>:</b> <code>git submodule update --init</code> (บท 08)</li></ul></details>
+    </div>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> (ออกจาก <code>labs\16-disk</code> แล้วตามกล่อง 33) คำสั่งชุดนี้ผ่านบน Windows แล้วในบท 11-15 <b>ยังไม่ต้อง merge: เริ่มหลังแปะผล 📋 ทั้งหมด (กล่อง 1-34) ในข้อความเดียว และ Claude อัปเดต PR แล้วเท่านั้น</b></p>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เปิดเว็บบทเรียนแล้วดูบท 16 ก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> ที่ root ของ repo = project <code>hermes-anatomy</code> (ไม่ใช่ <code>lesson16</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/16-disk-cleanup.html</code> เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>port ชน:</b> <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li><b>undo:</b> <code>docker compose down</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดึง commit ที่ Claude แก้ตามผลจริงของคุณลงมา (ยังอยู่บน branch ของ PR)</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Updating ...
+Fast-forward</code></pre><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>There is no tracking information</code>:</b> รัน <code>gh pr checkout 40</code> อีกครั้ง</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็ก build ของ PR ก่อน merge</p>
+      <pre class="run">gh pr checks 40</pre>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติของ PR เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>fail</code>:</b> ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><b><code>pending</code>:</b> รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> merge บท 16 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 40 --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 16 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#40 (...)</code></pre><p>(ตัวอย่าง)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>not mergeable หรือ check ไม่ผ่าน:</b> หยุดแล้วบอก Claude</li><li><b>undo:</b> ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับ <code>main</code> หลัง merge</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> ออกจาก branch ของ PR เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 16 และ <code>labs\16-disk</code> หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ...</code>:</b> แปะ <code>git status</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดึง <code>main</code> ที่มีบท 16 ลงเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #40 เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Updating ...
+Fast-forward</code></pre><p>(ตัวอย่าง)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ... would be overwritten</code>:</b> แปะ <code>git status</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ submodule ตรงกับหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> หมุดของ hermes-agent ไม่เปลี่ยนในบทนี้ จึงไม่มี output เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>fatal: ...</code>:</b> แปะกลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็กว่า merge ลงเครื่องแล้ว</p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #40 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่เห็น #40:</b> ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ติด tag <code>lesson-16</code> ที่ <code>main</code> บน GitHub</p>
+      <pre class="run">gh release create lesson-16 --target main --title &quot;Lesson 16&quot; --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-16</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-16</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>tag already exists</code>:</b> ติดไปแล้ว ข้ามได้</li><li><b>undo:</b> <code>gh release delete lesson-16 --cleanup-tag</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ <code>/v/16/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag <code>lesson-16</code> จึงยังไม่มี <code>/v/16/</code> ต้องสั่ง workflow อีกรอบ เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>✓ Created workflow_dispatch event for pages.yml at main</code> (ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #39</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>HTTP 403</code>:</b> token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิดเว็บบทเรียนเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>error during connect</code>:</b> Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+
+
+
+
+
+    <h2 id="checklist">8. Checklist</h2>
+    <ul class="checklist" data-key="lesson-16">
+      <li data-id="df">อ่าน <code>docker system df</code> ได้ทุกคอลัมน์ และรู้ว่า RECLAIMABLE ≠ ขยะ 📋</li>
+      <li data-id="vhdx">วัดขนาด <code>docker_data.vhdx</code> ก่อนและหลัง 📋</li>
+      <li data-id="preview">ดูว่า prune จะลบอะไรด้วย filter โดยไม่ลบ 📋</li>
+      <li data-id="build">build <code>lesson16-fat</code> แล้วเห็นทุกแถวขยับ 📋 และแยกรายตัวด้วย <code>-v | findstr</code> 📋</li>
+      <li data-id="size">เห็น SIZE ของชั้นเขียนได้ด้วย <code>ps -s</code> 📋</li>
+      <li data-id="guard"><code>rmi</code> / <code>volume rm</code> ของที่ใช้อยู่ถูกปฏิเสธ 📋</li>
+      <li data-id="v2">build <code>v2</code> แล้ว container ถูกสร้างใหม่ และเช็ก image เก่าด้วย filter "และ" 📋</li>
+      <li data-id="tag"><code>tag</code> + <code>rmi</code> ได้แค่ <code>Untagged</code> 📋</li>
+      <li data-id="clean"><code>down -v --rmi local --dry-run</code> ก่อน แล้วค่อยลบจริง ไม่เหลือของ <code>lesson16</code></li>
+      <li data-id="gc">อ่านเพดาน build cache ใน Docker Desktop 📋</li>
+      <li data-id="hermes">เจอ <code>docker rm -f hermes</code> ใน docs บรรทัด 303, 824 📋 และรู้ว่าห้ามรันบนเครื่องนี้</li>
+      <li data-id="quiz">ตอบ quiz ครบ</li>
+      <li data-id="merge">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #40, ติด tag <code>lesson-16</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">9. Quiz</h2>
+    <div class="quiz" data-answer="1">
+      <p class="q">1. <code>docker system df</code> บอก Images RECLAIMABLE 4.6GB แปลว่าอะไร</p>
+      <ol><li>มีขยะ 4.6GB ลบได้เลย</li><li>image ขนาดนั้นไม่มี container ใช้อยู่ตอนนี้ และ <code>image prune -a</code> จะลบได้</li><li>ดิสก์ C: ว่าง 4.6GB</li><li>image เสีย</li></ol>
+      <p class="why">เช่น image Hermes ที่ pull ไว้แต่ยังไม่รัน (กล่อง 5) ลบแล้วต้องโหลดใหม่</p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">2. คำสั่งไหนลบเฉพาะของบทนี้แน่นอน</p>
+      <ol><li><code>docker system prune</code></li><li><code>docker image prune -a</code></li><li><code>docker volume prune -a</code></li><li><code>docker compose down -v --rmi local</code> ในโฟลเดอร์ <code>labs\16-disk</code></li></ol>
+      <p class="why">compose แตะเฉพาะของที่มี label ของ project <code>lesson16</code> ส่วน prune ทำทั้งเครื่อง (กล่อง 24-26)</p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">3. <code>docker rmi lesson16-copy:lab</code> ได้ <code>Untagged</code> อย่างเดียว แปลว่า</p>
+      <ol><li>ลบแค่ป้ายชื่อ ข้อมูลยังอยู่เพราะ <code>alpine:3.24.4</code> ยังชี้อยู่</li><li>ลบ alpine ไปด้วย</li><li>คำสั่งล้มเหลว</li><li>image ถูกย้ายไป D:</li></ol>
+      <p class="why">tag เป็นแค่ชื่อ ID เดียวกัน (กล่อง 22-23)</p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">4. รัน Hermes โดยลืม mount <code>/opt/data</code> แล้วลบ container ต่อด้วย <code>docker volume prune</code> จะเกิดอะไร</p>
+      <ol><li>ไม่มีอะไร เพราะข้อมูลอยู่ใน image</li><li>ข้อมูลย้ายไป D: เอง</li><li>ข้อมูล Hermes ใน anonymous volume ที่ <code>Dockerfile:557</code> สร้างให้หายถาวร</li><li>Docker ถามยืนยันทีละ volume</li></ol>
+      <p class="why">ผลจริงจาก cloud: volume ค้างเป็น dangling หลัง <code>docker rm</code> และ <code>volume prune</code> ลบ anonymous volume ที่ไม่มีเจ้าของ</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">5. ลบ image 5 GB ใน Docker แล้วไฟล์ <code>docker_data.vhdx</code> บน C: เป็นยังไง</p>
+      <ol><li>เล็กลง 5 GB ทันที</li><li>มักไม่หดเอง ที่ว่างอยู่ข้างใน VM และ Docker ใช้ซ้ำก่อนขยายไฟล์</li><li>ถูกลบ</li><li>ย้ายไป D:</li></ol>
+      <p class="why">กล่อง 6 เทียบกับกล่อง 31 · การบีบไฟล์ต้องปิด Docker/WSL (นอกขอบเขตบทนี้)</p>
+    </div>
+
+    <h2 id="open">10. คำถามค้าง</h2>
+    <ul>
+      <li>ผลบน Windows ของ: Docker Desktop ใช้ containerd image store ไหม (ถ้าไม่ใช่ กล่อง 19 อาจเห็น <code>&lt;none&gt;</code> ค้าง), ขนาด vhdx หลังลบ, ค่า <code>builder.gc</code>, <code>--dry-run</code> ใน Compose ของ Docker Desktop 4.55</li>
+      <li>การบีบ <code>docker_data.vhdx</code> (ต้องปิด Docker และ <code>wsl --shutdown</code>) ยังไม่สอน ถ้า C: ใกล้เต็มจะทำเป็นบทเสริม</li>
+      <li>บท 26: ลบ image Hermes เวอร์ชันเก่าหลังอัปเดตด้วยชื่อ/digest ที่ระบุ</li>
+    </ul>
+  </main>
+  <footer>บท 16 · อ้างอิงโค้ด <span data-upstream-label></span></footer>
+</body>
+</html>

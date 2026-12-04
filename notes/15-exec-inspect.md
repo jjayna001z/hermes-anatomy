@@ -7,7 +7,7 @@
 
 บทนี้มีเครื่องมือ 2 ตัวไว้ส่อง container ที่กำลังรันอยู่ ตัวแรกคือ **`docker compose exec`** ใช้รันคำสั่งเพิ่มใน container (เข้า shell หรือรันคำสั่งเดียวแล้วกลับมา) ตัวที่สองคือ **`docker inspect`** ใช้อ่าน "ใบประวัติ" ของ container เป็น JSON (ข้อมูลรูปแบบ `{"ชื่อ": ค่า}`) ซึ่งบอกว่ารันเป็นใคร อยู่โฟลเดอร์ไหน มี env อะไร mount อะไร และสถานะเป็นอย่างไร บทนี้ใช้ project `lesson15` ที่มี service เดียวคือ `app` (บน `alpine:3.24.4`) รันเป็นผู้ใช้ UID 10000 แบบเดียวกับโปรเซสของ Hermes แล้วโยงไปยังคำถามว่า `docker compose exec hermes ...` เข้าไปเป็นใคร และทำไม Hermes ต้องมี shim (ตัวคั่นกลาง) ที่ `/opt/hermes/bin/hermes`
 
-> **ยังไม่ได้ทดสอบบน Windows** ทุกขั้น · output ที่แสดงเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-04) ขั้นที่ผลบน Windows น่าจะต่าง (path ใน label, ไฟล์ใน `%TEMP%`) เขียนไว้ว่า "บน Windows คาดว่า"
+> **ยืนยันบน Windows แล้วทุกขั้น** (ผู้เรียนรายงานว่าผ่าน 2026-12-04 ยังไม่ได้แปะค่าละเอียด จึงคงคำว่า "บน Windows คาดว่า" ไว้) · output ที่แสดงเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-04) ขั้นที่ผลบน Windows น่าจะต่าง (path ใน label, ไฟล์ใน `%TEMP%`) เขียนไว้ว่า "บน Windows คาดว่า"
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก **แปะผลของทุก 📋 รวมในข้อความเดียว** หรือพิมพ์ "ผ่าน" · เปิด Docker Desktop ให้ Engine running ก่อน
 > **ปลอดภัยกับของเดิมในเครื่อง:** ทุกอย่างที่บทนี้สร้างชื่อขึ้นต้นด้วย `lesson15` (container `lesson15-app-1`, network `lesson15_default`) และไฟล์ `%TEMP%\lesson15-inspect.json` · ไม่เปิด port · ไม่ดาวน์โหลด image ของ Hermes (ใหญ่ราว 4.6 GB กินดิสก์ C:) ผลของ Hermes ในบทนี้เป็นผลจริงจาก cloud · ขั้นลบใช้ `docker compose down` ในโฟลเดอร์ `labs\15-exec`
 
@@ -77,7 +77,7 @@ upstream (a6d60eda) Hermes รันใน Docker (ความหมาย ก)
 
 ## 5. ขั้นตอนบนเครื่องผู้เรียน
 
-ทุกขั้นยังไม่ได้ทดสอบบน Windows · CMD ธรรมดา (Win+R → `cmd`) · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 4-30 เริ่มที่ `D:\hermes-learn\hermes-anatomy\labs\15-exec` · **ขั้นที่ 7-12 อยู่ใน container** (prompt `/tmp $`) เข้าด้วยขั้นที่ 6 ออกด้วยขั้นที่ 13
+ทุกขั้นยืนยันบน Windows แล้ว · CMD ธรรมดา (Win+R → `cmd`) · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 4-30 เริ่มที่ `D:\hermes-learn\hermes-anatomy\labs\15-exec` · **ขั้นที่ 7-12 อยู่ใน container** (prompt `/tmp $`) เข้าด้วยขั้นที่ 6 ออกด้วยขั้นที่ 13
 
 #### ขั้นที่ 1: ไปที่โฟลเดอร์ repo
 
@@ -613,6 +613,6 @@ upstream (a6d60eda) Hermes รันใน Docker (ความหมาย ก)
 
 ## 9. คำถามค้าง
 
-- ผลบน Windows ของ: path ใน label `project.working_dir`, ไฟล์ `%TEMP%`, `code` เปิด JSON ได้
+- ผู้เรียนรันผ่านทุกขั้นแล้ว ยังไม่ได้แปะค่าละเอียดของ: path ใน label `project.working_dir`, ไฟล์ `%TEMP%`, `code` เปิด JSON ได้
 - `docker compose exec` บน Windows ต่อ TTY ให้ CMD ได้ปกติไหม (ใน cloud ทดสอบผ่าน `script` ได้ prompt `/tmp $`)
 - บท 20-21: exec เข้า Hermes จริงด้วย `-u hermes` และดู `ps` ของ s6 บนเครื่อง Windows

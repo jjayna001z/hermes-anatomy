@@ -2,6 +2,19 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-16: ดูแลพื้นที่: docker system df และลบของแบบปลอดภัย (2026-12-04)
+
+issue #39 · PR #40
+
+- หน้า `site/lessons/16-disk-cleanup.html` และ `notes/16-disk-cleanup.md` 34 กล่อง: `cd /d`, `gh pr checkout 40`, `cd labs\16-disk`, `type compose.yaml`, `docker system df` (ก่อน/หลังสร้าง/หลังลบ), `dir` ขนาด `docker_data.vhdx` (ก่อน/หลัง), ดูอย่างเดียวว่า prune จะลบอะไร (`ps -a --filter status=exited --filter status=created`, `volume ls --filter dangling=true`, `images --filter dangling=true`), `up -d --build`, `logs fat`, `system df -v | findstr lesson16`, `ps -a -s --filter label=lesson=16`, `rmi` / `volume rm` ของที่ใช้อยู่ (ตั้งใจให้ error), `set VERSION=v2` + build ใหม่, `images --filter label=lesson=16 --filter dangling=true`, `tag` + `rmi` (`Untagged`), `down -v --rmi local --dry-run`, `compose ps -a`, `down -v --rmi local`, เช็กด้วย filter label, [Docker Desktop UI] Settings → Docker Engine (`builder.gc`), `cd ..\..`, `findstr` `docker rm -f hermes` ใน docs
+- ไฟล์ทดลองใหม่ `labs/16-disk/`: `Dockerfile` (alpine + layer 40 MB, `LABEL lesson="16"`, `ARG VERSION`), `compose.yaml` (project `lesson16` service `fat` build เอง, เขียน 30 MB ลงชั้นเขียนได้ และ 20 MB ลง volume `lesson16_data`, label `lesson=16` ทั้ง container และ volume)
+- ตารางอ่าน system df (ACTIVE, RECLAIMABLE ≠ ขยะ, SHARED/UNIQUE, DISK USAGE/CONTENT SIZE), กฎลบปลอดภัย 5 ข้อ, ตารางคำสั่งอันตราย (prune ทุกตัว, `compose down -v` ของ project อื่น, Purge data) **อธิบายอย่างเดียว ไม่มีกล่องให้รัน**, vhdx ไม่หดเอง, build cache GC 20GB
+- ทดสอบจริงใน cloud กับ `nousresearch/hermes-agent:v0.23.6`: image 4.67GB / ดาวน์โหลด 1.16GB, container `705kB (virtual 3.52GB)`, bind mount ไม่ถูกนับ, ลืม mount `/opt/data` → anonymous volume ค้างเป็น dangling หลัง `docker rm`
+- data-flow `site/flows/16-disk-cleanup.json` ผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1, containerd image store)
+- อ้างอิง upstream: `Dockerfile:503`, `:557`, docs `docker.md:14`, `:303`, `:313`, `:538`, `:678`, `:814-836` · ข้อควรระวัง: docs ใช้ `docker rm -f hermes` ซึ่งชนกับ container `hermes` เดิมบนเครื่องผู้เรียน
+- ตาราง data shape (name, LABEL, labels, VERSION, scratch.bin, keep.bin, system df, SHARED/UNIQUE SIZE, docker_data.vhdx, builder.gc), quiz 5 ข้อ · `lessons.json`: บท 16 เป็น done
+- ทุกกล่องของบท 16 ยังไม่ได้ทดสอบบน Windows · PR นี้รวมการเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 15 ออกด้วย
+
 ## lesson-15: docker compose exec และ docker inspect (2026-12-04)
 
 issue #37 · PR #38
@@ -13,7 +26,8 @@ issue #37 · PR #38
 - data-flow `site/flows/15-exec-inspect.json` ผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1)
 - อ้างอิง upstream: `Dockerfile:181`, `:415`, `:416-418`, `:527`, `:541`, `:557`, `:591-592`, `docker/entrypoint-dispatch.sh:17-26`, `docker/main-wrapper.sh:31`, `:40-58`, `:79-80`, `docker/hermes-exec-shim.sh:43`, `:54-56`, `:59-63`, `:71`, `:85-87`, docs `docker.md:49-53`, `:398-400`, `:406`, `:769`, `:789-796`
 - ตาราง data shape (user, working_dir, State, Config, Labels, image Config, %TEMP% JSON, Hermes Config.User, HERMES_DOCKER_EXEC_AS_ROOT), quiz 5 ข้อ · `lessons.json`: บท 15 เป็น done
-- ทุกกล่องของบท 15 ยังไม่ได้ทดสอบบน Windows · PR นี้รวมการเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 14 ออกด้วย
+- ทุกกล่องของบท 15 ยังไม่ได้ทดสอบบน Windows ตอน merge · PR นี้รวมการเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 14 ออกด้วย
+- ผลจริงจาก Windows (หลัง merge, ใน PR ของบท 16): ผู้เรียนรันครบ 32 กล่องผ่านทั้งหมด จึงเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 15 ออก · snapshot `/v/15/` เป็นเวอร์ชันก่อนแก้ป้าย
 
 ## lesson-14: port และ network: localhost ของใคร (2026-12-04)
 
