@@ -2,6 +2,19 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-12: environment และ .env ของ compose (2026-12-04)
+
+issue #29 · PR #30
+
+- หน้า `site/lessons/12-compose-env.html` และ `notes/12-compose-env.md` 22 กล่อง: `cd /d`, `gh pr checkout 30`, `cd labs\12-env`, `dir`, `type compose.yaml`, `docker compose config` (ตั้งใจให้ error `required variable`), `copy .env.example .env`, `config`, `up -d`, `logs show`, `set GREETING=hello-from-cmd`, `echo %GREETING%`, `restart show`, `logs show | findstr GREETING` (ยังค่าเดิม), `up -d` (`Recreated`), `logs | findstr` (`hello-from-cmd`), `set GREETING=`, `down`, `del .env`, `cd ..\..`, `findstr /n /c:"ENV HERMES_HOME"` ใน Dockerfile ของ upstream, `findstr /n /c:"OPENROUTER_API_KEY="` ใน `.env.example` ของ upstream
+- ไฟล์ทดลองใหม่ `labs/12-env/`: `compose.yaml` (project `lesson12` service `show` บน `alpine:3.24.4` พิมพ์ env ที่ได้รับ, `${ALPINE_TAG:-3.24.4}`, `${GREETING:-...}`, `${FAKE_API_KEY:?...}`, `env_file: app.env`), `.env.example` (ค่าปลอม `xxx-not-a-real-key`), `app.env` (`COLOR=red` แพ้ `environment:`)
+- ตาราง env 3 ที่ (① `.env` ของ compose แทนค่า, ② `environment:`/`env_file:` เข้า container, ③ `/opt/data/.env` ที่ Hermes อ่านเอง), ลำดับ CMD > `.env` > default, `environment:` > `env_file:`, แก้ env ต้อง `up -d` ไม่ใช่ `restart`
+- data-flow `site/flows/12-compose-env.json` ผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1) รวม `Config.Env` และการทดสอบ `load_hermes_dotenv()` ใน image `nousresearch/hermes-agent:v0.23.6`: `/opt/data/.env` ชนะค่าจาก `-e`
+- อ้างอิง upstream: `Dockerfile:503`, `hermes_constants.py:257-266`, `hermes_cli/main.py:550`, `gateway/run.py:1453`, `hermes_cli/env_loader.py:637-644`, `:966`, `:986-995`, `:1010`, `:1041`, `:1063`, `docker/stage2-hook.sh:425`, `:456`, `docker-compose.windows.yml:18`, `docker-compose.yml:39-40`, docs `docker.md:274`, `:300`, `:543`, `:553`
+- จุดที่ docs ขัดกับโค้ด: `docker.md:553` บอกว่า `-e` ชนะ `.env` แต่โค้ดและการทดสอบจริงบอกว่า `/opt/data/.env` ชนะ
+- ตาราง data shape (ALPINE_TAG, GREETING, FAKE_API_KEY, COLOR, APP_MODE, Config.Env, HERMES_HOME, /opt/data/.env), quiz 5 ข้อ · `lessons.json`: บท 12 เป็น done (anatomy docker + config)
+- กล่อง 4-22 ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-11: compose เบื้องต้น (2026-12-04)
 
 issue #26 · PR #27

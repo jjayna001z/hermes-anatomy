@@ -1,0 +1,36 @@
+# labs/12-env/compose.yaml: ของทดลองบท 12 (environment และ .env ของ compose)
+#
+# ค่าเข้า container ได้ 2 ทาง:
+#   environment:  → เขียนค่าไว้ในไฟล์นี้ตรง ๆ (ชนะ env_file ถ้าชื่อซ้ำ)
+#   env_file:     → อ่านทุกบรรทัดของ app.env เข้า container
+# ส่วน .env ข้าง ๆ ไฟล์นี้ compose อ่านเพื่อ "แทนค่า" ${...} ในไฟล์นี้เท่านั้น
+# ตัวแปรใน .env ที่ไม่ถูกอ้างด้วย ${...} จะไม่เข้า container
+#
+#   copy .env.example .env      → สร้าง .env (ค่าปลอมทั้งหมด)
+#   docker compose config       → ดูไฟล์นี้หลังแทนค่าแล้ว
+#   docker compose up -d        → สร้าง container (แก้ค่าแล้วต้อง up -d ไม่ใช่ restart)
+#   docker compose logs show    → ดู env ที่ container ได้จริง
+#   docker compose down         → ลบ container + network
+name: lesson12
+
+services:
+  show:
+    # ${ALPINE_TAG:-3.24.4} = ใช้ค่า ALPINE_TAG ถ้ามี ไม่มีใช้ 3.24.4
+    image: alpine:${ALPINE_TAG:-3.24.4}
+    env_file:
+      - app.env
+    environment:
+      GREETING: ${GREETING:-hello-from-default}
+      COLOR: blue
+      # ${VAR:?ข้อความ} = ถ้าไม่มีค่า หยุดทันทีพร้อมข้อความนี้
+      FAKE_API_KEY: ${FAKE_API_KEY:?FAKE_API_KEY is missing - run copy .env.example .env}
+    # $$ = เครื่องหมาย $ หนึ่งตัว ให้ shell ใน container เป็นคนอ่านตัวแปร ไม่ใช่ compose
+    command:
+      - sh
+      - -c
+      - |
+        echo "--- env in container ---"
+        env | grep -E '^(GREETING|COLOR|APP_MODE|FAKE_API_KEY|ALPINE_TAG)=' | sort
+        echo "ALPINE_TAG in container? $${ALPINE_TAG:-no}"
+        trap 'exit 0' TERM
+        while true; do sleep 3600 & wait $$!; done
