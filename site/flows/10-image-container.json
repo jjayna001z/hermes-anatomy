@@ -1,0 +1,110 @@
+{
+  "title": "docker pull → docker run → docker rm: image หนึ่งตัว container หลายตัว",
+  "intro": "payload ทั้งหมดเป็นผลจริงจาก cloud (Docker Engine 29.9.3 บน Linux, containerd image store, วันที่ 2026-12-04) ID ของ container บนเครื่องคุณจะต่างออกไป ยังไม่ได้ทดสอบบน Windows",
+  "nodes": [
+    { "id": "cmd", "label": "CMD", "zone": "host" },
+    { "id": "hub", "label": "Docker Hub", "zone": "external" },
+    { "id": "engine", "label": "Docker Engine", "zone": "vm" },
+    { "id": "image", "label": "image alpine:3.24.4", "zone": "vm" },
+    { "id": "a", "label": "container lesson10-a", "zone": "container" },
+    { "id": "b", "label": "container ใหม่ (--rm)", "zone": "container" },
+    { "id": "data", "label": "/opt/data (บท 20)", "zone": "volume" }
+  ],
+  "steps": [
+    {
+      "from": "cmd",
+      "to": "hub",
+      "label": "docker pull alpine:3.24.4",
+      "explain": "engine ถาม Docker Hub ว่า tag <code>3.24.4</code> ชี้ไปที่ digest อะไร แล้วดาวน์โหลดเฉพาะ layer ที่ยังไม่มี layer ของ alpine มีอยู่แล้วเพราะ <code>node:22-alpine</code> สร้างทับ alpine 3.24.4 จึงขึ้น <code>Already exists</code>",
+      "payload": {
+        "title": "docker pull alpine:3.24.4 (ผลจริงจาก cloud)",
+        "body": "3.24.4: Pulling from library/alpine\n881fc932939e: Pulling fs layer\n881fc932939e: Already exists\n86ff264fe568: Download complete\nc35a7d82b8fa: Download complete\nDigest: sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf\nStatus: Downloaded newer image for alpine:3.24.4\ndocker.io/library/alpine:3.24.4"
+      }
+    },
+    {
+      "from": "hub",
+      "to": "image",
+      "label": "เก็บเป็น image: layer + ค่าตั้ง",
+      "explain": "image = รายการ layer (ไฟล์ระบบซ้อนกัน) + ค่าตั้งอย่าง <code>Cmd</code> และ <code>Env</code> alpine มี 1 layer ส่วน node:22-alpine มี 4 layer โดย layer แรกเป็นตัวเดียวกับ alpine (<code>75f1d965...</code>) จึงเก็บบนดิสก์ครั้งเดียว",
+      "payload": {
+        "title": "docker image inspect alpine:3.24.4 (ผลจริงจาก cloud ตัดบางส่วน)",
+        "body": {
+          "Id": "sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf",
+          "RepoTags": ["alpine:3.24.4"],
+          "RepoDigests": ["alpine@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf"],
+          "Architecture": "amd64",
+          "Os": "linux",
+          "Config": { "Cmd": ["/bin/sh"], "Env": ["PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"] },
+          "RootFS": { "Type": "layers", "Layers": ["sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064"] },
+          "node@sha256:1314... RootFS.Layers": ["sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064", "sha256:313a78c9...", "sha256:acb510a1...", "sha256:f06a70e4..."]
+        }
+      }
+    },
+    {
+      "from": "image",
+      "to": "a",
+      "label": "docker run --name lesson10-a ... touch",
+      "explain": "engine สร้าง container: เอา layer ของ image มาเป็นฐาน (อ่านอย่างเดียว) แล้วซ้อนชั้นเขียนได้บาง ๆ ไว้ข้างบน รันคำสั่ง <code>touch /hello-from-a.txt</code> แทน <code>Cmd</code> default (<code>/bin/sh</code>) ไฟล์ใหม่จึงไปอยู่ในชั้นเขียนได้ของ <code>lesson10-a</code> เท่านั้น",
+      "payload": {
+        "title": "docker inspect lesson10-a (ผลจริงจาก cloud ตัดบางส่วน)",
+        "body": {
+          "Name": "/lesson10-a",
+          "Image": "sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf",
+          "Config": { "Hostname": "32a46b3723f6", "Image": "alpine:3.24.4", "Cmd": ["touch", "/hello-from-a.txt"], "Entrypoint": null },
+          "State": { "Status": "exited", "ExitCode": 0, "StartedAt": "2026-12-04T02:24:57.918176328Z", "FinishedAt": "2026-12-04T02:24:58.022712981Z" },
+          "HostConfig": { "AutoRemove": false }
+        }
+      }
+    },
+    {
+      "from": "a",
+      "to": "engine",
+      "label": "คำสั่งจบ → Exited (0) แต่ยังอยู่",
+      "explain": "container อยู่ได้เท่าที่คำสั่งหลักยังทำงาน <code>touch</code> จบใน 0.1 วินาที STATUS จึงเป็น <code>Exited (0)</code> ไม่มี <code>--rm</code> (<code>AutoRemove: false</code>) container กับชั้นเขียนได้จึงค้างอยู่ให้ส่อง <code>-s</code> บอกว่าเขียนเพิ่มแค่ 4.1kB บน image 9.11MB",
+      "payload": {
+        "title": "docker ps -a -s (ผลจริงจาก cloud)",
+        "body": "CONTAINER ID   IMAGE           COMMAND                  CREATED        STATUS                              PORTS     NAMES        SIZE\n32a46b3723f6   alpine:3.24.4   \"touch /hello-from-a…\"   1 second ago   Exited (0) Less than a second ago             lesson10-a   4.1kB (virtual 9.11MB)"
+      }
+    },
+    {
+      "from": "engine",
+      "to": "a",
+      "label": "docker diff lesson10-a",
+      "explain": "<code>diff</code> เปิดชั้นเขียนได้ของ container ให้ดูว่าเพิ่ม (<code>A</code>), แก้ (<code>C</code>) หรือลบ (<code>D</code>) อะไรจาก image ตอนนี้ image <code>alpine:3.24.4</code> แสดง <code>EXTRA</code> = <code>U</code> ใน <code>docker images</code> เพราะมี container ใช้อยู่",
+      "payload": {
+        "title": "docker diff lesson10-a (ผลจริงจาก cloud)",
+        "body": "A /hello-from-a.txt"
+      }
+    },
+    {
+      "from": "image",
+      "to": "b",
+      "label": "docker run --rm ... ls /hello-from-a.txt",
+      "explain": "container ใหม่ได้ชั้นเขียนได้ใหม่เอี่ยมบน image เดิม จึงไม่เห็นไฟล์ของ <code>lesson10-a</code> = image ไม่เคยถูกแก้ <code>--rm</code> ลบ container นี้ทิ้งทันทีที่จบ ไม่ค้างใน <code>ps -a</code> ถ้าเป็น <code>-it ... sh</code> ก็คือ container แบบนี้ที่เปิด shell ให้พิมพ์ จนกว่าจะ <code>exit</code>",
+      "payload": {
+        "title": "สอง container จาก image เดียว (ผลจริงจาก cloud)",
+        "body": "$ docker run --rm alpine:3.24.4 ls /hello-from-a.txt\nls: /hello-from-a.txt: No such file or directory\n\n$ docker run -it --rm alpine:3.24.4 sh\n/ # hostname\n7b3b1c4c7d13\n/ # cat /etc/alpine-release\n3.24.4\n/ # exit"
+      }
+    },
+    {
+      "from": "cmd",
+      "to": "a",
+      "label": "image rm ไม่ได้ → docker rm container ก่อน",
+      "explain": "image ลบไม่ได้ตราบที่มี container อ้างถึง พอ <code>docker rm lesson10-a</code> ชั้นเขียนได้และ <code>/hello-from-a.txt</code> หายไปด้วย แต่ image ยังอยู่ครบ Hermes ทำแบบเดียวกันใน <code>reap_orphan_containers()</code>: <code>docker ps -a --filter status=exited</code> แล้ว <code>docker rm</code>",
+      "payload": {
+        "title": "image rm → rm → images (ผลจริงจาก cloud)",
+        "body": "$ docker image rm alpine:3.24.4\nError response from daemon: conflict: unable to delete alpine:3.24.4 (must be forced) - container 32a46b3723f6 is using its referenced image f59abe656b69\n$ docker rm lesson10-a\nlesson10-a\n$ docker images\nIMAGE                 ID             DISK USAGE   CONTENT SIZE   EXTRA\nalpine:3.24.4         f59abe656b69         13MB         3.94MB\nhello-world:latest    1e4c05b897a7       25.9kB         9.49kB\nnode@sha256:1314...   1314fb30ec37        239MB         61.8MB"
+      }
+    },
+    {
+      "from": "image",
+      "to": "data",
+      "label": "ทำไม Hermes เก็บข้อมูลนอก container",
+      "explain": "ถ้า Hermes เก็บ config, session, memory ไว้ในชั้นเขียนได้ของ container ทุกครั้งที่ลบ container (เช่นตอนอัปเดต image) ข้อมูลจะหายแบบ <code>/hello-from-a.txt</code> image ของ Hermes จึงเป็น stateless และเก็บทุกอย่างที่ <code>/opt/data</code> ซึ่งบท 20 จะ bind mount ออกมาที่ <code>D:\\hermes-learn\\hermes-data</code> (บท 13 สอน mount)",
+      "payload": {
+        "title": "upstream a6d60eda",
+        "body": "website/docs/user-guide/docker.md:14\n  The image itself is stateless and can be upgraded by pulling a new\n  version without losing any configuration.\n\ndocker-compose.windows.yml:14, :18\n    image: nousresearch/hermes-agent:latest\n      - ${USERPROFILE}/.hermes:/opt/data\n\nDockerfile:503, :557\n  ENV HERMES_HOME=/opt/data\n  VOLUME [ \"/opt/data\" ]"
+      }
+    }
+  ]
+}

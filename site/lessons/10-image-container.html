@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 10: image กับ container · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main>
+    <p class="meta">Phase 1: พื้นฐาน Docker · บท 10 · anatomy: Docker Engine (image และ container) ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/24">issue #24</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/25">PR #25</a></p>
+    <h1>บท 10: image กับ container</h1>
+    <p class="lead">บทแรกของ Phase 1: แยก <b>image</b> (แม่พิมพ์อ่านอย่างเดียว ประกอบจากชั้น ๆ เรียกว่า layer) กับ <b>container</b> (ของที่รันจาก image บวกชั้นเขียนได้ของตัวเอง) ให้ออก
+      ลองกับ <code>alpine:3.24.4</code> (Linux จิ๋ว ดาวน์โหลดราว 4 MB) แล้วโยงกลับไปที่ Hermes: image ของ Hermes เป็น stateless ข้อมูลจริงอยู่ที่ <code>/opt/data</code> ซึ่งบท 20 จะ mount ออกมาที่ <code>D:\hermes-learn\hermes-data</code></p>
+    <p><span class="badge untested">ยืนยันบน Windows แล้วบางส่วน</span>
+      กล่อง 1, 2, 4, 5, 6 ผ่านบนเครื่องผู้เรียนแล้ว (ผลจริงจาก Windows) กล่องอื่นที่มีป้ายยังไม่ได้ทดสอบ output เป็นผลจริงจาก cloud (Docker Engine 29.9.3 บน Linux, containerd image store, 2026-12-04) ID และเวลาของ container บนเครื่องคุณจะต่างออกไปเพราะสุ่มใหม่ทุกครั้ง
+      กล่องที่มี 📋 ขอแค่บรรทัดที่บอก หรือพิมพ์ "ผ่าน" · <b>เปิด Docker Desktop ให้ขึ้น Engine running ก่อน</b></p>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p>บทนี้อยู่ที่ชิ้น <b>Docker Engine</b> ใน <b>Docker Desktop (WSL2)</b>: image เก็บใน <code>docker_data.vhdx</code> บน C: (ไม่ใช่ D:) และ container ทุกตัว ทั้ง <code>web</code> ของบท 09 และ <code>hermes</code> ในบท 20 ก็สร้างจาก image แบบที่บทนี้ทดลอง
+      สิ่งที่ container เขียนลงตัวเองจะหายเมื่อลบ container นั่นคือเหตุผลที่กรอบ <b>bind mount</b> <code>hermes-data ↔ /opt/data</code> ต้องมี</p>
+    <div class="anatomy" data-current="docker"></div>
+
+    <h2 id="concept">2. image กับ container ต่างกันยังไง</h2>
+    <div class="table-wrap"><table class="shape">
+      <tr><th></th><th>image</th><th>container</th></tr>
+      <tr><td>คืออะไร</td><td>แม่พิมพ์: ไฟล์ระบบ + ค่าตั้ง (<code>Cmd</code>, <code>Env</code>) อ่านอย่างเดียว</td><td>สิ่งที่สร้างจาก image แล้วรัน มีชั้นเขียนได้บาง ๆ ของตัวเองซ้อนข้างบน</td></tr>
+      <tr><td>ได้มาจาก</td><td><code>docker pull</code> (จาก registry เช่น Docker Hub) หรือ build จาก <code>Dockerfile</code></td><td><code>docker run</code> (= สร้าง + เริ่ม)</td></tr>
+      <tr><td>ดูด้วย</td><td><code>docker images</code></td><td><code>docker ps -a</code> (<code>-a</code> = รวมตัวที่หยุดแล้ว)</td></tr>
+      <tr><td>ชื่อ</td><td><code>ชื่อ:tag</code> เช่น <code>alpine:3.24.4</code> หรือ <code>ชื่อ@sha256:digest</code></td><td><code>--name</code> ที่ตั้งเอง หรือชื่อสุ่ม</td></tr>
+      <tr><td>ลบ</td><td><code>docker image rm</code> (ไม่ได้ถ้ายังมี container ใช้)</td><td><code>docker rm</code> (ไฟล์ที่ container เขียนหายไปด้วย)</td></tr>
+      <tr><td>เทียบ</td><td>แม่พิมพ์ขนม</td><td>ขนมแต่ละชิ้น กัดชิ้นหนึ่ง ชิ้นอื่นไม่แหว่ง</td></tr>
+    </table></div>
+    <ul>
+      <li><b>tag กับ digest:</b> tag (<code>3.24.4</code>, <code>latest</code>) เป็นป้ายที่ย้ายได้ digest (<code>sha256:f59abe...</code>) เป็นลายนิ้วมือของเนื้อหา เปลี่ยนไม่ได้ compose บท 09 ล็อก <code>node:22-alpine@sha256:1314...</code> บนเครื่องผู้เรียน <code>docker images</code> แสดง <code>node:22-alpine</code> ID <code>1314fb30ec37</code> = 12 ตัวแรกของ digest นั้นพอดี จึงรู้ว่าเป็น image ตัวเดียวกันเป๊ะ (ใน cloud ที่ pull ด้วย digest อย่างเดียว แสดงเป็น <code>node@sha256:1314...</code> ไม่มี tag)</li>
+      <li><b>layer ใช้ร่วมกันได้:</b> <code>node:22-alpine</code> = layer ของ alpine 3.24.4 + อีก 3 layer ตอน pull alpine จึงไม่ดาวน์โหลด layer นั้นซ้ำ ดิสก์ไม่เสียซ้ำ</li>
+      <li><b>container จบเมื่อคำสั่งหลักจบ:</b> แล้วค้างเป็น <code>Exited</code> จนกว่าจะ <code>docker rm</code> ยกเว้นใส่ <code>--rm</code> (ส่วน <code>web</code> ของบท 09 ไม่จบเพราะ <code>serve.mjs</code> ฟัง request ตลอด)</li>
+    </ul>
+
+    <h2 id="flow">3. ข้อมูลวิ่งยังไง</h2>
+    <p>กด ▶ เล่น หรือ ถัดไป ▶ แล้วคลิกจุดสีส้มเพื่อดู payload จริง: pull ได้ layer อะไร, container เก็บอะไรไว้ใน <code>docker inspect</code>, และไฟล์ที่ container เขียนไปอยู่ที่ไหน ขั้นสุดท้ายโยงไปที่ <code>/opt/data</code> ของ Hermes</p>
+    <div class="flow" data-src="flows/10-image-container.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: สิ่งที่ docker images / ps -a / diff บอก</h2>
+    <div class="table-wrap"><table class="shape">
+      <tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+      <tr><td><code>IMAGE</code> (<code>docker images</code>)</td><td>string <code>ชื่อ:tag</code> หรือ <code>ชื่อ@sha256:...</code></td><td>ชื่อที่ใช้อ้าง image</td><td><code>docker pull</code></td><td><code>docker run</code></td><td>ไม่มี</td><td>ไม่มี (อยู่ใน <code>docker_data.vhdx</code> บน C:)</td></tr>
+      <tr><td><code>ID</code></td><td>hex 12 ตัวแรกของ sha256</td><td>ID ของ image (alpine: <code>f59abe656b69</code>)</td><td>engine</td><td>ผู้เรียน, <code>docker image rm &lt;ID&gt;</code></td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td><code>DISK USAGE</code> / <code>CONTENT SIZE</code></td><td>ขนาด</td><td>ที่ใช้บนดิสก์รวมแตกไฟล์แล้ว (13MB) / ขนาดดาวน์โหลดแบบบีบอัด (3.94MB)</td><td>engine</td><td>ผู้เรียน</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td><code>EXTRA</code> = <code>U</code></td><td>ตัวอักษร</td><td>image นี้มี container ใช้อยู่ (In use)</td><td>engine</td><td>ผู้เรียน</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td><code>Digest:</code> ตอน pull</td><td><code>sha256:</code> + 64 hex</td><td>ลายนิ้วมือของ image ทุกเครื่องได้ค่าเดียวกัน</td><td>Docker Hub</td><td>ผู้เรียน, <code>compose.yaml</code> ที่ล็อก digest</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td><code>RootFS.Layers</code></td><td>list ของ sha256</td><td>layer ที่ซ้อนกันเป็น image (alpine 1 ชั้น, node 4 ชั้น)</td><td><code>Dockerfile</code> ตอน build</td><td>engine ตอนสร้าง container</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td><code>Config.Cmd</code></td><td>list</td><td>คำสั่ง default ถ้า <code>docker run</code> ไม่ใส่คำสั่ง (alpine: <code>["/bin/sh"]</code>)</td><td><code>CMD</code> ใน Dockerfile</td><td>engine</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td><code>NAMES</code> (<code>docker ps -a</code>)</td><td>string ห้ามซ้ำ</td><td>ชื่อ container (<code>lesson10-a</code>)</td><td><code>docker run --name</code></td><td><code>docker rm / diff / inspect</code></td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td><code>STATUS</code></td><td>string</td><td><code>Up 5 seconds</code> = รันอยู่ · <code>Exited (0)</code> = จบแล้ว เลขในวงเล็บ = exit code (0 = สำเร็จ)</td><td>engine</td><td>ผู้เรียน</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td><code>SIZE</code> (<code>ps -s</code>)</td><td><code>ชั้นเขียนได้ (virtual รวม image)</code></td><td><code>4.1kB (virtual 9.11MB)</code></td><td>engine</td><td>ผู้เรียน</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+      <tr><td><code>docker diff</code></td><td>บรรทัด <code>A</code>/<code>C</code>/<code>D</code> + path</td><td>ไฟล์ที่ Added / Changed / Deleted ในชั้นเขียนได้</td><td>engine</td><td>ผู้เรียน</td><td><code>/hello-from-a.txt</code></td><td>ไม่มี (หายเมื่อ <code>docker rm</code>)</td></tr>
+      <tr><td>hostname</td><td>hex 12 ตัว</td><td>= CONTAINER ID ย่อ (<code>Config.Hostname</code>)</td><td>engine</td><td>โปรแกรมใน container</td><td><code>/etc/hostname</code></td><td>ไม่มี</td></tr>
+    </table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>Hermes รันใน Docker (ความหมาย ก):</p>
+    <ul>
+      <li><a class="code-ref" data-path="docker-compose.windows.yml" data-line="14" data-expect="image: nousresearch/hermes-agent:latest">docker-compose.windows.yml:14</a>
+        และ <a class="code-ref" data-path="docker-compose.windows.yml" data-line="25" data-expect="image: nousresearch/hermes-agent:latest">:25</a>
+        = <b>image เดียว สอง container</b>: <a class="code-ref" data-path="docker-compose.windows.yml" data-line="15" data-expect="container_name: hermes">container_name: hermes</a>
+        กับ <a class="code-ref" data-path="docker-compose.windows.yml" data-line="26" data-expect="container_name: hermes-dashboard">hermes-dashboard</a> แบบเดียวกับที่บทนี้รัน alpine หลาย container</li>
+      <li><a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="14" data-expect="The image itself is stateless">docs docker.md:14</a>
+        "The image itself is stateless and can be upgraded by pulling a new version without losing any configuration." ·
+        <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="22" data-expect="Use a digest for an exact deployment pin">:22</a> "Use a digest for an exact deployment pin." (README ของเราล็อก <code>v0.23.6@sha256:0baca7f8...</code>)</li>
+      <li><a class="code-ref" data-path="Dockerfile" data-line="47" data-expect="FROM debian:trixie-20261020@sha256:">Dockerfile:47</a>
+        = image ของ Hermes สร้างทับ image อื่น (base image <code>debian:trixie</code>) และล็อก digest เหมือนกัน ·
+        <a class="code-ref" data-path="Dockerfile" data-line="591-592" data-expect="ENTRYPOINT [ &quot;/opt/hermes/docker/entrypoint-dispatch.sh&quot; ]">Dockerfile:591-592</a>
+        <code>ENTRYPOINT</code> + <code>CMD [ ]</code> = คำสั่ง default ของ image (เทียบ <code>CMD ["/bin/sh"]</code> ของ alpine) คอมเมนต์
+        <a class="code-ref" data-path="Dockerfile" data-line="579-582" data-expect="docker run &lt;image&gt; chat -q">:579-582</a> แสดงว่าคำที่พิมพ์ต่อท้าย <code>docker run &lt;image&gt;</code> ไปต่อท้าย entrypoint ยังไง (บท 17-18)</li>
+    </ul>
+    <p>Hermes <b>ใช้</b> Docker เป็น terminal backend (ความหมาย ข, บท 44) ใช้คำสั่งชุดเดียวกับบทนี้ใน <code>terminal_backends/docker.py</code>:</p>
+    <ul>
+      <li><a class="code-ref" data-path="terminal_backends/docker.py" data-line="996-1008" data-expect="def _image_available_locally">_image_available_locally()</a>
+        = <code>docker image inspect &lt;image&gt;</code> ถ้าไม่มีในเครื่องจึง <code>docker pull</code></li>
+      <li><a class="code-ref" data-path="terminal_backends/docker.py" data-line="1018-1033" data-expect="def _run_command">_run_command()</a>
+        = <code>docker run -d --name &lt;name&gt; ... &lt;image&gt; sleep infinity</code> (<code>sleep infinity</code> ทำให้ container ไม่จบ ต่างจาก <code>touch</code> ของเรา) ·
+        <a class="code-ref" data-path="terminal_backends/docker.py" data-line="1039" data-expect="container_name = f&quot;hermes-">_docker_run()</a> ตั้งชื่อ <code>hermes-&lt;8 hex&gt;</code></li>
+      <li><a class="code-ref" data-path="terminal_backends/docker.py" data-line="187-192" data-expect="status=exited">reap_orphan_containers()</a>
+        = <code>docker ps -a --filter label=hermes-agent=1 --filter status=exited</code> แล้ว
+        <a class="code-ref" data-path="terminal_backends/docker.py" data-line="214" data-expect="[docker, &quot;rm&quot;, cid]">:214</a> <code>docker rm</code> = เก็บกวาด container ที่ <code>Exited</code> ค้าง แบบเดียวกับกล่อง 14 ของ Hands-on</li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) ทำทีละกล่องตามลำดับ คำสั่ง docker ไม่ได้ใช้ไฟล์ในโฟลเดอร์ปัจจุบัน จะรันที่โฟลเดอร์ไหนก็ได้ กล่อง 10-12 เป็นคำสั่ง <b>ข้างใน container</b> (ป้าย Container)</p>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูว่าเครื่องเก็บ image อะไรไว้แล้วบ้าง (จากบท 07 และ 09) <span class="badge">📋 แปะตาราง</span></p>
+      <pre class="run">docker images</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker images</code> = รายการ image ในเครื่อง (ชื่อยาวคือ <code>docker image ls</code>) · <code>IMAGE</code> = ชื่อ:tag · <code>ID</code> = 12 ตัวแรกของ sha256 · <code>DISK USAGE</code> = ที่ใช้บนดิสก์ · <code>CONTENT SIZE</code> = ขนาดดาวน์โหลด · <code>EXTRA</code> = <code>U</code> ถ้ามี container ใช้อยู่ · image อยู่ใน <code>docker_data.vhdx</code> บน C: เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก Windows ตัดเหลือแถวที่เกี่ยวกับบทนี้)</summary><pre><code>                                                     i Info →   U  In Use
+IMAGE                                          ID             DISK USAGE   CONTENT SIZE   EXTRA
+hello-world:latest                             1e4c05b897a7       25.9kB         9.49kB
+node:22-alpine                                 1314fb30ec37        239MB         61.8MB</code></pre><p>บรรทัดบนสุด <code>i Info → U In Use</code> = คำอธิบายว่า <code>U</code> ในคอลัมน์ EXTRA แปลว่ามี container ใช้อยู่ · ID <code>1314fb30ec37</code> = 12 ตัวแรกของ digest ที่ <code>compose.yaml</code> ล็อกไว้ จึงเป็น image เดียวกับที่ container <code>web</code> ใช้ (cloud แสดงแถวนี้เป็น <code>node@sha256:1314...</code>) · ถ้าเคยใช้ Docker มาก่อนจะมี image อื่นอีกหลายแถว ไม่เป็นไร (บท 16 สอนดูพื้นที่และลบของที่ไม่ใช้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>error during connect</code> ... <code>dockerDesktopLinuxEngine</code>:</b> Docker Desktop ยังไม่เปิด รอ Engine running แล้วรันใหม่</li><li><b><code>'docker' is not recognized</code>:</b> เปิด CMD ใหม่หลังติดตั้ง (บท 07)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดาวน์โหลด image เล็ก ๆ ไว้ทดลอง และเห็น digest กับ layer <span class="badge">📋 แปะบรรทัด Digest</span></p>
+      <pre class="run">docker pull alpine:3.24.4</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>pull</code> = ดาวน์โหลดจาก registry (ไม่ใส่ชื่อ registry = Docker Hub <code>docker.io/library/</code>) · <code>alpine</code> = ชื่อ image (Linux ขนาดเล็ก) · <code>:3.24.4</code> = tag ระบุเวอร์ชันตายตัว ไม่ใช้ <code>latest</code> ที่ขยับได้ เปลี่ยนอะไร: image ใหม่ ~13MB ใน Docker Desktop (C:)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก Windows)</summary><pre><code>3.24.4: Pulling from library/alpine
+c35a7d82b8fa: Download complete
+86ff264fe568: Download complete
+Digest: sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+Status: Downloaded newer image for alpine:3.24.4
+docker.io/library/alpine:3.24.4</code></pre><p><code>Digest:</code> ตรงกับ cloud ทุกตัวอักษร (Docker Hub ให้ digest เดียวกันทุกเครื่อง) · layer ไฟล์ระบบของ alpine (<code>881fc932939e</code>) ไม่ขึ้นเลยเพราะมีอยู่แล้วจาก <code>node:22-alpine</code> (cloud แสดงเป็น <code>881fc932939e: Already exists</code>) ที่ดาวน์โหลดจริงมีแค่ 2 ชิ้นเล็ก ๆ ที่เป็นข้อมูลกำกับของ image</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>manifest for alpine:3.24.4 not found</code>:</b> พิมพ์ tag ผิด</li><li><b><code>TLS handshake timeout</code> / <code>i/o timeout</code>:</b> เน็ตช้า รันใหม่</li><li><b>undo:</b> <code>docker image rm alpine:3.24.4</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า image ประกอบจากขั้นตอนใน Dockerfile ซ้อนกัน</p>
+      <pre class="run">docker image history alpine:3.24.4</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>image history</code> = ขั้นตอนที่สร้าง image บนสุดคือใหม่สุด · <code>ADD alpine-minirootfs...</code> = ใส่ไฟล์ระบบ 9.09MB · <code>CMD ["/bin/sh"]</code> = คำสั่ง default (0B เพราะเป็นค่าตั้ง ไม่ใช่ไฟล์) · <code>&lt;missing&gt;</code> = ปกติ ขั้นที่ build ที่อื่นไม่มี ID ในเครื่อง เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>IMAGE          CREATED       CREATED BY                                      SIZE      COMMENT
+f59abe656b69   4 weeks ago   CMD [&quot;/bin/sh&quot;]                                 0B        buildkit.dockerfile.v0
+&lt;missing&gt;      4 weeks ago   ADD alpine-minirootfs-3.24.4-x86_64.tar.gz /…   9.09MB    buildkit.dockerfile.v0</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>No such image: alpine:3.24.4</code>:</b> ยังไม่ได้ทำกล่อง 2</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดู container ทั้งหมดก่อนทดลอง ไว้เทียบทีหลัง</p>
+      <pre class="run">docker ps -a</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>ps</code> = container ที่<b>รันอยู่</b> · <code>-a</code> = all รวมตัวที่หยุดแล้ว (ไม่ใส่จะไม่เห็นตัวที่ <code>Exited</code>) เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud · รูปแบบยืนยันบน Windows แล้ว)</summary><pre><code>CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES</code></pre><p>มีแค่หัวตาราง = ไม่มี container (บท 07 ใช้ <code>--rm</code>, บท 09 <code>docker compose down</code> แล้ว) · ถ้าเคยใช้ Docker มาก่อนจะเห็น container เก่าที่ <code>Exited</code> อยู่ด้วย ไม่ต้องลบ (เครื่องผู้เรียนมี 3 ตัว รูปแบบคอลัมน์ตรงกับ cloud) · <code>Exited (137)</code> = ถูกบังคับหยุด (137 = 128 + 9 คือสัญญาณ KILL เช่นตอนปิด Docker Desktop) ต่างจาก <code>Exited (0)</code> ที่จบเองสำเร็จ</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>error during connect</code>:</b> Docker Desktop ยังไม่เปิด</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้าง container ตั้งชื่อเอง ให้เขียนไฟล์หนึ่งไฟล์ลงชั้นเขียนได้ของตัวเองแล้วจบ</p>
+      <pre class="run">docker run --name lesson10-a alpine:3.24.4 touch /hello-from-a.txt</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker run</code> = สร้าง container จาก image แล้วเริ่ม · <code>--name lesson10-a</code> = ตั้งชื่อเอง (ไม่ตั้งได้ชื่อสุ่ม) · <code>alpine:3.24.4</code> = image · ทุกอย่าง<b>หลังชื่อ image</b> คือคำสั่งที่รันใน container แทน <code>CMD</code> default: <code>touch</code> = สร้างไฟล์ว่าง, <code>/hello-from-a.txt</code> = path ฝั่ง Linux ใน container (ไม่ใช่ D:) · ไม่มี <code>--rm</code> container จึงค้างหลังจบ เปลี่ยนอะไร: เกิด container <code>lesson10-a</code> (เห็นในแท็บ Containers ของ Docker Desktop)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><p>ไม่มี output prompt กลับมาทันที = สำเร็จ</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Conflict. The container name "/lesson10-a" is already in use</code>:</b> เคยรันแล้ว ไปกล่องถัดไปได้เลย หรือ <code>docker rm lesson10-a</code> แล้วรันใหม่</li><li><b>undo:</b> <code>docker rm lesson10-a</code> (กล่อง 14)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า container ยังอยู่ทั้งที่จบแล้ว และเขียนเพิ่มจาก image นิดเดียว <span class="badge">📋 แปะ STATUS และ SIZE</span></p>
+      <pre class="run">docker ps -a -s</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-a</code> = รวมตัวที่หยุดแล้ว · <code>-s</code> = เพิ่มคอลัมน์ SIZE: เลขแรก = ชั้นเขียนได้ของ container, <code>virtual</code> = รวม image ข้างใต้ · <code>Exited (0)</code> = จบแล้ว exit code 0 (สำเร็จ) เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>CONTAINER ID   IMAGE           COMMAND                  CREATED        STATUS                              PORTS     NAMES        SIZE
+32a46b3723f6   alpine:3.24.4   &quot;touch /hello-from-a…&quot;   1 second ago   Exited (0) Less than a second ago             lesson10-a   4.1kB (virtual 9.11MB)</code></pre><p>ผลจริงจาก Windows: <code>945c599cd98e   alpine:3.24.4   "touch /hello-from-a…"   9 seconds ago   Exited (0) 8 seconds ago   lesson10-a   4.1kB (virtual 9.11MB)</code> ขนาดตรงกับ cloud ทุกตัว (ID และเวลาต่างกันตามที่คาด)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่เห็น <code>lesson10-a</code>:</b> ลืม <code>-a</code> หรือกล่องก่อนใส่ <code>--rm</code> ไป</li><li><b><code>Exited (1)</code>:</b> คำสั่งพัง แปะบรรทัดนั้นกลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นชั้นเขียนได้ของ container ด้วยตา</p>
+      <pre class="run">docker diff lesson10-a</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>diff</code> = เทียบไฟล์ใน container กับ image · <code>A</code> = Added, <code>C</code> = Changed, <code>D</code> = Deleted เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>A /hello-from-a.txt</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>No such container: lesson10-a</code>:</b> พิมพ์ชื่อผิด ดูคอลัมน์ NAMES ของกล่องก่อน</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> พิสูจน์ว่า image ไม่ถูกแก้: container ใหม่จาก image เดียวกันไม่เห็นไฟล์นั้น</p>
+      <pre class="run">docker run --rm alpine:3.24.4 ls /hello-from-a.txt</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--rm</code> = ลบ container ทิ้งทันทีเมื่อจบ (ไม่ค้างใน <code>ps -a</code>) · <code>ls /hello-from-a.txt</code> = ลองหาไฟล์ใน container ใหม่ที่เพิ่งสร้างจาก image สะอาด เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>ls: /hello-from-a.txt: No such file or directory</code></pre><p>ข้อความนี้คือ<b>ผลที่ถูก</b>: หาไม่เจอ = ไฟล์อยู่ใน <code>lesson10-a</code> ตัวเดียว</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ได้ <code>/hello-from-a.txt</code> กลับมา (เจอไฟล์):</b> ผิดปกติ แปะกลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เปิด shell ข้างใน container ใหม่ เพื่อพิมพ์คำสั่ง Linux เอง</p>
+      <pre class="run">docker run -it --rm alpine:3.24.4 sh</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-i</code> = ส่งสิ่งที่พิมพ์เข้า container, <code>-t</code> = ให้หน้าจอแบบ terminal (มี prompt) รวมเป็น <code>-it</code> · <code>sh</code> = shell ของ Linux แทน <code>CMD</code> default (ซึ่งก็คือ <code>/bin/sh</code> อยู่แล้ว ใส่ไว้ให้เห็นชัด) · <b>เข้าแล้ว</b> prompt เปลี่ยนเป็น <code>/ #</code> (<code>/</code> = อยู่ที่ root ของ container, <code>#</code> = ผู้ใช้ root) → ทำกล่อง 10-11 · <b>ออก</b> ด้วย <code>exit</code> (กล่อง 12) หรือ Ctrl+D เปลี่ยนอะไร: ไม่เปลี่ยน (<code>--rm</code> ลบเองตอนออก)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>/ # </code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>the input device is not a TTY</code>:</b> รันจาก Git Bash ให้ใช้ CMD</li><li><b>ค้างไม่ขึ้น prompt:</b> กด Enter หนึ่งครั้ง</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="container" data-cwd="ใน container alpine (prompt / #) หลังกล่อง 9" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูชื่อเครื่องของ container</p>
+      <pre class="run">hostname</pre>
+      <div class="explain"><b>อธิบาย:</b> container แต่ละตัวมีชื่อเครื่องของตัวเอง = CONTAINER ID ย่อ (เปิด CMD อีกหน้าต่างแล้ว <code>docker ps</code> จะเห็นเลขเดียวกัน) ข้างในใช้คำสั่ง Linux (<code>ls</code>, <code>cat</code>) ไม่ใช่ <code>dir</code>, <code>type</code> เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>/ # hostname
+7b3b1c4c7d13</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>sh: dir: not found</code> (ถ้าลองพิมพ์ dir):</b> อยู่ใน Linux ใช้ <code>ls</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="container" data-cwd="ใน container alpine (prompt / #)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่าข้างในเป็น Alpine Linux ไม่ใช่ Windows</p>
+      <pre class="run">cat /etc/alpine-release</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cat</code> = พิมพ์ไฟล์ (เหมือน <code>type</code> ใน CMD) · <code>/etc/alpine-release</code> = ไฟล์เวอร์ชันของ Alpine ซึ่งมาจาก layer ของ image เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>3.24.4</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>No such file or directory</code>:</b> พิมพ์ path ผิด (ใช้ <code>/</code> ไม่ใช่ <code>\</code>)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="container" data-cwd="ใน container alpine (prompt / #)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก container กลับไปที่ CMD</p>
+      <pre class="run">exit</pre>
+      <div class="explain"><b>อธิบาย:</b> ปิด <code>sh</code> ซึ่งเป็นคำสั่งหลัก → container จบ → <code>--rm</code> ลบทิ้ง → prompt กลับเป็นของ CMD เปลี่ยนอะไร: container ตัวนี้หายไป</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt กลับเป็น <code>C:\Users\...&gt;</code> หรือ <code>D:\...&gt;</code> ตามที่อยู่ก่อนกล่อง 9</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ยังเป็น <code>/ #</code>:</b> พิมพ์ <code>exit</code> อีกครั้ง หรือกด Ctrl+D</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ลองลบ image ที่ <code>lesson10-a</code> ยังใช้อยู่ (ตั้งใจให้ error) เห็นว่า container พึ่ง image</p>
+      <pre class="run">docker image rm alpine:3.24.4</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>image rm</code> = ลบ image (ชื่อสั้น <code>docker rmi</code>) ถูกปฏิเสธเพราะ <code>lesson10-a</code> อ้างถึงอยู่ · <b>ห้ามใส่ <code>-f</code></b> (บังคับ) เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>Error response from daemon: conflict: unable to delete alpine:3.24.4 (must be forced) - container 32a46b3723f6 is using its referenced image f59abe656b69</code></pre><p>error นี้คือผลที่ถูก</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ลบสำเร็จ (<code>Untagged: alpine:3.24.4</code>):</b> แปลว่า <code>lesson10-a</code> ถูกลบไปก่อนแล้ว ไม่เสียหาย <code>docker pull alpine:3.24.4</code> ใหม่ได้</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ลบ container ที่จบแล้ว (ไฟล์ในชั้นเขียนได้หายไปด้วย)</p>
+      <pre class="run">docker rm lesson10-a</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>rm</code> = ลบ container (ต้องหยุดแล้ว ตัวที่ <code>Up</code> ต้อง <code>docker stop</code> ก่อน) · <code>/hello-from-a.txt</code> หายไปกับ container เปลี่ยนอะไร: <code>lesson10-a</code> หายจาก Docker Desktop · image ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>lesson10-a</code></pre><p>แล้ว <code>docker ps -a</code> เหลือแค่หัวตาราง</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>You cannot remove a running container</code>:</b> ยังรันอยู่ <code>docker stop &lt;ชื่อ&gt;</code> ก่อน</li><li><b><code>No such container</code>:</b> ลบไปแล้ว</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็กว่า image ยังอยู่ และไม่มี container ใช้แล้ว <span class="badge">📋 แปะตาราง</span></p>
+      <pre class="run">docker images</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>alpine:3.24.4</code> ยังอยู่ และ <code>EXTRA</code> ไม่มี <code>U</code> แล้ว เก็บไว้ใช้บทหลัง (บท 16 สอนลบของที่ไม่ใช้) เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น (ผลจริงจาก cloud)</summary><pre><code>IMAGE                                                                          ID             DISK USAGE   CONTENT SIZE   EXTRA
+alpine:3.24.4                                                                  f59abe656b69         13MB         3.94MB
+hello-world:latest                                                             1e4c05b897a7       25.9kB         9.49kB
+node@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a   1314fb30ec37        239MB         61.8MB</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่มี <code>alpine:3.24.4</code>:</b> เผลอใส่ <code>-f</code> ตอนลบ image ไม่เสียหาย pull ใหม่ได้</li></ul></details>
+    </div>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> (ยกเว้นกล่องแรกที่พาไปที่นั่น) แต่ละกล่องบอกว่าเปลี่ยนอะไรบนเครื่อง และเปลี่ยนอะไรบน GitHub กล่องที่ไม่มีป้ายผ่านบน Windows แล้วในบท 08-09</p>
+
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไปที่โฟลเดอร์ repo</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>/d</code> = เปลี่ยนไดรฟ์ด้วย เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่าง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>The system cannot find the path specified.</code>:</b> ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เริ่มจาก <code>main</code></p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> สลับไป branch หลัก เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ตาม <code>main</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Already on &#x27;main&#x27;</code></pre><p>หรือ <code>Switched to branch &#x27;main&#x27;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ... would be overwritten</code>:</b> แปะ <code>git status</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดึง <code>main</code> ล่าสุดจาก GitHub</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง commit ใหม่มารวมกับ branch ปัจจุบัน เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Already up to date.</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Could not resolve host</code>:</b> เน็ตหลุด รันใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เอาบท 10 จาก PR มาไว้ในเครื่อง</p>
+      <pre class="run">gh pr checkout 25</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch ของ PR #25 มาแล้วสลับไป เปลี่ยนอะไร: บนเครื่องไฟล์บท 10 ปรากฏ · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to a new branch &#x27;claude/project-thread-2h7bx6&#x27;</code></pre><p>(ตัวอย่าง)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ... would be overwritten</code>:</b> แปะ <code>git status</code></li><li><b>undo:</b> <code>git switch main</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เปิดเว็บบทเรียนแล้วดูบท 10 ก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง container <code>web</code> จาก image <code>node:22-alpine</code> (digest <code>1314...</code>) (แบบเดียวกับบทนี้ แต่ไม่จบเพราะเป็น server) แล้วเปิด <code>http://127.0.0.1:8080/lessons/10-image-container.html</code> ลอง <code>docker ps -a</code> จะเห็น <code>hermes-anatomy-web-1</code> เป็น <code>Up</code> เปลี่ยนอะไร: มี container <code>web</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>port ชน:</b> <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li><b>undo:</b> <code>docker compose down</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็ก build ของ PR ก่อน merge</p>
+      <pre class="run">gh pr checks 25</pre>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติของ PR เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>fail</code>:</b> ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><b><code>pending</code>:</b> รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> merge บท 10 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 25 --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 10 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#25 (...)</code></pre><p>(ตัวอย่าง)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>not mergeable หรือ check ไม่ผ่าน:</b> หยุดแล้วบอก Claude</li><li><b>undo:</b> ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับ <code>main</code> หลัง merge</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> ออกจาก branch ของ PR เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 10 หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ...</code>:</b> แปะ <code>git status</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดึง <code>main</code> ที่มีบท 10 ลงเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #25 เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Updating ...
+Fast-forward</code></pre><p>(ตัวอย่าง)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ... would be overwritten</code>:</b> แปะ <code>git status</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ submodule ตรงกับหมุดของ <code>main</code></p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> หมุดของ hermes-agent ไม่เปลี่ยนในบทนี้ จึงไม่มี output เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>fatal: ...</code>:</b> แปะกลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็กว่า merge ลงเครื่องแล้ว</p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #25 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่เห็น #25:</b> ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ติด tag <code>lesson-10</code> ที่ <code>main</code> บน GitHub</p>
+      <pre class="run">gh release create lesson-10 --target main --title "Lesson 10" --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-10</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน (ดึงด้วย <code>git fetch --tags</code>)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-10</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>tag already exists</code>:</b> ติดไปแล้ว ข้ามได้</li><li><b>undo:</b> <code>gh release delete lesson-10 --cleanup-tag</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ <code>/v/10/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag <code>lesson-10</code> จึงยังไม่มี <code>/v/10/</code> ต้องสั่ง workflow <code>pages</code> อีกรอบ เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>✓ Created workflow_dispatch event for pages.yml at main</code> (ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #24</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>HTTP 403</code>:</b> token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิดเว็บบทเรียนเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> หยุดและลบ container <code>web</code> + network (image ยังอยู่ แบบเดียวกับ <code>docker rm</code> ในบทนี้) เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>error during connect</code>:</b> Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+
+    <h2 id="checklist">8. Checklist</h2>
+    <ul class="checklist" data-key="lesson-10">
+      <li data-id="images">อ่าน <code>docker images</code> ออก และรู้ว่าID <code>1314fb30ec37</code> ของ <code>node:22-alpine</code> ตรงกับ digest ใน compose.yaml 📋</li>
+      <li data-id="pull"><code>docker pull alpine:3.24.4</code> ได้ Digest <code>sha256:f59abe65...</code> 📋</li>
+      <li data-id="exited"><code>docker ps -a -s</code> เห็น <code>lesson10-a</code> เป็น <code>Exited (0)</code> 📋</li>
+      <li data-id="diff"><code>docker diff</code> เห็น <code>A /hello-from-a.txt</code> แต่ container ใหม่ไม่เห็นไฟล์นี้</li>
+      <li data-id="shell">เข้า shell ใน container (<code>/ #</code>) แล้ว <code>exit</code> ออกได้</li>
+      <li data-id="rm">ลบ <code>lesson10-a</code> แล้ว image ยังอยู่ 📋</li>
+      <li data-id="quiz">ตอบ quiz ครบ</li>
+      <li data-id="merge">merge PR #25, ติด tag <code>lesson-10</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">9. Quiz</h2>
+    <div class="quiz" data-answer="1">
+      <p class="q">1. หลัง <code>docker rm lesson10-a</code> ไฟล์ <code>/hello-from-a.txt</code> อยู่ที่ไหน</p>
+      <ol><li>ยังอยู่ใน image <code>alpine:3.24.4</code></li><li>หายไปพร้อมชั้นเขียนได้ของ container</li><li>ย้ายไปอยู่ใน D:</li><li>อยู่ใน container ตัวถัดไปที่สร้างจาก image เดียวกัน</li></ol>
+      <p class="why">image อ่านอย่างเดียว ไฟล์ที่ container เขียนอยู่ในชั้นของ container ตัวนั้นเท่านั้น (<code>docker diff</code> เห็น <code>A</code>) ลบ container ก็หาย นี่คือเหตุผลที่ Hermes ต้องเก็บข้อมูลที่ <code>/opt/data</code> ซึ่ง mount ออกมาจาก D:</p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">2. ทำไม <code>docker ps</code> (ไม่มี <code>-a</code>) ไม่เห็น <code>lesson10-a</code></p>
+      <ol><li>เพราะ container ถูกลบอัตโนมัติ</li><li>เพราะตั้งชื่อเอง</li><li>เพราะ image ผิด</li><li>เพราะ <code>touch</code> จบแล้ว container เป็น <code>Exited</code> และ <code>ps</code> แสดงแค่ตัวที่รันอยู่</li></ol>
+      <p class="why">container อยู่ได้เท่าที่คำสั่งหลักทำงาน ต้อง <code>-a</code> ถึงเห็นตัวที่หยุดแล้ว ถ้าอยากให้ลบเองต้องใส่ <code>--rm</code></p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">3. <code>compose.yaml</code> ล็อก <code>node:22-alpine@sha256:1314fb30ec37...</code> แต่ <code>docker images</code> แสดง <code>node:22-alpine</code> ID <code>1314fb30ec37</code> จะรู้ได้ยังไงว่าเป็น image ตัวเดียวกัน</p>
+      <ol><li>ID คือ 12 ตัวแรกของ digest ตรงกันแปลว่าเนื้อหาเดียวกันเป๊ะ</li><li>ดูจากชื่อ tag ที่เหมือนกัน</li><li>ดูจากขนาด 239MB</li><li>รู้ไม่ได้ ต้อง pull ใหม่</li></ol>
+      <p class="why">tag ย้ายไปชี้ของใหม่ได้ แต่ digest คือลายนิ้วมือของเนื้อหา ทุกเครื่องได้ image เดียวกันเป๊ะ docs ของ Hermes ก็แนะนำ "Use a digest for an exact deployment pin" (<code>docker.md:22</code>)</p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">4. <code>docker image rm alpine:3.24.4</code> ขึ้น <code>conflict ... container 32a46b3723f6 is using its referenced image</code> ควรทำอย่างไร</p>
+      <ol><li>ใส่ <code>-f</code> บังคับลบทันที</li><li>ลบ Docker Desktop แล้วติดตั้งใหม่</li><li><code>docker rm</code> container ที่อ้างถึงก่อน แล้วค่อยลบ image ถ้ายังต้องการ</li><li>pull image ซ้ำ</li></ol>
+      <p class="why">container พึ่ง image เป็นฐาน ลำดับที่ปลอดภัยคือลบ container ก่อน (Hermes เก็บกวาดแบบเดียวกันใน <code>reap_orphan_containers()</code>) บท 16 สอนเรื่องลบของที่ไม่ใช้</p>
+    </div>
+
+    <h2 id="open">10. คำถามค้าง</h2>
+    <ul>
+      <li>ปิดแล้ว: Docker Desktop 4.55 แสดง <code>docker images</code> หัวตารางแบบใหม่เหมือน cloud พร้อมบรรทัด <code>i Info → U In Use</code> · ใช้ containerd image store หรือไม่ ยังไม่ยืนยัน</li>
+      <li>ปิดแล้ว: เครื่องผู้เรียนมี <code>node:22-alpine</code> แถวเดียว (ID <code>1314fb30ec37</code>) ไม่มีแถว <code>node@sha256:...</code> แยก สาเหตุยังไม่ยืนยัน คาดว่า compose เจอ image digest ตรงในเครื่องแล้วจึงไม่ pull ใหม่</li>
+      <li>ปิดแล้ว: pull alpine บน Windows ไม่แสดง <code>Already exists</code> แต่ก็ไม่ดาวน์โหลด layer ไฟล์ระบบซ้ำ</li>
+      <li>ข้อสังเกตสำหรับบท 20: เครื่องผู้เรียนมี <code>nousresearch/hermes-agent:latest</code> (ID <code>bc79a80fc9cb</code>) อยู่แล้ว ซึ่งไม่ใช่ <code>v0.23.6</code> ที่ปักหมุด (<code>0baca7f8...</code>) บท 20 จะใช้ digest ที่ล็อกไว้</li>
+    </ul>
+  </main>
+  <footer>บท 10 · อ้างอิงโค้ด <span data-upstream-label></span></footer>
+</body>
+</html>
