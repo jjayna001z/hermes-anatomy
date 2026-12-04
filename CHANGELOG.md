@@ -13,7 +13,7 @@ issue #39 · PR #40
 - data-flow `site/flows/16-disk-cleanup.json` ผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1, containerd image store)
 - อ้างอิง upstream: `Dockerfile:503`, `:557`, docs `docker.md:14`, `:303`, `:313`, `:538`, `:678`, `:814-836` · ข้อควรระวัง: docs ใช้ `docker rm -f hermes` ซึ่งชนกับ container `hermes` เดิมบนเครื่องผู้เรียน
 - ตาราง data shape (name, LABEL, labels, VERSION, scratch.bin, keep.bin, system df, SHARED/UNIQUE SIZE, docker_data.vhdx, builder.gc), quiz 5 ข้อ · `lessons.json`: บท 16 เป็น done
-- ทุกกล่องของบท 16 ยังไม่ได้ทดสอบบน Windows · PR นี้รวมการเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 15 ออกด้วย
+- ผลจริงจาก Windows (ก่อน merge): ผู้เรียนรันครบ 34 กล่องผ่านทั้งหมด จึงเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 16 ออกใน PR เดิม · PR นี้รวมการเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 15 ออกด้วย
 
 ## lesson-15: docker compose exec และ docker inspect (2026-12-04)
 
