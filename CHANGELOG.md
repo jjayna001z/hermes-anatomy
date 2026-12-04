@@ -13,7 +13,8 @@ issue #29 · PR #30
 - อ้างอิง upstream: `Dockerfile:503`, `hermes_constants.py:257-266`, `hermes_cli/main.py:550`, `gateway/run.py:1453`, `hermes_cli/env_loader.py:637-644`, `:966`, `:986-995`, `:1010`, `:1041`, `:1063`, `docker/stage2-hook.sh:425`, `:456`, `docker-compose.windows.yml:18`, `docker-compose.yml:39-40`, docs `docker.md:274`, `:300`, `:543`, `:553`
 - จุดที่ docs ขัดกับโค้ด: `docker.md:553` บอกว่า `-e` ชนะ `.env` แต่โค้ดและการทดสอบจริงบอกว่า `/opt/data/.env` ชนะ
 - ตาราง data shape (ALPINE_TAG, GREETING, FAKE_API_KEY, COLOR, APP_MODE, Config.Env, HERMES_HOME, /opt/data/.env), quiz 5 ข้อ · `lessons.json`: บท 12 เป็น done (anatomy docker + config)
-- กล่อง 4-22 ยังไม่ได้ทดสอบบน Windows
+- กล่อง 4-22 ยังไม่ได้ทดสอบบน Windows ตอน merge
+- ผลจริงจาก Windows (หลัง merge, PR ติดตาม): ผู้เรียนรันครบ 22 กล่องผ่านทั้งหมด จึงเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 12 ออก · snapshot `/v/12/` จะเป็นเวอร์ชันก่อนแก้ป้าย ถ้าติด tag ที่ merge commit ของ PR #30
 
 ## lesson-11: compose เบื้องต้น (2026-12-04)
 

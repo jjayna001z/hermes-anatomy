@@ -7,7 +7,7 @@
 
 คำว่า "env" (environment variable = ตัวแปรสภาพแวดล้อม คู่ `ชื่อ=ค่า` ที่โปรแกรมอ่านได้ตอนรัน) ในงาน Docker มี 3 ที่ ซึ่งคนสับสนกันบ่อยที่สุด บทนี้แยกให้เห็นทีละที่ด้วย project เล็ก ๆ ชื่อ `lesson12` ที่มี service เดียวคือ `show` (บน `alpine:3.24.4`) ซึ่งพิมพ์ env ที่ตัวเองได้รับออกมาตอนเริ่ม แล้วโยงไปยังวิธีที่ Hermes อ่าน `/opt/data/.env`
 
-> **ยังไม่ได้ทดสอบบน Windows** (ยกเว้นกล่อง 1-3 ที่ใช้คำสั่งเดียวกับบท 11) · output ที่แสดงเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-04) บน Docker Desktop หน้าตาอาจต่างเล็กน้อย
+> **ยืนยันบน Windows แล้วทุกขั้น** (ผู้เรียนรันผ่าน 2026-12-04) · output ที่แสดงเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-04) บน Docker Desktop หน้าตาอาจต่างเล็กน้อย
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก หรือพิมพ์ "ผ่าน" · เปิด Docker Desktop ให้ Engine running ก่อน
 > **ปลอดภัยกับของเดิมในเครื่อง:** ทุกอย่างที่บทนี้สร้างชื่อขึ้นต้นด้วย `lesson12` · ค่าใน `.env` ของบทนี้เป็นค่าปลอมทั้งหมด (`xxx-not-a-real-key`) ห้ามใส่ key จริงในโฟลเดอร์ `labs`
 
@@ -78,7 +78,7 @@ GREETING: only-in-env
 
 ## 4. ขั้นตอนบนเครื่องผู้เรียน
 
-CMD ธรรมดา (Win+R → `cmd`) · เปิด Docker Desktop ให้ Engine running ก่อน · ทำตามลำดับ **ในหน้าต่างเดียวกันตลอด** (กล่อง 11 ตั้งตัวแปรที่อยู่แค่ในหน้าต่างนี้)
+ทุกขั้นยืนยันบน Windows แล้ว · CMD ธรรมดา (Win+R → `cmd`) · เปิด Docker Desktop ให้ Engine running ก่อน · ทำตามลำดับ **ในหน้าต่างเดียวกันตลอด** (กล่อง 11 ตั้งตัวแปรที่อยู่แค่ในหน้าต่างนี้)
 
 #### ขั้นที่ 1: ไปที่โฟลเดอร์ repo
 
@@ -453,6 +453,6 @@ CMD ธรรมดา (Win+R → `cmd`) · เปิด Docker Desktop ให�
 
 ## 8. คำถามค้าง
 
-- รอผลจริงบน Windows: `set` ใน CMD + `docker compose` แทนค่าแบบเดียวกับ cloud หรือไม่, หน้าตา error ของ `${VAR:?}`, `findstr GREETING`
+- ปิดแล้ว: ผู้เรียนรันทุกขั้นบน Windows ผ่าน (Docker Desktop 4.55) รวม `set` + `up -d` (recreate), error ของ `${VAR:?}` และ `findstr GREETING`
 - จุดที่ docs ขัดกับโค้ด: `docker.md:553` ("Direct `-e` flags override values from `.env`") ขัดกับ `env_loader.py:966`/`:1063`, `stage2-hook.sh:456` และ `docker.md:274` ทดสอบจริงกับ image v0.23.6 แล้ว `.env` ชนะ (หัวข้อ 3)
 - สำหรับบท 20: `hermes-docker\.env` จะมีแค่ค่าที่ไม่ลับ (tag ของ image, ชื่อ container ที่ไม่ชนกับ `hermes` ที่มีอยู่แล้ว) ส่วน API key อยู่ที่ `hermes-data\.env` เท่านั้น
