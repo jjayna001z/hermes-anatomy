@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 17: อ่าน Dockerfile ของ hermes-agent ทีละ stage · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main>
+    <p class="meta">Phase 1: พื้นฐาน Docker · บท 17 · anatomy: Docker Engine ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/41">issue #41</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/42">PR #42</a></p>
+    <h1>บท 17: อ่าน Dockerfile ของ hermes-agent ทีละ stage</h1>
+    <p class="lead"><code>Dockerfile</code> คือสูตรสร้าง image: ทุก <code>RUN</code>/<code>COPY</code> กลายเป็น layer (ชั้นไฟล์ที่ซ้อนกัน) ส่วน <code>ENV</code>/<code>USER</code>/<code>WORKDIR</code>/<code>VOLUME</code>/<code>ENTRYPOINT</code>/<code>CMD</code> กลายเป็นค่าตั้งต้นของ container
+      ของ Hermes ยาว 592 บรรทัดและเป็นแบบ <b>multi-stage</b> (มี <code>FROM</code> 7 ครั้ง) บทนี้เริ่มจาก Dockerfile ย่อ 2 stage ใน <code>labs\17-multistage</code> แล้วอ่านของจริงด้วย <code>findstr</code>, VS Code และ <code>docker history</code> ของ image ที่มีอยู่ในเครื่อง <b>ไม่ build image ของ Hermes เอง</b> (<code>Dockerfile:133</code>: 15-45 นาที)</p>
+    <p><span class="badge untested">ยังไม่ได้ทดสอบบน Windows</span>
+      output ที่แสดงเป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, containerd image store, 2026-12-04) และ image <code>nousresearch/hermes-agent:v0.23.6</code>
+      · กล่องที่มี 📋 ขอแค่บรรทัดที่บอก <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> หรือพิมพ์ "ผ่าน" · <b>เปิด Docker Desktop ให้ขึ้น Engine running ก่อน</b></p>
+    <p><b>ปลอดภัยกับของเดิมในเครื่อง:</b> ของที่บทนี้สร้างชื่อขึ้นต้นด้วย <code>lesson17</code> (image <code>lesson17-app</code>, network <code>lesson17_default</code>, container ชั่วคราวที่ลบเอง) ลบด้วย <code>docker compose down --rmi local</code> ใน <code>labs\17-multistage</code>
+      · กล่อง 18-23 ใช้ image <code>nousresearch/hermes-agent:latest</code> <b>ที่มีอยู่แล้ว</b> แบบอ่านอย่างเดียว <code>docker run</code> ใส่ <code>--pull never</code> (ไม่ดาวน์โหลด) และ <code>--rm</code> ไม่แตะ container <code>hermes</code> เดิม · ไม่มีคำสั่ง prune</p>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (CMD, VS Code อ่าน <code>upstream\hermes-agent\Dockerfile</code>) → <b>Docker Desktop (WSL2)</b> ที่ BuildKit อ่าน Dockerfile แล้วสร้าง layer เก็บใน vhdx → <b>container</b> ได้ค่าจาก <code>Config</code> ของ image →
+      <b>volume</b>: <code>VOLUME [ "/opt/data" ]</code> คือจุดที่บท 20 จะ bind mount <code>D:\hermes-learn\hermes-data</code></p>
+    <div class="anatomy" data-current="docker"></div>
+
+    <h2 id="concept">2. Dockerfile → layer + Config และ stage ของ Hermes</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>คำสั่งใน Dockerfile</th><th>ทำอะไร</th><th>ได้ layer ไหม</th><th>เห็นตรงไหน</th></tr>
+<tr><td><code>FROM &lt;image&gt; AS &lt;ชื่อ&gt;</code></td><td>เริ่ม stage ใหม่จาก image หรือ stage ก่อนหน้า</td><td>ได้ layer ของ base</td><td><code>docker history</code> แถวล่างสุด</td></tr>
+<tr><td><code>RUN &lt;คำสั่ง&gt;</code></td><td>รันคำสั่ง shell ตอน build</td><td>ได้ (ไฟล์ที่เปลี่ยน)</td><td><code>history</code> แถว <code>RUN /bin/sh -c ...</code></td></tr>
+<tr><td><code>COPY &lt;ต้นทาง&gt; &lt;ปลายทาง&gt;</code></td><td>copy ไฟล์จาก build context (โฟลเดอร์ที่ build)</td><td>ได้</td><td><code>history</code> แถว <code>COPY ...</code></td></tr>
+<tr><td><code>COPY --from=&lt;stage&gt;</code></td><td>copy ไฟล์จาก stage อื่น</td><td>ได้ (เฉพาะไฟล์ที่หยิบ)</td><td>stage ต้นทาง<b>ไม่ติด</b>ไปใน image</td></tr>
+<tr><td><code>ARG</code></td><td>ตัวแปรตอน build เท่านั้น</td><td>ไม่ได้</td><td><code>RUN |7 ...</code> = มี ARG 7 ตัวในขอบเขต</td></tr>
+<tr><td><code>ENV</code></td><td>ตัวแปรตอน build <b>และ</b>ใน container</td><td>ไม่ได้ (0B)</td><td><code>Config.Env</code></td></tr>
+<tr><td><code>WORKDIR</code></td><td>โฟลเดอร์เริ่มต้น</td><td>เล็กมาก</td><td><code>Config.WorkingDir</code></td></tr>
+<tr><td><code>USER</code></td><td>ผู้ใช้ของคำสั่งถัดไปและของ container</td><td>ไม่ได้</td><td><code>Config.User</code></td></tr>
+<tr><td><code>VOLUME</code></td><td>จุดที่ Docker สร้าง anonymous volume ถ้าไม่ mount (บท 13, 16)</td><td>ไม่ได้</td><td><code>Config.Volumes</code></td></tr>
+<tr><td><code>ENTRYPOINT</code></td><td>โปรแกรมที่รันเสมอ</td><td>ไม่ได้</td><td><code>Config.Entrypoint</code> · ทับด้วย <code>--entrypoint</code></td></tr>
+<tr><td><code>CMD</code></td><td>argument เริ่มต้นของ ENTRYPOINT</td><td>ไม่ได้</td><td><code>Config.Cmd</code> · ทับด้วยคำที่พิมพ์ต่อท้ายตอน run</td></tr></table></div>
+    <p><b>multi-stage ทำไปทำไม:</b> stage แรก ๆ ติดตั้งเครื่องมือหนัก (compiler, pnpm) เพื่อสร้างของ แล้ว stage สุดท้ายหยิบแค่ผลลัพธ์ด้วย <code>COPY --from=</code> เครื่องมือไม่ติดไปใน image · lab ของบทนี้พิสูจน์: stage <code>builder</code> สร้างไฟล์ 20 MB แต่ image ได้ 13MB เท่ากับ alpine (ขั้นที่ 6)</p>
+    <p><b>cache:</b> Docker เก็บผลของแต่ละบรรทัดไว้ (build cache บท 16) ถ้าบรรทัดนั้นและทุกบรรทัดก่อนหน้าไม่เปลี่ยน จะใช้ของเดิม (<code>CACHED</code>) · Hermes จึง copy แค่ <code>pyproject.toml setup.py uv.lock</code> ก่อน (<code>Dockerfile:296</code>) แล้วติดตั้ง Python package (<code>:303</code>) ค่อย copy โค้ดทั้งหมดทีหลัง (<code>:406</code>) แก้โค้ดแล้วไม่ต้องติดตั้ง package ใหม่</p>
+    <p><code>FROM</code> 7 ครั้ง (<code>findstr /n /b "FROM"</code> ขั้นที่ 13):</p>
+    <pre><code>sqlite_build (8) ─────────────── libsqlite3 ───────────────┐ COPY --from (107)
+runtime_base (47) ─┬─ python_deps (237) ─┬─ icons (313) ───┤ COPY --from (342)
+                   │                     └─ runtime (363) ◄┘  ← image สุดท้าย
+                   ├─ frontend_build (319) ── typescript, tui, web ──► runtime (365, 386, 387)
+                   └─ webapp_build (349) ──── dist-webapp ──────────► runtime (388)</code></pre>
+    <div class="table-wrap"><table class="shape">
+<tr><th>stage</th><th>บรรทัด</th><th>ต่อจาก</th><th>ทำอะไร</th><th>ติดไปใน image ไหม</th></tr>
+<tr><td><code>sqlite_build</code></td><td><code>Dockerfile:8</code></td><td><code>debian:trixie</code> (ล็อก digest)</td><td>compile SQLite ใหม่ (<code>:11-45</code>) เพราะของ Debian มีบั๊ก WAL (<code>:1-4</code>)</td><td>เฉพาะไฟล์ <code>libsqlite3.so</code> 1.74MB (<code>:107</code>)</td></tr>
+<tr><td><code>runtime_base</code></td><td><code>:47</code></td><td><code>debian:trixie</code> digest เดียวกัน</td><td>apt package (<code>:79</code>), SQLite ใหม่ (<code>:107-119</code>), s6-overlay (<code>:141</code>), ผู้ใช้ <code>hermes</code> UID 10000 (<code>:178</code>), <code>WORKDIR /opt/hermes</code> (<code>:181</code>), uv/chromium/npm/ffmpeg/ripgrep (<code>:215</code>)</td><td>ติด (เป็นฐานของ <code>python_deps</code> → <code>runtime</code>)</td></tr>
+<tr><td><code>python_deps</code></td><td><code>:237</code></td><td><code>runtime_base</code></td><td>copy แค่ <code>pyproject.toml setup.py uv.lock</code> (<code>:296</code>) แล้วสร้าง venv <code>/opt/hermes/.venv</code> (<code>:303</code>)</td><td>ติด</td></tr>
+<tr><td><code>icons</code></td><td><code>:313</code></td><td><code>python_deps</code></td><td>วาดไอคอน (<code>:316</code>)</td><td>เฉพาะ <code>/tmp/hermes-icons</code> → <code>frontend_build</code> (<code>:342</code>)</td></tr>
+<tr><td><code>frontend_build</code></td><td><code>:319</code></td><td><code>runtime_base</code></td><td>build TUI และ web dashboard ด้วย Node (<code>:332</code>, <code>:343</code>)</td><td>typescript, tui, web (<code>:365</code>, <code>:386</code>, <code>:387</code>)</td></tr>
+<tr><td><code>webapp_build</code></td><td><code>:349</code></td><td><code>runtime_base</code></td><td>build desktop webapp (<code>:359-361</code>)</td><td><code>dist-webapp</code> (<code>:388</code>)</td></tr>
+<tr><td><code>runtime</code></td><td><code>:363</code></td><td><code>python_deps</code></td><td>photon sidecar (<code>:381</code>), copy โค้ดทั้งหมด (<code>:406</code>), <code>USER root</code> (<code>:415</code>), shim (<code>:416-418</code>), s6 services (<code>:468</code>), ENV (<code>:486-541</code>), <code>VOLUME</code> (<code>:557</code>), <code>ENTRYPOINT</code>/<code>CMD</code> (<code>:591-592</code>)</td><td><b>นี่คือ image</b></td></tr></table></div>
+    <p><b>layer ใหญ่ของ image (ผลจริงจาก cloud, <code>docker history</code> ของ v0.23.6 รวมราว 3.52 GB = <code>virtual</code> ในบท 16):</b></p>
+    <div class="table-wrap"><table class="shape">
+<tr><th>SIZE</th><th>แถวใน history</th><th>บรรทัด</th><th>คืออะไร</th></tr>
+<tr><td>1.47GB</td><td><code>RUN |7 ...</code></td><td><code>Dockerfile:215</code></td><td><code>pm.ensure</code> ติดตั้ง uv, chromium, npm, ffmpeg, ripgrep (chromium ใหญ่สุด)</td></tr>
+<tr><td>865MB</td><td><code>RUN /bin/sh -c apt-get ...</code></td><td><code>:79</code></td><td>apt package ระบบ + library ของ Chromium</td></tr>
+<tr><td>629MB</td><td><code>RUN |7 ...</code></td><td><code>:303</code></td><td>Python venv ทุก extra (<code>--extra all ...</code>)</td></tr>
+<tr><td>204MB</td><td><code>COPY --chmod=a+rX,go-w . .</code></td><td><code>:406</code></td><td>โค้ดทั้ง repo (ยกเว้นที่ <code>.dockerignore</code> กันไว้)</td></tr>
+<tr><td>134MB</td><td><code># debian.sh ...</code></td><td><code>:47</code> (<code>FROM</code>)</td><td>Debian trixie ฐาน</td></tr>
+<tr><td>121MB</td><td><code>RUN |7 ...</code></td><td><code>:381</code></td><td><code>npm ci</code> ของ photon sidecar</td></tr>
+<tr><td>47.4MB</td><td><code>COPY /opt/hermes/apps/desktop/dist-webapp ...</code></td><td><code>:388</code></td><td>จาก <code>webapp_build</code></td></tr>
+<tr><td>24.8MB / 4.3MB / 2.88MB</td><td><code>COPY /opt/products/...</code></td><td><code>:365</code>, <code>:386</code>, <code>:387</code></td><td>จาก <code>frontend_build</code></td></tr></table></div>
+    <ul><li>history มี 63 แถว แต่ layer จริง 39 ชั้น (แถว 0B = ENV/ARG/USER/... ไม่มีไฟล์) · ไม่มีแถวของ <code>sqlite_build</code>, <code>icons</code>, <code>frontend_build</code>, <code>webapp_build</code> เลย มีแค่ไฟล์ที่ <code>COPY --from=</code> หยิบมา</li><li>แถวที่เขียนว่า <code>5 weeks ago</code> แต่ image build <code>2 days ago</code> = layer ที่ cache ของ CI ใช้ซ้ำ (ยังไม่ยืนยันจากไฟล์ CI)</li><li><code>USER root</code> (<code>:415</code>) เป็น <code>USER</code> บรรทัดเดียวในไฟล์ จึงเป็นเหตุให้ exec ได้ root (บท 15) · ผู้ใช้ <code>hermes</code> มีอยู่แต่ s6 เป็นคนลดสิทธิ์ตอนรัน</li><li><code>HERMES_PYTHON</code> ตั้ง 2 ครั้ง (<code>:232</code> ชี้ python ระบบระหว่าง build, <code>:556</code> ชี้ venv) ค่าใน image = ค่าสุดท้าย (<code>/opt/hermes/.venv/bin/python</code> ผลจริงจาก cloud)</li><li><code>PATH</code> (<code>:541</code>) ให้ <code>/opt/hermes/bin</code> (shim) มาก่อน (บท 15)</li><li><code>VOLUME [ "/opt/data" ]</code> (<code>:557</code>) + <code>HERMES_HOME=/opt/data</code> (<code>:503</code>) = ข้อมูลทั้งหมดอยู่ที่เดียว ซึ่งบท 20 จะ bind mount ไปที่ <code>D:\hermes-learn\hermes-data</code></li><li><code>ENTRYPOINT [ "/opt/hermes/docker/entrypoint-dispatch.sh" ]</code> + <code>CMD [ ]</code> → สิ่งที่พิมพ์ต่อท้าย <code>docker run &lt;image&gt;</code> (เช่น <code>gateway run</code>) ส่งให้ dispatch ตัดสินใจ (อ่านละเอียดบท 18)</li><li>docs <code>website/docs/user-guide/docker.md:885</code> มีวิธี build เอง (<code>docker build -t my-hermes:latest .</code>) บทเรียนนี้ใช้ image ทางการที่ล็อก digest แทน (README)</li></ul>
+
+    <h2 id="flow">3. ข้อมูลวิ่งยังไง</h2>
+    <p>กด ▶ เล่น หรือ ถัดไป ▶ แล้วคลิกจุดสีส้มเพื่อดู payload จริง: Dockerfile → stage → layer → Config → container</p>
+    <div class="flow" data-src="flows/17-read-dockerfile.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+<tr><td><code>FROM ... AS builder</code></td><td>stage</td><td>stage สร้างของ (ไม่ติดไปใน image)</td><td><code>labs/17-multistage/Dockerfile:5</code></td><td>BuildKit</td><td>ไม่มี</td><td><code>labs\17-multistage\Dockerfile</code></td></tr>
+<tr><td><code>/build-tools.bin</code></td><td>ไฟล์ 20 MB</td><td>"เครื่องมือ" ที่อยู่แค่ใน builder</td><td><code>Dockerfile:7</code></td><td>ไม่มี</td><td>ไม่มีใน image</td><td>ไม่มี</td></tr>
+<tr><td><code>COPY --from=builder</code></td><td>คำสั่ง</td><td>หยิบ <code>/out/message.txt</code> มา stage สุดท้าย</td><td><code>Dockerfile:17</code></td><td>BuildKit</td><td><code>/app/message.txt</code></td><td>ไม่มี</td></tr>
+<tr><td><code>Config.User</code></td><td>string</td><td><code>app</code> (lab) / <code>root</code> (Hermes <code>:415</code>)</td><td><code>USER</code></td><td>engine ตอน run, exec</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+<tr><td><code>Config.WorkingDir</code></td><td>path</td><td><code>/app</code> / <code>/opt/hermes</code> (<code>:181</code>)</td><td><code>WORKDIR</code></td><td>engine</td><td>ตามค่า</td><td>ไม่มี</td></tr>
+<tr><td><code>Config.Env</code></td><td>list</td><td><code>APP_HOME=/data</code> / 13 ตัวของ Hermes</td><td><code>ENV</code></td><td>engine → container</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+<tr><td><code>Config.Volumes</code></td><td>map</td><td><code>{"/data":{}}</code> / <code>{"/opt/data":{}}</code> (<code>:557</code>)</td><td><code>VOLUME</code></td><td>engine (สร้าง anonymous volume)</td><td><code>/data</code>, <code>/opt/data</code></td><td><code>hermes-data</code> เมื่อ bind mount (บท 20)</td></tr>
+<tr><td><code>Config.Entrypoint</code> / <code>Cmd</code></td><td>list</td><td><code>["cat"]</code> + <code>["/app/message.txt"]</code> / dispatch + <code>null</code></td><td><code>ENTRYPOINT</code>, <code>CMD</code></td><td>engine ตอน run</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+<tr><td>history <code>SIZE</code></td><td>ขนาด</td><td>ไฟล์ที่ layer นั้นเพิ่ม</td><td>BuildKit</td><td><code>docker history</code></td><td>ไม่มี</td><td>ไม่มี (อยู่ใน vhdx บน C:)</td></tr>
+<tr><td><code>/opt/hermes/install-stamp.json</code></td><td>JSON</td><td><code>commit</code>, <code>builtAt</code>, <code>baseVersion</code> ของ image</td><td>CI ใส่ไฟล์ก่อน build · build เองได้ค่า fallback commit เป็นศูนย์ (<code>Dockerfile:440-455</code>)</td><td>ผู้เรียน, <code>hermes --version</code></td><td><code>/opt/hermes/install-stamp.json</code></td><td>ไม่มี</td></tr>
+<tr><td><code>RepoDigests</code></td><td>list</td><td>sha256 ของ image ที่ดาวน์โหลด</td><td>registry</td><td><code>docker image inspect</code></td><td>ไม่มี</td><td>ไม่มี</td></tr></table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>ไฟล์ทดลองของบทนี้ (repo hermes-anatomy):</p>
+    <ul>
+      <li><a class="code-ref" data-repo="self" data-path="labs/17-multistage/Dockerfile" data-line="5" data-expect="AS builder">labs/17-multistage/Dockerfile:5</a> builder ·
+        <a class="code-ref" data-repo="self" data-path="labs/17-multistage/Dockerfile" data-line="7" data-expect="count=20">:7</a> ไฟล์ 20 MB ·
+        <a class="code-ref" data-repo="self" data-path="labs/17-multistage/Dockerfile" data-line="11" data-expect="AS final">:11</a> final ·
+        <a class="code-ref" data-repo="self" data-path="labs/17-multistage/Dockerfile" data-line="17" data-expect="COPY --from=builder">:17</a> <code>COPY --from</code> ·
+        <a class="code-ref" data-repo="self" data-path="labs/17-multistage/Dockerfile" data-line="19" data-expect="USER app">:19</a> <code>USER</code> ·
+        <a class="code-ref" data-repo="self" data-path="labs/17-multistage/Dockerfile" data-line="22-23" data-expect="ENTRYPOINT">:22-23</a> <code>ENTRYPOINT</code>/<code>CMD</code></li>
+      <li><a class="code-ref" data-repo="self" data-path="labs/17-multistage/compose.yaml" data-line="8" data-expect="name: lesson17">labs/17-multistage/compose.yaml:8</a> · <a class="code-ref" data-repo="self" data-path="labs/17-multistage/compose.yaml" data-line="12" data-expect="build: .">:12</a></li>
+    </ul>
+    <p>Hermes รันใน Docker (ความหมาย ก) ที่ commit ที่ปักหมุด:</p>
+    <ul>
+      <li><a class="code-ref" data-path="Dockerfile" data-line="8" data-expect="AS sqlite_build">Dockerfile:8</a> · <a class="code-ref" data-path="Dockerfile" data-line="47" data-expect="AS runtime_base">:47</a> · <a class="code-ref" data-path="Dockerfile" data-line="237" data-expect="AS python_deps">:237</a> · <a class="code-ref" data-path="Dockerfile" data-line="313" data-expect="AS icons">:313</a> · <a class="code-ref" data-path="Dockerfile" data-line="319" data-expect="AS frontend_build">:319</a> · <a class="code-ref" data-path="Dockerfile" data-line="349" data-expect="AS webapp_build">:349</a> · <a class="code-ref" data-path="Dockerfile" data-line="363" data-expect="FROM python_deps AS runtime">:363</a> <code>FROM</code> ทั้ง 7</li>
+      <li><a class="code-ref" data-path="Dockerfile" data-line="79" data-expect="apt-get">:79</a> apt · <a class="code-ref" data-path="Dockerfile" data-line="107" data-expect="COPY --from=sqlite_build">:107</a> · <a class="code-ref" data-path="Dockerfile" data-line="133" data-expect="15-45 min build">:133</a> · <a class="code-ref" data-path="Dockerfile" data-line="141" data-expect="set -eu">:141</a> s6 · <a class="code-ref" data-path="Dockerfile" data-line="178" data-expect="useradd -u 10000 -m -d /opt/data hermes">:178</a> · <a class="code-ref" data-path="Dockerfile" data-line="181" data-expect="WORKDIR /opt/hermes">:181</a> · <a class="code-ref" data-path="Dockerfile" data-line="215-216" data-expect="from pm import ensure">:215</a> <code>pm.ensure</code></li>
+      <li><a class="code-ref" data-path="Dockerfile" data-line="296" data-expect="COPY pyproject.toml setup.py uv.lock">:296</a> · <a class="code-ref" data-path="Dockerfile" data-line="303" data-expect="pm.build_env">:303</a> venv · <a class="code-ref" data-path="Dockerfile" data-line="381-382" data-expect="npm ci">:381-382</a> · <a class="code-ref" data-path="Dockerfile" data-line="386-388" data-expect="COPY --from=webapp_build">:386-388</a> · <a class="code-ref" data-path="Dockerfile" data-line="406" data-expect="COPY --link --chmod=a+rX,go-w . .">:406</a></li>
+      <li><a class="code-ref" data-path="Dockerfile" data-line="415" data-expect="USER root">:415</a> · <a class="code-ref" data-path="Dockerfile" data-line="503" data-expect="HERMES_HOME=/opt/data">:503</a> · <a class="code-ref" data-path="Dockerfile" data-line="541" data-expect="ENV PATH">:541</a> · <a class="code-ref" data-path="Dockerfile" data-line="556" data-expect="HERMES_PYTHON">:556</a> · <a class="code-ref" data-path="Dockerfile" data-line="557" data-expect="VOLUME">:557</a> · <a class="code-ref" data-path="Dockerfile" data-line="591-592" data-expect="ENTRYPOINT">:591-592</a></li>
+      <li><a class="code-ref" data-path=".dockerignore" data-expect="node_modules">.dockerignore</a> · docs <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="885" data-expect="docker build -t my-hermes:latest .">docker.md:885</a></li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) ทำทีละกล่องตามลำดับ กล่อง 4-11 อยู่ที่ <code>labs\17-multistage</code> กล่อง 13-23 อยู่ที่ root ของ repo · ถ้ากล่อง 18 ไม่เห็น image ของ Hermes ให้ข้ามกล่อง 19-23 (<b>ไม่ต้อง pull</b>)</p>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เริ่มจาก repo บทเรียน</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cd</code> = เปลี่ยนโฟลเดอร์ · <code>/d</code> = เปลี่ยนไดรฟ์ด้วย · เปลี่ยนอะไร: แค่ตำแหน่ง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้โฟลเดอร์ <code>labs\17-multistage</code> ที่ยังอยู่ใน PR #42</p>
+      <pre class="run">gh pr checkout 42</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch ของ PR #42 แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 17 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) ถ้าเคย checkout PR #40 (ชื่อ branch เดียวกัน) gh จะดึงของใหม่ให้เอง</p><pre><code>Switched to branch &#x27;claude/project-thread-4km7ci&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: Not possible to fast-forward</code> = branch เก่าของบท 16 ค้างอยู่ ใช้ <code>gh pr checkout 42 --force</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> compose ใช้ <code>compose.yaml</code> ของโฟลเดอร์ปัจจุบัน</p>
+      <pre class="run">cd labs\17-multistage</pre>
+      <div class="explain"><b>อธิบาย:</b> path สัมพัทธ์ต่อจากโฟลเดอร์ปัจจุบัน · เปลี่ยนอะไร: แค่ตำแหน่ง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy\labs\17-multistage&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ทำขั้นที่ 2</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\17-multistage" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นโครง 2 stage ก่อนไปอ่านของจริง 592 บรรทัด</p>
+      <pre class="run">type Dockerfile</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>type</code> = แสดงเนื้อไฟล์ · จุดที่ต้องดู: <code>FROM ... AS builder</code> / <code>FROM ... AS final</code> (2 stage), <code>COPY --from=builder</code>, <code>USER</code>, <code>WORKDIR</code>, <code>ENV</code>, <code>VOLUME</code>, <code>ENTRYPOINT</code>, <code>CMD</code> · เปิด <code>code Dockerfile</code> จะอ่านภาษาไทยในคอมเมนต์ชัดกว่า · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>เนื้อไฟล์ ขึ้นต้นด้วย <code># labs/17-multistage/Dockerfile</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the file specified.</code> = อยู่ผิดโฟลเดอร์ ดูขั้นที่ 3</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\17-multistage" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า build ทำทั้ง 2 stage แต่ได้ image เดียว <span class="badge">📋</span></p>
+      <pre class="run">docker compose build</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>compose build</code> = build ตาม <code>build: .</code> ใน <code>compose.yaml</code> ได้ image ชื่อ <code>lesson17-app</code> (project + service) · ชื่อในวงเล็บ <code>[builder 2/3]</code> = stage ไหน ขั้นที่เท่าไร · stage ที่ไม่ขึ้นกันรันพร้อมกันได้ · ใช้ <code>alpine:3.24.4</code> ที่มีแล้ว · เปลี่ยนอะไร: มี image ใหม่ ~13 MB และ build cache</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (ตัดบางบรรทัด) บน Windows หน้าจอจะเป็นแถบความคืบหน้าแทน</p><pre><code>#6 [builder 2/3] RUN dd if=/dev/zero of=/build-tools.bin bs=1M count=20
+#7 [final 2/4] RUN adduser -D -u 10000 -h /data app
+#8 [final 3/4] WORKDIR /app
+#9 [builder 3/3] RUN mkdir /out &amp;&amp; echo &quot;hello from stage builder&quot; &gt; /out/message.txt
+#10 [final 4/4] COPY --from=builder /out/message.txt /app/message.txt
+ Image lesson17-app Built</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>alpine:3.24.4: not found</code> = พิมพ์ผิดหรือไม่มีเน็ต ลอง <code>docker pull alpine:3.24.4</code> (บท 10)</li><li>undo: <code>docker compose down --rmi local</code> (ขั้นที่ 11)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\17-multistage" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> พิสูจน์ว่าไฟล์ 20 MB ของ stage builder ไม่ติดมาใน image <span class="badge">📋</span></p>
+      <pre class="run">docker images lesson17-app</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker images &lt;ชื่อ&gt;</code> = เฉพาะ image ชื่อนี้ · alpine อย่างเดียว 13MB · ถ้า 20 MB ของ builder ติดมาจะได้ ~34MB · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (ID ของคุณจะต่าง)</p><pre><code>IMAGE                 ID             DISK USAGE   CONTENT SIZE   EXTRA
+lesson17-app:latest   edc893f36d95         13MB         3.86MB</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีแถว = ขั้นที่ 5 ไม่สำเร็จ</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\17-multistage" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า image รัน <code>cat /app/message.txt</code> เองเมื่อไม่ใส่คำสั่ง <span class="badge">📋</span></p>
+      <pre class="run">docker compose run --rm app</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>run --rm app</code> = สร้าง container ใหม่จาก service <code>app</code> รันจบแล้วลบ (บท 15) · ENTRYPOINT <code>["cat"]</code> + CMD <code>["/app/message.txt"]</code> = <code>cat /app/message.txt</code> · ไฟล์นี้ถูก copy มาจาก stage builder · <code>--rm</code> ลบ anonymous volume ของ <code>VOLUME [ "/data" ]</code> ให้ด้วย · เปลี่ยนอะไร: มี network <code>lesson17_default</code> (ลบในขั้นที่ 11)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud</p><pre><code> Container lesson17-app-run-1d319a6c563a Created
+hello from stage builder</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>no such service: app</code> = อยู่ผิดโฟลเดอร์</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\17-multistage" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าสิ่งที่พิมพ์ต่อท้ายชื่อ service ไปแทน CMD ส่วน ENTRYPOINT ยังอยู่ <span class="badge">📋</span></p>
+      <pre class="run">docker compose run --rm app /etc/alpine-release</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>/etc/alpine-release</code> แทน CMD → รัน <code>cat /etc/alpine-release</code> · Hermes ก็แบบนี้: <code>docker run &lt;image&gt; gateway run</code> = ส่ง <code>gateway run</code> ให้ <code>entrypoint-dispatch.sh</code> (<code>Dockerfile:591-592</code>) · เปลี่ยน ENTRYPOINT ต้องใช้ <code>--entrypoint</code> (ขั้นที่ 22) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud</p><pre><code>3.24.4</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>cat: can't open ...</code> = พิมพ์ path ผิด</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\17-multistage" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> จับคู่แต่ละแถวของ history กับบรรทัดใน Dockerfile <span class="badge">📋</span></p>
+      <pre class="run">docker history lesson17-app</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>history</code> = รายการ layer จากบนสุด (ล่าสุด) ลงล่าง (base) · <code>CREATED BY</code> = คำสั่งใน Dockerfile · <code>SIZE</code> 0B = แค่ตั้งค่า (ENV, USER, VOLUME, ENTRYPOINT, CMD) ไม่มีไฟล์ · <code>&lt;missing&gt;</code> = layer ไม่มี image ID แยกของตัวเอง (ปกติของ BuildKit ไม่ใช่ error) · <b>ไม่มีแถวของ stage builder เลย</b> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud</p><pre><code>IMAGE          CREATED        CREATED BY                                      SIZE      COMMENT
+edc893f36d95   1 second ago   CMD [&quot;/app/message.txt&quot;]                        0B        buildkit.dockerfile.v0
+&lt;missing&gt;      1 second ago   ENTRYPOINT [&quot;cat&quot;]                              0B        buildkit.dockerfile.v0
+&lt;missing&gt;      1 second ago   VOLUME [/data]                                  0B        buildkit.dockerfile.v0
+&lt;missing&gt;      1 second ago   USER app                                        0B        buildkit.dockerfile.v0
+&lt;missing&gt;      1 second ago   ENV APP_HOME=/data                              0B        buildkit.dockerfile.v0
+&lt;missing&gt;      1 second ago   COPY /out/message.txt /app/message.txt # bui…   12.3kB    buildkit.dockerfile.v0
+&lt;missing&gt;      1 second ago   WORKDIR /app                                    8.19kB    buildkit.dockerfile.v0
+&lt;missing&gt;      1 second ago   RUN /bin/sh -c adduser -D -u 10000 -h /data …   36.9kB    buildkit.dockerfile.v0
+&lt;missing&gt;      1 second ago   LABEL lesson=17                                 0B        buildkit.dockerfile.v0
+&lt;missing&gt;      4 weeks ago    CMD [&quot;/bin/sh&quot;]                                 0B        buildkit.dockerfile.v0
+&lt;missing&gt;      4 weeks ago    ADD alpine-minirootfs-3.24.4-x86_64.tar.gz /…   9.09MB    buildkit.dockerfile.v0</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>No such image</code> = ขั้นที่ 5 ไม่สำเร็จ</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\17-multistage" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า USER, WORKDIR, ENTRYPOINT, CMD, VOLUME กลายเป็น <code>Config</code> ของ image <span class="badge">📋</span></p>
+      <pre class="run">docker image inspect lesson17-app --format &quot;user={{.Config.User}} wd={{.Config.WorkingDir}} ep={{json .Config.Entrypoint}} cmd={{json .Config.Cmd}} vol={{json .Config.Volumes}}&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--format</code> = Go template เลือกช่อง (บท 15) · <code>{{json ...}}</code> = พิมพ์เป็น JSON · ใน CMD ครอบทั้งก้อนด้วย <code>"</code> เดียว ข้างในใช้ <code>"</code> ไม่ได้ จึงไม่มีเครื่องหมายคำพูดข้างใน · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud</p><pre><code>user=app wd=/app ep=[&quot;cat&quot;] cmd=[&quot;/app/message.txt&quot;] vol={&quot;/data&quot;:{}}</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Template parsing error</code> = วงเล็บปีกกาไม่ครบ ก๊อปใหม่ทั้งบรรทัด</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\17-multistage" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ลบ image และ network ของ <code>lesson17</code> (ไม่แตะ alpine)</p>
+      <pre class="run">docker compose down --rmi local</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--rmi local</code> = ลบ image ที่ compose build และไม่มี <code>image:</code> ตั้งชื่อเอง (= <code>lesson17-app</code>) (บท 16) · ไม่มี volume ค้างเพราะ <code>run --rm</code> ลบให้แล้ว · เปลี่ยนอะไร: image และ network หาย build cache ยังอยู่</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud</p><pre><code> Network lesson17_default Removed
+ Image lesson17-app:latest Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>อยากเช็กก่อน: ใส่ <code>--dry-run</code> ต่อท้าย (บท 16)</li><li>undo: build ใหม่ด้วยขั้นที่ 5</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\17-multistage" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ใช้ path ของ upstream</p>
+      <pre class="run">cd ..\..</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>..</code> = ขึ้นไปหนึ่งชั้น สองครั้ง · เปลี่ยนอะไร: แค่ตำแหน่ง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-anatomy&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มี error ที่คาด</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็น 7 stage และ stage ไหนต่อจาก stage ไหน <span class="badge">📋</span></p>
+      <pre class="run">findstr /n /b &quot;FROM&quot; upstream\hermes-agent\Dockerfile</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>findstr</code> = หาข้อความ · <code>/n</code> = เลขบรรทัด · <code>/b</code> = ต้องอยู่ต้นบรรทัด (กันคำว่า FROM ในคอมเมนต์) · <code>FROM &lt;ของเดิม&gt; AS &lt;ชื่อ&gt;</code> = เริ่ม stage ใหม่ · stage สุดท้าย (<code>runtime</code>) คือ image ที่ได้ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (digest ยาวตัดเป็น <code>4c25…</code>)</p><pre><code>8:FROM debian:trixie-20261020@sha256:4c25… AS sqlite_build
+47:FROM debian:trixie-20261020@sha256:4c25… AS runtime_base
+237:FROM runtime_base AS python_deps
+313:FROM python_deps AS icons
+319:FROM runtime_base AS frontend_build
+349:FROM runtime_base AS webapp_build
+363:FROM python_deps AS runtime</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>FINDSTR: Cannot open ...</code> = submodule ยังไม่มา <code>git submodule update --init</code> (บท 08)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า stage สร้างของ ส่งอะไรให้ stage สุดท้ายบ้าง</p>
+      <pre class="run">findstr /n /b /c:&quot;COPY --from&quot; upstream\hermes-agent\Dockerfile</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>/c:"..."</code> = หาทั้งวลี (มีช่องว่าง) · <code>COPY --from=&lt;stage&gt; &lt;ต้นทาง&gt; &lt;ปลายทาง&gt;</code> = copy ไฟล์จาก stage อื่น · stage ต้นทางไม่ติดไปใน image (เหมือนขั้นที่ 6) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud</p><pre><code>107:COPY --from=sqlite_build /opt/sqlite-fixed/lib/libsqlite3.so.3.53.4 /usr/local/lib/
+342:COPY --from=icons /tmp/hermes-icons /tmp/hermes-icons
+365:COPY --from=frontend_build /opt/products/typescript /opt/hermes/node_modules/typescript
+386:COPY --from=frontend_build /opt/products/tui /opt/hermes/ui-tui
+387:COPY --from=frontend_build /opt/products/web /opt/hermes/hermes_cli/web_dist
+388:COPY --from=webapp_build /opt/hermes/apps/desktop/dist-webapp /opt/hermes/apps/desktop/dist-webapp</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีผล = พิมพ์ <code>/c:</code> ผิด (ต้องติดกับ <code>"</code>)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หา USER, WORKDIR, VOLUME, ENTRYPOINT, CMD ของ Hermes <span class="badge">📋</span></p>
+      <pre class="run">findstr /n /b &quot;USER WORKDIR VOLUME ENTRYPOINT CMD&quot; upstream\hermes-agent\Dockerfile</pre>
+      <div class="explain"><b>อธิบาย:</b> ไม่มี <code>/c:</code> → ช่องว่างแปลว่า "หรือ" (หาคำไหนก็ได้ใน 5 คำ) · ตรงข้ามกับขั้นที่ 14 · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud</p><pre><code>181:WORKDIR /opt/hermes
+415:USER root
+557:VOLUME [ &quot;/opt/data&quot; ]
+591:ENTRYPOINT [ &quot;/opt/hermes/docker/entrypoint-dispatch.sh&quot; ]
+592:CMD [ ]</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ได้บรรทัดเกิน = ลืม <code>/b</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นตัวแปรที่ image ตั้งไว้ และตัวที่ตั้งซ้ำ</p>
+      <pre class="run">findstr /n /b &quot;ENV&quot; upstream\hermes-agent\Dockerfile</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>ENV</code> ตั้งตัวแปรให้ทุกขั้นหลังจากนั้นและให้ container · <code>HERMES_PYTHON</code> ตั้ง 2 ครั้ง (<code>:232</code> และ <code>:556</code>) ค่าหลังชนะ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (13 บรรทัด)</p><pre><code>52:ENV PYTHONUNBUFFERED=1
+...
+232:ENV HERMES_PYTHON=/usr/local/bin/python3
+...
+503:ENV HERMES_HOME=/opt/data
+504:ENV HERMES_WRITE_SAFE_ROOT=/opt/data
+514:ENV XDG_RUNTIME_DIR=/tmp/hermes-runtime
+541:ENV PATH=&quot;/opt/hermes/bin:/opt/hermes/.venv/bin:/opt/data/.local/bin:${PATH}&quot;
+556:ENV HERMES_PYTHON=/opt/hermes/.venv/bin/python</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีผล = อยู่ผิดโฟลเดอร์ ดูขั้นที่ 12</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> อ่านคอมเมนต์รอบบรรทัดสำคัญ (เหตุผลที่ผู้เขียนทำแบบนั้น)</p>
+      <pre class="run">code upstream\hermes-agent\Dockerfile</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>code &lt;ไฟล์&gt;</code> = เปิดใน VS Code (บท 03) · กด Ctrl+G แล้วพิมพ์เลขบรรทัดเพื่อกระโดด: <code>8</code>, <code>47</code>, <code>178</code>, <code>237</code>, <code>363</code>, <code>406</code>, <code>415</code>, <code>557</code>, <code>591</code> (ดูตารางหัวข้อ 2) · <b>อย่าแก้ไฟล์ใน upstream</b> ถ้าเผลอแก้ ปิดโดยไม่ save · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดไฟล์ <code>Dockerfile</code> 592 บรรทัด</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิดหน้าต่าง CMD ใหม่ หรือย้อนบท 03</li><li>เผลอแก้: <code>git -C upstream\hermes-agent checkout -- Dockerfile</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รู้ว่าเครื่องคุณมี image ของ Hermes ชื่ออะไร ใหญ่เท่าไร (ไม่ดาวน์โหลดเพิ่ม) <span class="badge">📋</span></p>
+      <pre class="run">docker images nousresearch/hermes-agent</pre>
+      <div class="explain"><b>อธิบาย:</b> แสดงเฉพาะ repository <code>nousresearch/hermes-agent</code> · ขั้นที่ 19-23 ใช้ image ที่มีอยู่แล้วเท่านั้น · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (v0.23.6)</p><pre><code>IMAGE                              ID             DISK USAGE   CONTENT SIZE   EXTRA
+nousresearch/hermes-agent:latest   0baca7f8fc79       4.67GB         1.16GB</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีแถว = เครื่องไม่มี image นี้ <b>ข้ามขั้นที่ 19-23</b> (ไม่ต้อง pull ใช้ผลจาก cloud แทน)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบ digest กับ <code>v0.23.6</code> ที่ README ปักไว้ <span class="badge">📋</span></p>
+      <pre class="run">docker image inspect nousresearch/hermes-agent:latest --format &quot;{{json .RepoDigests}}&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>RepoDigests</code> = ลายนิ้วมือ sha256 ของ image ตอนดาวน์โหลด · ถ้าขึ้นต้น <code>sha256:0baca7f8fc79</code> = ตรงกับที่ปักหมุด (README) · ถ้าต่าง = <code>latest</code> ของคุณเป็นคนละรุ่น ขนาด layer ในขั้นที่ 20 อาจต่าง · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud</p><pre><code>[&quot;nousresearch/hermes-agent@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b&quot;]</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>No such image</code> = ไม่มี tag <code>latest</code> ใช้ชื่อที่เห็นในขั้นที่ 18 แทน</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> จับคู่ layer ที่กินที่ที่สุดกับบรรทัดใน Dockerfile <span class="badge">📋</span></p>
+      <pre class="run">docker history nousresearch/hermes-agent:latest | findstr &quot;MB GB&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>|</code> = ส่ง output ต่อ (บท 16) · <code>findstr "MB GB"</code> = เก็บบรรทัดที่มี MB หรือ GB (ช่องว่าง = หรือ) · <code>RUN |7 ...</code> = RUN ที่มี build arg 7 ตัวในขอบเขต · ข้อความถูกตัดด้วย <code>…</code> ใช้ตารางหัวข้อ 2 จับคู่ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (v0.23.6 ตัดคอลัมน์ IMAGE/COMMENT)</p><pre><code>2 days ago    RUN |7 HERMES_BOT_DESKTOP=0 TARGETARCH=amd64…   4.37MB
+2 days ago    COPY --chmod=a+rX,go-w . . # buildkit           204MB
+2 days ago    COPY /opt/hermes/apps/desktop/dist-webapp /o…   47.4MB
+2 days ago    RUN |7 HERMES_BOT_DESKTOP=0 TARGETARCH=amd64…   121MB
+2 days ago    RUN |7 HERMES_BOT_DESKTOP=0 TARGETARCH=amd64…   629MB
+2 days ago    RUN |7 HERMES_BOT_DESKTOP=0 TARGETARCH=amd64…   1.47GB
+5 weeks ago   RUN /bin/sh -c apt-get -o Acquire::Retries=3…   865MB
+6 weeks ago   # debian.sh --arch &#x27;amd64&#x27; out/ &#x27;trixie&#x27; &#x27;@1…   134MB</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีผล = ไม่มี image ดูขั้นที่ 18</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า Dockerfile บรรทัด 181, 415, 557, 591-592 กลายเป็น Config <span class="badge">📋</span></p>
+      <pre class="run">docker image inspect nousresearch/hermes-agent:latest --format &quot;user={{.Config.User}} wd={{.Config.WorkingDir}} ep={{json .Config.Entrypoint}} cmd={{json .Config.Cmd}} vol={{json .Config.Volumes}}&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> แบบเดียวกับขั้นที่ 10 · <code>cmd=null</code> = <code>CMD [ ]</code> (ว่าง) เพราะ <code>entrypoint-dispatch.sh</code> เลือกเองว่าจะรันอะไร (บท 15, 18) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud</p><pre><code>user=root wd=/opt/hermes ep=[&quot;/opt/hermes/docker/entrypoint-dispatch.sh&quot;] cmd=null vol={&quot;/opt/data&quot;:{}}</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Template parsing error</code> = ก๊อปใหม่ทั้งบรรทัด</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รู้ว่า image สร้างจาก commit ไหน เวอร์ชันอะไร <span class="badge">📋</span></p>
+      <pre class="run">docker run --rm --pull never --entrypoint cat nousresearch/hermes-agent:latest /opt/hermes/install-stamp.json</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--rm</code> = ลบ container (และ anonymous volume ของ <code>/opt/data</code>) เมื่อจบ · <code>--pull never</code> = <b>ห้ามดาวน์โหลด</b> ถ้าไม่มี image ให้ error แทน (กันดิสก์ C: โดนกิน 4.67 GB) · <code>--entrypoint cat</code> = ข้าม <code>entrypoint-dispatch.sh</code> ไม่บูต s6 ไม่แตะข้อมูลใด · container ได้ชื่อสุ่ม ไม่ชนกับ container <code>hermes</code> เดิม · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (v0.23.6)</p><pre><code>{&quot;schemaVersion&quot;: 2, &quot;commit&quot;: &quot;a6d60eda2aa6d0bf59189a79647ca8e35600a141&quot;, ..., &quot;builtAt&quot;: &quot;2026-12-02T04:26:29.064616+00:00&quot;, ..., &quot;baseVersion&quot;: &quot;0.23.6&quot;, &quot;displayVersion&quot;: &quot;0.23.6&quot;, ...}</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>No such image</code> = ไม่มี image ในเครื่อง ไม่ได้ดาวน์โหลด (ถูกต้อง) ข้ามได้</li><li>ไม่มี <code>install-stamp.json</code> = image รุ่นเก่ากว่ามาก แปะ error กลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นผลของ <code>Dockerfile:178</code> <code>useradd -u 10000</code> <span class="badge">📋</span></p>
+      <pre class="run">docker run --rm --pull never --entrypoint id nousresearch/hermes-agent:latest hermes</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>id hermes</code> = ถามข้อมูลผู้ใช้ชื่อ <code>hermes</code> · ได้ UID 10000 จาก <code>RUN useradd -u 10000 -m -d /opt/data hermes</code> (home = <code>/opt/data</code>) · ตอนรันจริง s6 ลดสิทธิ์จาก root มาเป็นผู้ใช้นี้ (บท 15) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud</p><pre><code>uid=10000(hermes) gid=10000(hermes) groups=10000(hermes)</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>No such image</code> = ข้ามได้</li></ul></details>
+    </div>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> (ออกจาก <code>labs\17-multistage</code> แล้วตามกล่อง 12) คำสั่งชุดนี้ผ่านบน Windows แล้วในบท 11-16 <b>ยังไม่ต้อง merge: เริ่มหลังแปะผล 📋 ทั้งหมด (กล่อง 1-23) ในข้อความเดียว และ Claude อัปเดต PR แล้วเท่านั้น</b></p>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เปิดเว็บบทเรียนแล้วดูบท 17 ก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> ที่ root ของ repo = project <code>hermes-anatomy</code> (ไม่ใช่ <code>lesson17</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/17-read-dockerfile.html</code> เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>port ชน:</b> <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li><b>undo:</b> <code>docker compose down</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดึง commit ที่ Claude แก้ตามผลจริงของคุณลงมา (ยังอยู่บน branch ของ PR)</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Updating ...
+Fast-forward</code></pre><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>There is no tracking information</code>:</b> รัน <code>gh pr checkout 42</code> อีกครั้ง</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็ก build ของ PR ก่อน merge</p>
+      <pre class="run">gh pr checks 42</pre>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติของ PR เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>fail</code>:</b> ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><b><code>pending</code>:</b> รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> merge บท 17 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 42 --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 17 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#42 (...)</code></pre><p>(ตัวอย่าง)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>not mergeable หรือ check ไม่ผ่าน:</b> หยุดแล้วบอก Claude</li><li><b>undo:</b> ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับ <code>main</code> หลัง merge</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> ออกจาก branch ของ PR เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 17 และ <code>labs\17-multistage</code> หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ...</code>:</b> แปะ <code>git status</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดึง <code>main</code> ที่มีบท 17 ลงเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #42 เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Updating ...
+Fast-forward</code></pre><p>(ตัวอย่าง)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>Your local changes ... would be overwritten</code>:</b> แปะ <code>git status</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ submodule ตรงกับหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> หมุดของ hermes-agent ไม่เปลี่ยนในบทนี้ จึงไม่มี output เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>fatal: ...</code>:</b> แปะกลับมา</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็กว่า merge ลงเครื่องแล้ว</p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #42 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b>ไม่เห็น #42:</b> ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ติด tag <code>lesson-17</code> ที่ <code>main</code> บน GitHub</p>
+      <pre class="run">gh release create lesson-17 --target main --title &quot;Lesson 17&quot; --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-17</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-17</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>tag already exists</code>:</b> ติดไปแล้ว ข้ามได้</li><li><b>undo:</b> <code>gh release delete lesson-17 --cleanup-tag</code></li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ <code>/v/17/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag <code>lesson-17</code> จึงยังไม่มี <code>/v/17/</code> ต้องสั่ง workflow อีกรอบ เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>✓ Created workflow_dispatch event for pages.yml at main</code> (ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #41</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>HTTP 403</code>:</b> token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิดเว็บบทเรียนเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><b><code>error during connect</code>:</b> Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+
+
+
+
+
+    <h2 id="checklist">8. Checklist</h2>
+    <ul class="checklist" data-key="lesson-17">
+      <li data-id="c1">build lab 2 stage แล้วเห็น <code>[builder ...]</code> กับ <code>[final ...]</code> 📋 และ image ได้ 13MB ไม่มีไฟล์ 20 MB 📋</li>
+      <li data-id="c2">รัน ENTRYPOINT + CMD 📋 และทับ CMD 📋</li>
+      <li data-id="c3">อ่าน <code>docker history</code> ของ lab 📋 และ <code>Config</code> 📋</li>
+      <li data-id="c4"><code>down --rmi local</code> ไม่เหลือของ <code>lesson17</code></li>
+      <li data-id="c5">เจอ <code>FROM</code> 7 บรรทัด 📋 และ <code>USER/WORKDIR/VOLUME/ENTRYPOINT/CMD</code> 📋 ของ Hermes</li>
+      <li data-id="c6">เทียบ digest ของ image ในเครื่อง 📋 · จับคู่ layer ใหญ่กับบรรทัด 📋 · <code>Config</code> 📋 · <code>install-stamp.json</code> 📋 · <code>id hermes</code> 📋</li>
+      <li data-id="c7">ตอบ quiz ครบ</li>
+      <li data-id="c8">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #42, ติด tag <code>lesson-17</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">9. Quiz</h2>
+    <div class="quiz" data-answer="1">
+      <p class="q">1. ทำไม image ของ lab ได้ 13MB ทั้งที่ stage builder สร้างไฟล์ 20 MB</p>
+      <ol><li>Docker บีบอัดไฟล์ศูนย์ให้</li><li>stage สุดท้ายเริ่ม <code>FROM alpine</code> ใหม่ และหยิบแค่ <code>message.txt</code> ด้วย <code>COPY --from=builder</code></li><li>ไฟล์ 20 MB ถูกลบตอน run</li><li><code>VOLUME</code> ย้ายไฟล์ออกไป</li></ol>
+      <p class="why">กล่อง 6 และ 9: ไม่มีแถวของ builder ใน history</p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">2. <code>docker compose run --rm app /etc/alpine-release</code> เปลี่ยนอะไร</p>
+      <ol><li>เปลี่ยน ENTRYPOINT เป็น <code>/etc/alpine-release</code></li><li>สร้าง image ใหม่</li><li>เปลี่ยน CMD ส่วน ENTRYPOINT <code>cat</code> อยู่เหมือนเดิม</li><li>ไม่เปลี่ยนอะไร</li></ol>
+      <p class="why">เปลี่ยน ENTRYPOINT ต้องใช้ <code>--entrypoint</code> (กล่อง 22)</p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">3. stage ไหนของ Hermes คือ image ที่เรา pull มา</p>
+      <ol><li><code>sqlite_build</code></li><li><code>runtime_base</code></li><li><code>frontend_build</code></li><li><code>runtime</code> (<code>Dockerfile:363</code>)</li></ol>
+      <p class="why">stage สุดท้ายในไฟล์คือผลลัพธ์ ต่อจาก <code>python_deps</code> ← <code>runtime_base</code></p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">4. layer ไหนใหญ่ที่สุดใน image Hermes v0.23.6</p>
+      <ol><li><code>RUN</code> ที่ <code>Dockerfile:215</code> (<code>pm.ensure</code> uv, chromium, npm, ffmpeg, ripgrep) 1.47GB</li><li><code>COPY . .</code> 204MB</li><li>Debian ฐาน 134MB</li><li><code>VOLUME</code></li></ol>
+      <p class="why">กล่อง 20 และตารางหัวข้อ 2</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">5. ทำไม Hermes copy <code>pyproject.toml setup.py uv.lock</code> (<code>:296</code>) ก่อนโค้ดทั้งหมด (<code>:406</code>)</p>
+      <ol><li>เพราะไฟล์เล็ก</li><li>ให้ layer ติดตั้ง package (<code>:303</code>) ใช้ cache ได้ตราบที่ไฟล์ lock ไม่เปลี่ยน</li><li>เพราะ Docker บังคับ</li><li>เพื่อให้ image เล็กลง</li></ol>
+      <p class="why">แก้โค้ดแล้ว build ใหม่ไม่ต้องติดตั้ง package ใหม่</p>
+    </div>
+
+    <h2 id="open">10. คำถามค้าง</h2>
+    <ul><li>ผลบน Windows ของ: digest ของ <code>nousresearch/hermes-agent:latest</code> ในเครื่อง (ตรงกับ v0.23.6 ไหม), หน้าจอ build ของ Docker Desktop, <code>install-stamp.json</code></li><li>แถว <code>5 weeks ago</code> ใน history = cache ของ CI (ยังไม่ยืนยันจาก <code>.github/workflows/docker.yml</code>)</li><li>บท 18: อ่าน <code>docker/entrypoint-dispatch.sh</code>, s6-overlay, <code>stage2-hook.sh</code> และไฟล์ compose ของ upstream ต่อจาก <code>ENTRYPOINT</code> ในบทนี้</li></ul>
+  </main>
+  <footer>บท 17 · อ้างอิงโค้ด <span data-upstream-label></span></footer>
+</body>
+</html>
