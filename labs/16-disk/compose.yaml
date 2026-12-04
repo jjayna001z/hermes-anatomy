@@ -1,0 +1,39 @@
+# labs/16-disk/compose.yaml: ของทดลองบท 16 (docker system df และลบของแบบปลอดภัย)
+#
+# สร้างของกินที่ 4 แบบให้เห็นใน docker system df แล้วลบเฉพาะของบทนี้:
+#   image        lesson16-fat         (build จาก Dockerfile ราว 55 MB)
+#   container    lesson16-fat-1       (เขียนไฟล์ 30 MB ลงชั้นเขียนได้ของตัวเอง)
+#   volume       lesson16_data        (เขียนไฟล์ 20 MB)
+#   build cache  ของการ build ข้างบน
+#
+#   docker compose up -d --build                     → build + เปิด
+#   docker compose down -v --rmi local --dry-run     → ดูก่อนว่าจะลบอะไร (ยังไม่ลบจริง)
+#   docker compose down -v --rmi local               → ลบ container, network, volume, image ของบทนี้
+name: lesson16
+
+services:
+  fat:
+    build:
+      context: .
+      args:
+        VERSION: ${VERSION:-v1}   # set VERSION=v2 ใน CMD แล้ว build ใหม่ (ขั้นที่ 15)
+    labels:
+      lesson: "16"
+    volumes:
+      - data:/data
+    # $$ = ให้ shell ใน container อ่านตัวแปร (บท 11)
+    command:
+      - sh
+      - -c
+      - |
+        cat /version.txt
+        [ -f /scratch.bin ] || dd if=/dev/zero of=/scratch.bin bs=1M count=30 2>/dev/null
+        [ -f /data/keep.bin ] || dd if=/dev/zero of=/data/keep.bin bs=1M count=20 2>/dev/null
+        echo "ready: 30 MB in container layer, 20 MB in volume"
+        trap 'exit 0' TERM
+        while true; do sleep 3600 & wait $$!; done
+
+volumes:
+  data:
+    labels:
+      lesson: "16"

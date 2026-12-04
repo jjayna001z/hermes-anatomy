@@ -1,0 +1,148 @@
+{
+  "title": "ดูแลพื้นที่: ของ 4 แบบใน docker_data.vhdx และการลบเฉพาะของ lesson16",
+  "intro": "payload เป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, containerd image store, 2026-12-04) รวมการทดสอบ image nousresearch/hermes-agent:v0.23.6 ใน container ชั่วคราว ยังไม่ได้ทดสอบบน Windows",
+  "nodes": [
+    {
+      "id": "cmd",
+      "label": "CMD: docker / compose",
+      "zone": "host"
+    },
+    {
+      "id": "vhdx",
+      "label": "C: docker_data.vhdx",
+      "zone": "host"
+    },
+    {
+      "id": "engine",
+      "label": "Docker Engine",
+      "zone": "vm"
+    },
+    {
+      "id": "images",
+      "label": "Images + Build Cache",
+      "zone": "vm"
+    },
+    {
+      "id": "ctr",
+      "label": "container lesson16-fat-1",
+      "zone": "container"
+    },
+    {
+      "id": "vol",
+      "label": "volume lesson16_data",
+      "zone": "vm"
+    },
+    {
+      "id": "anon",
+      "label": "anonymous volume /opt/data",
+      "zone": "vm"
+    },
+    {
+      "id": "ddata",
+      "label": "D:\\hermes-learn\\hermes-data",
+      "zone": "volume"
+    }
+  ],
+  "steps": [
+    {
+      "from": "cmd",
+      "to": "engine",
+      "label": "docker system df (ก่อน)",
+      "explain": "engine สรุปพื้นที่ 4 แถว RECLAIMABLE = สิ่งที่ prune จะลบ ไม่ใช่ขยะ (กล่อง 5)",
+      "payload": {
+        "title": "docker system df (ผลจริงจาก cloud ก่อนเริ่ม)",
+        "body": "TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE\nImages          2         0         4.687GB   4.687GB (99%)\nContainers      0         0         0B        0B\nLocal Volumes   0         0         0B        0B\nBuild Cache     0         0         0B        0B\n\n(image Hermes ที่ยังไม่ได้รัน = RECLAIMABLE ทั้งก้อน)"
+      }
+    },
+    {
+      "from": "engine",
+      "to": "images",
+      "label": "compose up -d --build",
+      "explain": "ทุก <code>RUN</code> เป็น layer และ build cache layer ของ alpine แชร์กัน image ใหม่จึงเพิ่มแค่ ~42 MB (กล่อง 10, 12-13)",
+      "payload": {
+        "title": "docker system df -v | findstr lesson16 (ผลจริงจาก cloud)",
+        "body": "REPOSITORY     TAG       IMAGE ID       CREATED         SIZE      SHARED SIZE   UNIQUE SIZE   CONTAINERS\nlesson16-fat   latest    ab4cc93f012e   3 seconds ago   54.9MB    12.94MB       42MB          1\n\nBuild Cache     5         0         54.96MB   12.29kB"
+      }
+    },
+    {
+      "from": "images",
+      "to": "ctr",
+      "label": "container เขียน 30 MB ลงชั้นของตัวเอง",
+      "explain": "ชั้นเขียนได้แยกจาก image หายเมื่อ container ถูกลบหรือ Recreate (กล่อง 14, 18)",
+      "payload": {
+        "title": "docker ps -a -s --filter label=lesson=16 (ผลจริงจาก cloud)",
+        "body": "NAMES            SIZE\nlesson16-fat-1   31.5MB (virtual 82.5MB)\n\n$ docker rmi lesson16-fat\nError response from daemon: conflict: unable to delete lesson16-fat:latest (must be forced) - container 7bc8c0e95ca3 is using its referenced image 057d4a301d37"
+      }
+    },
+    {
+      "from": "ctr",
+      "to": "vol",
+      "label": "เขียน 20 MB ลง volume",
+      "explain": "volume อยู่รอดตอน Recreate แต่ลบไม่ได้ขณะมี container ผูก (กล่อง 13, 16)",
+      "payload": {
+        "title": "ผลจริงจาก cloud",
+        "body": "VOLUME NAME     LINKS     SIZE\nlesson16_data   1         20.97MB\n\n$ docker volume rm lesson16_data\nError response from daemon: remove lesson16_data: volume is in use - [7bc8c0e95ca3...]"
+      }
+    },
+    {
+      "from": "engine",
+      "to": "cmd",
+      "label": "prune = ลบทั้งเครื่อง (อธิบายอย่างเดียว)",
+      "explain": "prune ไม่ดูว่าเป็นของ project ไหน บนเครื่องผู้เรียนจะกวาด container <code>hermes</code> ที่หยุด, image ที่ไม่มี container และอาจรวม volume ฐานข้อมูล (หัวข้อ 2)",
+      "payload": {
+        "title": "ข้อความเตือนจริง (ตอบ N ยกเลิก)",
+        "body": "$ docker system prune -a --volumes\nWARNING! This will remove:\n  - all stopped containers\n  - all networks not used by at least one container\n  - all anonymous volumes not used by at least one container\n  - all images without at least one container associated to them\n  - all build cache\n\n$ docker volume prune -a\nWARNING! This will remove all local volumes not used by at least one container."
+      }
+    },
+    {
+      "from": "cmd",
+      "to": "engine",
+      "label": "down -v --rmi local --dry-run",
+      "explain": "ซ้อมก่อน เห็นทุกชื่อขึ้นต้น <code>lesson16</code> คำว่า Removed ในโหมดซ้อมไม่ได้ลบจริง (กล่อง 24-25)",
+      "payload": {
+        "title": "ผลจริงจาก cloud",
+        "body": " Container lesson16-fat-1 Removed\n Volume lesson16_data Removed\n Network lesson16_default Resource is still in use\n Image lesson16-fat:latest Removed\n\n$ docker compose ps -a\nlesson16-fat-1   lesson16-fat   ...   Up Less than a second"
+      }
+    },
+    {
+      "from": "engine",
+      "to": "images",
+      "label": "down -v --rmi local (จริง)",
+      "explain": "ลบ container, network, volume และ image ที่ compose build ไม่แตะ alpine เหลือ build cache ~55 MB ให้ GC (เพดาน 20GB) จัดการเอง (กล่อง 26-30)",
+      "payload": {
+        "title": "docker system df หลังลบ (ผลจริงจาก cloud)",
+        "body": "TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE\nImages          2         0         4.687GB   4.687GB (99%)\nContainers      0         0         0B        0B\nLocal Volumes   0         0         0B        0B\nBuild Cache     6         0         54.97MB   42.03MB"
+      }
+    },
+    {
+      "from": "engine",
+      "to": "vhdx",
+      "label": "ที่ว่างอยู่ใน VM ไฟล์บน C: ไม่หดเอง",
+      "explain": "Docker ใช้ที่ว่างซ้ำก่อนขยาย <code>docker_data.vhdx</code> ผลบน Windows ยังไม่ยืนยัน (กล่อง 6, 31)",
+      "payload": {
+        "title": "บน Windows (ตัวอย่างจากบท 07)",
+        "body": "dir \"%LOCALAPPDATA%\\Docker\\wsl\\disk\\docker_data.vhdx\"\n12/03/26  03:24 PM    31,365,005,312 docker_data.vhdx\n\nหลังลบ: คาดว่าเท่าเดิมหรือมากกว่าเล็กน้อย (ยังไม่ยืนยัน)"
+      }
+    },
+    {
+      "from": "ctr",
+      "to": "ddata",
+      "label": "Hermes: /opt/data บน D: ไม่ถูกนับ",
+      "explain": "bind mount อยู่นอก Docker system df ไม่นับและไม่มีคำสั่งลบของ Docker ตัวไหนแตะ (<code>Dockerfile:503</code>)",
+      "payload": {
+        "title": "container ชั่วคราว lesson16-hermes + bind mount (ผลจริงจาก cloud)",
+        "body": "lesson16-hermes 705kB (virtual 3.52GB)\nbind mount: 3.9M\nLocal Volumes   0         0         0B        0B"
+      }
+    },
+    {
+      "from": "ctr",
+      "to": "anon",
+      "label": "ลืม mount = anonymous volume",
+      "explain": "<code>Dockerfile:557</code> <code>VOLUME</code> สร้าง volume ไร้ชื่อ <code>docker rm</code> แล้วค้าง เป็นเหยื่อของ <code>volume prune</code>",
+      "payload": {
+        "title": "ผลจริงจาก cloud",
+        "body": "$ docker create --name lesson16-hermes-anon nousresearch/hermes-agent@sha256:0baca7f8...\n$ docker inspect ... --format '{{range .Mounts}}...'\nvolume 0826242c63c5... -> /opt/data\nlabels: map[com.docker.volume.anonymous:]\n$ docker rm lesson16-hermes-anon\n$ docker volume ls -q --filter dangling=true\n0826242c63c5624aed54d71a661ef2a2926fedb7c1aed6486ac8c07b21f99440"
+      }
+    }
+  ]
+}
