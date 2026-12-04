@@ -13,6 +13,7 @@ issue #26 · PR #27
 - อ้างอิง upstream: `docker-compose.windows.yml:10`, `:13`, `:15`, `:16`, `:28-29`, docs `docker.md:78`, `:300`, `:343-344`, `:538`, `:588`, `:809`, `:816`, `:835-836`
 - ตาราง data shape (name, image, command, NAME, SERVICE, CREATED/STATUS, บรรทัด log, `/boots.txt`, label project / config-hash, network), quiz 4 ข้อ · `lessons.json`: บท 11 เป็น done
 - ทุกกล่องของบท 11 ยังไม่ได้ทดสอบบน Windows ยกเว้น `cd`, `git switch / pull / submodule update / log`, `gh pr checkout` และ `docker compose up -d / down` ของเว็บที่ผ่านในบท 08-10
+- ผลจริงจาก Windows (หลัง merge, PR ติดตาม): ผู้เรียนรันครบ 18 กล่อง + ขั้นตอน GitHub ท้ายบท ผ่านทั้งหมด (รวม `findstr`, `gh release create lesson-11`, `gh workflow run pages.yml`) จึงเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 11 ออก · snapshot `/v/11/` ยังเป็นเวอร์ชันก่อนแก้ป้าย
 
 ## lesson-10: image กับ container (2026-12-04)
 
