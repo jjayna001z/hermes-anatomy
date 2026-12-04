@@ -11,7 +11,7 @@ issue #41 · PR #42
 - ตารางคำสั่ง Dockerfile → layer / Config, multi-stage, build cache, แผนภาพ 7 stage ของ Hermes, ตาราง layer ใหญ่ (1.47GB `:215`, 865MB `:79`, 629MB `:303`, 204MB `:406`, ...)
 - ทดสอบจริงใน cloud กับ `nousresearch/hermes-agent:v0.23.6`: history 63 แถว / 39 layer, Config (`root`, `/opt/hermes`, dispatch, `cmd=null`, `/opt/data`), Env 13 ตัว, `install-stamp.json` commit `a6d60eda`, `id hermes` = 10000 · lab image 13MB (ไม่มีไฟล์ของ builder)
 - data-flow `site/flows/17-read-dockerfile.json` ผลจริงจาก cloud
-- อ้างอิง upstream: `Dockerfile:1-4`, `:8`, `:47`, `:79`, `:107`, `:133`, `:141`, `:178`, `:181`, `:215`, `:232`, `:237`, `:296`, `:303`, `:313`, `:319`, `:342`, `:349`, `:363`, `:365`, `:381-382`, `:386-388`, `:406`, `:415`, `:440-455`, `:503`, `:541`, `:556-557`, `:591-592`, `.dockerignore`, docs `docker.md:885`
+- อ้างอิง upstream: `Dockerfile:1-4`, `:8`, `:47`, `:79`, `:107`, `:133`, `:141`, `:178`, `:181`, `:215`, `:232`, `:237`, `:296`, `:303`, `:313`, `:319`, `:342`, `:349`, `:363`, `:365`, `:381-383`, `:386-388`, `:406`, `:415`, `:440-455`, `:503`, `:541`, `:556-557`, `:591-592`, `.dockerignore`, docs `docker.md:885`
 - ตาราง data shape, quiz 5 ข้อ · `lessons.json`: บท 17 เป็น done
 - ทุกกล่องของบท 17 ยังไม่ได้ทดสอบบน Windows · PR นี้รวมการเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 16 ออกด้วย
 

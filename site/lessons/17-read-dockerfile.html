@@ -64,7 +64,7 @@ runtime_base (47) ─┬─ python_deps (237) ─┬─ icons (313) ───┤
 <tr><td><code>icons</code></td><td><code>:313</code></td><td><code>python_deps</code></td><td>วาดไอคอน (<code>:316</code>)</td><td>เฉพาะ <code>/tmp/hermes-icons</code> → <code>frontend_build</code> (<code>:342</code>)</td></tr>
 <tr><td><code>frontend_build</code></td><td><code>:319</code></td><td><code>runtime_base</code></td><td>build TUI และ web dashboard ด้วย Node (<code>:332</code>, <code>:343</code>)</td><td>typescript, tui, web (<code>:365</code>, <code>:386</code>, <code>:387</code>)</td></tr>
 <tr><td><code>webapp_build</code></td><td><code>:349</code></td><td><code>runtime_base</code></td><td>build desktop webapp (<code>:359-361</code>)</td><td><code>dist-webapp</code> (<code>:388</code>)</td></tr>
-<tr><td><code>runtime</code></td><td><code>:363</code></td><td><code>python_deps</code></td><td>photon sidecar (<code>:381</code>), copy โค้ดทั้งหมด (<code>:406</code>), <code>USER root</code> (<code>:415</code>), shim (<code>:416-418</code>), s6 services (<code>:468</code>), ENV (<code>:486-541</code>), <code>VOLUME</code> (<code>:557</code>), <code>ENTRYPOINT</code>/<code>CMD</code> (<code>:591-592</code>)</td><td><b>นี่คือ image</b></td></tr></table></div>
+<tr><td><code>runtime</code></td><td><code>:363</code></td><td><code>python_deps</code></td><td>photon sidecar (<code>:381-383</code>), copy โค้ดทั้งหมด (<code>:406</code>), <code>USER root</code> (<code>:415</code>), shim (<code>:416-418</code>), s6 services (<code>:468</code>), ENV (<code>:486-541</code>), <code>VOLUME</code> (<code>:557</code>), <code>ENTRYPOINT</code>/<code>CMD</code> (<code>:591-592</code>)</td><td><b>นี่คือ image</b></td></tr></table></div>
     <p><b>layer ใหญ่ของ image (ผลจริงจาก cloud, <code>docker history</code> ของ v0.23.6 รวมราว 3.52 GB = <code>virtual</code> ในบท 16):</b></p>
     <div class="table-wrap"><table class="shape">
 <tr><th>SIZE</th><th>แถวใน history</th><th>บรรทัด</th><th>คืออะไร</th></tr>
@@ -73,10 +73,16 @@ runtime_base (47) ─┬─ python_deps (237) ─┬─ icons (313) ───┤
 <tr><td>629MB</td><td><code>RUN |7 ...</code></td><td><code>:303</code></td><td>Python venv ทุก extra (<code>--extra all ...</code>)</td></tr>
 <tr><td>204MB</td><td><code>COPY --chmod=a+rX,go-w . .</code></td><td><code>:406</code></td><td>โค้ดทั้ง repo (ยกเว้นที่ <code>.dockerignore</code> กันไว้)</td></tr>
 <tr><td>134MB</td><td><code># debian.sh ...</code></td><td><code>:47</code> (<code>FROM</code>)</td><td>Debian trixie ฐาน</td></tr>
-<tr><td>121MB</td><td><code>RUN |7 ...</code></td><td><code>:381</code></td><td><code>npm ci</code> ของ photon sidecar</td></tr>
+<tr><td>121MB</td><td><code>RUN |7 ...</code></td><td><code>:381-383</code></td><td><code>npm ci</code> ของ photon sidecar</td></tr>
 <tr><td>47.4MB</td><td><code>COPY /opt/hermes/apps/desktop/dist-webapp ...</code></td><td><code>:388</code></td><td>จาก <code>webapp_build</code></td></tr>
-<tr><td>24.8MB / 4.3MB / 2.88MB</td><td><code>COPY /opt/products/...</code></td><td><code>:365</code>, <code>:386</code>, <code>:387</code></td><td>จาก <code>frontend_build</code></td></tr></table></div>
-    <ul><li>history มี 63 แถว แต่ layer จริง 39 ชั้น (แถว 0B = ENV/ARG/USER/... ไม่มีไฟล์) · ไม่มีแถวของ <code>sqlite_build</code>, <code>icons</code>, <code>frontend_build</code>, <code>webapp_build</code> เลย มีแค่ไฟล์ที่ <code>COPY --from=</code> หยิบมา</li><li>แถวที่เขียนว่า <code>5 weeks ago</code> แต่ image build <code>2 days ago</code> = layer ที่ cache ของ CI ใช้ซ้ำ (ยังไม่ยืนยันจากไฟล์ CI)</li><li><code>USER root</code> (<code>:415</code>) เป็น <code>USER</code> บรรทัดเดียวในไฟล์ จึงเป็นเหตุให้ exec ได้ root (บท 15) · ผู้ใช้ <code>hermes</code> มีอยู่แต่ s6 เป็นคนลดสิทธิ์ตอนรัน</li><li><code>HERMES_PYTHON</code> ตั้ง 2 ครั้ง (<code>:232</code> ชี้ python ระบบระหว่าง build, <code>:556</code> ชี้ venv) ค่าใน image = ค่าสุดท้าย (<code>/opt/hermes/.venv/bin/python</code> ผลจริงจาก cloud)</li><li><code>PATH</code> (<code>:541</code>) ให้ <code>/opt/hermes/bin</code> (shim) มาก่อน (บท 15)</li><li><code>VOLUME [ "/opt/data" ]</code> (<code>:557</code>) + <code>HERMES_HOME=/opt/data</code> (<code>:503</code>) = ข้อมูลทั้งหมดอยู่ที่เดียว ซึ่งบท 20 จะ bind mount ไปที่ <code>D:\hermes-learn\hermes-data</code></li><li><code>ENTRYPOINT [ "/opt/hermes/docker/entrypoint-dispatch.sh" ]</code> + <code>CMD [ ]</code> → สิ่งที่พิมพ์ต่อท้าย <code>docker run &lt;image&gt;</code> (เช่น <code>gateway run</code>) ส่งให้ dispatch ตัดสินใจ (อ่านละเอียดบท 18)</li><li>docs <code>website/docs/user-guide/docker.md:885</code> มีวิธี build เอง (<code>docker build -t my-hermes:latest .</code>) บทเรียนนี้ใช้ image ทางการที่ล็อก digest แทน (README)</li></ul>
+<tr><td>24.8MB / 4.3MB / 2.88MB</td><td><code>COPY /opt/products/...</code></td><td><code>:365</code>, <code>:386</code>, <code>:387</code></td><td>จาก <code>frontend_build</code></td></tr>
+<tr><td>4.37MB</td><td><code>RUN |7 ...</code></td><td><code>:409</code></td><td><code>python -m docker.build_agent</code></td></tr>
+<tr><td>6.83MB</td><td><code>RUN |7 ...</code></td><td><code>:141</code></td><td>ดาวน์โหลด+ติดตั้ง s6-overlay</td></tr>
+<tr><td>3.07MB</td><td><code>RUN |7 ...</code></td><td><code>:229</code></td><td><code>stage_manager_runtime</code> เตรียม <code>/opt/hermes/pm-runtime</code></td></tr>
+<tr><td>1.74MB</td><td><code>COPY /opt/sqlite-fixed/lib/... </code></td><td><code>:107</code></td><td>sqlite จาก <code>sqlite_build</code></td></tr>
+<tr><td>1.29MB</td><td><code>COPY pyproject.toml ...</code></td><td><code>:296</code></td><td>ไฟล์ lock ของ Python</td></tr>
+<tr><td>1.15MB</td><td><code>COPY pm/ pm/</code></td><td><code>:206</code></td><td>โค้ดตัวจัดการ package (<code>pm</code>)</td></tr></table></div>
+    <ul><li>history มี 63 แถว แต่ layer จริง 39 ชั้น (แถว 0B = ENV/ARG/USER/... ไม่มีไฟล์) · ไม่มีแถวของ <code>sqlite_build</code>, <code>icons</code>, <code>frontend_build</code>, <code>webapp_build</code> เลย มีแค่ไฟล์ที่ <code>COPY --from=</code> หยิบมา</li><li>แถวที่เขียนว่า <code>5 weeks ago</code> แต่ image build <code>2 days ago</code> = layer ที่ CI ใช้ซ้ำจาก build cache (<code>.github/workflows/docker.yml:253-254</code> <code>cache-from</code>/<code>cache-to: type=gha</code>)</li><li><code>USER root</code> (<code>:415</code>) เป็น <code>USER</code> บรรทัดเดียวในไฟล์ จึงเป็นเหตุให้ exec ได้ root (บท 15) · ผู้ใช้ <code>hermes</code> มีอยู่แต่ s6 เป็นคนลดสิทธิ์ตอนรัน</li><li><code>HERMES_PYTHON</code> ตั้ง 2 ครั้ง (<code>:232</code> ชี้ python ระบบระหว่าง build, <code>:556</code> ชี้ venv) ค่าใน image = ค่าสุดท้าย (<code>/opt/hermes/.venv/bin/python</code> ผลจริงจาก cloud)</li><li><code>PATH</code> (<code>:541</code>) ให้ <code>/opt/hermes/bin</code> (shim) มาก่อน (บท 15)</li><li><code>VOLUME [ "/opt/data" ]</code> (<code>:557</code>) + <code>HERMES_HOME=/opt/data</code> (<code>:503</code>) = ข้อมูลทั้งหมดอยู่ที่เดียว ซึ่งบท 20 จะ bind mount ไปที่ <code>D:\hermes-learn\hermes-data</code></li><li><code>ENTRYPOINT [ "/opt/hermes/docker/entrypoint-dispatch.sh" ]</code> + <code>CMD [ ]</code> → สิ่งที่พิมพ์ต่อท้าย <code>docker run &lt;image&gt;</code> (เช่น <code>gateway run</code>) ส่งให้ dispatch ตัดสินใจ (อ่านละเอียดบท 18)</li><li>docs <code>website/docs/user-guide/docker.md:885</code> มีวิธี build เอง (<code>docker build -t my-hermes:latest .</code>) บทเรียนนี้ใช้ image ทางการที่ล็อก digest แทน (README)</li></ul>
 
     <h2 id="flow">3. ข้อมูลวิ่งยังไง</h2>
     <p>กด ▶ เล่น หรือ ถัดไป ▶ แล้วคลิกจุดสีส้มเพื่อดู payload จริง: Dockerfile → stage → layer → Config → container</p>
@@ -86,15 +92,15 @@ runtime_base (47) ─┬─ python_deps (237) ─┬─ icons (313) ───┤
     <div class="table-wrap"><table class="shape">
 <tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
 <tr><td><code>FROM ... AS builder</code></td><td>stage</td><td>stage สร้างของ (ไม่ติดไปใน image)</td><td><code>labs/17-multistage/Dockerfile:5</code></td><td>BuildKit</td><td>ไม่มี</td><td><code>labs\17-multistage\Dockerfile</code></td></tr>
-<tr><td><code>/build-tools.bin</code></td><td>ไฟล์ 20 MB</td><td>"เครื่องมือ" ที่อยู่แค่ใน builder</td><td><code>Dockerfile:7</code></td><td>ไม่มี</td><td>ไม่มีใน image</td><td>ไม่มี</td></tr>
-<tr><td><code>COPY --from=builder</code></td><td>คำสั่ง</td><td>หยิบ <code>/out/message.txt</code> มา stage สุดท้าย</td><td><code>Dockerfile:17</code></td><td>BuildKit</td><td><code>/app/message.txt</code></td><td>ไม่มี</td></tr>
+<tr><td><code>/build-tools.bin</code></td><td>ไฟล์ 20 MB</td><td>"เครื่องมือ" ที่อยู่แค่ใน builder</td><td><code>labs/17-multistage/Dockerfile:7</code></td><td>ไม่มี</td><td>ไม่มีใน image</td><td>ไม่มี</td></tr>
+<tr><td><code>COPY --from=builder</code></td><td>คำสั่ง</td><td>หยิบ <code>/out/message.txt</code> มา stage สุดท้าย</td><td><code>labs/17-multistage/Dockerfile:17</code></td><td>BuildKit</td><td><code>/app/message.txt</code></td><td>ไม่มี</td></tr>
 <tr><td><code>Config.User</code></td><td>string</td><td><code>app</code> (lab) / <code>root</code> (Hermes <code>:415</code>)</td><td><code>USER</code></td><td>engine ตอน run, exec</td><td>ไม่มี</td><td>ไม่มี</td></tr>
 <tr><td><code>Config.WorkingDir</code></td><td>path</td><td><code>/app</code> / <code>/opt/hermes</code> (<code>:181</code>)</td><td><code>WORKDIR</code></td><td>engine</td><td>ตามค่า</td><td>ไม่มี</td></tr>
 <tr><td><code>Config.Env</code></td><td>list</td><td><code>APP_HOME=/data</code> / 13 ตัวของ Hermes</td><td><code>ENV</code></td><td>engine → container</td><td>ไม่มี</td><td>ไม่มี</td></tr>
 <tr><td><code>Config.Volumes</code></td><td>map</td><td><code>{"/data":{}}</code> / <code>{"/opt/data":{}}</code> (<code>:557</code>)</td><td><code>VOLUME</code></td><td>engine (สร้าง anonymous volume)</td><td><code>/data</code>, <code>/opt/data</code></td><td><code>hermes-data</code> เมื่อ bind mount (บท 20)</td></tr>
 <tr><td><code>Config.Entrypoint</code> / <code>Cmd</code></td><td>list</td><td><code>["cat"]</code> + <code>["/app/message.txt"]</code> / dispatch + <code>null</code></td><td><code>ENTRYPOINT</code>, <code>CMD</code></td><td>engine ตอน run</td><td>ไม่มี</td><td>ไม่มี</td></tr>
 <tr><td>history <code>SIZE</code></td><td>ขนาด</td><td>ไฟล์ที่ layer นั้นเพิ่ม</td><td>BuildKit</td><td><code>docker history</code></td><td>ไม่มี</td><td>ไม่มี (อยู่ใน vhdx บน C:)</td></tr>
-<tr><td><code>/opt/hermes/install-stamp.json</code></td><td>JSON</td><td><code>commit</code>, <code>builtAt</code>, <code>baseVersion</code> ของ image</td><td>CI ใส่ไฟล์ก่อน build · build เองได้ค่า fallback commit เป็นศูนย์ (<code>Dockerfile:440-455</code>)</td><td>ผู้เรียน, <code>hermes --version</code></td><td><code>/opt/hermes/install-stamp.json</code></td><td>ไม่มี</td></tr>
+<tr><td><code>/opt/hermes/install-stamp.json</code></td><td>JSON</td><td><code>commit</code>, <code>builtAt</code>, <code>baseVersion</code> ของ image</td><td>CI เขียนไฟล์ก่อน build (<code>.github/workflows/docker.yml:209</code>) · build เองได้ค่า fallback commit เป็นศูนย์ (<code>Dockerfile:440-455</code>)</td><td>ผู้เรียน, <code>hermes --version</code></td><td><code>/opt/hermes/install-stamp.json</code></td><td>ไม่มี</td></tr>
 <tr><td><code>RepoDigests</code></td><td>list</td><td>sha256 ของ image ที่ดาวน์โหลด</td><td>registry</td><td><code>docker image inspect</code></td><td>ไม่มี</td><td>ไม่มี</td></tr></table></div>
 
     <h2 id="code">5. Code walkthrough</h2>
@@ -112,7 +118,7 @@ runtime_base (47) ─┬─ python_deps (237) ─┬─ icons (313) ───┤
     <ul>
       <li><a class="code-ref" data-path="Dockerfile" data-line="8" data-expect="AS sqlite_build">Dockerfile:8</a> · <a class="code-ref" data-path="Dockerfile" data-line="47" data-expect="AS runtime_base">:47</a> · <a class="code-ref" data-path="Dockerfile" data-line="237" data-expect="AS python_deps">:237</a> · <a class="code-ref" data-path="Dockerfile" data-line="313" data-expect="AS icons">:313</a> · <a class="code-ref" data-path="Dockerfile" data-line="319" data-expect="AS frontend_build">:319</a> · <a class="code-ref" data-path="Dockerfile" data-line="349" data-expect="AS webapp_build">:349</a> · <a class="code-ref" data-path="Dockerfile" data-line="363" data-expect="FROM python_deps AS runtime">:363</a> <code>FROM</code> ทั้ง 7</li>
       <li><a class="code-ref" data-path="Dockerfile" data-line="79" data-expect="apt-get">:79</a> apt · <a class="code-ref" data-path="Dockerfile" data-line="107" data-expect="COPY --from=sqlite_build">:107</a> · <a class="code-ref" data-path="Dockerfile" data-line="133" data-expect="15-45 min build">:133</a> · <a class="code-ref" data-path="Dockerfile" data-line="141" data-expect="set -eu">:141</a> s6 · <a class="code-ref" data-path="Dockerfile" data-line="178" data-expect="useradd -u 10000 -m -d /opt/data hermes">:178</a> · <a class="code-ref" data-path="Dockerfile" data-line="181" data-expect="WORKDIR /opt/hermes">:181</a> · <a class="code-ref" data-path="Dockerfile" data-line="215-216" data-expect="from pm import ensure">:215</a> <code>pm.ensure</code></li>
-      <li><a class="code-ref" data-path="Dockerfile" data-line="296" data-expect="COPY pyproject.toml setup.py uv.lock">:296</a> · <a class="code-ref" data-path="Dockerfile" data-line="303" data-expect="pm.build_env">:303</a> venv · <a class="code-ref" data-path="Dockerfile" data-line="381-382" data-expect="npm ci">:381-382</a> · <a class="code-ref" data-path="Dockerfile" data-line="386-388" data-expect="COPY --from=webapp_build">:386-388</a> · <a class="code-ref" data-path="Dockerfile" data-line="406" data-expect="COPY --link --chmod=a+rX,go-w . .">:406</a></li>
+      <li><a class="code-ref" data-path="Dockerfile" data-line="296" data-expect="COPY pyproject.toml setup.py uv.lock">:296</a> · <a class="code-ref" data-path="Dockerfile" data-line="303" data-expect="pm.build_env">:303</a> venv · <a class="code-ref" data-path="Dockerfile" data-line="381-383" data-expect="npm ci">:381-383</a> · <a class="code-ref" data-path="Dockerfile" data-line="386-388" data-expect="COPY --from=webapp_build">:386-388</a> · <a class="code-ref" data-path="Dockerfile" data-line="406" data-expect="COPY --link --chmod=a+rX,go-w . .">:406</a></li>
       <li><a class="code-ref" data-path="Dockerfile" data-line="415" data-expect="USER root">:415</a> · <a class="code-ref" data-path="Dockerfile" data-line="503" data-expect="HERMES_HOME=/opt/data">:503</a> · <a class="code-ref" data-path="Dockerfile" data-line="541" data-expect="ENV PATH">:541</a> · <a class="code-ref" data-path="Dockerfile" data-line="556" data-expect="HERMES_PYTHON">:556</a> · <a class="code-ref" data-path="Dockerfile" data-line="557" data-expect="VOLUME">:557</a> · <a class="code-ref" data-path="Dockerfile" data-line="591-592" data-expect="ENTRYPOINT">:591-592</a></li>
       <li><a class="code-ref" data-path=".dockerignore" data-expect="node_modules">.dockerignore</a> · docs <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="885" data-expect="docker build -t my-hermes:latest .">docker.md:885</a></li>
     </ul>
@@ -171,7 +177,7 @@ lesson17-app:latest   edc893f36d95         13MB         3.86MB</code></pre><p>�
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า image รัน <code>cat /app/message.txt</code> เองเมื่อไม่ใส่คำสั่ง <span class="badge">📋</span></p>
       <pre class="run">docker compose run --rm app</pre>
       <div class="explain"><b>อธิบาย:</b> <code>run --rm app</code> = สร้าง container ใหม่จาก service <code>app</code> รันจบแล้วลบ (บท 15) · ENTRYPOINT <code>["cat"]</code> + CMD <code>["/app/message.txt"]</code> = <code>cat /app/message.txt</code> · ไฟล์นี้ถูก copy มาจาก stage builder · <code>--rm</code> ลบ anonymous volume ของ <code>VOLUME [ "/data" ]</code> ให้ด้วย · เปลี่ยนอะไร: มี network <code>lesson17_default</code> (ลบในขั้นที่ 11)</div>
-      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud</p><pre><code> Container lesson17-app-run-1d319a6c563a Created
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (ตัดบางบรรทัด เช่น Network ... Created)</p><pre><code> Container lesson17-app-run-1d319a6c563a Created
 hello from stage builder</code></pre><p>📋 แปะผลนี้</p></details>
       <details class="error"><summary>ถ้า error</summary><ul><li><code>no such service: app</code> = อยู่ผิดโฟลเดอร์</li></ul></details>
     </div>
@@ -211,8 +217,8 @@ edc893f36d95   1 second ago   CMD [&quot;/app/message.txt&quot;]                
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ลบ image และ network ของ <code>lesson17</code> (ไม่แตะ alpine)</p>
       <pre class="run">docker compose down --rmi local</pre>
       <div class="explain"><b>อธิบาย:</b> <code>--rmi local</code> = ลบ image ที่ compose build และไม่มี <code>image:</code> ตั้งชื่อเอง (= <code>lesson17-app</code>) (บท 16) · ไม่มี volume ค้างเพราะ <code>run --rm</code> ลบให้แล้ว · เปลี่ยนอะไร: image และ network หาย build cache ยังอยู่</div>
-      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud</p><pre><code> Network lesson17_default Removed
- Image lesson17-app:latest Removed</code></pre></details>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud</p><pre><code> Image lesson17-app:latest Removed
+ Network lesson17_default Removed</code></pre></details>
       <details class="error"><summary>ถ้า error</summary><ul><li>อยากเช็กก่อน: ใส่ <code>--dry-run</code> ต่อท้าย (บท 16)</li><li>undo: build ใหม่ด้วยขั้นที่ 5</li></ul></details>
     </div>
     <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy\labs\17-multistage" data-untested>
@@ -284,7 +290,7 @@ edc893f36d95   1 second ago   CMD [&quot;/app/message.txt&quot;]                
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รู้ว่าเครื่องคุณมี image ของ Hermes ชื่ออะไร ใหญ่เท่าไร (ไม่ดาวน์โหลดเพิ่ม) <span class="badge">📋</span></p>
       <pre class="run">docker images nousresearch/hermes-agent</pre>
       <div class="explain"><b>อธิบาย:</b> แสดงเฉพาะ repository <code>nousresearch/hermes-agent</code> · ขั้นที่ 19-23 ใช้ image ที่มีอยู่แล้วเท่านั้น · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
-      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (v0.23.6)</p><pre><code>IMAGE                              ID             DISK USAGE   CONTENT SIZE   EXTRA
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (v0.23.6 · อาจมีแถว <code>nousresearch/hermes-agent@sha256:0baca7f8…</code> เพิ่มอีกแถว = image เดียวกัน ID เดียวกัน)</p><pre><code>IMAGE                              ID             DISK USAGE   CONTENT SIZE   EXTRA
 nousresearch/hermes-agent:latest   0baca7f8fc79       4.67GB         1.16GB</code></pre><p>📋 แปะผลนี้</p></details>
       <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีแถว = เครื่องไม่มี image นี้ <b>ข้ามขั้นที่ 19-23</b> (ไม่ต้อง pull ใช้ผลจาก cloud แทน)</li></ul></details>
     </div>
@@ -299,12 +305,20 @@ nousresearch/hermes-agent:latest   0baca7f8fc79       4.67GB         1.16GB</cod
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> จับคู่ layer ที่กินที่ที่สุดกับบรรทัดใน Dockerfile <span class="badge">📋</span></p>
       <pre class="run">docker history nousresearch/hermes-agent:latest | findstr &quot;MB GB&quot;</pre>
       <div class="explain"><b>อธิบาย:</b> <code>|</code> = ส่ง output ต่อ (บท 16) · <code>findstr "MB GB"</code> = เก็บบรรทัดที่มี MB หรือ GB (ช่องว่าง = หรือ) · <code>RUN |7 ...</code> = RUN ที่มี build arg 7 ตัวในขอบเขต · ข้อความถูกตัดด้วย <code>…</code> ใช้ตารางหัวข้อ 2 จับคู่ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
-      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (v0.23.6 ตัดคอลัมน์ IMAGE/COMMENT)</p><pre><code>2 days ago    RUN |7 HERMES_BOT_DESKTOP=0 TARGETARCH=amd64…   4.37MB
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (v0.23.6 ครบ 16 แถว ตัดคอลัมน์ IMAGE/COMMENT)</p><pre><code>2 days ago    RUN |7 HERMES_BOT_DESKTOP=0 TARGETARCH=amd64…   4.37MB
 2 days ago    COPY --chmod=a+rX,go-w . . # buildkit           204MB
 2 days ago    COPY /opt/hermes/apps/desktop/dist-webapp /o…   47.4MB
+2 days ago    COPY /opt/products/web /opt/hermes/hermes_cl…   2.88MB
+2 days ago    COPY /opt/products/tui /opt/hermes/ui-tui # …   4.3MB
 2 days ago    RUN |7 HERMES_BOT_DESKTOP=0 TARGETARCH=amd64…   121MB
+2 days ago    COPY /opt/products/typescript /opt/hermes/no…   24.8MB
 2 days ago    RUN |7 HERMES_BOT_DESKTOP=0 TARGETARCH=amd64…   629MB
+2 days ago    COPY pyproject.toml setup.py uv.lock ./ # bu…   1.29MB
+2 days ago    RUN |7 HERMES_BOT_DESKTOP=0 TARGETARCH=amd64…   3.07MB
 2 days ago    RUN |7 HERMES_BOT_DESKTOP=0 TARGETARCH=amd64…   1.47GB
+2 days ago    COPY pm/ pm/ # buildkit                         1.15MB
+5 weeks ago   RUN |7 HERMES_BOT_DESKTOP=0 TARGETARCH=amd64…   6.83MB
+5 weeks ago   COPY /opt/sqlite-fixed/lib/libsqlite3.so.3.5…   1.74MB
 5 weeks ago   RUN /bin/sh -c apt-get -o Acquire::Retries=3…   865MB
 6 weeks ago   # debian.sh --arch &#x27;amd64&#x27; out/ &#x27;trixie&#x27; &#x27;@1…   134MB</code></pre><p>📋 แปะผลนี้</p></details>
       <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีผล = ไม่มี image ดูขั้นที่ 18</li></ul></details>
@@ -458,7 +472,7 @@ Fast-forward</code></pre><p>(ตัวอย่าง)</p></details>
     </div>
 
     <h2 id="open">10. คำถามค้าง</h2>
-    <ul><li>ผลบน Windows ของ: digest ของ <code>nousresearch/hermes-agent:latest</code> ในเครื่อง (ตรงกับ v0.23.6 ไหม), หน้าจอ build ของ Docker Desktop, <code>install-stamp.json</code></li><li>แถว <code>5 weeks ago</code> ใน history = cache ของ CI (ยังไม่ยืนยันจาก <code>.github/workflows/docker.yml</code>)</li><li>บท 18: อ่าน <code>docker/entrypoint-dispatch.sh</code>, s6-overlay, <code>stage2-hook.sh</code> และไฟล์ compose ของ upstream ต่อจาก <code>ENTRYPOINT</code> ในบทนี้</li></ul>
+    <ul><li>ผลบน Windows ของ: digest ของ <code>nousresearch/hermes-agent:latest</code> ในเครื่อง (ตรงกับ v0.23.6 ไหม), หน้าจอ build ของ Docker Desktop, <code>install-stamp.json</code></li><li>บท 18: อ่าน <code>docker/entrypoint-dispatch.sh</code>, s6-overlay, <code>stage2-hook.sh</code> และไฟล์ compose ของ upstream ต่อจาก <code>ENTRYPOINT</code> ในบทนี้</li></ul>
   </main>
   <footer>บท 17 · อ้างอิงโค้ด <span data-upstream-label></span></footer>
 </body>
