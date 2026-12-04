@@ -13,7 +13,8 @@ issue #37 · PR #38
 - data-flow `site/flows/15-exec-inspect.json` ผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1)
 - อ้างอิง upstream: `Dockerfile:181`, `:415`, `:416-418`, `:527`, `:541`, `:557`, `:591-592`, `docker/entrypoint-dispatch.sh:17-26`, `docker/main-wrapper.sh:31`, `:40-58`, `:79-80`, `docker/hermes-exec-shim.sh:43`, `:54-56`, `:59-63`, `:71`, `:85-87`, docs `docker.md:49-53`, `:398-400`, `:406`, `:769`, `:789-796`
 - ตาราง data shape (user, working_dir, State, Config, Labels, image Config, %TEMP% JSON, Hermes Config.User, HERMES_DOCKER_EXEC_AS_ROOT), quiz 5 ข้อ · `lessons.json`: บท 15 เป็น done
-- ทุกกล่องของบท 15 ยังไม่ได้ทดสอบบน Windows · PR นี้รวมการเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 14 ออกด้วย
+- ทุกกล่องของบท 15 ยังไม่ได้ทดสอบบน Windows ตอน merge · PR นี้รวมการเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 14 ออกด้วย
+- ผลจริงจาก Windows (หลัง merge, ใน PR ของบท 16): ผู้เรียนรันครบ 32 กล่องผ่านทั้งหมด จึงเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 15 ออก · snapshot `/v/15/` เป็นเวอร์ชันก่อนแก้ป้าย
 
 ## lesson-14: port และ network: localhost ของใคร (2026-12-04)
 
