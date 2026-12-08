@@ -4,7 +4,7 @@
 - issue #46 · PR #47 · หน้าเว็บ `site/lessons/20-compose-hermes.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยืนยันบน Windows แล้วบางส่วน:** ขั้นที่ 13 และ 16-28 มีผลจริงจากเครื่องผู้เรียน (Compose v2.40.3-desktop.1, 2026-12-08) ขั้นอื่นยังไม่ได้ทดสอบบน Windows · output อื่นเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-08) ยกเว้นที่เขียนว่า "คาดว่า"
+> **ยืนยันบน Windows แล้วทุกขั้น** (ผู้เรียนรายงานว่าผ่าน 2026-12-08, Compose v2.40.3-desktop.1) · ขั้นที่ 13 และ 16-28 แสดงผลจริงจากเครื่องผู้เรียน · output อื่นเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-08) ยกเว้นที่เขียนว่า "คาดว่า"
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก **แปะผลของทุก 📋 รวมในข้อความเดียว** หรือพิมพ์ "ผ่าน" · เปิด Docker Desktop ให้ Engine running ก่อน
 > **ปลอดภัยกับของเดิมในเครื่อง:** ของใน Docker ที่บทนี้สร้างชื่อขึ้นต้น `hermes-learn` ลบด้วย `docker compose down` (ขั้นที่ 27) · ไม่แตะ container `hermes` เดิม · ดาวน์โหลด image ราว 1.16 GB · **ยังไม่บูต Hermes** · ไม่มี API key · ไม่เปิด port · ไม่ mount docker socket
 > **วิธีสอนแบบลงมือวางโค้ดเอง:** ขั้นที่ 4, 6, 7, 12, 14 สร้าง/แก้ไฟล์เองใน VS Code มีโค้ดตัวเต็ม + ตารางทีละบรรทัด + ส่วนที่เปลี่ยน + คำอธิบายความต่าง แล้วตรวจด้วย `docker compose config`
@@ -98,12 +98,12 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 
 ## 6. ขั้นตอนบนเครื่องผู้เรียน
 
-ขั้นที่ 13 และ 16-28 ยืนยันบน Windows แล้ว ขั้นอื่นยังไม่ได้ทดสอบ · CMD ธรรมดา หน้าต่างเดียวตลอด · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 2-28 อยู่ที่ `D:\hermes-learn\hermes-docker` · ขั้นที่ 10 ตั้งใจให้ error · ขั้นที่ 22-26 ทดลองพิมพ์ path ผิด
+ทุกขั้นยืนยันบน Windows แล้ว · CMD ธรรมดา หน้าต่างเดียวตลอด · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 2-28 อยู่ที่ `D:\hermes-learn\hermes-docker` · ขั้นที่ 10 ตั้งใจให้ error · ขั้นที่ 22-26 ทดลองพิมพ์ path ผิด
 
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** ไฟล์ของบทนี้ทั้งหมดอยู่ที่ `D:\hermes-learn\hermes-docker` (สร้างไว้แล้วในบท 02) และ `docker compose` อ่านไฟล์จากโฟลเดอร์ปัจจุบัน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -117,7 +117,7 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 #### ขั้นที่ 2: ดูว่าในโฟลเดอร์มีอะไรอยู่แล้ว
 
 1. **ทำไปเพื่ออะไร:** ก่อนสร้างไฟล์ เช็กว่ายังไม่มี `compose.yaml` หรือ `.env` เก่าอยู่ (จะได้ไม่วางทับของที่ไม่รู้ที่มา)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    dir
@@ -139,7 +139,7 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 #### ขั้นที่ 3: เช็กชื่อ container ที่มีคำว่า hermes อยู่แล้ว 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่าชื่อ project `hermes-learn` จะไม่ชนกับ container `hermes` เดิมในเครื่อง (ที่บท 11 เจอ)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker ps -a --filter name=hermes
@@ -160,7 +160,7 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 #### ขั้นที่ 4: สร้าง compose.yaml (v1) ด้วย VS Code
 
 1. **ทำไปเพื่ออะไร:** เขียน compose ของ Hermes ตัวจริงเวอร์ชันเล็กที่สุด: image ที่ล็อก digest + คำสั่ง gateway + bind mount `hermes-data`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code compose.yaml
@@ -199,7 +199,7 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 #### ขั้นที่ 5: ตรวจ v1 ด้วย docker compose config
 
 1. **ทำไปเพื่ออะไร:** ให้ compose อ่านไฟล์แล้วพิมพ์ฉบับที่มันเข้าใจ ถ้าวางผิดจะ error ตรงนี้ก่อนสร้างอะไรจริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose config
@@ -234,7 +234,7 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 #### ขั้นที่ 6: สร้าง .env ของ compose
 
 1. **ทำไปเพื่ออะไร:** ย้ายค่าที่ยาวและอาจเปลี่ยน (image, path ข้อมูล) ออกจาก compose.yaml ไปไว้ในไฟล์ค่าแยก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code .env
@@ -264,7 +264,7 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 #### ขั้นที่ 7: แก้ compose.yaml เป็น v2 ให้ใช้ค่าจาก .env
 
 1. **ทำไปเพื่ออะไร:** ให้ compose.yaml อ้างชื่อตัวแปรแทนค่าจริง และฟ้องทันทีถ้าไม่มีค่า
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code compose.yaml
@@ -306,7 +306,7 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 #### ขั้นที่ 8: ตรวจ v2: ค่าจาก .env ถูกเติมครบ 📋
 
 1. **ทำไปเพื่ออะไร:** พิสูจน์ว่า compose อ่าน `.env` แล้วได้ผลเหมือน v1 เป๊ะ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose config
@@ -343,7 +343,7 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 #### ขั้นที่ 9: ลองซ่อน .env ชั่วคราว
 
 1. **ทำไปเพื่ออะไร:** ดูว่าถ้าลืม `.env` (เช่น copy โฟลเดอร์ไปเครื่องอื่น) compose จะฟ้องยังไง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    ren .env env.bak
@@ -357,7 +357,7 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 #### ขั้นที่ 10: ตรวจอีกรอบตอนไม่มี .env (ตั้งใจให้ error) 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นข้อความของ `${...:?...}` ทำงานจริง ก่อนจะเจอตอนใช้งาน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose config
@@ -379,7 +379,7 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 #### ขั้นที่ 11: คืนชื่อ .env
 
 1. **ทำไปเพื่ออะไร:** กลับสู่สภาพปกติ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    ren env.bak .env
@@ -393,7 +393,7 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 #### ขั้นที่ 12: แก้ compose.yaml เป็น v3 (ตัวจริงที่จะใช้ต่อ)
 
 1. **ทำไปเพื่ออะไร:** เพิ่มสิ่งที่ compose ใช้งานจริงควรมี: เริ่มเองเมื่อล่ม, เขตเวลา, จำกัดขนาด log
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code compose.yaml
@@ -499,7 +499,7 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 #### ขั้นที่ 14: สร้าง .gitignore กัน .env
 
 1. **ทำไปเพื่ออะไร:** ถ้าวันหลังเก็บโฟลเดอร์นี้เป็น Git repo (เช่น สำรอง compose ขึ้น GitHub) `.env` จะไม่ติดไปด้วย
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code .gitignore
@@ -530,7 +530,7 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 #### ขั้นที่ 15: ดาวน์โหลด image ที่ล็อก digest 📋
 
 1. **ทำไปเพื่ออะไร:** ได้ image v0.23.6 ตัวเดียวกับที่บทเรียนทดสอบไว้ในเครื่อง (ของเดิมในเครื่องคุณเป็น `latest` คนละตัว บท 10)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose pull
@@ -1068,6 +1068,6 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 
 - ผลจริงบน Windows (2026-12-08, Docker Desktop + Compose v2.40.3-desktop.1) ของขั้นที่ 13, 16-28: digest `0baca7f8`, commit `a6d60eda`, `/opt/data` เป็น `9p` (`aname=drvfs`), ไฟล์ 20 byte สิทธิ์ `rwxrwxrwx` เจ้าของ root, `hermes-data` ว่างหลังจบ
 - **แก้ตามผลจริง:** เดิม v3 ใช้ bind แบบยาว + `create_host_path: false` ให้ path ผิด error (ผ่านใน cloud Compose v5.7.1) แต่บน Windows `config` เหลือแค่ `bind: {}` และ Docker Desktop สร้าง `hermes-dta` ให้เงียบ ๆ จึงเปลี่ยน v3 กลับเป็นแบบสั้น และเปลี่ยนขั้นที่ 22-26 เป็นการดูผลจริงนี้ + ลบโฟลเดอร์ + ย้ำให้ดู `source:` ก่อนบูต
-- ยังไม่มีผลจริง: ขั้นที่ 1-12, 14, 15 (เวลา/ขนาดดาวน์โหลดของ `compose pull` เมื่อมี `latest` อยู่แล้ว) · Docker Desktop ไม่ได้ถามสิทธิ์แชร์ไดรฟ์ D:
+- ขั้นที่ 1-12, 14, 15 ผู้เรียนรายงานว่าผ่าน (ไม่ได้แปะ output) · Docker Desktop ไม่ได้ถามสิทธิ์แชร์ไดรฟ์ D:
 - เปลี่ยนจากแผนในบท 18: ไม่ใส่ `ports:` ในบทนี้ ย้ายไปบท 25 (dashboard + auth)
 - คำถามค้างจากบท 18 (docs `docker.md:78` main program ของ `gateway run` เป็น heartbeat): **ยืนยันด้วยโค้ดแล้ว** `hermes_cli/gateway.py:4814` ส่ง gateway ไปให้ s6 แล้ว `:4858` `os.execvp("sleep", ["sleep", "infinity"])` · ทดสอบใน cloud: v3 บูตได้ log ขึ้น `→ gateway is now running under s6 supervision` จะให้ดูจริงในบท 21
