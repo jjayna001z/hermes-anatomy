@@ -16,7 +16,7 @@ issue #43 · PR #44
 - แผนหลักสูตร: เพิ่ม Phase 7 "พื้นฐานสำหรับออกแบบระบบ" บท 70-74 (Gateway anatomy, จุดต่อขยาย, Hermes คุยกับภายนอก, Memory/state, Security/multi-user) ใน `lessons.json` และ Timeline
 - ทุกกล่องของบท 18 ยังไม่ได้ทดสอบบน Windows ตอน merge · PR นี้รวมการเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 17 ออกด้วย
 - ผลจริงจาก Windows (หลัง merge): ผู้เรียนรันครบ 46 กล่องผ่านทั้งหมด จึงเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 18 ออก · snapshot `/v/18/` เป็นเวอร์ชันก่อนแก้ป้าย
-- หลัง merge: diagram รายขั้นเปลี่ยนเป็น "การไหลของการทำงานของโปรแกรม" แบบ static (ไม่มี dropdown): แถวตัวละครพร้อมบทบาทในคำเปรียบเทียบ (ร้านอาหาร = Docker, ไปรษณีย์ = GitHub), sequence diagram ใครเรียกใคร, ทุกขั้นย่อยมีคำอธิบายภาษาง่าย + คำเปรียบเทียบ + payload จริงเปิดไว้ตลอด · ใช้กับทุก diagram ในหน้าที่มี `<main data-step-flows>` · flows JSON เพิ่ม `role`, `simple`, `analogy` · `check.mjs` บังคับ `section.step-flow-wrap` (ห้าม `<details>`) และ field ใหม่ · notes ข้อ 7 ของทุกขั้นมีขั้นย่อยพร้อมคำเปรียบเทียบ
+- หลัง merge: diagram รายขั้นเปลี่ยนเป็น "การไหลของการทำงานของโปรแกรม" แบบ static (ไม่มี dropdown): แถวตัวละครพร้อมบทบาทในคำเปรียบเทียบ (ร้านอาหาร = Docker, ไปรษณีย์ = GitHub), sequence diagram ใครเรียกใคร (ขนาดจริง ตัดบรรทัดชื่อยาว ไม่ล้นกล่อง), ทุกขั้นย่อยมีคำอธิบายภาษาง่าย + คำเปรียบเทียบ + payload จริงเปิดไว้ตลอด · ใช้กับทุก diagram ในหน้าที่มี `<main data-step-flows>` · flows JSON เพิ่ม `role`, `simple`, `analogy` · `check.mjs` บังคับ `section.step-flow-wrap` (ห้าม `<details>`) และ field ใหม่ · notes ข้อ 7 ของทุกขั้นมีขั้นย่อยพร้อมคำเปรียบเทียบ
 
 ## lesson-17: อ่าน Dockerfile ของ hermes-agent ทีละ stage (2026-12-04)
 

@@ -234,57 +234,109 @@
   }
 
   // ---------- diagram การไหลของการทำงานของโปรแกรม (หน้าที่มี <main data-step-flows>, บท 18 ขึ้นไป) ----------
-  // แสดงแบบ static ทั้งหมด ไม่มี dropdown: แถวตัวละคร (โปรแกรม + บทบาทในคำเปรียบเทียบ), sequence diagram
-  // (ใครเรียกใคร ตามลำดับ) และทุกขั้นย่อยพร้อมคำอธิบายภาษาง่าย คำเปรียบเทียบ รายละเอียด และ payload จริง
-  // ปุ่ม เล่น/ถัดไป แค่ไฮไลต์ทีละขั้น (ไม่ซ่อนอะไร) และไม่ขยับเมื่อ prefers-reduced-motion
+  // ส่วนบน: แผนที่ component แบบเดิม (ก้อนข้อมูลวิ่ง + ปุ่ม เริ่มใหม่/ย้อน/เล่น/ถัดไป) พร้อมกล่อง "ขั้นนี้" และ
+  // "payload จริงของขั้นนี้" ที่เปิดไว้ตลอด · ส่วนล่าง: ตัวละคร (โปรแกรม + บทบาทในคำเปรียบเทียบ), sequence diagram
+  // (ใครเรียกใคร) และทุกขั้นย่อยพร้อมคำอธิบายภาษาง่าย คำเปรียบเทียบ รายละเอียด และ payload จริง
+  // ทั้งหมดแสดงแบบ static ไม่มี dropdown · ปุ่มแค่ไฮไลต์ทีละขั้น และไม่ขยับเมื่อ prefers-reduced-motion
   var ZONE = { host: "Windows host", vm: "Docker Desktop (WSL2)", container: "container", volume: "volume / bind mount", external: "อินเทอร์เน็ต" };
   var NUM = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳";
-  function wrapText(s, max) {
-    var words = String(s).split(" "), lines = [""];
-    words.forEach(function (w) {
-      var cur = lines[lines.length - 1];
-      if (cur && (cur + " " + w).length > max) lines.push(w); else lines[lines.length - 1] = cur ? cur + " " + w : w;
+  // ตัดข้อความเป็นบรรทัดไม่เกิน max ตัวอักษร: ตัดที่ช่องว่างก่อน ถ้าคำยาวเกิน (เช่น path) ตัดหลัง \ หรือ /
+  function wrapText(s, max, maxLines) {
+    var tokens = [];
+    String(s).split(" ").forEach(function (w) {
+      while (w.length > max) {
+        var cut = Math.max(w.lastIndexOf("\\", max - 1), w.lastIndexOf("/", max - 1));
+        cut = cut > 0 ? cut + 1 : max;
+        tokens.push(w.slice(0, cut)); w = w.slice(cut);
+      }
+      tokens.push(w);
     });
-    return lines.slice(0, 3);
+    var lines = [""];
+    tokens.forEach(function (w) {
+      var cur = lines[lines.length - 1], glue = cur && !/[\\\/]$/.test(cur) ? " " : "";
+      if (cur && (cur + glue + w).length > max) lines.push(w); else lines[lines.length - 1] = cur + glue + w;
+    });
+    if (lines.length > maxLines) { lines = lines.slice(0, maxLines); lines[maxLines - 1] = lines[maxLines - 1].slice(0, max - 1) + "…"; }
+    return lines;
   }
+  // ความกว้างโดยประมาณของข้อความ (px) ที่ font 12px: ตัวอักษรไทยที่เป็นสระบน/ล่างไม่กินที่
+  function textW(s) { return String(s).replace(/[ัิ-ฺ็-๎]/g, "").length * 6.8; }
+  function svgLines(lines, x, yMid, lh, cls) {
+    var y0 = yMid - (lines.length - 1) * lh / 2;
+    return lines.map(function (ln, j) {
+      return "<text" + (cls ? " class=\"" + cls + "\"" : "") + " x=\"" + x + "\" y=\"" + (y0 + j * lh) + "\">" + esc(ln) + "</text>";
+    }).join("");
+  }
+  function payloadHtml(p) {
+    return esc(typeof p.body === "string" ? p.body : JSON.stringify(p.body, null, 2));
+  }
+
   function seqFlow(el) {
     getJSON(el.dataset.src).then(function (D) {
       var F = el.dataset.key ? (D.flows || {})[el.dataset.key] : D;
       if (!F) throw new Error("ไม่พบ flow " + el.dataset.key + " ใน " + el.dataset.src);
       el.classList.add("seq");
+      var uid = esc(el.dataset.key || "main");
       var lane = {}, byId = {};
       F.nodes.forEach(function (nd, i) { lane[nd.id] = i; byId[nd.id] = nd; });
-      var n = F.nodes.length, LW = 140, W = n * LW, HEAD = 70, ROW = 46, H = HEAD + F.steps.length * ROW + 20;
-      function cx(id) { return lane[id] * LW + LW / 2; }
+      var n = F.nodes.length;
 
-      var svg = "<svg viewBox=\"0 0 " + W + " " + H + "\" style=\"min-width:" + W + "px\" role=\"img\" aria-label=\"" +
-        esc(F.title) + ": ลำดับว่าโปรแกรมไหนเรียกโปรแกรมไหน\"><defs><marker id=\"sq-arr-" + esc(el.dataset.key || "main") +
-        "\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto-start-reverse\"><path d=\"M0,0 L10,5 L0,10 z\" fill=\"currentColor\"/></marker></defs>";
-      var mk = "url(#sq-arr-" + esc(el.dataset.key || "main") + ")";
+      // ===== 1) แผนที่ component (แบบเดิม): กล่องเรียงแบบงูเลื้อย + ก้อนข้อมูลวิ่ง =====
+      var cols = Math.min(n, 4), rows = Math.ceil(n / cols);
+      var GW = 1000, NW = 210, NH = 64, GAPY = 70, GH = rows * NH + (rows - 1) * GAPY + 40, pos = {};
+      F.nodes.forEach(function (nd, i) {
+        var r = Math.floor(i / cols), c = i % cols;
+        if (r % 2 === 1) c = cols - 1 - c;
+        var slot = GW / 4, off = (GW - slot * cols) / 2; // กล่องกว้างเท่ากันทุก flow ไม่ขยายตามจำนวน
+        pos[nd.id] = { x: off + slot * c + (slot - NW) / 2, y: 20 + r * (NH + GAPY) };
+      });
+      var g = "<svg class=\"gridmap\" viewBox=\"0 0 " + GW + " " + GH + "\" role=\"img\" aria-label=\"" + esc(F.title) + ": แผนที่โปรแกรมที่เกี่ยวข้อง\">";
+      F.steps.forEach(function (st) {
+        var a = pos[st.from], b = pos[st.to];
+        if (st.from === st.to) return;
+        g += "<line class=\"flink\" x1=\"" + (a.x + NW / 2) + "\" y1=\"" + (a.y + NH / 2) + "\" x2=\"" + (b.x + NW / 2) + "\" y2=\"" + (b.y + NH / 2) + "\"/>";
+      });
       F.nodes.forEach(function (nd) {
-        var x = cx(nd.id), lines = wrapText(nd.label, 17);
-        svg += "<g class=\"lane z-" + esc(nd.zone || "") + "\"><line x1=\"" + x + "\" y1=\"" + HEAD + "\" x2=\"" + x + "\" y2=\"" + (H - 6) + "\"/>" +
-          "<rect x=\"" + (x - LW / 2 + 6) + "\" y=\"4\" width=\"" + (LW - 12) + "\" height=\"" + (HEAD - 12) + "\" rx=\"8\"/>";
-        var y0 = 4 + (HEAD - 12) / 2 - (lines.length - 1) * 7 + 4;
-        lines.forEach(function (ln, j) { svg += "<text x=\"" + x + "\" y=\"" + (y0 + j * 14) + "\">" + esc(ln) + "</text>"; });
-        svg += "</g>";
+        var p = pos[nd.id], lines = wrapText(nd.label, 26, 2);
+        g += "<g class=\"fnode z-" + esc(nd.zone || "") + "\" data-id=\"" + esc(nd.id) + "\"><rect x=\"" + p.x + "\" y=\"" + p.y + "\" width=\"" + NW + "\" height=\"" + NH + "\"/>" +
+          svgLines(lines, p.x + NW / 2, p.y + (lines.length > 1 ? 24 : 28), 15) +
+          "<text class=\"zone-tag\" x=\"" + (p.x + NW / 2) + "\" y=\"" + (p.y + NH - 9) + "\">" + esc(ZONE[nd.zone] || nd.zone || "") + "</text></g>";
+      });
+      g += "<circle class=\"packet\" r=\"11\" cx=\"-50\" cy=\"-50\"/></svg>";
+
+      // ===== 2) sequence diagram: ใครเรียกใคร (ขนาดจริง ไม่ขยาย ล้นแล้วเลื่อนแนวนอน) =====
+      var LW = 150, HEAD = 66, ROW = 44, W = n * LW;
+      function cx(id) { return lane[id] * LW + LW / 2; }
+      var msgs = F.steps.map(function (s, i) {
+        var lab = (NUM[i] || (i + 1) + ".") + " " + s.label, a = cx(s.from), b = cx(s.to);
+        var x = s.from === s.to ? a + 42 : Math.min(a, b) + 8;
+        W = Math.max(W, Math.ceil(x + textW(lab) + 12));
+        return { lab: lab, a: a, b: b, x: x };
+      });
+      var H = HEAD + F.steps.length * ROW + 16;
+      var mk = "url(#sq-arr-" + uid + ")";
+      var svg = "<svg class=\"seqmap\" width=\"" + W + "\" height=\"" + H + "\" style=\"width:" + W + "px;height:" + H + "px\" viewBox=\"0 0 " + W + " " + H + "\" role=\"img\" aria-label=\"" +
+        esc(F.title) + ": ลำดับว่าโปรแกรมไหนเรียกโปรแกรมไหน\"><defs><marker id=\"sq-arr-" + uid +
+        "\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto-start-reverse\"><path d=\"M0,0 L10,5 L0,10 z\" fill=\"currentColor\"/></marker></defs>";
+      F.nodes.forEach(function (nd) {
+        var x = cx(nd.id);
+        svg += "<g class=\"lane z-" + esc(nd.zone || "") + "\"><line x1=\"" + x + "\" y1=\"" + (HEAD - 6) + "\" x2=\"" + x + "\" y2=\"" + (H - 6) + "\"/>" +
+          "<rect x=\"" + (x - LW / 2 + 6) + "\" y=\"4\" width=\"" + (LW - 12) + "\" height=\"" + (HEAD - 14) + "\" rx=\"8\"/>" +
+          svgLines(wrapText(nd.label, 18, 3), x, 4 + (HEAD - 14) / 2 + 4, 13) + "</g>";
       });
       F.steps.forEach(function (s, i) {
-        var y = HEAD + i * ROW + ROW / 2 + 6, a = cx(s.from), b = cx(s.to), lab = (NUM[i] || (i + 1) + ".") + " " + s.label;
-        svg += "<g class=\"msg\" data-i=\"" + i + "\" tabindex=\"0\"><title>" + esc(lab) + "</title>";
+        var m = msgs[i], y = HEAD + i * ROW + ROW / 2 + 4;
+        svg += "<g class=\"msg\" data-i=\"" + i + "\" tabindex=\"0\"><title>" + esc(m.lab) + "</title>";
         if (s.from === s.to) {
-          var left = lane[s.from] === n - 1; // lane ขวาสุด: วนไปทางซ้ายแทน
-          var d = left ? -36 : 36;
-          svg += "<path d=\"M" + a + "," + (y - 8) + " h" + d + " v16 h" + (-d) + "\" marker-end=\"" + mk + "\"/>" +
-            "<text class=\"mlabel\" x=\"" + (a + (left ? -42 : 42)) + "\" y=\"" + (y + 4) + "\" text-anchor=\"" + (left ? "end" : "start") + "\">" + esc(lab) + "</text>";
+          svg += "<path d=\"M" + m.a + "," + (y - 8) + " h34 v16 h-34\" marker-end=\"" + mk + "\"/>" +
+            "<text class=\"mlabel\" x=\"" + m.x + "\" y=\"" + (y + 4) + "\">" + esc(m.lab) + "</text>";
         } else {
-          var lo = Math.min(a, b), hi = Math.max(a, b), rightHalf = (lo + hi) / 2 > W / 2;
-          svg += "<line x1=\"" + a + "\" y1=\"" + y + "\" x2=\"" + (b + (b > a ? -6 : 6)) + "\" y2=\"" + y + "\" marker-end=\"" + mk + "\"/>" +
-            "<text class=\"mlabel\" x=\"" + (rightHalf ? hi - 6 : lo + 6) + "\" y=\"" + (y - 7) + "\" text-anchor=\"" + (rightHalf ? "end" : "start") + "\">" + esc(lab) + "</text>";
+          svg += "<line x1=\"" + m.a + "\" y1=\"" + y + "\" x2=\"" + (m.b + (m.b > m.a ? -6 : 6)) + "\" y2=\"" + y + "\" marker-end=\"" + mk + "\"/>" +
+            "<text class=\"mlabel\" x=\"" + m.x + "\" y=\"" + (y - 7) + "\">" + esc(m.lab) + "</text>";
         }
         svg += "</g>";
       });
-      svg += "<circle class=\"packet\" r=\"8\" cx=\"-50\" cy=\"-50\"/></svg>";
+      svg += "<circle class=\"packet\" r=\"7\" cx=\"-50\" cy=\"-50\"/></svg>";
 
       var cast = "<ul class=\"cast\">" + F.nodes.map(function (nd) {
         return "<li class=\"z-" + esc(nd.zone || "") + "\"><b>" + esc(nd.label) + "</b><span class=\"zone-tag\">" + esc(ZONE[nd.zone] || nd.zone || "") + "</span>" +
@@ -296,7 +348,7 @@
         var who = s.from === s.to ? "<span class=\"chip z-" + esc(fr.zone) + "\">" + esc(fr.label) + "</span> ทำเอง"
           : "<span class=\"chip z-" + esc(fr.zone) + "\">" + esc(fr.label) + "</span> <span class=\"arr\">→</span> <span class=\"chip z-" + esc(to.zone) + "\">" + esc(to.label) + "</span>";
         var pl = s.payload ? "<div class=\"ss-payload\"><div class=\"pl-title\">payload จริงของขั้นนี้: <b>" + esc(s.payload.title || "") + "</b></div><pre><code>" +
-          esc(typeof s.payload.body === "string" ? s.payload.body : JSON.stringify(s.payload.body, null, 2)) + "</code></pre></div>" : "";
+          payloadHtml(s.payload) + "</code></pre></div>" : "";
         return "<li class=\"seq-step\" data-i=\"" + i + "\"><div class=\"ss-head\"><span class=\"ss-num\">" + (i + 1) + "</span>" + who +
           "<span class=\"ss-label\">" + esc(s.label) + "</span></div>" +
           (s.simple ? "<p class=\"ss-simple\">" + esc(s.simple) + "</p>" : "") +
@@ -305,32 +357,56 @@
       }).join("") + "</ol>";
 
       el.innerHTML = "<h3>" + esc(F.title) + "</h3>" + (F.intro ? "<p class=\"meta\">" + esc(F.intro) + "</p>" : "") +
-        "<p class=\"seq-cap\">ตัวละครในขั้นนี้</p>" + cast +
-        "<p class=\"seq-cap\">ใครเรียกใคร (อ่านจากบนลงล่าง)</p><div class=\"seq-svg\">" + svg + "</div>" +
+        "<p class=\"seq-cap\">แผนที่: ข้อมูลวิ่งผ่านโปรแกรมไหนบ้าง (กดเล่นเพื่อดูก้อนข้อมูลวิ่ง)</p>" + g +
         "<div class=\"controls\"><button data-a=\"reset\" aria-label=\"เริ่มใหม่\">⏮ เริ่มใหม่</button>" +
         "<button data-a=\"prev\" aria-label=\"ย้อนหนึ่งขั้น\">◀ ย้อน</button>" +
         "<button data-a=\"play\" aria-label=\"เล่นหรือหยุด\">▶ เล่น</button>" +
-        "<button data-a=\"next\" aria-label=\"ไปหนึ่งขั้น\">ถัดไป ▶</button><span class=\"counter\" aria-live=\"polite\"></span></div>" +
+        "<button data-a=\"next\" aria-label=\"ไปหนึ่งขั้น\">ถัดไป ▶</button><span class=\"counter\"></span></div>" +
+        "<div class=\"step-text\" aria-live=\"polite\"></div>" +
+        "<div class=\"payload-now\"><div class=\"pl-title\"></div><pre><code></code></pre></div>" +
+        "<p class=\"seq-cap\">ตัวละครในขั้นนี้</p>" + cast +
+        "<p class=\"seq-cap\">ใครเรียกใคร (อ่านจากบนลงล่าง)</p><div class=\"seq-svg\">" + svg + "</div>" +
         "<p class=\"seq-cap\">ทุกขั้นย่อย (" + F.steps.length + " ขั้น)</p>" + steps;
 
-      var packet = el.querySelector(".packet"), counter = el.querySelector(".counter"), playBtn = el.querySelector("[data-a=play]");
+      var gPacket = el.querySelector(".gridmap .packet"), sPacket = el.querySelector(".seqmap .packet");
+      var counter = el.querySelector(".counter"), text = el.querySelector(".step-text"), playBtn = el.querySelector("[data-a=play]");
+      var plTitle = el.querySelector(".payload-now .pl-title"), plCode = el.querySelector(".payload-now code"), plPre = el.querySelector(".payload-now pre");
       var idx = -1, timer = null, anim = null;
+      function gpt(id) { var p = pos[id]; return { x: p.x + NW / 2, y: p.y }; }
+      function setP(c, x, y) { c.setAttribute("cx", x); c.setAttribute("cy", y); }
       function render(i, animate) {
+        var prev = idx;
         idx = i;
-        el.querySelectorAll(".msg").forEach(function (g) { g.classList.toggle("on", +g.dataset.i === i); });
-        el.querySelectorAll(".seq-step").forEach(function (li) { li.classList.toggle("on", +li.dataset.i === i); });
+        el.querySelectorAll(".fnode").forEach(function (x) { x.classList.remove("active"); });
+        el.querySelectorAll(".msg").forEach(function (x) { x.classList.toggle("on", +x.dataset.i === i); });
+        el.querySelectorAll(".seq-step").forEach(function (x) { x.classList.toggle("on", +x.dataset.i === i); });
         if (anim) cancelAnimationFrame(anim);
-        if (i < 0) { packet.setAttribute("cx", -50); counter.textContent = "ทุกขั้นแสดงอยู่ด้านล่าง · กดเล่นเพื่อไฮไลต์ทีละขั้น"; return; }
-        counter.textContent = "ขั้นย่อย " + (i + 1) + " / " + F.steps.length + ": " + F.steps[i].label;
-        var s = F.steps[i], y = HEAD + i * ROW + ROW / 2 + 6, a = cx(s.from), b = cx(s.to);
-        packet.setAttribute("cy", y);
-        if (!animate || REDUCED || a === b) { packet.setAttribute("cx", b); return; }
+        if (i < 0) {
+          setP(gPacket, -50, -50); setP(sPacket, -50, -50);
+          counter.textContent = "0 / " + F.steps.length;
+          text.innerHTML = "กด <b>▶ เล่น</b> หรือ <b>ถัดไป ▶</b> เพื่อดูข้อมูลวิ่งทีละขั้น · ทุกขั้นย่อยแสดงอยู่ด้านล่างแล้ว";
+          plTitle.innerHTML = "payload จริงของขั้นนี้: <span class=\"meta\">เลือกขั้นก่อน</span>";
+          plPre.hidden = true;
+          return;
+        }
+        var s = F.steps[i], ga = gpt(s.from), gb = gpt(s.to);
+        var y = HEAD + i * ROW + ROW / 2 + 4, sa = cx(s.from), sb = cx(s.to);
+        el.querySelector(".fnode[data-id=\"" + s.to + "\"]").classList.add("active");
+        counter.textContent = (i + 1) + " / " + F.steps.length;
+        text.innerHTML = "<b>ขั้น " + (i + 1) + ": " + esc(s.label) + "</b><br>" + esc(s.simple || "") +
+          (s.analogy ? "<br><span class=\"an\">เปรียบเทียบ: " + esc(s.analogy) + "</span>" : "");
+        if (s.payload) {
+          plTitle.innerHTML = "payload จริงของขั้นนี้: <b>" + esc(s.payload.title || "") + "</b>";
+          plCode.innerHTML = payloadHtml(s.payload); plPre.hidden = false;
+        } else { plTitle.textContent = "ขั้นนี้ไม่มี payload"; plPre.hidden = true; }
+        if (!animate || REDUCED || prev !== i - 1) { setP(gPacket, gb.x, gb.y); setP(sPacket, sb, y); return; }
         var t0 = null;
-        packet.setAttribute("cx", a);
+        setP(gPacket, ga.x, ga.y); setP(sPacket, sa, y);
         anim = requestAnimationFrame(function f(ts) {
           if (!t0) t0 = ts;
-          var k = Math.min(1, (ts - t0) / 800), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-          packet.setAttribute("cx", a + (b - a) * e);
+          var k = Math.min(1, (ts - t0) / 900), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+          setP(gPacket, ga.x + (gb.x - ga.x) * e, ga.y + (gb.y - ga.y) * e);
+          setP(sPacket, sa + (sb - sa) * e, y);
           if (k < 1) anim = requestAnimationFrame(f);
         });
       }
