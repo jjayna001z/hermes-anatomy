@@ -4,7 +4,7 @@
 - issue #48 · PR #49 · หน้าเว็บ `site/lessons/21-first-boot.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows ทุกขั้นของบทนี้** · output เป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4, 2026-12-08) ยกเว้นที่เขียนว่า "คาดว่า"
+> **ขั้นที่ 12-30 ยืนยันบน Windows แล้ว** (ผลจริงจากเครื่องผู้เรียน 2026-12-08, Compose v2.40.3-desktop.1) · ขั้นที่ 1-11 รอยืนยัน output เป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4)
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก **แปะผลของทุก 📋 รวมในข้อความเดียว** · **ห้ามแปะเนื้อ `hermes-data\.env`** · เปิด Docker Desktop ให้ Engine running ก่อน
 > **ปลอดภัยกับของเดิมในเครื่อง:** สร้าง container `hermes-learn-hermes-1` + network `hermes-learn_default` และเขียนไฟล์ราว 6 MB ลง `hermes-data` (ตั้งใจ) · ไม่แตะ container `hermes` เดิม · ไม่ดาวน์โหลดใหม่ · ไม่เปิด port · ไม่ mount docker socket · จบด้วย `docker compose stop`
 > **บทนี้ไม่มีไฟล์ให้สร้าง:** ใช้ `compose.yaml` v3 + `.env` จากบท 20 ตามเดิม
@@ -48,16 +48,18 @@ docker compose up -d
 | ไฟล์/โฟลเดอร์ใน `D:\hermes-learn\hermes-data` | ใครสร้าง | ใช้ทำอะไร | บท |
 |---|---|---|---|
 | `.env` | stage2 (`.env.example` + key) | ความลับของ Hermes: API key ของ provider (ยังว่าง), `API_SERVER_KEY` · **ห้ามแปะ** | 22 |
-| `config.yaml` | stage2 (`cli-config.yaml.example`) | ค่าตั้งทั้งหมด 2,463 บรรทัด: model, terminal, memory, gateway ... | 22, 30+ |
+| `config.yaml` | stage2 (`cli-config.yaml.example`) แล้ว default plugins เขียนต่อ | ค่าตั้งทั้งหมด ~2,468 บรรทัด: model, terminal, memory, gateway ... + `_default_plugins_installed` (กล่อง 12) | 22, 30+ |
 | `SOUL.md` | stage2 (`docker/SOUL.md`) | บุคลิก/ข้อความระบบของ agent | phase prompt |
 | `skills\` + `.bundled_manifest` | `skills_sync.py` | 44 skill ที่มากับ image จด hash ไว้เพื่อไม่ทับของที่คุณแก้ | phase skills |
 | `sessions\` `memories\` `cron\` `hooks\` `plans\` `workspace\` `home\` `skins\` `pairing\` `platforms\` `backups\` | stage2 (`:350`) | โฟลเดอร์ว่างเตรียมไว้ จะมีของเมื่อใช้ฟีเจอร์นั้น | 23+ |
+| `plugins\` `plugin-data\` `backups\config\config.yaml.good.*` | default plugins (`stage2-hook.sh:678`), `config.py:2157` | plugin ตั้งต้น (`hermes-mobile-app-connector`) ที่ติดตั้งจาก catalog บนอินเทอร์เน็ต · สำเนา config ที่โหลดผ่าน | phase plugins |
+| `models_dev_cache.json` (+ `.etag`) | `agent/models_dev.py` | รายชื่อ provider/model ที่ดาวน์โหลดมา (6.8 MB บนเครื่องผู้เรียน) | 22 |
 | `gateway_state.json` | reconcile แล้ว gateway เขียนทับ | intent (`desired_state`) + สถานะ platform + commit | 21, 70 |
 | `gateway.pid` `gateway.lock` | gateway | บอกว่า gateway ตัวไหนถือโฟลเดอร์นี้ (กันสองตัวชนกัน) · pid หายเมื่อ stop | 21 |
-| `gateway.sock` (หรือ `gateway.sock.path`) | gateway | ช่องควบคุมให้คำสั่ง `hermes` คุยกับ gateway | 21, 72 |
+| `gateway.sock` (หรือ `gateway.sock.path`) | gateway | ช่องควบคุมให้คำสั่ง `hermes` คุยกับ gateway · บน Windows ได้ `gateway.sock` ตรง ๆ (กล่อง 19) | 21, 72 |
 | `state.db` | gateway (SQLite) | sessions, messages, ... (27 ตาราง) ยังไม่มี session | 23 |
 | `kanban.db` `response_store.db` `runs_idempotency.db` | gateway | งาน kanban, ผลของ API server, กันรันซ้ำ | phase 5-7 |
-| `*.db-wal` `*.db-shm` | SQLite โหมด WAL | **ไม่ควรมีบน Windows** (9p) มีใน cloud (ext4) | 21 |
+| `*.db-wal` `*.db-shm` | SQLite โหมด WAL | **ไม่มีบน Windows** (9p, ยืนยันแล้วกล่อง 18) มีใน cloud (ext4) | 21 |
 | `logs\agent.log` `errors.log` `gateway.log` | `hermes_logging.py:427-429` | log ละเอียดของ Hermes ผ่านตัวปิดบังความลับ (agent = ทุกอย่างระดับ INFO ขึ้นไป, errors = WARNING ขึ้นไป, gateway = กลุ่ม logger ของ gateway `:335`) | 24 |
 | `logs\container-boot.log` | `container_boot.py:435` | 1 บรรทัดต่อการบูต | 21 |
 | `logs\gateways\default\current` | `s6-log` | stdout ของ gateway ใต้ s6 | 24 |
@@ -71,7 +73,8 @@ docker compose up -d
 | `Done: ...` ของ skills | `44 new` | `0 new, 44 unchanged` | hash ตรงกับ `.bundled_manifest` |
 | `reconcile: prior_state=` | `running` (จาก CMD) | `running` (จากไฟล์) | มี `gateway_state.json` แล้ว |
 | `container-boot.log` | 1 บรรทัด `prior_exit=unknown` | 2 บรรทัด `prior_exit=clean` | ต่อท้ายทุกบูต |
-**คำเตือนที่จะเห็นแต่ไม่ทำให้บูตล้ม (ผลจริงจาก cloud):** `[stage2] Warning: default plugins not settled; continuing` (stage2 ทำต่อ `stage2-hook.sh:678-680` สาเหตุใน cloud คือ `owed: live catalog` ยังไม่ยืนยันว่าบนเครื่องคุณจะเป็นเหมือนกันไหม)
+**เครื่องที่ต่ออินเทอร์เน็ตได้ vs ไม่ได้ (default plugins):** stage2 ดึง catalog ของ plugin ล่าสุด (`stage2-hook.sh:678`) · cloud ต่อไม่ได้ → `[stage2] Warning: default plugins not settled; continuing` (`owed: live catalog`) และ `config.yaml` เหมือนต้นฉบับทุก byte · **เครื่องผู้เรียนต่อได้** → ติดตั้ง + เปิดใช้ `hermes-mobile-app-connector` แล้วจดใน `config.yaml` (`hermes_cli/default_plugins.py:51`, `:146`) ดูได้ในกล่อง 12
+**คำเตือนที่จะเห็นแต่ไม่ทำให้บูตล้ม:**
   และ `⚠ install out of sync (pnpm: not installed or outdated)` ทุกครั้งที่เรียก `hermes` (`hermes_cli/venv_sync.py:66` ตรวจพบว่า image ไม่มี pnpm, gateway ยังขึ้นครบ ยังไม่ยืนยันว่ากระทบฟีเจอร์ไหน)
 **เวลาใน log:** container ไม่ได้ตั้ง `TZ` เวลาใน log ทุกไฟล์จึงเป็น UTC (บวก 7 ชั่วโมงเป็นเวลาไทย) · `HERMES_TIMEZONE` ที่ตั้งในบท 20 ใช้กับเวลาที่ Hermes บอก agent (`hermes_time.py:87` `_env_timezone()`) ไม่ใช่เวลาใน log
 **.env สองไฟล์ (ทวนบท 20):** `hermes-docker\.env` = ค่าของ compose ไม่ลับ · `hermes-data\.env` = ของ Hermes **มีความลับ** (ตอนนี้มี `API_SERVER_KEY`, บท 22 จะใส่ API key) · กล่อง 14 สอนเช็กว่ามี key โดยไม่พิมพ์ค่าออกมา
@@ -111,7 +114,8 @@ docker compose up -d
 | `gateway.pid` | JSON (pid, kind, argv, hermes_home) | gateway ตัวไหนรันอยู่ | gateway (`gateway/status.py:308`) | `hermes status`, gateway ตัวใหม่ | `/opt/data/gateway.pid` | `hermes-data\gateway.pid` (หายเมื่อ stop) |
 | `container-boot.log` | ข้อความ 1 บรรทัด/บูต | `prior_state`, `action`, `prior_exit` | `container_boot.py:435` | คุณ | `/opt/data/logs/container-boot.log` | `hermes-data\logs\container-boot.log` |
 | `gateway.log` | log `เวลา ระดับ logger: ข้อความ` (UTC) | ลำดับการเริ่มของ gateway | `hermes_logging.py:429` | คุณ (บท 24) | `/opt/data/logs/gateway.log` | `hermes-data\logs\gateway.log` |
-| journal mode | SQLite pragma | WAL (ext4) หรือ DELETE (9p) | `sqlite_support.py:423-431` | SQLite | `/opt/data/*.db` | `hermes-data\*.db` (ไม่มี -wal บน Windows) |
+| `_default_plugins_installed` | list ของชื่อ plugin | plugin ตั้งต้นที่ติดตั้งแล้ว (ไม่ติดตั้งซ้ำแม้ถอดออก) | `default_plugins.py:146` `_record()` | default plugins ตอนบูต/อัปเดต | ท้าย `/opt/data/config.yaml` | ท้าย `hermes-data\config.yaml` |
+| journal mode | SQLite pragma | WAL (ext4) หรือ DELETE (9p, ยืนยันบน Windows) | `sqlite_support.py:423-431` | SQLite | `/opt/data/*.db` | `hermes-data\*.db` (ไม่มี -wal บน Windows) |
 | `gateway.sock` / `gateway.sock.path` | unix socket / ข้อความ path | ช่องควบคุมของ gateway (หรือไฟล์ชี้ไป /tmp) | `gateway/control_socket.py:33-34` | คำสั่ง `hermes` | `/opt/data/gateway.sock` | `hermes-data\gateway.sock*` |
 
 ## 5. ไฟล์ที่ต้องอ่าน (upstream a6d60eda)
@@ -127,7 +131,7 @@ docker compose up -d
 
 ## 6. ขั้นตอนบนเครื่องผู้เรียน
 
-ทุกขั้นยังไม่ได้ทดสอบบน Windows · CMD ธรรมดา หน้าต่างเดียวตลอด · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 2-30 อยู่ที่ `D:\hermes-learn\hermes-docker` · ขั้นที่ 23-25 อยู่ใน container (หลังขั้นที่ 22)
+ขั้นที่ 12-30 ยืนยันบน Windows แล้ว ขั้นที่ 1-11 รอยืนยัน · CMD ธรรมดา หน้าต่างเดียวตลอด · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 2-30 อยู่ที่ `D:\hermes-learn\hermes-docker` · ขั้นที่ 23-25 อยู่ใน container (หลังขั้นที่ 22)
 
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
@@ -280,7 +284,7 @@ docker compose up -d
    hermes-1  | reconcile: profile=default prior_state=running action=started
    ```
    📋 แปะผลนี้
-6. **ถ้า error:** ไม่มีบรรทัด `Setup complete` = stage2 ยังไม่จบหรือล้ม รอ 1 นาทีแล้วรันใหม่ ถ้ายังไม่มีให้แปะ `docker compose logs --tail 40 hermes` · มี `[stage2] Warning: ...` เพิ่มจากตัวอย่าง = แปะกลับมา (บรรทัด `default plugins not settled` ขึ้นใน cloud ด้วย ไม่ทำให้บูตล้ม) · `FINDSTR: Bad command line` = เครื่องหมายคำพูดไม่ครบ copy ด้วยปุ่ม copy
+6. **ถ้า error:** ไม่มีบรรทัด `Setup complete` = stage2 ยังไม่จบหรือล้ม รอ 1 นาทีแล้วรันใหม่ ถ้ายังไม่มีให้แปะ `docker compose logs --tail 40 hermes` · มี `[stage2] Warning: ...` เพิ่มจากตัวอย่าง = แปะกลับมา · บรรทัด `default plugins not settled` ขึ้นใน cloud เพราะ cloud ต่ออินเทอร์เน็ตไปหา catalog ของ plugin ไม่ได้ เครื่องที่ต่อได้ (เช่นเครื่องผู้เรียน) จะไม่มีบรรทัดนี้ และติดตั้ง plugin ตั้งต้นให้ (กล่อง 12) · `FINDSTR: Bad command line` = เครื่องหมายคำพูดไม่ครบ copy ด้วยปุ่ม copy
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → s6-overlay /init (PID 1) → stage2-hook.sh (01-hermes-setup) → hermes-data ↔ /opt/data (bind) → skills_sync.py → container_boot.py (02-reconcile-profiles)
    - ① **CMD (cmd.exe) → docker compose (CLI)** (logs | findstr): compose ขอ log จาก Engine แล้ว `findstr` กรอง
    - ② **s6-overlay /init (PID 1) → stage2-hook.sh (01-hermes-setup)** (Fixing ownership): `/opt/data` ยังไม่ใช่ของ UID 10000 (`stage2-hook.sh:228` `needs_chown`) จึง chown เฉพาะตัวโฟลเดอร์ + โฟลเดอร์ย่อยของ Hermes ไม่ chown ทั้งต้น (กันไฟล์ของคุณเสีย)
@@ -328,7 +332,7 @@ docker compose up -d
    dir /a /b D:\hermes-learn\hermes-data
    ```
 4. **อธิบาย:** คำสั่งเดียวกับกล่อง 3 · ตอนนี้มีราว 50 รายการ · ตารางในหัวข้อ 4 บอกว่าแต่ละไฟล์ใครสร้างและใช้ทำอะไร · ชื่อที่ขึ้นต้นด้วยจุด (`.env`, `.local`) ไม่ใช่ไฟล์ซ่อนบน Windows แต่ใส่ `/a` ไว้กันพลาด · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (`ls -A`) · **บน Windows คาดว่าต่างตรงนี้:** ไม่มีไฟล์ `-wal` / `-shm` (กล่อง 18) และอาจเห็น `gateway.sock.path` แทน `gateway.sock` (กล่อง 19) · 📋 แปะรายชื่อทั้งหมด
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน (รายชื่อจาก `ls -la` กล่อง 23 ตอน 06:49 UTC) · ต่างจาก cloud: **ไม่มีไฟล์ `-wal` / `-shm`** (9p, กล่อง 18), มี `plugins\` ที่ติดตั้ง plugin ตั้งต้นแล้ว + `plugin-data\` และ `models_dev_cache.json` (6.8 MB รายชื่อ model ที่ดาวน์โหลดมา, `agent/models_dev.py`) เพราะเครื่องต่ออินเทอร์เน็ตได้ · 📋 แปะรายชื่อทั้งหมด
    ```text
    .env
    .local
@@ -340,7 +344,6 @@ docker compose up -d
    channel_directory.json
    config.yaml
    cron
-   gateway
    gateway-starts.log
    gateway.lock
    gateway.pid
@@ -352,32 +355,27 @@ docker compose up -d
    installs
    kanban
    kanban.db
-   kanban.db-shm
-   kanban.db-wal
    kanban.db.dispatch.lock
    kanban.db.init.lock
    logs
    memories
+   models_dev_cache.etag
+   models_dev_cache.json
    pairing
    pending_messages
    plans
    platforms
+   plugin-data
    plugin-update-checks
    plugins
    response_store.db
-   response_store.db-shm
-   response_store.db-wal
    runs_idempotency.db
-   runs_idempotency.db-shm
-   runs_idempotency.db-wal
    runtime
    sessions
    skills
    skins
    state
    state.db
-   state.db-shm
-   state.db-wal
    state.db.fts_rebuild.lock
    state.db.quarantine.lock
    workspace
@@ -423,40 +421,79 @@ docker compose up -d
    - ① **stage2-hook.sh (01-hermes-setup) → hermes-data ↔ /opt/data (bind)** (seed_one SOUL.md): คัดลอกเฉพาะเมื่อยังไม่มีไฟล์ (`[ ! -f ]`) แก้แล้วบูตใหม่ ของคุณไม่ถูกทับ
    - ② **CMD (cmd.exe) → Windows (dir / type / findstr)** (type): อ่านไฟล์ผ่าน NTFS
 
-#### ขั้นที่ 12: พิสูจน์ว่า config.yaml คือสำเนาของตัวอย่างใน image
+#### ขั้นที่ 12: เทียบ config.yaml กับตัวอย่างใน image
 
-1. **ทำไปเพื่ออะไร:** ยืนยันด้วยตาว่า stage2 คัดลอก `cli-config.yaml.example` มาเป็น `config.yaml` ทั้งไฟล์ ยังไม่มีใครแก้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+1. **ทำไปเพื่ออะไร:** ดูว่า stage2 คัดลอก `cli-config.yaml.example` มาเป็น `config.yaml` แล้ว**มีอะไรมาแก้ต่อ**ตอนบูต
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
-   docker compose exec hermes cmp /opt/data/config.yaml /opt/hermes/cli-config.yaml.example && echo SAME
+   docker compose exec hermes diff /opt/hermes/cli-config.yaml.example /opt/data/config.yaml
    ```
-4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ที่รันอยู่ (บท 15) · `cmp` = เทียบสองไฟล์ทีละ byte เหมือนกันจะเงียบและจบด้วยรหัส 0 · ซ้าย = ไฟล์ใน hermes-data, ขวา = ต้นฉบับใน image (`/opt/hermes` อ่านอย่างเดียว) · `&& echo SAME` = **ใช้ `&&` ที่นี่โดยตั้งใจ**: CMD จะรัน `echo SAME` ก็ต่อเมื่อคำสั่งซ้ายสำเร็จ (รหัส 0) จึงเห็นคำว่า SAME เฉพาะตอนไฟล์ตรงกัน · ไม่เทียบด้วย `fc` บน Windows เพราะ Git บน Windows อาจแปลงบรรทัดใน submodule เป็น CRLF (บท 04) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ที่รันอยู่ (บท 15) · `diff A B` (GNU diff 3.10 ใน image) = พิมพ์ทุกจุดที่ต่าง: `<` = บรรทัดจากไฟล์ A (ต้นฉบับใน image `/opt/hermes` อ่านอย่างเดียว), `>` = บรรทัดจากไฟล์ B (ใน hermes-data), `77a78,80` = หลังบรรทัด 77 ของ A **เพิ่ม** (a = add) บรรทัด 78-80 ของ B, `82c85` = บรรทัด 82 **เปลี่ยน** (c = change) เป็น 85 · ไม่เทียบด้วย `fc` บน Windows เพราะ Git บน Windows อาจแปลงบรรทัดใน submodule เป็น CRLF (บท 04) · **สิ่งที่เห็น:** stage2 seed ไฟล์ (`stage2-hook.sh:426`) แล้วขั้น default plugins (`:678`) ดึงรายชื่อ plugin ล่าสุดจากอินเทอร์เน็ต ติดตั้ง `hermes-mobile-app-connector` และเปิดใช้ใต้ `plugins:` จากนั้นจดชื่อไว้ท้ายไฟล์ที่ `_default_plugins_installed` (`hermes_cli/default_plugins.py:51`, `_record()` `:146`) เพื่อไม่ติดตั้งซ้ำแม้คุณถอดออกภายหลัง · การเขียน YAML ใหม่ตัดช่องว่างท้ายบรรทัดและเขียน `null` เป็นค่าว่าง (ความหมายเท่าเดิม) · ทุกครั้งที่ไฟล์เปลี่ยนแล้วโหลดผ่าน Hermes เก็บสำเนา `backups\config\config.yaml.good.<เวลา>` (`hermes_cli/config.py:2157`) · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน (ต่ออินเทอร์เน็ตได้) · ใน cloud ที่ต่อ catalog ไม่ได้ ไม่มีอะไรต่างเลย (`diff` เงียบ) · ดูสำเนาได้ด้วย `dir /b D:\hermes-learn\hermes-data\backups\config` (เครื่องผู้เรียนมี 3 ไฟล์ `config.yaml.good.20261208-0642xx`)
    ```text
-   SAME
+   77a78,80
+   >   enabled:
+   >     - hermes-mobile-app-connector
+   >   disabled: []
+   82c85
+   <   
+   ---
+   > 
+   114c117
+   <   
+   ---
+   > 
+   722c725
+   <   
+   ---
+   > 
+   798c801
+   <   codex_responses_compact_threshold: null
+   ---
+   >   codex_responses_compact_threshold:
+   1043c1046
+   <   
+   ---
+   > 
+   1050c1053
+   <   
+   ---
+   > 
+   1072c1075
+   < max_concurrent_sessions: null
+   ---
+   > max_concurrent_sessions:
+   1382c1385
+   <   
+   ---
+   > 
+   2463a2467,2468
+   > _default_plugins_installed:
+   >   - hermes-mobile-app-connector
    ```
-6. **ถ้า error:** `/opt/data/config.yaml /opt/hermes/cli-config.yaml.example differ: byte N` = ไฟล์ถูกแก้แล้ว (เคยบูตมาก่อน?) แปะกลับมา · `service "hermes" is not running` = container หยุดอยู่ (กล่อง 6)
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → sh ใน container (root) → hermes-data ↔ /opt/data (bind)
-   - ① **CMD (cmd.exe) → docker compose (CLI)** (exec cmp): exec เข้า container ที่รันอยู่ (ไม่ได้สร้างใหม่แบบ run)
-   - ② **Docker Engine (WSL2) → sh ใน container (root)** (รัน cmp ใน container): ต้นฉบับอยู่ใน layer ของ image (บท 17)
-   - ③ **sh ใน container (root) → hermes-data ↔ /opt/data (bind)** (seed_one config.yaml): `stage2-hook.sh:426` คัดลอกครั้งเดียวตอนยังไม่มีไฟล์
+6. **ถ้า error:** ไม่มี output เลย = ไฟล์เหมือนต้นฉบับทุก byte (ต่อ catalog ไม่ได้ เหมือน cloud) ไม่ใช่ error · เห็นบรรทัดอื่นนอกจากตัวอย่าง = แปะกลับมา (อาจเผลอแก้ไฟล์ใน VS Code) · `service "hermes" is not running` = container หยุดอยู่ (กล่อง 6)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → stage2-hook.sh (01-hermes-setup) → hermes-data ↔ /opt/data (bind) → Docker Engine (WSL2)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (exec diff): exec เข้า container ที่รันอยู่
+   - ② **stage2-hook.sh (01-hermes-setup) → hermes-data ↔ /opt/data (bind)** (seed_one config.yaml): `stage2-hook.sh:426` คัดลอกครั้งเดียวตอนยังไม่มีไฟล์ ตอนนี้ยังเหมือนต้นฉบับ
+   - ③ **stage2-hook.sh (01-hermes-setup) → hermes-data ↔ /opt/data (bind)** (default plugins เขียน config): Hermes ไม่ได้แค่คัดลอกไฟล์ตั้งค่า แต่ยังเขียนต่อเองตอนบูตเพื่อจำว่าติดตั้ง plugin ตั้งต้นไปแล้ว ไฟล์ config จึงเป็นของที่ทั้งคุณและ Hermes เขียน · *เปรียบเทียบ:* เหมือนใบตั้งค่าที่ร้านแจกให้ แล้วพนักงานเขียนโน้ตเพิ่มท้ายใบว่า 'ติดตั้งเครื่องรับบัตรให้แล้ว' จะได้ไม่ติดซ้ำ
+   - ④ **Docker Engine (WSL2) → CMD (cmd.exe)** (diff พิมพ์จุดที่ต่าง):  = hermes-data
 
 #### ขั้นที่ 13: ดูหัวข้อหลักใน config.yaml
 
 1. **ทำไปเพื่ออะไร:** ไฟล์ยาว 2,463 บรรทัด ดูแค่หัวข้อชั้นบนสุดที่จะใช้บ่อยก่อน (model, terminal, memory)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /n /b /l /i "_config_version: model: terminal: memory:" D:\hermes-learn\hermes-data\config.yaml
    ```
 4. **อธิบาย:** `findstr` ไม่มี `/c:` และคั่นคำด้วยช่องว่าง = หา**คำใดคำหนึ่ง**ในสี่คำ · `/n` = ใส่เลขบรรทัด · `/b` = ต้องอยู่ต้นบรรทัด (หัวข้อชั้นบนสุดใน YAML ไม่เยื้อง) · `/l` = ค้นแบบตรงตัว · `/i` = ไม่สนตัวพิมพ์เล็กใหญ่ (ใส่กันบั๊กของ findstr ที่หาหลายคำแบบตรงตัวแล้วบางคำหลุด) · ค้นไฟล์เดียวจึงไม่มีชื่อไฟล์นำหน้า มีแค่ `เลขบรรทัด:` · `_config_version: 56` = เวอร์ชันโครง config ที่ stage2 ใช้ migrate ตอนอัปเดต image (`stage2-hook.sh` ส่วน docker_config_migrate) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (ใน cloud ใช้ grep -n ได้บรรทัดเดียวกัน) · เปิดบรรทัด 81 ใน VS Code (Ctrl+G) จะเห็น `default: "anthropic/claude-opus-4.6"` = model ตั้งต้น (ยังไม่มี API key จึงยังใช้ไม่ได้ บท 22)
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน · บน cloud (ยังไม่มี plugin) ได้ 10 / 78 / 437 / 1040 เพราะเครื่องผู้เรียนมี 3 บรรทัด `plugins.enabled` แทรกก่อน `model:` (กล่อง 12) · เปิดบรรทัด 84 ใน VS Code (Ctrl+G) จะเห็น `default: "anthropic/claude-opus-4.6"` = model ตั้งต้น (ยังไม่มี API key จึงยังใช้ไม่ได้ บท 22)
    ```text
    10:_config_version: 56
-   78:model:
-   437:terminal:
-   1040:memory:
+   81:model:
+   440:terminal:
+   1043:memory:
    ```
 6. **ถ้า error:** ได้มากกว่า 4 บรรทัด = แปะกลับมา (ไฟล์อาจถูกแก้) · ไม่มี output = path ผิด หรือไฟล์ยังไม่ถูกสร้าง
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data ↔ /opt/data (bind)
@@ -466,13 +503,13 @@ docker compose up -d
 #### ขั้นที่ 14: เช็กว่ามี API_SERVER_KEY โดยไม่พิมพ์ค่าออกมา 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า stage2 สร้าง key แล้ว โดยไม่ทำให้ความลับโผล่บนจอหรือในแชต
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /b /c:"API_SERVER_KEY=" D:\hermes-learn\hermes-data\.env > nul && echo has API_SERVER_KEY
    ```
 4. **อธิบาย:** `findstr /b /c:"API_SERVER_KEY="` = หาบรรทัดที่ขึ้นต้นด้วย `API_SERVER_KEY=` · `> nul` = ทิ้ง output ลงถังขยะของ Windows **ค่า key จึงไม่ขึ้นจอ** · `&& echo ...` = พิมพ์ข้อความเฉพาะตอนหาเจอ (findstr เจอ = รหัส 0) · ไฟล์นี้คือ `.env` ของ **Hermes** (คนละไฟล์กับ `hermes-docker\.env` ของ compose) ยาว 543 บรรทัด ส่วนใหญ่เป็นคอมเมนต์จาก `.env.example` บท 22 จะใส่ API key ของ provider ที่นี่ · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ถ้าไม่มี key จะไม่มี output เลย · 📋 แปะผล (ปลอดภัย ไม่มีค่า key)
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน · ถ้าไม่มี key จะไม่มี output เลย · 📋 แปะผล (ปลอดภัย ไม่มีค่า key)
    ```text
    has API_SERVER_KEY
    ```
@@ -485,15 +522,15 @@ docker compose up -d
 #### ขั้นที่ 15: อ่าน gateway_state.json 📋
 
 1. **ทำไปเพื่ออะไร:** ไฟล์สถานะที่ gateway เขียนเรื่อย ๆ: อยากให้รันไหม, รันอยู่ไหม, platform ไหนต่ออยู่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    type D:\hermes-learn\hermes-data\gateway_state.json
    ```
 4. **อธิบาย:** JSON บรรทัดเดียว · `desired_state` = ความตั้งใจ (running/stopped) ที่ reconcile อ่านตอนบูตครั้งหน้า · `migrated_from: legacy-container-cmd` = ไฟล์นี้ถูกสร้างครั้งแรกโดย `_maybe_migrate_legacy_gateway_run_state()` (`container_boot.py:175`) เพราะ CMD ของเราคือ `gateway run` · `api_server` ฟัง `127.0.0.1:8642` = ใน container เท่านั้น (บท 14, ไม่มี ports) · `code_sha` = commit ที่ปักหมุด · gateway เขียนทับไฟล์นี้ (`gateway/status.py:40`) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (ตัด `...`) · เปิดใน VS Code แล้วกด Shift+Alt+F จัดรูป JSON ให้อ่านง่าย (อย่าบันทึก) · 📋 แปะเฉพาะ `"gateway_state":...` ถึง `"migrated_from":...`
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน (ตัด `...`) · เปิดใน VS Code แล้วกด Shift+Alt+F จัดรูป JSON ให้อ่านง่าย (อย่าบันทึก) · 📋 แปะเฉพาะ `"gateway_state":...` ถึง `"migrated_from":...`
    ```text
-   {"gateway_state":"running","desired_state":"running","timestamp":1796710995,"migrated_from":"legacy-container-cmd","updated_at":"2026-12-08T06:23:54.309651+00:00","platforms":{"api_server":{"state":"connected", ... "listener_base":"http://127.0.0.1:8642", ...}},"kind":"hermes-gateway","pid":160,"argv":["hermes","gateway","run","--replace"], ... "code_sha":"a6d60eda2aa6d0bf59189a79647ca8e35600a141","code_version":"0.23.6","multiplex_standalone_reason":"only one profile exists (nothing to multiplex)", ...}
+   {"gateway_state":"running","desired_state":"running","timestamp":1796712154,"migrated_from":"legacy-container-cmd","updated_at":"2026-12-08T06:47:19.379829+00:00","platforms":{"api_server":{"state":"connected", ... "listener_base":"http://127.0.0.1:8642", ...}},"kind":"hermes-gateway","pid":201,"argv":["hermes","gateway","run","--replace"], ... "code_sha":"a6d60eda2aa6d0bf59189a79647ca8e35600a141","code_version":"0.23.6","multiplex_standalone_reason":"only one profile exists (nothing to multiplex)", ...}
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** ไม่มีไฟล์ = reconcile ไม่ได้ seed และ gateway ยังไม่ขึ้น แปะ `docker compose logs --tail 40 hermes` · `"state":"fatal"` ที่ api_server = แปะ `logs\errors.log` กลับมา
@@ -505,15 +542,15 @@ docker compose up -d
 #### ขั้นที่ 16: อ่าน container-boot.log 📋
 
 1. **ทำไปเพื่ออะไร:** log หนึ่งบรรทัดต่อการบูตหนึ่งครั้ง: ใช้นับว่า container บูตมากี่ครั้งและแต่ละครั้งตัดสินใจอะไร
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    type D:\hermes-learn\hermes-data\logs\container-boot.log
    ```
 4. **อธิบาย:** เขียนโดย `container_boot.py:435` · `prior_state=running` = intent ที่อ่านได้ · `action=started` = สั่ง s6 เริ่ม gateway-default · `prior_exit=unknown` = ครั้งแรกยังไม่มีประวัติการปิด (กล่อง 28 จะเห็น `clean`) · เวลาเป็น UTC (`+0000`) บวก 7 ชั่วโมงเป็นเวลาไทย · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ตอนนี้ต้องมี 1 บรรทัด · 📋 แปะผล
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน · ตอนนี้ต้องมี 1 บรรทัด · 📋 แปะผล
    ```text
-   2026-12-08T06:23:15+0000 profile=default prior_state=running action=started prior_exit=unknown folded_into_root=False
+   2026-12-08T06:42:34+0000 profile=default prior_state=running action=started prior_exit=unknown folded_into_root=False
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** `The system cannot find the path specified.` = ยังไม่มีโฟลเดอร์ logs (บูตยังไม่เสร็จ)
@@ -524,24 +561,24 @@ docker compose up -d
 #### ขั้นที่ 17: อ่าน logs\gateway.log 📋
 
 1. **ทำไปเพื่ออะไร:** log ของ gateway ตัวจริง (ละเอียดกว่า `docker compose logs`) เห็นลำดับการเริ่มของ gateway
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    type D:\hermes-learn\hermes-data\logs\gateway.log
    ```
 4. **อธิบาย:** Hermes มี log 3 ไฟล์ตั้งต้น (`hermes_logging.py:427-429`): `agent.log` (ทุกอย่างตั้งแต่ระดับที่ตั้งไว้ ค่าเริ่มต้น INFO), `errors.log` (เฉพาะ WARNING ขึ้นไป), `gateway.log` (เฉพาะ logger กลุ่ม gateway: `gateway`, `hermes_plugins`, `plugins.platforms` ... `hermes_logging.py:335` และเฉพาะตอนรันเป็น gateway) · ทุกไฟล์ผ่าน `RedactingFormatter` ปิดบังความลับก่อนเขียน (บรรทัด `Secret redaction: ENABLED`) · เวลาใน log เป็นเวลาของ container ซึ่งเป็น UTC (`HERMES_TIMEZONE` ใช้กับเวลาที่ Hermes บอก agent ไม่ใช่เวลาใน log) · ลงลึกบท 24 · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (ตัดบางบรรทัด) · บรรทัดที่ควรเห็น: `control socket listening`, `API server listening on http://127.0.0.1:8642`, `Gateway running with 1 platform(s)` · 📋 แปะ 5 บรรทัดแรก
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน (ตัดบางบรรทัด) · `Γ£ô` คือเครื่องหมาย ✓ ที่ CMD แสดงผิดเพราะ codepage ของ CMD ไม่ใช่ UTF-8 (ไฟล์ไม่เสีย เปิดใน VS Code จะเห็น ✓) · บรรทัดที่ควรเห็น: `control socket listening at /opt/data/gateway.sock`, `API server listening on http://127.0.0.1:8642`, `Gateway running with 1 platform(s)` · 📋 แปะ 5 บรรทัดแรก
    ```text
-   2026-12-08 06:23:23,180 INFO gateway.control_socket: Gateway control socket listening at /opt/data/gateway.sock
-   2026-12-08 06:23:23,779 INFO gateway.run: Starting Hermes Gateway...
-   2026-12-08 06:23:23,784 INFO gateway.run: Session storage: /opt/data/sessions
-   2026-12-08 06:23:23,793 INFO gateway.run: Secret redaction: ENABLED (tool output, logs, and chat responses are scrubbed before delivery)
-   2026-12-08 06:23:24,306 INFO gateway.platforms.api_server: [Api_Server] API server listening on http://127.0.0.1:8642 (model: hermes-agent)
-   2026-12-08 06:23:24,373 INFO gateway.run: ✓ api_server connected
-   2026-12-08 06:23:24,615 INFO gateway.run: Gateway running with 1 platform(s)
-   2026-12-08 06:23:25,146 INFO gateway.run: Model context warmed: anthropic/claude-opus-4.6 -> 1000000 tokens (detected)
-   2026-12-08 06:23:27,910 INFO gateway.run: Cron scheduler will tick 1 profile(s): ['default']
-   2026-12-08 06:23:27,935 INFO gateway.run: Gateway housekeeping started (interval=60s)
+   2026-12-08 06:42:49,099 INFO gateway.control_socket: Gateway control socket listening at /opt/data/gateway.sock
+   2026-12-08 06:42:49,936 INFO gateway.run: Starting Hermes Gateway...
+   2026-12-08 06:42:49,958 INFO gateway.run: Session storage: /opt/data/sessions
+   2026-12-08 06:42:49,969 INFO gateway.run: Secret redaction: ENABLED (tool output, logs, and chat responses are scrubbed before delivery)
+   2026-12-08 06:42:50,633 INFO gateway.platforms.api_server: [Api_Server] API server listening on http://127.0.0.1:8642 (model: hermes-agent)
+   2026-12-08 06:42:50,704 INFO gateway.run: Γ£ô api_server connected
+   2026-12-08 06:42:51,094 INFO gateway.run: Gateway running with 1 platform(s)
+   2026-12-08 06:42:52,851 INFO gateway.run: Model context warmed: anthropic/claude-opus-4.6 -> 1000000 tokens (detected)
+   2026-12-08 06:42:55,709 INFO gateway.run: Cron scheduler will tick 1 profile(s): ['default']
+   2026-12-08 06:42:55,729 INFO gateway.run: Gateway housekeeping started (interval=60s)
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** มีคำว่า `ERROR` หรือ `Traceback` = แปะ 20 บรรทัดรอบ ๆ กลับมา · เห็น WARNING `Control socket cannot be used in /opt/data ... private temp directory` ก่อนบรรทัด `listening at` = ทางสำรองของ Docker Desktop ไม่ใช่ error ดูกล่อง 19
@@ -552,15 +589,14 @@ docker compose up -d
 #### ขั้นที่ 18: ดูไฟล์ฐานข้อมูล (WAL หรือไม่) 📋
 
 1. **ทำไปเพื่ออะไร:** พิสูจน์สิ่งที่บท 20 อ่านจากโค้ด: บน bind mount แบบ 9p ของ Windows Hermes ไม่เปิด WAL จึงไม่ควรมีไฟล์ `-wal` / `-shm`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    dir /b D:\hermes-learn\hermes-data\*.db*
    ```
 4. **อธิบาย:** `*.db*` = wildcard ชื่ออะไรก็ได้ที่มี `.db` ตามด้วยอะไรก็ได้ · SQLite โหมด WAL จะมีไฟล์คู่ `ชื่อ.db-wal` และ `ชื่อ.db-shm` · Hermes อ่าน `/proc/self/mountinfo` เห็น `9p` (บท 20 กล่อง 18) ซึ่งอยู่ใน `_CROSS_VM_FSTYPES` (`sqlite_support.py:212`) จึงตั้ง journal เป็น DELETE แทน (`:423-431`) · ใน cloud ระบบไฟล์เป็น ext4 จึงยังใช้ WAL · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** **ยังไม่ได้ทดสอบบน Windows: ผลข้างล่างเป็นสิ่งที่คาดจากโค้ด + ผลจริงจาก cloud ที่มี -wal ให้เทียบ** · 📋 แปะผล (ข้อนี้สำคัญ)
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน: **ไม่มี `-wal` / `-shm` ตรงตามโค้ด** · cloud (ext4) มี WAL ให้เทียบด้านล่าง · 📋 แปะผล
    ```text
-   (คาดว่า บน Windows: ไม่มีไฟล์ -wal / -shm เพราะ 9p อยู่ใน _CROSS_VM_FSTYPES)
    kanban.db
    kanban.db.dispatch.lock
    kanban.db.init.lock
@@ -598,13 +634,13 @@ docker compose up -d
 #### ขั้นที่ 19: ดู control socket ของ gateway 📋
 
 1. **ทำไปเพื่ออะไร:** gateway เปิดช่องควบคุม (unix socket) ไว้ให้คำสั่ง `hermes` คุยด้วย บน Docker Desktop อาจสร้างใน hermes-data ไม่ได้ จึงมีทางสำรอง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    dir /b D:\hermes-learn\hermes-data\gateway.sock*
    ```
-4. **อธิบาย:** unix socket = ไฟล์พิเศษที่โปรแกรมใช้คุยกันในเครื่องเดียวกัน · Hermes พยายามสร้างที่ `/opt/data/gateway.sock` ก่อน ถ้าระบบไฟล์ไม่ยอม (คอมเมนต์ในโค้ดบอกว่า bind mount ของ Docker Desktop ปฏิเสธได้ `gateway/control_socket.py:41-46`) `_start_posix` จับ error นั้น (`:262-276`) เขียน WARNING `Control socket cannot be used in /opt/data ...; listening in a private temp directory` แล้วไปสร้างในโฟลเดอร์ชั่วคราวส่วนตัว (`$XDG_RUNTIME_DIR` ก่อน ไม่มีค่อย `/tmp` ตาม `_fallback_socket_path()` `:74`) และเขียนไฟล์ชี้ทาง `gateway.sock.path` (`:33-34`) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** **ยังไม่ได้ทดสอบบน Windows** · cloud (ext4) ได้ `gateway.sock` · บน Windows อาจได้ `gateway.sock`, `gateway.sock.path` หรือทั้งสอง · 📋 แปะผล
+4. **อธิบาย:** unix socket = ไฟล์พิเศษที่โปรแกรมใช้คุยกันในเครื่องเดียวกัน · Hermes พยายามสร้างที่ `/opt/data/gateway.sock` ก่อน ถ้าระบบไฟล์ไม่ยอม (คอมเมนต์ในโค้ดบอกว่า bind mount ของ Docker Desktop ปฏิเสธได้ `gateway/control_socket.py:41-46`) `_start_posix` จับ error นั้น (`:262-276`) เขียน WARNING `Control socket cannot be used in /opt/data ...; listening in a private temp directory` แล้วไปสร้างในโฟลเดอร์ชั่วคราวส่วนตัว (`$XDG_RUNTIME_DIR` ก่อน ไม่มีค่อย `/tmp` ตาม `_fallback_socket_path()` `:74`) และเขียนไฟล์ชี้ทาง `gateway.sock.path` (`:33-34`) · เปลี่ยนอะไร: ไม่เปลี่ยน · **ผลจริงบน Windows:** bind 9p ของ Docker Desktop (Compose v2.40.3-desktop.1) ยอมให้สร้าง socket ตรง ๆ จึงได้ `gateway.sock` เหมือน cloud ไม่ต้องใช้ทางสำรอง (log บรรทัดแรกของกล่อง 17 ยืนยัน)
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน = `gateway.sock` (ทางปกติ) · `ls -la` ในกล่อง 23 เห็นเป็น `srw-------` (s = socket) · 📋 แปะผล
    ```text
    gateway.sock
    ```
@@ -617,27 +653,27 @@ docker compose up -d
 #### ขั้นที่ 20: ดูต้นไม้ process ใน container 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นของจริงว่า gateway รันเป็น user hermes ใต้ s6 และ main program เป็น `sleep infinity` (คำถามค้างบท 18)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes ps -eo pid,user,args --forest
    ```
 4. **อธิบาย:** `ps -eo pid,user,args` = ทุก process แสดงเลข, เจ้าของ, คำสั่ง · `--forest` = วาดต้นไม้ใครเป็นลูกใคร (`\_`) · ตัวสำคัญ: PID 1 = `s6-svscan` · `rc.init ... main-wrapper.sh gateway run` → `sleep infinity` (main program) · `s6-supervise gateway-default` → python ของ gateway เป็น user `hermes` · `s6-log` เขียน `logs\gateways\default\current` · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (ตัดบางแถว เลข PID ต่างได้) · 📋 แปะแถวที่มี `gateway-default`, `sleep infinity` และ `python`
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน (ตัดบางแถว เลข PID ต่างได้) · 📋 แปะแถวที่มี `gateway-default`, `sleep infinity` และ `python`
    ```text
        PID USER     COMMAND
          1 root     /package/admin/s6/command/s6-svscan -d4 -- /run/service
-        16 root     /bin/sh -e /run/s6/basedir/scripts/rc.init top /opt/hermes/docker/main-wrapper.sh gateway run
-       190 hermes    \_ sleep infinity
-        27 root     s6-supervise main-hermes
-       150 root      \_ sleep infinity
-        29 root     s6-supervise profile-gateways
-       148 hermes    \_ s6-svscan /run/hermes-service
-       158 hermes        \_ s6-supervise gateway-default
-       160 hermes        |   \_ /opt/hermes/.venv/bin/python -P -c import os, site, sys; sys.argv[0]='hermes'; ...
-       159 hermes        \_ s6-supervise gateway-default/log
-       161 hermes            \_ s6-log 1 n10 s1000000 T /opt/data/logs/gateways/default
+        17 root     /bin/sh -e /run/s6/basedir/scripts/rc.init top /opt/hermes/docker/main-wrapper.sh gateway run
+       216 hermes    \_ sleep infinity
+        28 root     s6-supervise profile-gateways
+       179 hermes    \_ s6-svscan /run/hermes-service
+       197 hermes        \_ s6-supervise gateway-default
+       201 hermes        |   \_ /opt/hermes/.venv/bin/python -P -c import os, site, sys; sys.argv[0]='hermes'; ...
+       199 hermes        \_ s6-supervise gateway-default/log
+       202 hermes            \_ s6-log 1 n10 s1000000 T /opt/data/logs/gateways/default
         30 root     s6-supervise dashboard
+        31 root     s6-supervise main-hermes
+       183 root      \_ sleep infinity
    (ตัดแถวของ s6 ที่เหลือออก)
    ```
    📋 แปะผลนี้
@@ -650,13 +686,13 @@ docker compose up -d
 #### ขั้นที่ 21: ถาม Hermes ว่าสถานะเป็นยังไง 📋
 
 1. **ทำไปเพื่ออะไร:** คำสั่งแรกที่คุยกับ Hermes จริง: สรุปสถานะ และเห็นว่ายังไม่มี provider (ต้องใส่ API key บท 22)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes status
    ```
 4. **อธิบาย:** `exec hermes` ตัวแรก = ชื่อ service · `hermes status` = คำสั่งของ Hermes · `hermes` ใน PATH คือ shim ที่ลดสิทธิ์เป็น user hermes ให้เอง (บท 15) · `Providers: none connected` = ยังไม่มี API key · `Gateway: ✓ running` อ่านจาก `gateway.pid` / `gateway_state.json` · บรรทัด `⚠ install out of sync (pnpm ...)` มาจาก `hermes_cli/venv_sync.py:66` ตรวจพบว่า image ไม่มี pnpm ไม่กระทบ gateway (ยังไม่ยืนยันว่ากระทบฟีเจอร์ไหน) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · 📋 แปะผล
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน (เหมือน cloud ทุกบรรทัด) · 📋 แปะผล
    ```text
    ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
    
@@ -681,13 +717,13 @@ docker compose up -d
 #### ขั้นที่ 22: เข้า shell ใน container
 
 1. **ทำไปเพื่ออะไร:** ดูไฟล์ในมุมของ Linux ใน container (เจ้าของ, สิทธิ์) ซึ่ง Windows มองไม่เห็น
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes sh
    ```
 4. **อธิบาย:** `sh` = shell ของ Linux · เข้าเป็น root (บท 15) · prompt เปลี่ยนเป็น `#` = **ตอนนี้พิมพ์คำสั่ง Linux ไม่ใช่ CMD** (`ls` แทน `dir`, `/` แทน `\`) · **ออกด้วย `exit`** (กล่อง 25) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** prompt เปลี่ยนเป็นแบบนี้ · กล่อง 23-24 ใช้ path เต็ม จึงไม่ต้องสนว่าตอนนี้อยู่โฟลเดอร์ไหนใน container
+5. **ผลที่ควรเห็น:** prompt เปลี่ยนเป็น `#` (ผลจริงจากเครื่องผู้เรียน) · กล่อง 23-24 ใช้ path เต็ม จึงไม่ต้องสนว่าตอนนี้อยู่โฟลเดอร์ไหนใน container
    ```text
    # 
    ```
@@ -699,26 +735,26 @@ docker compose up -d
 #### ขั้นที่ 23: [Container] เข้า /opt/data แล้วดูเจ้าของไฟล์ 📋
 
 1. **ทำไปเพื่ออะไร:** เทียบมุมมอง Linux กับ `dir` ของ Windows: ไฟล์เดียวกัน แต่ Linux มีเจ้าของและสิทธิ์
-2. **เปิดที่ไหน:** [Container] อยู่ที่: `ใน container (หลัง docker compose exec hermes sh)` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [Container] อยู่ที่: `ใน container (หลัง docker compose exec hermes sh)` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```sh
    ls -la /opt/data
    ```
 4. **อธิบาย:** `ls` = รายการไฟล์ของ Linux · `-l` = แบบยาว (สิทธิ์, เจ้าของ, ขนาด, เวลา) · `-a` = รวมไฟล์ขึ้นต้นด้วยจุด · `/opt/data` = path ฝั่ง container ของ `D:\hermes-learn\hermes-data` · คอลัมน์แรก เช่น `-rw-------` = เจ้าของอ่าน/เขียนได้คนเดียว · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (ext4, 11 บรรทัดแรก) · **บน Windows ยังไม่ได้ทดสอบ:** bind แบบ 9p มี option `metadata` (บท 20) อาจเก็บเจ้าของ `hermes` ได้เหมือนกัน หรืออาจเป็น `root` + `rwxrwxrwx` ทั้งหมด · 📋 แปะ 11 บรรทัดแรก
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน (11 บรรทัดแรก) · **bind 9p ของ Docker Desktop เก็บเจ้าของ/สิทธิ์แบบ Linux ได้** (option `metadata` ที่เห็นในบท 20) จึงเห็น `hermes hermes` และ `-rw-------` เหมือน cloud · ต่างแค่ตัวโฟลเดอร์ `.` เป็น `drwxrwxrwx` (สร้างจากฝั่ง Windows ในบท 02) · 📋 แปะ 11 บรรทัดแรก
    ```text
-   total 1040
-   drwxr-xr-x 27 hermes hermes   4096 Dec  8 06:26 .
-   drwxr-xr-x  1 root   root     4096 Oct 29 02:35 ..
-   -rw-------  1 hermes hermes  27388 Dec  8 06:23 .env
-   drwxr-xr-x  3 hermes hermes   4096 Dec  8 06:23 .local
-   -rw-r--r--  1 hermes hermes    668 Dec  8 06:23 SOUL.md
-   drwxr-xr-x  2 hermes hermes   4096 Dec  8 06:23 audio_cache
-   -rw-r--r--  1 hermes hermes      0 Dec  8 06:25 auth.lock
-   drwxr-xr-x  3 hermes hermes   4096 Dec  8 06:23 backups
-   drwxr-xr-x  4 hermes hermes   4096 Dec  8 06:23 cache
-   -rw-r--r--  1 hermes hermes     67 Dec  8 06:25 channel_directory.json
-   -rw-r-----  1 hermes hermes 133909 Dec  8 06:23 config.yaml
+   total 7528
+   drwxrwxrwx 1 hermes hermes    4096 Dec  8 06:49 .
+   drwxr-xr-x 1 root   root      4096 Oct 29 02:35 ..
+   -rw------- 1 hermes hermes   27388 Dec  8 06:42 .env
+   drwxr-xr-x 1 hermes hermes    4096 Dec  8 06:42 .local
+   -rw-r--r-- 1 hermes hermes     668 Dec  8 06:42 SOUL.md
+   drwxr-xr-x 1 hermes hermes    4096 Dec  8 06:42 audio_cache
+   -rw-r--r-- 1 hermes hermes       0 Dec  8 06:42 auth.lock
+   drwxr-xr-x 1 hermes hermes    4096 Dec  8 06:42 backups
+   drwxr-xr-x 1 hermes hermes    4096 Dec  8 06:43 cache
+   -rw-r--r-- 1 hermes hermes      67 Dec  8 06:46 channel_directory.json
+   -rw------- 1 hermes hermes  134007 Dec  8 06:42 config.yaml
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** `ls: can't open '/opt/data'` = พิมพ์ผิด ตัวพิมพ์เล็กใหญ่มีผลใน Linux · พิมพ์ `dir` แล้ว `not found` = ตอนนี้อยู่ใน Linux ใช้ `ls`
@@ -728,35 +764,35 @@ docker compose up -d
 #### ขั้นที่ 24: [Container] ดูสิทธิ์ของไฟล์ลับ 📋
 
 1. **ทำไปเพื่ออะไร:** เช็กว่า `chmod 600` ของ stage2 มีผลจริงบน hermes-data ของ Windows ไหม (ถ้าไม่มีผล การป้องกัน `.env` อยู่ที่บัญชี Windows ของคุณ)
-2. **เปิดที่ไหน:** [Container] อยู่ที่: `ใน container (หลัง docker compose exec hermes sh)` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [Container] อยู่ที่: `ใน container (หลัง docker compose exec hermes sh)` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```sh
    stat -c "%U:%G %a %n" /opt/data/.env /opt/data/config.yaml /opt/data/state.db /opt/data/SOUL.md
    ```
-4. **อธิบาย:** `stat` = ข้อมูลของไฟล์ · `-c "..."` = กำหนดรูปแบบเอง: `%U:%G` เจ้าของ:กลุ่ม, `%a` สิทธิ์เป็นตัวเลข (600 = เจ้าของอ่าน/เขียน คนอื่นไม่ได้, 640 = กลุ่มอ่านได้, 644 = ทุกคนอ่านได้), `%n` ชื่อไฟล์ · stage2 สั่ง `chmod 600 .env` ทุกบูต (`stage2-hook.sh:591`) และ `chmod 640 config.yaml` (`:334-339`) ซึ่งทำ**ก่อน** seed (`:426`) จึงมีผลตั้งแต่บูตครั้งที่สอง · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · **ยังไม่ได้ทดสอบบน Windows** ถ้าได้ `root:root 777` ทั้งหมด = 9p ไม่เก็บสิทธิ์ Linux (ไฟล์ยังอ่านได้ปกติ) · 📋 แปะผล
+4. **อธิบาย:** `stat` = ข้อมูลของไฟล์ · `-c "..."` = กำหนดรูปแบบเอง: `%U:%G` เจ้าของ:กลุ่ม, `%a` สิทธิ์เป็นตัวเลข (600 = เจ้าของอ่าน/เขียน คนอื่นไม่ได้, 640 = กลุ่มอ่านได้, 644 = ทุกคนอ่านได้), `%n` ชื่อไฟล์ · stage2 สั่ง `chmod 600 .env` ทุกบูต (`stage2-hook.sh:591`) และ `chmod 640 config.yaml` (`:334-339`) ซึ่งทำ**ก่อน** seed (`:426`) จึงมีผลตั้งแต่บูตครั้งที่สอง · เปลี่ยนอะไร: ไม่เปลี่ยน · **ผลจริงบน Windows:** `config.yaml` เป็น `600` ไม่ใช่ `640` เพราะดูหลังบูตแรกที่ default plugins เขียน config ใหม่ (กล่อง 12) และไฟล์ที่เขียนใหม่ได้สิทธิ์ 600 (ยังไม่ยืนยันบรรทัดในโค้ดที่ตั้ง 600) ส่วน `chmod 640` ของ stage2 จะตั้งกลับในบูตถัดไป
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน: สิทธิ์ Linux **มีผลจริง**บน hermes-data ของ Windows (9p + metadata) · 📋 แปะผล
    ```text
-   hermes:hermes 600 .env
-   hermes:hermes 640 config.yaml
-   hermes:hermes 600 state.db
-   hermes:hermes 644 SOUL.md
+   hermes:hermes 600 /opt/data/.env
+   hermes:hermes 600 /opt/data/config.yaml
+   hermes:hermes 600 /opt/data/state.db
+   hermes:hermes 644 /opt/data/SOUL.md
    ```
    📋 แปะผลนี้
-6. **ถ้า error:** `stat: can't stat` = พิมพ์ path ผิด · ได้ `777` = ไม่ใช่ error แต่จำไว้ว่า `.env` บน D: ป้องกันด้วยสิทธิ์ของ Windows เท่านั้น อย่าแชร์โฟลเดอร์นี้
+6. **ถ้า error:** `stat: can't stat` = พิมพ์ path ผิด · ได้ `root:root 777` ทั้งหมด = Docker Desktop ของคุณ mount โดยไม่มี metadata แปะกลับมา · ไม่ว่าแบบไหน `.env` บน D: ยังเปิดได้ด้วยบัญชี Windows ของคุณ อย่าแชร์โฟลเดอร์นี้
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** stage2-hook.sh (01-hermes-setup) → hermes-data ↔ /opt/data (bind) → sh ใน container (root)
    - ① **stage2-hook.sh (01-hermes-setup) → hermes-data ↔ /opt/data (bind)** (chown + chmod): ทุกบูต: `.env` → 600 (`stage2-hook.sh:591`) · `config.yaml` → 640 (`:334-339` ทำก่อน seed จึงมีผลตั้งแต่บูตที่สอง) · บน 9p อาจไม่มีผล
-   - ② **sh ใน container (root) → hermes-data ↔ /opt/data (bind)** (stat): Linux มีระบบเจ้าของไฟล์ของตัวเอง แต่โฟลเดอร์นี้จริง ๆ อยู่บน Windows ซึ่งเก็บสิทธิ์อีกแบบ ผลที่เห็นขึ้นกับว่าสะพานระหว่างสองฝั่งจำข้อมูลนี้ได้แค่ไหน · *เปรียบเทียบ:* เหมือนแปะป้าย 'ห้ามเปิด' ภาษาไทยไว้ที่ตู้ คนฝั่งที่อ่านภาษาไทยไม่ออกก็ไม่เห็นป้าย
+   - ② **sh ใน container (root) → hermes-data ↔ /opt/data (bind)** (stat): Linux มีระบบเจ้าของไฟล์ของตัวเอง แต่โฟลเดอร์นี้จริง ๆ อยู่บน Windows บนเครื่องผู้เรียนสะพาน 9p จดสิทธิ์แบบ Linux ไว้ให้ได้ (metadata) สิทธิ์ 600 ของ .env จึงมีผลใน container · *เปรียบเทียบ:* เหมือนตู้ที่แปะป้ายภาษาไทยไว้ด้วยสติกเกอร์พิเศษ คนใน container อ่านป้ายออก ส่วนฝั่ง Windows ใช้กุญแจของตัวเอง
 
 #### ขั้นที่ 25: [Container] ออกจาก shell
 
 1. **ทำไปเพื่ออะไร:** กลับมาที่ CMD ของ Windows ก่อนกล่องถัดไป
-2. **เปิดที่ไหน:** [Container] อยู่ที่: `ใน container` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [Container] อยู่ที่: `ใน container` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```sh
    exit
    ```
 4. **อธิบาย:** จบ process `sh` ที่ exec สร้าง · container และ gateway **ยังรันต่อ** · prompt กลับเป็น `D:\hermes-learn\hermes-docker>` · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** prompt กลับเป็นของ CMD
+5. **ผลที่ควรเห็น:** prompt กลับเป็นของ CMD (ผลจริงจากเครื่องผู้เรียน)
    ```text
    D:\hermes-learn\hermes-docker>
    ```
@@ -767,16 +803,16 @@ docker compose up -d
 #### ขั้นที่ 26: บูตครั้งที่สอง (restart)
 
 1. **ทำไปเพื่ออะไร:** ดูว่าบูตครั้งต่อไปต่างจากครั้งแรกยังไง: stage2 ต้อง**ไม่ทับ**ไฟล์ที่มีอยู่แล้ว
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose restart
    ```
 4. **อธิบาย:** `restart` = หยุดแล้วเริ่ม container **ตัวเดิม** (ไม่สร้างใหม่ ไม่อ่าน compose.yaml ใหม่) · ตอนหยุด s6 ส่ง SIGTERM ให้ gateway ปิดอย่างเรียบร้อย · ตอนเริ่ม stage2 + reconcile รันอีกรอบ · ต่างจาก `up -d` ที่สร้าง container ใหม่ถ้า compose.yaml เปลี่ยน · เปลี่ยนอะไร: process ใน container เริ่มใหม่ · ไฟล์ใน hermes-data อยู่ครบ
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · รอ 1 นาทีก่อนกล่องถัดไป
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน (Docker Desktop) · รอ 1 นาทีก่อนกล่องถัดไป
    ```text
-    Container hermes-learn-hermes-1 Restarting
-    Container hermes-learn-hermes-1 Started
+   [+] Restarting 1/1
+    ✔ Container hermes-learn-hermes-1  Started   1.4s
    ```
 6. **ถ้า error:** ค้างนานเกิน 30 วินาทีตอน Stopping = s6 รอ process ปิด (ปกติไม่เกิน 10 วินาที) ถ้าค้างนานแปะ `docker compose logs --tail 30 hermes`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → s6-overlay /init (PID 1) → stage2-hook.sh (01-hermes-setup)
@@ -787,17 +823,16 @@ docker compose up -d
 #### ขั้นที่ 27: เทียบ log บูตครั้งที่สอง 📋
 
 1. **ทำไปเพื่ออะไร:** หาบรรทัดที่**หายไป**เมื่อเทียบกับกล่อง 7: ยืนยันว่าไฟล์ของคุณไม่ถูกทับ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose logs --since 2m hermes | findstr /l /i /c:"[stage2]" /c:"reconcile:" /c:"Done:"
    ```
-4. **อธิบาย:** เหมือนกล่อง 7 แต่ `--since 2m` = เฉพาะ log 2 นาทีล่าสุด (รอบ restart) · บรรทัดที่**ไม่มี**แล้ว: `Fixing ownership` (โฟลเดอร์เป็นของ hermes แล้ว), `Generated API_SERVER_KEY` (มี key แล้ว) · `Done: 0 new, 0 updated, 44 unchanged` = skills ไม่ถูกคัดลอกซ้ำ · `reconcile: prior_state=running` ครั้งนี้อ่านจาก `gateway_state.json` จริง · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · 📋 แปะผล
+4. **อธิบาย:** เหมือนกล่อง 7 แต่ `--since 2m` = เฉพาะ log 2 นาทีล่าสุด (รอบ restart) · บรรทัดที่**ไม่มี**แล้ว: `Fixing ownership` (โฟลเดอร์เป็นของ hermes แล้ว), `Generated API_SERVER_KEY` (มี key แล้ว) · `Done: 0 new, 0 updated, 44 unchanged` = skills ไม่ถูกคัดลอกซ้ำ · `reconcile: prior_state=running` ครั้งนี้อ่านจาก `gateway_state.json` จริง · เปลี่ยนอะไร: ไม่เปลี่ยน · บนเครื่องผู้เรียนไม่มีบรรทัด `default plugins not settled` (ต่อ catalog ได้)
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน · 📋 แปะผล
    ```text
    hermes-1  | [stage2] dependency environment: base
    hermes-1  | [stage2] collected 0 unused dependency generations
-   hermes-1  | [stage2] Warning: default plugins not settled; continuing
    hermes-1  | Done: 0 new, 0 updated, 44 unchanged. 44 total bundled.
    hermes-1  | [stage2] Using pinned Chromium binary: /opt/hermes/tools/chromium-1254/chrome-linux64/chrome
    hermes-1  | [stage2] Setup complete; starting user services
@@ -813,16 +848,16 @@ docker compose up -d
 #### ขั้นที่ 28: container-boot.log มี 2 บรรทัด 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่าไฟล์ใน hermes-data เก็บประวัติข้ามการบูต (state อยู่บนดิสก์ของคุณ ไม่ได้อยู่ใน container)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    type D:\hermes-learn\hermes-data\logs\container-boot.log
    ```
 4. **อธิบาย:** คำสั่งเดียวกับกล่อง 16 · บรรทัดที่ 2 มี `prior_exit=clean` = ครั้งก่อนปิดเรียบร้อย (SIGTERM จาก restart) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · 📋 แปะผล
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน · 📋 แปะผล
    ```text
-   2026-12-08T06:23:15+0000 profile=default prior_state=running action=started prior_exit=unknown folded_into_root=False
-   2026-12-08T06:24:57+0000 profile=default prior_state=running action=started prior_exit=clean folded_into_root=False
+   2026-12-08T06:42:34+0000 profile=default prior_state=running action=started prior_exit=unknown folded_into_root=False
+   2026-12-08T06:49:44+0000 profile=default prior_state=running action=started prior_exit=clean folded_into_root=False
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** มีบรรทัดเดียว = restart ยังไม่จบ รอแล้วรันใหม่ · `prior_exit=` เป็นค่าอื่น เช่น `crash` = แปะกลับมา
@@ -833,16 +868,16 @@ docker compose up -d
 #### ขั้นที่ 29: หยุด Hermes เมื่อจบบท
 
 1. **ทำไปเพื่ออะไร:** ไม่ปล่อย Hermes รันทิ้งไว้ (ยังไม่มี API key ใช้งานไม่ได้) แต่เก็บ container + ข้อมูลไว้ให้บท 22
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose stop
    ```
 4. **อธิบาย:** `stop` = หยุด container แต่**ไม่ลบ** (ต่างจาก `down` ที่ลบ container + network) · หลัง `stop` นโยบาย `unless-stopped` จะ**ไม่**ปลุก Hermes ตอนเปิด Docker Desktop ครั้งหน้า · gateway ลบ `gateway.pid` และ `gateway.sock` ตอนปิด แต่ `gateway_state.json` ยังจำ `desired_state: running` ไว้ บูตครั้งหน้าจึงเริ่ม gateway ให้เอง · บท 22 เริ่มด้วย `docker compose start` · เปลี่ยนอะไร: container หยุด · ไฟล์ใน hermes-data อยู่ครบ
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน (Docker Desktop)
    ```text
-    Container hermes-learn-hermes-1 Stopping
-    Container hermes-learn-hermes-1 Stopped
+   [+] Stopping 1/1
+    ✔ Container hermes-learn-hermes-1  Stopped   1.2s
    ```
 6. **ถ้า error:** ค้างที่ Stopping นาน = รอได้ถึง 10 วินาทีแล้ว Docker ส่ง SIGKILL เอง
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → gateway (python, user hermes) → hermes-data ↔ /opt/data (bind)
@@ -853,19 +888,19 @@ docker compose up -d
 #### ขั้นที่ 30: ยืนยันว่าหยุดแล้วแต่ยังอยู่ 📋
 
 1. **ทำไปเพื่ออะไร:** ดูสภาพสุดท้ายของบทนี้: container `Exited (0)` และไม่ถูกลบ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose ps -a
    ```
-4. **อธิบาย:** `-a` = รวม container ที่หยุดแล้ว (ไม่ใส่จะไม่เห็นอะไร) · `Exited (0)` = ปิดตามปกติ รหัส 0 · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (ย่อ IMAGE) · 📋 แปะผล
+4. **อธิบาย:** `-a` = รวม container ที่หยุดแล้ว (ไม่ใส่จะไม่เห็นอะไร) · `Exited (0)` = ปิดตามปกติ (cloud) · **บนเครื่องผู้เรียนได้ `Exited (137)`** (137 = 128 + 9 = process หลักจบด้วย SIGKILL) แม้ stop ใช้แค่ 1.2 วินาที · ข้อมูลใน hermes-data ไม่เสีย (`container-boot.log` บูตก่อนหน้าบันทึก `prior_exit=clean`) · สาเหตุที่ Windows ได้ 137 แต่ cloud ได้ 0 **ยังไม่ยืนยัน** (น่าจะเป็นขั้นปิดของ s6 ที่ kill process ที่เหลือ) จะเช็กอีกครั้งในบท 22 ตอนบูตจาก stop · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน (ย่อ IMAGE) · cloud ได้ `Exited (0)` · 📋 แปะผล
    ```text
-   NAME                    IMAGE                                          COMMAND                  SERVICE   CREATED         STATUS                     PORTS
-   hermes-learn-hermes-1   nousresearch/hermes-agent:v0.23.6@sha256:0b…   "/opt/hermes/docker/…"   hermes    3 minutes ago   Exited (0) 5 seconds ago
+   NAME                    IMAGE                                          COMMAND                  SERVICE   CREATED         STATUS                       PORTS
+   hermes-learn-hermes-1   nousresearch/hermes-agent:v0.23.6@sha256:0b…   "/opt/hermes/docker/…"   hermes    8 minutes ago   Exited (137) 3 seconds ago
    ```
    📋 แปะผลนี้
-6. **ถ้า error:** `Exited (137)` = ถูก SIGKILL เพราะปิดช้า ไม่อันตราย แต่แปะกลับมา · ไม่มีแถว = ถูก `down` ไปแล้ว ไม่เป็นไร ข้อมูลยังอยู่ บท 22 ใช้ `up -d`
+6. **ถ้า error:** `Exited (137)` = ไม่อันตรายในบทนี้ (ดูคำอธิบาย) ถ้าบท 22 `container-boot.log` ขึ้น `prior_exit=` ที่ไม่ใช่ `clean` จะตามดูต่อ · ไม่มีแถว = ถูก `down` ไปแล้ว ไม่เป็นไร ข้อมูลยังอยู่ บท 22 ใช้ `up -d`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)
    - ① **CMD (cmd.exe) → docker compose (CLI)** (ps -a): รวมตัวที่หยุด
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (สถานะ): พร้อมสำหรับบท 22 (`docker compose start`)
@@ -1135,6 +1170,8 @@ docker compose up -d
 
 ## 10. คำถามค้าง
 
-- (รอผล Windows) ไฟล์ `-wal`/`-shm` ต้องไม่มีบน 9p (ขั้นที่ 18) · socket ได้ `gateway.sock` หรือ `gateway.sock.path` (ขั้นที่ 19) · เจ้าของ/สิทธิ์ไฟล์บน 9p ที่มี option `metadata` (ขั้นที่ 23-24) · บรรทัด `default plugins not settled` ขึ้นบน Windows ด้วยไหม (ขั้นที่ 7)
+- **ผลจริงบน Windows (2026-12-08):** ไม่มี `-wal`/`-shm` บน 9p ตรงตามโค้ด (ขั้นที่ 18) · ได้ `gateway.sock` ตรง ๆ ไม่ใช้ทางสำรอง (ขั้นที่ 19) · 9p + `metadata` เก็บเจ้าของ `hermes` และสิทธิ์ 600 ได้ (ขั้นที่ 23-24) · ต่อ catalog ได้ จึงติดตั้ง `hermes-mobile-app-connector` และ `config.yaml` ต่างจากต้นฉบับ (ขั้นที่ 12 เปลี่ยนจาก `cmp` เป็น `diff`) · มี `models_dev_cache.json` 6.8 MB · บูตสองไม่มี `default plugins not settled`
+- `docker compose stop` บน Windows ได้ `Exited (137)` (cloud ได้ `Exited (0)`) ยังไม่ยืนยันสาเหตุ จะเช็กในบท 22 · `config.yaml` เป็น 600 หลัง default plugins เขียนใหม่ (บรรทัดในโค้ดที่ตั้ง 600 ยังไม่ยืนยัน)
+- ขั้นที่ 1-11 ยังไม่ได้แปะผล
 - คำถามค้างจากบท 18 (main program ของ `gateway run` เป็น heartbeat): **เห็นของจริงแล้วใน cloud** (ขั้นที่ 8 และ 20: `rc.init ... main-wrapper.sh gateway run` → `sleep infinity`, gateway อยู่ใต้ `s6-supervise gateway-default`)
 - `⚠ install out of sync (pnpm ...)` (`hermes_cli/venv_sync.py:66`) ขึ้นทุกครั้งที่เรียก `hermes` ใน image v0.23.6 · ยังไม่ยืนยันว่ากระทบฟีเจอร์ไหน

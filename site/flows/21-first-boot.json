@@ -1,6 +1,6 @@
 {
   "title": "บูตครั้งแรก: compose → s6 → stage2 / reconcile → gateway → ไฟล์ใน hermes-data",
-  "intro": "payload เป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4, 2026-12-08) กับ image nousresearch/hermes-agent:v0.23.6 · ยังไม่ได้ทดสอบบน Windows · คำอธิบายภาษาง่ายและคำเปรียบเทียบมีเฉพาะขั้นที่ใหม่หรือเข้าใจยาก",
+  "intro": "payload ของขั้นที่ 12-30 เป็นผลจริงจากเครื่อง Windows ของผู้เรียน (Compose v2.40.3-desktop.1) ส่วนอื่นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4, 2026-12-08) กับ image nousresearch/hermes-agent:v0.23.6 · คำอธิบายภาษาง่ายและคำเปรียบเทียบมีเฉพาะขั้นที่ใหม่หรือเข้าใจยาก",
   "nodes": [
     {
       "id": "cmd",
@@ -937,9 +937,10 @@
           "zone": "vm"
         },
         {
-          "id": "sh",
-          "label": "sh ใน container (root)",
-          "zone": "container"
+          "id": "st2",
+          "label": "stage2-hook.sh (01-hermes-setup)",
+          "zone": "container",
+          "role": "พนักงานเปิดร้านรอบเช้า: จัดชั้น เติมของที่ขาด แล้วค่อยเปิดประตู"
         },
         {
           "id": "data",
@@ -951,36 +952,48 @@
         {
           "from": "cmd",
           "to": "cli",
-          "label": "exec cmp",
-          "explain": "exec เข้า container ที่รันอยู่ (ไม่ได้สร้างใหม่แบบ run)",
+          "label": "exec diff",
+          "explain": "exec เข้า container ที่รันอยู่",
           "payload": {
             "title": "คำสั่ง",
-            "body": "docker compose exec hermes cmp /opt/data/config.yaml /opt/hermes/cli-config.yaml.example"
+            "body": "docker compose exec hermes diff /opt/hermes/cli-config.yaml.example /opt/data/config.yaml"
           }
+        },
+        {
+          "from": "st2",
+          "to": "data",
+          "label": "seed_one config.yaml",
+          "explain": "<code>stage2-hook.sh:426</code> คัดลอกครั้งเดียวตอนยังไม่มีไฟล์ ตอนนี้ยังเหมือนต้นฉบับ",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "/opt/hermes/cli-config.yaml.example → /opt/data/config.yaml  (2463 บรรทัด)"
+          }
+        },
+        {
+          "from": "st2",
+          "to": "data",
+          "label": "default plugins เขียน config",
+          "explain": "<code>stage2-hook.sh:678</code> → <code>hermes_cli.default_plugins ensure</code> ดึง catalog ได้ จึงติดตั้ง + เปิดใช้ plugin แล้วจดชื่อ (<code>default_plugins.py:146</code> <code>_record()</code>)",
+          "payload": {
+            "title": "ส่วนที่เพิ่ม",
+            "body": "plugins:\n  enabled:\n    - hermes-mobile-app-connector\n  disabled: []\n...\n_default_plugins_installed:\n  - hermes-mobile-app-connector"
+          },
+          "simple": "Hermes ไม่ได้แค่คัดลอกไฟล์ตั้งค่า แต่ยังเขียนต่อเองตอนบูตเพื่อจำว่าติดตั้ง plugin ตั้งต้นไปแล้ว ไฟล์ config จึงเป็นของที่ทั้งคุณและ Hermes เขียน",
+          "analogy": "เหมือนใบตั้งค่าที่ร้านแจกให้ แล้วพนักงานเขียนโน้ตเพิ่มท้ายใบว่า 'ติดตั้งเครื่องรับบัตรให้แล้ว' จะได้ไม่ติดซ้ำ"
         },
         {
           "from": "eng",
-          "to": "sh",
-          "label": "รัน cmp ใน container",
-          "explain": "ต้นฉบับอยู่ใน layer ของ image (บท 17)",
+          "to": "cmd",
+          "label": "diff พิมพ์จุดที่ต่าง",
+          "explain": "< = ต้นฉบับ, > = hermes-data",
           "payload": {
-            "title": "สองไฟล์",
-            "body": "/opt/hermes/cli-config.yaml.example   (2463 บรรทัด, 133909 byte)\n/opt/data/config.yaml                 (สำเนา)"
-          }
-        },
-        {
-          "from": "sh",
-          "to": "data",
-          "label": "seed_one config.yaml",
-          "explain": "<code>stage2-hook.sh:426</code> คัดลอกครั้งเดียวตอนยังไม่มีไฟล์",
-          "payload": {
-            "title": "ผล",
-            "body": "cmp เงียบ exit 0 → && → echo SAME"
+            "title": "ผลจริง (Windows)",
+            "body": "77a78,80\n>   enabled:\n>     - hermes-mobile-app-connector\n>   disabled: []\n...\n2463a2467,2468\n> _default_plugins_installed:\n>   - hermes-mobile-app-connector"
           }
         }
       ],
-      "title": "ขั้น 12: พิสูจน์ว่า config.yaml คือสำเนาของตัวอย่างใน image",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+      "title": "ขั้น 12: เทียบ config.yaml กับตัวอย่างใน image",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจากเครื่อง Windows ของผู้เรียน 2026-12-08"
     },
     "b13": {
       "nodes": [
@@ -1017,13 +1030,13 @@
           "label": "อ่าน config.yaml",
           "explain": "หัวข้อชั้นบนสุดมีราว 30 หัวข้อ (<code>cli-config.yaml.example</code>)",
           "payload": {
-            "title": "ผลจริง",
-            "body": "10:_config_version: 56\n78:model:\n437:terminal:\n1040:memory:"
+            "title": "ผลจริง (Windows)",
+            "body": "10:_config_version: 56\n81:model:\n440:terminal:\n1043:memory:"
           }
         }
       ],
       "title": "ขั้น 13: ดูหัวข้อหลักใน config.yaml",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจากเครื่อง Windows ของผู้เรียน 2026-12-08"
     },
     "b14": {
       "nodes": [
@@ -1074,7 +1087,7 @@
         }
       ],
       "title": "ขั้น 14: เช็กว่ามี API_SERVER_KEY โดยไม่พิมพ์ค่าออกมา",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจากเครื่อง Windows ของผู้เรียน 2026-12-08"
     },
     "b15": {
       "nodes": [
@@ -1122,8 +1135,8 @@
           "label": "gateway เติมรายละเอียด",
           "explain": "pid, platform, metrics, commit (<code>gateway/status.py:40</code> <code>_RUNTIME_STATUS_FILE</code>)",
           "payload": {
-            "title": "ตอนนี้",
-            "body": "{\"gateway_state\":\"running\",\"desired_state\":\"running\",\"timestamp\":1796710995,\"migrated_from\":\"legacy-container-cmd\",\"updated_at\":\"2026-12-08T06:23:54.309651+00:00\",\"platforms\":{\"api_server\":{\"state\":\"connected\", ... \"listener_base\":\"http://127.0.0.1:8642\", ...}},\"kind\":\"hermes-gateway\",\"pid\":160,\"argv\":[\"hermes\",\"gateway\",\"run\",\"--replace\"], ... \"code_sha\":\"a6d60eda2aa6d0bf59189a79647ca8e35600a141\",\"code_version\":\"0.23.6\",\"multiplex_standalone_reason\":\"only one profile exists (nothing to multiplex)\", ...}"
+            "title": "ผลจริง (Windows)",
+            "body": "{\"gateway_state\":\"running\",\"desired_state\":\"running\",\"timestamp\":1796712154,\"migrated_from\":\"legacy-container-cmd\",\"updated_at\":\"2026-12-08T06:47:19.379829+00:00\",\"platforms\":{\"api_server\":{\"state\":\"connected\", ... \"listener_base\":\"http://127.0.0.1:8642\", ...}},\"kind\":\"hermes-gateway\",\"pid\":201,\"argv\":[\"hermes\",\"gateway\",\"run\",\"--replace\"], ... \"code_sha\":\"a6d60eda2aa6d0bf59189a79647ca8e35600a141\",\"code_version\":\"0.23.6\",\"multiplex_standalone_reason\":\"only one profile exists (nothing to multiplex)\", ...}"
           }
         },
         {
@@ -1138,7 +1151,7 @@
         }
       ],
       "title": "ขั้น 15: อ่าน gateway_state.json",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจากเครื่อง Windows ของผู้เรียน 2026-12-08"
     },
     "b16": {
       "nodes": [
@@ -1181,13 +1194,13 @@
           "label": "type",
           "explain": "อ่านผ่าน NTFS",
           "payload": {
-            "title": "ผลจริง",
-            "body": "2026-12-08T06:23:15+0000 profile=default prior_state=running action=started prior_exit=unknown folded_into_root=False"
+            "title": "ผลจริง (Windows)",
+            "body": "2026-12-08T06:42:34+0000 profile=default prior_state=running action=started prior_exit=unknown folded_into_root=False"
           }
         }
       ],
       "title": "ขั้น 16: อ่าน container-boot.log",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจากเครื่อง Windows ของผู้เรียน 2026-12-08"
     },
     "b17": {
       "nodes": [
@@ -1229,13 +1242,13 @@
           "label": "type",
           "explain": "อ่านผ่าน NTFS",
           "payload": {
-            "title": "ผลจริง",
-            "body": "2026-12-08 06:23:23,180 INFO gateway.control_socket: Gateway control socket listening at /opt/data/gateway.sock\n2026-12-08 06:23:23,779 INFO gateway.run: Starting Hermes Gateway...\n2026-12-08 06:23:23,784 INFO gateway.run: Session storage: /opt/data/sessions\n2026-12-08 06:23:23,793 INFO gateway.run: Secret redaction: ENABLED (tool output, logs, and chat responses are scrubbed before delivery)\n2026-12-08 06:23:24,306 INFO gateway.platforms.api_server: [Api_Server] API server listening on http://127.0.0.1:8642 (model: hermes-agent)\n2026-12-08 06:23:24,373 INFO gateway.run: ✓ api_server connected\n2026-12-08 06:23:24,615 INFO gateway.run: Gateway running with 1 platform(s)\n2026-12-08 06:23:25,146 INFO gateway.run: Model context warmed: anthropic/claude-opus-4.6 -> 1000000 tokens (detected)\n2026-12-08 06:23:27,910 INFO gateway.run: Cron scheduler will tick 1 profile(s): ['default']\n2026-12-08 06:23:27,935 INFO gateway.run: Gateway housekeeping started (interval=60s)"
+            "title": "ผลจริง (Windows)",
+            "body": "2026-12-08 06:42:49,099 INFO gateway.control_socket: Gateway control socket listening at /opt/data/gateway.sock\n2026-12-08 06:42:49,936 INFO gateway.run: Starting Hermes Gateway...\n2026-12-08 06:42:49,958 INFO gateway.run: Session storage: /opt/data/sessions\n2026-12-08 06:42:49,969 INFO gateway.run: Secret redaction: ENABLED (tool output, logs, and chat responses are scrubbed before delivery)\n2026-12-08 06:42:50,633 INFO gateway.platforms.api_server: [Api_Server] API server listening on http://127.0.0.1:8642 (model: hermes-agent)\n2026-12-08 06:42:50,704 INFO gateway.run: Γ£ô api_server connected\n2026-12-08 06:42:51,094 INFO gateway.run: Gateway running with 1 platform(s)\n2026-12-08 06:42:52,851 INFO gateway.run: Model context warmed: anthropic/claude-opus-4.6 -> 1000000 tokens (detected)\n2026-12-08 06:42:55,709 INFO gateway.run: Cron scheduler will tick 1 profile(s): ['default']\n2026-12-08 06:42:55,729 INFO gateway.run: Gateway housekeeping started (interval=60s)"
           }
         }
       ],
       "title": "ขั้น 17: อ่าน logs\\gateway.log",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจากเครื่อง Windows ของผู้เรียน 2026-12-08"
     },
     "b18": {
       "nodes": [
@@ -1277,8 +1290,8 @@
           "label": "เลือก journal mode",
           "explain": "9p ∈ <code>_CROSS_VM_FSTYPES</code> → DELETE ไม่ใช่ WAL (<code>sqlite_support.py:423-431</code>)",
           "payload": {
-            "title": "ผล",
-            "body": "Windows (9p): state.db เท่านั้น\ncloud (ext4): state.db + state.db-wal + state.db-shm"
+            "title": "ผลจริง (Windows เทียบ cloud)",
+            "body": "Windows (9p): kanban.db  kanban.db.dispatch.lock  kanban.db.init.lock  response_store.db  runs_idempotency.db  state.db  state.db.fts_rebuild.lock  state.db.quarantine.lock\ncloud (ext4): state.db + state.db-wal + state.db-shm ..."
           },
           "simple": "WAL เป็นโหมดเร็วของ SQLite ที่ต้องใช้หน่วยความจำร่วมกัน ข้ามจาก Linux VM ไป Windows แล้วใช้ไม่ได้จริง Hermes เลยเลือกโหมดธรรมดาที่ช้ากว่าแต่ปลอดภัย",
           "analogy": "เหมือนจดบัญชีด้วยกระดาษทดก่อนค่อยลอกลงสมุด ถ้ากระดาษทดอยู่คนละห้องกับสมุดจะลอกผิด เลยเขียนลงสมุดตรง ๆ แทน"
@@ -1295,7 +1308,7 @@
         }
       ],
       "title": "ขั้น 18: ดูไฟล์ฐานข้อมูล (WAL หรือไม่)",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจากเครื่อง Windows ของผู้เรียน 2026-12-08"
     },
     "b19": {
       "nodes": [
@@ -1339,13 +1352,13 @@
           "label": "dir gateway.sock*",
           "explain": "ดูว่าได้ทางไหน",
           "payload": {
-            "title": "ผลจริงจาก cloud",
-            "body": "gateway.sock"
+            "title": "ผลจริง",
+            "body": "gateway.sock   (Windows และ cloud เหมือนกัน)"
           }
         }
       ],
       "title": "ขั้น 19: ดู control socket ของ gateway",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจากเครื่อง Windows ของผู้เรียน 2026-12-08"
     },
     "b20": {
       "nodes": [
@@ -1409,7 +1422,7 @@
         }
       ],
       "title": "ขั้น 20: ดูต้นไม้ process ใน container",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจากเครื่อง Windows ของผู้เรียน 2026-12-08"
     },
     "b21": {
       "nodes": [
@@ -1472,7 +1485,7 @@
         }
       ],
       "title": "ขั้น 21: ถาม Hermes ว่าสถานะเป็นยังไง",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจากเครื่อง Windows ของผู้เรียน 2026-12-08"
     },
     "b22": {
       "nodes": [
@@ -1520,7 +1533,7 @@
         }
       ],
       "title": "ขั้น 22: เข้า shell ใน container",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจากเครื่อง Windows ของผู้เรียน 2026-12-08"
     },
     "b23": {
       "nodes": [
@@ -1542,13 +1555,13 @@
           "label": "ls -la",
           "explain": "kernel ของ Linux VM อ่านผ่าน bind mount (9p บน Windows)",
           "payload": {
-            "title": "ผลจริงจาก cloud",
-            "body": "total 1040\ndrwxr-xr-x 27 hermes hermes   4096 Dec  8 06:26 .\ndrwxr-xr-x  1 root   root     4096 Oct 29 02:35 ..\n-rw-------  1 hermes hermes  27388 Dec  8 06:23 .env\ndrwxr-xr-x  3 hermes hermes   4096 Dec  8 06:23 .local\n-rw-r--r--  1 hermes hermes    668 Dec  8 06:23 SOUL.md\ndrwxr-xr-x  2 hermes hermes   4096 Dec  8 06:23 audio_cache\n-rw-r--r--  1 hermes hermes      0 Dec  8 06:25 auth.lock\ndrwxr-xr-x  3 hermes hermes   4096 Dec  8 06:23 backups\ndrwxr-xr-x  4 hermes hermes   4096 Dec  8 06:23 cache\n-rw-r--r--  1 hermes hermes     67 Dec  8 06:25 channel_directory.json\n-rw-r-----  1 hermes hermes 133909 Dec  8 06:23 config.yaml"
+            "title": "ผลจริง (Windows)",
+            "body": "total 7528\ndrwxrwxrwx 1 hermes hermes    4096 Dec  8 06:49 .\ndrwxr-xr-x 1 root   root      4096 Oct 29 02:35 ..\n-rw------- 1 hermes hermes   27388 Dec  8 06:42 .env\ndrwxr-xr-x 1 hermes hermes    4096 Dec  8 06:42 .local\n-rw-r--r-- 1 hermes hermes     668 Dec  8 06:42 SOUL.md\ndrwxr-xr-x 1 hermes hermes    4096 Dec  8 06:42 audio_cache\n-rw-r--r-- 1 hermes hermes       0 Dec  8 06:42 auth.lock\ndrwxr-xr-x 1 hermes hermes    4096 Dec  8 06:42 backups\ndrwxr-xr-x 1 hermes hermes    4096 Dec  8 06:43 cache\n-rw-r--r-- 1 hermes hermes      67 Dec  8 06:46 channel_directory.json\n-rw------- 1 hermes hermes  134007 Dec  8 06:42 config.yaml"
           }
         }
       ],
       "title": "ขั้น 23: [Container] เข้า /opt/data แล้วดูเจ้าของไฟล์",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจากเครื่อง Windows ของผู้เรียน 2026-12-08"
     },
     "b24": {
       "nodes": [
@@ -1586,15 +1599,15 @@
           "label": "stat",
           "explain": "อ่านเจ้าของ/สิทธิ์ที่ระบบไฟล์รายงาน",
           "payload": {
-            "title": "ผลจริงจาก cloud",
-            "body": "hermes:hermes 600 .env\nhermes:hermes 640 config.yaml\nhermes:hermes 600 state.db\nhermes:hermes 644 SOUL.md"
+            "title": "ผลจริง (Windows)",
+            "body": "hermes:hermes 600 /opt/data/.env\nhermes:hermes 600 /opt/data/config.yaml\nhermes:hermes 600 /opt/data/state.db\nhermes:hermes 644 /opt/data/SOUL.md"
           },
-          "simple": "Linux มีระบบเจ้าของไฟล์ของตัวเอง แต่โฟลเดอร์นี้จริง ๆ อยู่บน Windows ซึ่งเก็บสิทธิ์อีกแบบ ผลที่เห็นขึ้นกับว่าสะพานระหว่างสองฝั่งจำข้อมูลนี้ได้แค่ไหน",
-          "analogy": "เหมือนแปะป้าย 'ห้ามเปิด' ภาษาไทยไว้ที่ตู้ คนฝั่งที่อ่านภาษาไทยไม่ออกก็ไม่เห็นป้าย"
+          "simple": "Linux มีระบบเจ้าของไฟล์ของตัวเอง แต่โฟลเดอร์นี้จริง ๆ อยู่บน Windows บนเครื่องผู้เรียนสะพาน 9p จดสิทธิ์แบบ Linux ไว้ให้ได้ (metadata) สิทธิ์ 600 ของ .env จึงมีผลใน container",
+          "analogy": "เหมือนตู้ที่แปะป้ายภาษาไทยไว้ด้วยสติกเกอร์พิเศษ คนใน container อ่านป้ายออก ส่วนฝั่ง Windows ใช้กุญแจของตัวเอง"
         }
       ],
       "title": "ขั้น 24: [Container] ดูสิทธิ์ของไฟล์ลับ",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจากเครื่อง Windows ของผู้เรียน 2026-12-08"
     },
     "b25": {
       "nodes": [
@@ -1622,7 +1635,7 @@
         }
       ],
       "title": "ขั้น 25: [Container] ออกจาก shell",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจากเครื่อง Windows ของผู้เรียน 2026-12-08"
     },
     "b26": {
       "nodes": [
@@ -1699,7 +1712,7 @@
         }
       ],
       "title": "ขั้น 26: บูตครั้งที่สอง (restart)",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจากเครื่อง Windows ของผู้เรียน 2026-12-08"
     },
     "b27": {
       "nodes": [
@@ -1743,7 +1756,7 @@
           "label": "เช็กก่อนทำ",
           "explain": "<code>needs_chown=false</code> · <code>seed_one</code> เห็นไฟล์แล้วข้าม · มี key แล้วข้าม (<code>stage2-hook.sh:228</code>, <code>:425-427</code>, <code>:500</code>)",
           "payload": {
-            "title": "เทียบ",
+            "title": "เทียบ (Windows)",
             "body": "บูต 1: Fixing ownership / Generated API_SERVER_KEY / Done: 44 new\nบูต 2: (ไม่มี)          / (ไม่มี)                  / Done: 0 new, 44 unchanged"
           }
         },
@@ -1769,7 +1782,7 @@
         }
       ],
       "title": "ขั้น 27: เทียบ log บูตครั้งที่สอง",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจากเครื่อง Windows ของผู้เรียน 2026-12-08"
     },
     "b28": {
       "nodes": [
@@ -1802,8 +1815,8 @@
           "label": "ต่อท้ายบรรทัดใหม่",
           "explain": "ไฟล์อยู่บน D: จึงไม่หายตอน container เริ่มใหม่",
           "payload": {
-            "title": "ไฟล์",
-            "body": "2026-12-08T06:23:15+0000 profile=default prior_state=running action=started prior_exit=unknown folded_into_root=False\n2026-12-08T06:24:57+0000 profile=default prior_state=running action=started prior_exit=clean folded_into_root=False"
+            "title": "ผลจริง (Windows)",
+            "body": "2026-12-08T06:42:34+0000 profile=default prior_state=running action=started prior_exit=unknown folded_into_root=False\n2026-12-08T06:49:44+0000 profile=default prior_state=running action=started prior_exit=clean folded_into_root=False"
           }
         },
         {
@@ -1818,7 +1831,7 @@
         }
       ],
       "title": "ขั้น 28: container-boot.log มี 2 บรรทัด",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจากเครื่อง Windows ของผู้เรียน 2026-12-08"
     },
     "b29": {
       "nodes": [
@@ -1883,7 +1896,7 @@
         }
       ],
       "title": "ขั้น 29: หยุด Hermes เมื่อจบบท",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจากเครื่อง Windows ของผู้เรียน 2026-12-08"
     },
     "b30": {
       "nodes": [
@@ -1920,13 +1933,13 @@
           "label": "สถานะ",
           "explain": "พร้อมสำหรับบท 22 (<code>docker compose start</code>)",
           "payload": {
-            "title": "ผลจริง",
-            "body": "NAME                    IMAGE                                          COMMAND                  SERVICE   CREATED         STATUS                     PORTS\nhermes-learn-hermes-1   nousresearch/hermes-agent:v0.23.6@sha256:0b…   \"/opt/hermes/docker/…\"   hermes    3 minutes ago   Exited (0) 5 seconds ago"
+            "title": "ผลจริง (Windows)",
+            "body": "NAME                    IMAGE                                          COMMAND                  SERVICE   CREATED         STATUS                       PORTS\nhermes-learn-hermes-1   nousresearch/hermes-agent:v0.23.6@sha256:0b…   \"/opt/hermes/docker/…\"   hermes    8 minutes ago   Exited (137) 3 seconds ago"
           }
         }
       ],
       "title": "ขั้น 30: ยืนยันว่าหยุดแล้วแต่ยังอยู่",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจากเครื่อง Windows ของผู้เรียน 2026-12-08"
     },
     "b31": {
       "nodes": [
