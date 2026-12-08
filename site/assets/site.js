@@ -233,6 +233,131 @@
     }).catch(function (e) { el.textContent = "โหลด data-flow ไม่ได้: " + e.message; });
   }
 
+  // ---------- diagram การไหลของการทำงานของโปรแกรม (หน้าที่มี <main data-step-flows>, บท 18 ขึ้นไป) ----------
+  // แสดงแบบ static ทั้งหมด ไม่มี dropdown: แถวตัวละคร (โปรแกรม + บทบาทในคำเปรียบเทียบ), sequence diagram
+  // (ใครเรียกใคร ตามลำดับ) และทุกขั้นย่อยพร้อมคำอธิบายภาษาง่าย คำเปรียบเทียบ รายละเอียด และ payload จริง
+  // ปุ่ม เล่น/ถัดไป แค่ไฮไลต์ทีละขั้น (ไม่ซ่อนอะไร) และไม่ขยับเมื่อ prefers-reduced-motion
+  var ZONE = { host: "Windows host", vm: "Docker Desktop (WSL2)", container: "container", volume: "volume / bind mount", external: "อินเทอร์เน็ต" };
+  var NUM = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳";
+  function wrapText(s, max) {
+    var words = String(s).split(" "), lines = [""];
+    words.forEach(function (w) {
+      var cur = lines[lines.length - 1];
+      if (cur && (cur + " " + w).length > max) lines.push(w); else lines[lines.length - 1] = cur ? cur + " " + w : w;
+    });
+    return lines.slice(0, 3);
+  }
+  function seqFlow(el) {
+    getJSON(el.dataset.src).then(function (D) {
+      var F = el.dataset.key ? (D.flows || {})[el.dataset.key] : D;
+      if (!F) throw new Error("ไม่พบ flow " + el.dataset.key + " ใน " + el.dataset.src);
+      el.classList.add("seq");
+      var lane = {}, byId = {};
+      F.nodes.forEach(function (nd, i) { lane[nd.id] = i; byId[nd.id] = nd; });
+      var n = F.nodes.length, LW = 140, W = n * LW, HEAD = 70, ROW = 46, H = HEAD + F.steps.length * ROW + 20;
+      function cx(id) { return lane[id] * LW + LW / 2; }
+
+      var svg = "<svg viewBox=\"0 0 " + W + " " + H + "\" style=\"min-width:" + W + "px\" role=\"img\" aria-label=\"" +
+        esc(F.title) + ": ลำดับว่าโปรแกรมไหนเรียกโปรแกรมไหน\"><defs><marker id=\"sq-arr-" + esc(el.dataset.key || "main") +
+        "\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto-start-reverse\"><path d=\"M0,0 L10,5 L0,10 z\" fill=\"currentColor\"/></marker></defs>";
+      var mk = "url(#sq-arr-" + esc(el.dataset.key || "main") + ")";
+      F.nodes.forEach(function (nd) {
+        var x = cx(nd.id), lines = wrapText(nd.label, 17);
+        svg += "<g class=\"lane z-" + esc(nd.zone || "") + "\"><line x1=\"" + x + "\" y1=\"" + HEAD + "\" x2=\"" + x + "\" y2=\"" + (H - 6) + "\"/>" +
+          "<rect x=\"" + (x - LW / 2 + 6) + "\" y=\"4\" width=\"" + (LW - 12) + "\" height=\"" + (HEAD - 12) + "\" rx=\"8\"/>";
+        var y0 = 4 + (HEAD - 12) / 2 - (lines.length - 1) * 7 + 4;
+        lines.forEach(function (ln, j) { svg += "<text x=\"" + x + "\" y=\"" + (y0 + j * 14) + "\">" + esc(ln) + "</text>"; });
+        svg += "</g>";
+      });
+      F.steps.forEach(function (s, i) {
+        var y = HEAD + i * ROW + ROW / 2 + 6, a = cx(s.from), b = cx(s.to), lab = (NUM[i] || (i + 1) + ".") + " " + s.label;
+        svg += "<g class=\"msg\" data-i=\"" + i + "\" tabindex=\"0\"><title>" + esc(lab) + "</title>";
+        if (s.from === s.to) {
+          var left = lane[s.from] === n - 1; // lane ขวาสุด: วนไปทางซ้ายแทน
+          var d = left ? -36 : 36;
+          svg += "<path d=\"M" + a + "," + (y - 8) + " h" + d + " v16 h" + (-d) + "\" marker-end=\"" + mk + "\"/>" +
+            "<text class=\"mlabel\" x=\"" + (a + (left ? -42 : 42)) + "\" y=\"" + (y + 4) + "\" text-anchor=\"" + (left ? "end" : "start") + "\">" + esc(lab) + "</text>";
+        } else {
+          var lo = Math.min(a, b), hi = Math.max(a, b), rightHalf = (lo + hi) / 2 > W / 2;
+          svg += "<line x1=\"" + a + "\" y1=\"" + y + "\" x2=\"" + (b + (b > a ? -6 : 6)) + "\" y2=\"" + y + "\" marker-end=\"" + mk + "\"/>" +
+            "<text class=\"mlabel\" x=\"" + (rightHalf ? hi - 6 : lo + 6) + "\" y=\"" + (y - 7) + "\" text-anchor=\"" + (rightHalf ? "end" : "start") + "\">" + esc(lab) + "</text>";
+        }
+        svg += "</g>";
+      });
+      svg += "<circle class=\"packet\" r=\"8\" cx=\"-50\" cy=\"-50\"/></svg>";
+
+      var cast = "<ul class=\"cast\">" + F.nodes.map(function (nd) {
+        return "<li class=\"z-" + esc(nd.zone || "") + "\"><b>" + esc(nd.label) + "</b><span class=\"zone-tag\">" + esc(ZONE[nd.zone] || nd.zone || "") + "</span>" +
+          (nd.role ? "<span class=\"role\">เปรียบเหมือน " + esc(nd.role) + "</span>" : "") + "</li>";
+      }).join("") + "</ul>";
+
+      var steps = "<ol class=\"seq-steps\">" + F.steps.map(function (s, i) {
+        var fr = byId[s.from], to = byId[s.to];
+        var who = s.from === s.to ? "<span class=\"chip z-" + esc(fr.zone) + "\">" + esc(fr.label) + "</span> ทำเอง"
+          : "<span class=\"chip z-" + esc(fr.zone) + "\">" + esc(fr.label) + "</span> <span class=\"arr\">→</span> <span class=\"chip z-" + esc(to.zone) + "\">" + esc(to.label) + "</span>";
+        var pl = s.payload ? "<div class=\"ss-payload\"><div class=\"pl-title\">payload จริงของขั้นนี้: <b>" + esc(s.payload.title || "") + "</b></div><pre><code>" +
+          esc(typeof s.payload.body === "string" ? s.payload.body : JSON.stringify(s.payload.body, null, 2)) + "</code></pre></div>" : "";
+        return "<li class=\"seq-step\" data-i=\"" + i + "\"><div class=\"ss-head\"><span class=\"ss-num\">" + (i + 1) + "</span>" + who +
+          "<span class=\"ss-label\">" + esc(s.label) + "</span></div>" +
+          (s.simple ? "<p class=\"ss-simple\">" + esc(s.simple) + "</p>" : "") +
+          (s.analogy ? "<p class=\"ss-analogy\"><b>เปรียบเทียบ:</b> " + esc(s.analogy) + "</p>" : "") +
+          (s.explain ? "<p class=\"ss-tech\"><b>รายละเอียด:</b> " + s.explain + "</p>" : "") + pl + "</li>";
+      }).join("") + "</ol>";
+
+      el.innerHTML = "<h3>" + esc(F.title) + "</h3>" + (F.intro ? "<p class=\"meta\">" + esc(F.intro) + "</p>" : "") +
+        "<p class=\"seq-cap\">ตัวละครในขั้นนี้</p>" + cast +
+        "<p class=\"seq-cap\">ใครเรียกใคร (อ่านจากบนลงล่าง)</p><div class=\"seq-svg\">" + svg + "</div>" +
+        "<div class=\"controls\"><button data-a=\"reset\" aria-label=\"เริ่มใหม่\">⏮ เริ่มใหม่</button>" +
+        "<button data-a=\"prev\" aria-label=\"ย้อนหนึ่งขั้น\">◀ ย้อน</button>" +
+        "<button data-a=\"play\" aria-label=\"เล่นหรือหยุด\">▶ เล่น</button>" +
+        "<button data-a=\"next\" aria-label=\"ไปหนึ่งขั้น\">ถัดไป ▶</button><span class=\"counter\" aria-live=\"polite\"></span></div>" +
+        "<p class=\"seq-cap\">ทุกขั้นย่อย (" + F.steps.length + " ขั้น)</p>" + steps;
+
+      var packet = el.querySelector(".packet"), counter = el.querySelector(".counter"), playBtn = el.querySelector("[data-a=play]");
+      var idx = -1, timer = null, anim = null;
+      function render(i, animate) {
+        idx = i;
+        el.querySelectorAll(".msg").forEach(function (g) { g.classList.toggle("on", +g.dataset.i === i); });
+        el.querySelectorAll(".seq-step").forEach(function (li) { li.classList.toggle("on", +li.dataset.i === i); });
+        if (anim) cancelAnimationFrame(anim);
+        if (i < 0) { packet.setAttribute("cx", -50); counter.textContent = "ทุกขั้นแสดงอยู่ด้านล่าง · กดเล่นเพื่อไฮไลต์ทีละขั้น"; return; }
+        counter.textContent = "ขั้นย่อย " + (i + 1) + " / " + F.steps.length + ": " + F.steps[i].label;
+        var s = F.steps[i], y = HEAD + i * ROW + ROW / 2 + 6, a = cx(s.from), b = cx(s.to);
+        packet.setAttribute("cy", y);
+        if (!animate || REDUCED || a === b) { packet.setAttribute("cx", b); return; }
+        var t0 = null;
+        packet.setAttribute("cx", a);
+        anim = requestAnimationFrame(function f(ts) {
+          if (!t0) t0 = ts;
+          var k = Math.min(1, (ts - t0) / 800), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+          packet.setAttribute("cx", a + (b - a) * e);
+          if (k < 1) anim = requestAnimationFrame(f);
+        });
+      }
+      function stop() { clearInterval(timer); timer = null; playBtn.textContent = "▶ เล่น"; }
+      function play() {
+        if (timer) return stop();
+        if (idx >= F.steps.length - 1) render(-1);
+        playBtn.textContent = "⏸ หยุด";
+        render(idx + 1, true);
+        timer = setInterval(function () { if (idx >= F.steps.length - 1) return stop(); render(idx + 1, true); }, REDUCED ? 3500 : 2600);
+      }
+      el.querySelector(".controls").addEventListener("click", function (ev) {
+        var a = ev.target.getAttribute("data-a");
+        if (a === "play") play();
+        if (a === "next") { stop(); if (idx < F.steps.length - 1) render(idx + 1, true); }
+        if (a === "prev") { stop(); if (idx > -1) render(idx - 1, false); }
+        if (a === "reset") { stop(); render(-1); }
+      });
+      el.querySelectorAll(".msg, .seq-step").forEach(function (x) {
+        function pick() { stop(); render(+x.dataset.i, false); }
+        x.addEventListener("click", pick);
+        x.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(); } });
+      });
+      render(-1);
+    }).catch(function (e) { el.textContent = "โหลด diagram ไม่ได้: " + e.message; });
+  }
+
   // ---------- กล่องคำสั่ง ----------
   var SHELLS = { cmd: "CMD", powershell: "PowerShell", container: "Container", ui: "Docker Desktop UI", browser: "เบราว์เซอร์" };
   function cmdBox(el) {
@@ -383,7 +508,9 @@
     document.querySelectorAll("a.code-ref").forEach(codeRef);
     document.querySelectorAll("ul.checklist").forEach(checklist);
     document.querySelectorAll(".quiz").forEach(quiz);
-    document.querySelectorAll(".flow[data-src]").forEach(flow);
+    // หน้าที่มี <main data-step-flows> ใช้ diagram การทำงานของโปรแกรมแบบ static ทุกอัน บทก่อนหน้ายังใช้ data-flow แบบเดิม
+    var seq = !!document.querySelector("main[data-step-flows]");
+    document.querySelectorAll(".flow[data-src]").forEach(seq ? seqFlow : flow);
     var tl = document.getElementById("timeline");
     if (tl) timeline(tl);
     document.querySelectorAll(".anatomy:not([data-from-next])").forEach(anatomyMap);
