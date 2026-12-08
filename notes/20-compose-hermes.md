@@ -4,9 +4,9 @@
 - issue #46 · PR #47 · หน้าเว็บ `site/lessons/20-compose-hermes.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows** ทุกขั้น · output ที่แสดงเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-08) ยกเว้นที่เขียนว่า "คาดว่า"
+> **ยืนยันบน Windows แล้วบางส่วน:** ขั้นที่ 13 และ 16-28 มีผลจริงจากเครื่องผู้เรียน (Compose v2.40.3-desktop.1, 2026-12-08) ขั้นอื่นยังไม่ได้ทดสอบบน Windows · output อื่นเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-08) ยกเว้นที่เขียนว่า "คาดว่า"
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก **แปะผลของทุก 📋 รวมในข้อความเดียว** หรือพิมพ์ "ผ่าน" · เปิด Docker Desktop ให้ Engine running ก่อน
-> **ปลอดภัยกับของเดิมในเครื่อง:** ของใน Docker ที่บทนี้สร้างชื่อขึ้นต้น `hermes-learn` ลบด้วย `docker compose down` (ขั้นที่ 25) · ไม่แตะ container `hermes` เดิม · ดาวน์โหลด image ราว 1.16 GB · **ยังไม่บูต Hermes** · ไม่มี API key · ไม่เปิด port · ไม่ mount docker socket
+> **ปลอดภัยกับของเดิมในเครื่อง:** ของใน Docker ที่บทนี้สร้างชื่อขึ้นต้น `hermes-learn` ลบด้วย `docker compose down` (ขั้นที่ 27) · ไม่แตะ container `hermes` เดิม · ดาวน์โหลด image ราว 1.16 GB · **ยังไม่บูต Hermes** · ไม่มี API key · ไม่เปิด port · ไม่ mount docker socket
 > **วิธีสอนแบบลงมือวางโค้ดเอง:** ขั้นที่ 4, 6, 7, 12, 14 สร้าง/แก้ไฟล์เองใน VS Code มีโค้ดตัวเต็ม + ตารางทีละบรรทัด + ส่วนที่เปลี่ยน + คำอธิบายความต่าง แล้วตรวจด้วย `docker compose config`
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · ตั้งแต่บทนี้คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
@@ -39,7 +39,7 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 |---|---|---|---|
 | ชื่อ | `container_name: hermes` (`:15`) | `name: hermes-learn` ไม่ตั้ง container_name | เครื่องคุณมี container `hermes` อยู่แล้ว (กล่อง 3) ชื่อซ้ำ = `Conflict` |
 | image | `nousresearch/hermes-agent:latest` (`:14`) | `v0.23.6@sha256:0baca7f8…` ผ่าน `.env` | ตรงกับ commit ที่ปักหมุด docs `docker.md:22` แนะนำ digest · `latest` เลื่อนเองได้ |
-| ข้อมูล | `${USERPROFILE}/.hermes:/opt/data` (`:18`) อยู่บน C: | bind แบบยาว `D:\hermes-learn\hermes-data` + `create_host_path: false` | เปิดไฟล์ดูได้, ไม่กิน C:, พิมพ์ path ผิดแล้ว error แทนสร้างโฟลเดอร์ใหม่ (กล่อง 23) |
+| ข้อมูล | `${USERPROFILE}/.hermes:/opt/data` (`:18`) อยู่บน C: | `${HERMES_DATA}:/opt/data` = `D:\hermes-learn\hermes-data` ผ่าน `.env` | เปิดไฟล์ดูได้, ไม่กิน C: · path ผิด = Docker Desktop สร้างโฟลเดอร์ว่างใหม่เงียบ ๆ (ผลจริงกล่อง 22-24) จึงต้องดู `source:` ใน `config` ก่อนบูต · `create_host_path: false` ใช้ไม่ได้กับ Compose v2.40.3-desktop.1 |
 | UID | `HERMES_UID=10000`, `HERMES_GID=10000` (`:20-21`) | ไม่ตั้ง | เท่าค่าเริ่มต้นอยู่แล้ว และบน 9p ของ Windows เจ้าของไฟล์แบบ Linux ไม่มีผล (บท 13) |
 | command / restart | `["gateway", "run"]`, `unless-stopped` (`:22`, `:16`) | เหมือนกัน | `gateway run` ใน container ถูกส่งไปให้ s6 เฝ้า (`hermes_cli/gateway.py:4814`) ตัวหลักเหลือ `sleep infinity` (`:4858`) ยืนยันคำถามค้างจากบท 18 ด้วยโค้ด จะเห็นจริงบท 21 |
 | ports | เฉพาะ service dashboard `127.0.0.1:9119` (`:36-37`) | **ไม่มี** | dashboard ของ upstream ใช้ไม่ได้ (exit 78 บท 18) · API server ฟัง 127.0.0.1 ใน container (บท 14) · เพิ่ม port ในบท 25 พร้อม auth (เปลี่ยนจากแผนในบท 18 ที่ว่าจะใส่ ports ในบทนี้) |
@@ -59,7 +59,7 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 
 ## 3. โปรแกรมทำงานต่อกันยังไง
 
-ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/20-compose-hermes.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b38`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
+ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/20-compose-hermes.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b40`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
 
 1. **CMD (cmd.exe) → VS Code** (คุณเขียนไฟล์เองใน VS Code): กล่อง 4, 6, 7, 12, 14
 2. **VS Code → hermes-docker\compose.yaml** (compose.yaml = ใบสั่งงาน): บอกว่า service `hermes` ใช้ image อะไร คำสั่งอะไร mount อะไร
@@ -79,7 +79,7 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 | `HERMES_IMAGE` | string (repo:tag@sha256:…) | image ที่ล็อก digest | `.env` (กล่อง 6) | compose (interpolation) | ไม่มี (compose ใช้เอง) | `hermes-docker\.env` |
 | `HERMES_DATA` | path Windows | ต้นทางของ bind mount | `.env` | compose → Engine | ไม่มี | `hermes-docker\.env` |
 | `${VAR:?msg}` | ไวยากรณ์ compose | ไม่มีค่า = หยุดพร้อม msg | compose.yaml v2 | compose | ไม่มี | ไม่มี |
-| `volumes[0]` | bind (long syntax) | `source` ↔ `target`, `create_host_path: false` → `HostConfig.Mounts` | compose.yaml v3 | Engine | `/opt/data` | `D:\hermes-learn\hermes-data` |
+| `volumes[0]` | bind (short syntax) | `source` ↔ `target` · ต้นทางไม่มี = Docker Desktop สร้างให้ | compose.yaml v2/v3 | Engine | `/opt/data` | `D:\hermes-learn\hermes-data` |
 | `HERMES_HOME` | env ของ image | บ้านของ Hermes | `Dockerfile:503` | Hermes ทุกตัว | `/opt/data` | `hermes-data` |
 | `HERMES_TIMEZONE` | IANA tz | เขตเวลาที่ Hermes ใช้ | compose.yaml v3 `environment:` | `hermes_time.py:95` | env ของ container | ไม่มี (อยู่ใน compose.yaml) |
 | `logging.options` | max-size / max-file | หมุน log ของ `docker compose logs` | compose.yaml v3 | Docker Engine | `/var/lib/docker/containers/<id>/*-json.log` (ใน VM) | ใน `docker-disk` |
@@ -98,7 +98,7 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 
 ## 6. ขั้นตอนบนเครื่องผู้เรียน
 
-ทุกขั้นยังไม่ได้ทดสอบบน Windows · CMD ธรรมดา หน้าต่างเดียวตลอด · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 2-26 อยู่ที่ `D:\hermes-learn\hermes-docker` · ขั้นที่ 10 และ 23 ตั้งใจให้ error
+ขั้นที่ 13 และ 16-28 ยืนยันบน Windows แล้ว ขั้นอื่นยังไม่ได้ทดสอบ · CMD ธรรมดา หน้าต่างเดียวตลอด · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 2-28 อยู่ที่ `D:\hermes-learn\hermes-docker` · ขั้นที่ 10 ตั้งใจให้ error · ขั้นที่ 22-26 ทดลองพิมพ์ path ผิด
 
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
@@ -392,7 +392,7 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 
 #### ขั้นที่ 12: แก้ compose.yaml เป็น v3 (ตัวจริงที่จะใช้ต่อ)
 
-1. **ทำไปเพื่ออะไร:** เพิ่มสิ่งที่ compose ใช้งานจริงควรมี: เริ่มเองเมื่อล่ม, กัน path พิมพ์ผิด, เขตเวลา, จำกัดขนาด log
+1. **ทำไปเพื่ออะไร:** เพิ่มสิ่งที่ compose ใช้งานจริงควรมี: เริ่มเองเมื่อล่ม, เขตเวลา, จำกัดขนาด log
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
@@ -411,11 +411,7 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
        command: ["gateway", "run"]
        restart: unless-stopped
        volumes:
-         - type: bind
-           source: ${HERMES_DATA:?set HERMES_DATA in .env}
-           target: /opt/data
-           bind:
-             create_host_path: false
+         - ${HERMES_DATA:?set HERMES_DATA in .env}:/opt/data
        environment:
          HERMES_TIMEZONE: Asia/Bangkok
        logging:
@@ -428,21 +424,16 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
    | บรรทัด | โค้ด | ทำอะไร | เชื่อมกับ Hermes |
    |---|---|---|---|
    | 9 | `restart: unless-stopped` | ถ้า container ล่มหรือ Docker Desktop เปิดใหม่ ให้เริ่มเองอีก ยกเว้นคุณสั่งหยุดเอง (`docker compose stop`) | เหมือน upstream (`docker-compose.windows.yml:16`) · ข้างใน s6 เฝ้า gateway ซ้ำอีกชั้น (บท 18) |
-   | 10-15 | `type: bind / source / target / bind.create_host_path: false` | เขียน bind mount แบบยาว (long syntax) เพื่อใส่ตัวเลือก `create_host_path: false` = **ถ้าโฟลเดอร์ต้นทางไม่มี ให้ error** แทนการสร้างโฟลเดอร์ว่างใหม่ (กันพิมพ์ path ผิดแล้ว Hermes ไปเขียนที่อื่นเงียบ ๆ กล่อง 22-23) | แบบสั้น `ซ้าย:ขวา` ของ v2 จะสร้างโฟลเดอร์ให้เองถ้าไม่มี |
-   | 16-17 | `environment: / HERMES_TIMEZONE: Asia/Bangkok` | ตัวแปรที่**ส่งเข้าไปใน container** (ต่างจาก `.env` ของ compose ที่ใช้แค่แทนค่า) · ไม่ลับ จึงเขียนในไฟล์ได้ | `hermes_time.py:95` อ่าน `HERMES_TIMEZONE` ก่อน `timezone` ใน config.yaml · gateway เขียนทับด้วยค่าใน config.yaml ถ้ามี (`gateway/run.py:1938-1939`) |
-   | 18-22 | `logging: json-file / max-size 10m / max-file 3` | จำกัด log ของ container (`docker compose logs`) ไว้ไม่เกิน 3 ไฟล์ × 10 MB ไม่ให้กินดิสก์ของ Docker (บท 16) | log ของ gateway ตัวจริงยังอยู่ใน `hermes-data\logs\` แยกต่างหาก (บท 24) |
+   | 10-11 | `volumes: / - ${HERMES_DATA:?...}:/opt/data` | เหมือน v2 · **ข้อควรระวัง**: ถ้าค่าใน `HERMES_DATA` ชี้ไปโฟลเดอร์ที่ไม่มี Docker Desktop จะ**สร้างโฟลเดอร์ว่างให้เงียบ ๆ** (ผลจริงบน Windows กล่อง 22-24) จึงต้องดู `source:` ใน `docker compose config` ทุกครั้งก่อนบูต | compose spec มี `bind.create_host_path: false` ไว้กันเรื่องนี้ ใช้ได้ใน cloud (Compose v5.7.1) แต่ **Compose v2.40.3-desktop.1 บน Windows ไม่สนค่านี้** (ผลจริง: `config` เหลือแค่ `bind: {}` และโฟลเดอร์ถูกสร้าง) บทนี้จึงไม่ใช้ |
+   | 12-13 | `environment: / HERMES_TIMEZONE: Asia/Bangkok` | ตัวแปรที่**ส่งเข้าไปใน container** (ต่างจาก `.env` ของ compose ที่ใช้แค่แทนค่า) · ไม่ลับ จึงเขียนในไฟล์ได้ | `hermes_time.py:95` อ่าน `HERMES_TIMEZONE` ก่อน `timezone` ใน config.yaml · gateway เขียนทับด้วยค่าใน config.yaml ถ้ามี (`gateway/run.py:1938-1939`) |
+   | 14-18 | `logging: json-file / max-size 10m / max-file 3` | จำกัด log ของ container (`docker compose logs`) ไว้ไม่เกิน 3 ไฟล์ × 10 MB ไม่ให้กินดิสก์ของ Docker (บท 16) | log ของ gateway ตัวจริงยังอยู่ใน `hermes-data\logs\` แยกต่างหาก (บท 24) |
 
    **ส่วนที่เปลี่ยน:**
    ```diff
          command: ["gateway", "run"]
    +     restart: unless-stopped
          volumes:
-   -       - ${HERMES_DATA:?set HERMES_DATA in .env}:/opt/data
-   +       - type: bind
-   +         source: ${HERMES_DATA:?set HERMES_DATA in .env}
-   +         target: /opt/data
-   +         bind:
-   +           create_host_path: false
+           - ${HERMES_DATA:?set HERMES_DATA in .env}:/opt/data
    +     environment:
    +       HERMES_TIMEZONE: Asia/Bangkok
    +     logging:
@@ -452,7 +443,7 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
    +         max-file: "3"
    ```
 
-   **ต่างจากเวอร์ชันเก่ายังไง:** เพิ่ม `restart`, `environment`, `logging` และเปลี่ยน volume จากแบบสั้น 1 บรรทัด (สีแดง) เป็นแบบยาว 5 บรรทัดเพื่อใส่ `create_host_path: false` · `image` และ `command` เหมือนเดิม · ทดสอบใน cloud แล้วว่าไฟล์นี้บูต Hermes ได้จริง (container `Up`, `HERMES_TIMEZONE=Asia/Bangkok`, LogConfig `max-size 10m / max-file 3`) แต่บทนี้ยังไม่บูต รอบท 21
+   **ต่างจากเวอร์ชันเก่ายังไง:** เพิ่ม `restart`, `environment`, `logging` · `image`, `command` และ volume เหมือน v2 · ทดสอบใน cloud แล้วว่าไฟล์ชุดนี้บูต Hermes ได้จริง (container `Up`, `HERMES_TIMEZONE=Asia/Bangkok`, LogConfig `max-size 10m / max-file 3`) แต่บทนี้ยังไม่บูต รอบท 21
 
 4. **อธิบาย:** Ctrl+A แล้ววางโค้ดตัวเต็มด้านล่าง แล้ว Ctrl+S · ตารางใต้ไฟล์อธิบายเฉพาะบรรทัดใหม่ (บรรทัดที่เหลือเหมือน v2) · **ไม่มี `ports:`** เพราะยังไม่มีอะไรให้ Windows ต่อเข้าไป: API server ของ gateway ฟังแค่ `127.0.0.1` ใน container (บท 14) และ dashboard ต้องมี auth ก่อน จะเพิ่มในบท 25 · **ไม่ mount docker socket** (บท 44) · เปลี่ยนอะไร: `compose.yaml`
 5. **ผลที่ควรเห็น:** กล่องถัดไปตรวจ
@@ -464,18 +455,17 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 #### ขั้นที่ 13: ตรวจ v3
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า compose เข้าใจหัวข้อใหม่ทั้งหมด
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose config
    ```
-4. **อธิบาย:** มองหา `restart: unless-stopped`, `HERMES_TIMEZONE: Asia/Bangkok`, `max-size: 10m` และ `create_host_path: false` · compose เรียงหัวข้อใหม่เอง (ส่วนใหญ่ตามตัวอักษร) ลำดับจึงไม่ตรงกับไฟล์ ไม่เป็นไร · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud
+4. **อธิบาย:** มองหา `restart: unless-stopped`, `HERMES_TIMEZONE: Asia/Bangkok`, `max-size: 10m` และ `source: D:\hermes-learn\hermes-data` · compose เรียงหัวข้อใหม่เอง ลำดับจึงไม่ตรงกับไฟล์ ไม่เป็นไร · **บรรทัด `source:` คือสิ่งที่ต้องดูทุกครั้งก่อนบูต** เพราะถ้าชี้ผิด Docker Desktop จะสร้างโฟลเดอร์ใหม่ให้เงียบ ๆ (กล่อง 22-24) · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน (Windows, Compose v2.40.3-desktop.1)
    ```text
    name: hermes-learn
    services:
      hermes:
-       restart: unless-stopped
        command:
          - gateway
          - run
@@ -489,17 +479,17 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
            max-size: 10m
        networks:
          default: null
+       restart: unless-stopped
        volumes:
          - type: bind
            source: D:\hermes-learn\hermes-data
            target: /opt/data
-           bind:
-             create_host_path: false
+           bind: {}
    networks:
      default:
        name: hermes-learn_default
    ```
-6. **ถ้า error:** `services.hermes.volumes.0 additional properties 'create_host_path' not allowed` = เยื้อง `create_host_path` ผิด ต้องอยู่ใต้ `bind:` อีก 2 ช่อง · `yaml: line N: did not find expected key` = เยื้องผิด เทียบกับกล่อง 12
+6. **ถ้า error:** `yaml: line N: did not find expected key` = เยื้องผิด เทียบกับกล่อง 12
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → hermes-docker\compose.yaml → hermes-docker\.env
    - ① **CMD (cmd.exe) → docker compose (CLI)** (เรียก docker compose): `docker.exe` ส่งงานให้ plugin `compose`
    - ② **docker compose (CLI) → hermes-docker\compose.yaml** (อ่าน compose.yaml): หาไฟล์ `compose.yaml` ในโฟลเดอร์ปัจจุบัน แล้วแปลง YAML เป็นโครงข้อมูล
@@ -565,35 +555,39 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 #### ขั้นที่ 16: ดู digest ของ image ในเครื่อง 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่าในเครื่องมี image ที่ digest ตรงกับ README (`0baca7f8...`)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker images --digests nousresearch/hermes-agent
    ```
 4. **อธิบาย:** `images` = รายการ image · `--digests` = เพิ่มคอลัมน์ DIGEST · ชื่อหลังสุด = กรองเฉพาะ repository นี้ · ดึงด้วย digest แล้ว TAG ขึ้น `<none>` เป็นเรื่องปกติ: image ถูกเก็บด้วยลายนิ้วมือ ไม่ได้ติดป้าย `v0.23.6` ในเครื่อง (compose ใช้ digest หาเจอเสมอ) · แถว `latest` เดิมของคุณจะอยู่ด้วย คนละ IMAGE ID · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (มีแถวเดียวเพราะ cloud ไม่มี `latest`) · 📋 แปะทุกแถว
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน: แถว `<none>` คือตัวที่ล็อก digest แถว `latest`/`stable` คือ image เดิม (คนละ ID ใช้ร่วมกันบาง layer)
    ```text
-   REPOSITORY                  TAG       DIGEST                                                                    IMAGE ID       CREATED      SIZE
-   nousresearch/hermes-agent   <none>    sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b   0baca7f8fc79   6 days ago   4.67GB
+   REPOSITORY                  TAG       DIGEST                                                                    IMAGE ID       CREATED       SIZE
+   nousresearch/hermes-agent   <none>    sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b   0baca7f8fc79   6 days ago    4.67GB
+   nousresearch/hermes-agent   latest    sha256:bc79a80fc9cb97521f4380c5d5b2ad88e2469e50fc1d5027339bbb42cc206854   bc79a80fc9cb   10 days ago   4.66GB
+   nousresearch/hermes-agent   stable    sha256:bc79a80fc9cb97521f4380c5d5b2ad88e2469e50fc1d5027339bbb42cc206854   bc79a80fc9cb   10 days ago   4.66GB
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** ไม่มีแถว `0baca7f8...` = กล่อง 15 ยังไม่สำเร็จ · Docker Desktop บางเวอร์ชันแสดงหัวตารางอีกแบบ (บท 10) ให้ดูคอลัมน์ DIGEST/ID ที่ขึ้นต้น `0baca7f8`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → image store ในเครื่อง
    - ① **CMD (cmd.exe) → docker compose (CLI)** (สั่ง images): `docker images` ไม่อ่าน compose.yaml
-   - ② **docker compose (CLI) → image store ในเครื่อง** (อ่านรายการ image): Engine อ่านรายการจาก image store (containerd) ใน WSL2
+   - ② **docker compose (CLI) → image store ในเครื่อง** (อ่านรายการ image): Engine อ่านรายการจาก image store ใน WSL2
    - ③ **image store ในเครื่อง → CMD (cmd.exe)** (แสดง): IMAGE ID `0baca7f8fc79` = 12 ตัวแรกของ digest
 
 #### ขั้นที่ 17: อ่าน install-stamp.json โดยไม่บูต Hermes 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า image ที่ compose ใช้สร้างจาก commit `a6d60eda` ตรงกับ submodule ที่บทเรียนอ้างอิง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose run --rm --entrypoint cat hermes /opt/hermes/install-stamp.json
    ```
-4. **อธิบาย:** `run` = สร้าง container ชั่วคราวจาก service `hermes` · `--rm` = จบแล้วลบ · `--entrypoint cat` = ทับ ENTRYPOINT (`Dockerfile:591`) ให้เป็นโปรแกรม `cat` แทน = **ไม่บูต s6/stage2 ไม่มีอะไรถูกเขียนลง `hermes-data`** · `hermes` = ชื่อ service · `/opt/hermes/install-stamp.json` = argument ของ `cat` (ไฟล์ที่ Dockerfile เขียนตอน build บท 17) · เปลี่ยนอะไร: มี network `hermes-learn_default` (ลบในกล่อง 25)
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (ก่อน JSON มีบรรทัด `Network ... Created` / `Container ... Created`) · ดู `"commit": "a6d60eda..."` และ `"displayVersion": "0.23.6"` · 📋 แปะ 2 ค่านี้
+4. **อธิบาย:** `run` = สร้าง container ชั่วคราวจาก service `hermes` · `--rm` = จบแล้วลบ · `--entrypoint cat` = ทับ ENTRYPOINT (`Dockerfile:591`) ให้เป็นโปรแกรม `cat` แทน = **ไม่บูต s6/stage2 ไม่มีอะไรถูกเขียนลง `hermes-data`** · `hermes` = ชื่อ service · `/opt/hermes/install-stamp.json` = argument ของ `cat` (ไฟล์ที่ Dockerfile เขียนตอน build บท 17) · เปลี่ยนอะไร: มี network `hermes-learn_default` (ลบในกล่อง 27)
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน · ดู `"commit": "a6d60eda..."` และ `"displayVersion": "0.23.6"` · บรรทัด `[+] Creating` ขึ้นเฉพาะครั้งแรกที่ยังไม่มี network
    ```text
+   [+] Creating 1/1
+    ✔ Network hermes-learn_default  Created
    {"schemaVersion": 2, "commit": "a6d60eda2aa6d0bf59189a79647ca8e35600a141", "commitDate": 1796185231, "branch": "main", "builtAt": "2026-12-02T04:26:29.064616+00:00", "dirty": false, "source": "ci", "distribution": "docker", "updateMechanism": "external", "baseVersion": "0.23.6", "displayVersion": "0.23.6", "distance": 0, "payload": "bootstrap", "tag": null, "pmRuntime": "/opt/hermes/pm-runtime"}
    ```
    📋 แปะผลนี้
@@ -603,20 +597,20 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
    - ② **docker compose (CLI) → hermes-docker\compose.yaml** (อ่าน compose.yaml + .env): ได้ image ที่ล็อก digest และ bind mount `hermes-data` ↔ `/opt/data`
    - ③ **docker compose (CLI) → Docker Engine (WSL2)** (ขอสร้าง container ชั่วคราว): สร้าง network `hermes-learn_default` (ถ้ายังไม่มี) แล้ว container `hermes-learn-hermes-run-xxxx`
    - ④ **Docker Engine (WSL2) → container ชั่วคราว (run --rm)** (รัน cat แทน entrypoint): PID 1 ของ container เป็น `cat` ตรง ๆ ไม่มี dispatch, `/init`, stage2 (เทียบบท 18)
-   - ⑤ **container ชั่วคราว (run --rm) → CMD (cmd.exe)** (พิมพ์ผล แล้ว --rm ลบ container): โปรแกรมจบ = container จบ แล้วถูกลบ · network ยังอยู่จนกว่าจะ `down` (กล่อง 25)
+   - ⑤ **container ชั่วคราว (run --rm) → CMD (cmd.exe)** (พิมพ์ผล แล้ว --rm ลบ container): โปรแกรมจบ = container จบ แล้วถูกลบ · network ยังอยู่จนกว่าจะ `down` (กล่อง 27)
 
 #### ขั้นที่ 18: ดูชนิดระบบไฟล์ของ /opt/data 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า `hermes-data` ข้ามจาก Windows เข้า VM ผ่านระบบไฟล์ `9p` ซึ่ง Hermes ตรวจแล้วเลี่ยงโหมด WAL ของฐานข้อมูลเอง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose run --rm --entrypoint grep hermes /opt/data /proc/self/mountinfo
    ```
-4. **อธิบาย:** `--entrypoint grep` = โปรแกรมค้นข้อความ · `hermes` = ชื่อ service (ไม่ใช่คำที่ค้น) · `/opt/data` = คำที่ค้น · `/proc/self/mountinfo` = ตาราง mount ที่ Linux ทำให้ทุก process อ่านได้ · ข้อความหลัง ` - ` คือชนิดระบบไฟล์: บน Windows คาดว่าเป็น `9p` + `aname=drvfs` (ตรงกับที่คุณเห็นในบท 07) · Hermes อ่านไฟล์เดียวกันนี้ใน `_mountinfo_fstype()` (`sqlite_support.py:262`) ถ้าเป็น `9p` จะไม่เปิดโหมด WAL ให้ `state.db` (`:423-431`) เพราะ WAL พังเงียบบนระบบไฟล์ข้าม VM (docs `docker.md:387-394`) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud เป็น `ext4` (cloud ไม่มี Windows) · บน Windows คาดว่าได้บรรทัดคล้ายของบท 07: `... /hermes-learn/hermes-data /opt/data rw,noatime - 9p D:\134 rw,aname=drvfs;...` (**ยังไม่ยืนยัน** กับ compose) · 📋 แปะบรรทัดที่ได้
+4. **อธิบาย:** `--entrypoint grep` = โปรแกรมค้นข้อความ · `hermes` = ชื่อ service (ไม่ใช่คำที่ค้น) · `/opt/data` = คำที่ค้น · `/proc/self/mountinfo` = ตาราง mount ที่ Linux ทำให้ทุก process อ่านได้ · ข้อความหลัง ` - ` คือชนิดระบบไฟล์: บน Windows เป็น `9p` + `aname=drvfs` (ผลจริง ตรงกับบท 07) · Hermes อ่านไฟล์เดียวกันนี้ใน `_mountinfo_fstype()` (`sqlite_support.py:262`) ถ้าเป็น `9p` จะไม่เปิดโหมด WAL ให้ `state.db` (`:423-431`) เพราะ WAL พังเงียบบนระบบไฟล์ข้าม VM (docs `docker.md:387-394`) · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน: ` - 9p` + `aname=drvfs` (cloud ที่ไม่มี Windows ได้ `ext4`)
    ```text
-   151 130 254:0 /tmp/l20/hermes-data /opt/data rw,relatime - ext4 /dev/vda rw,discard,...
+   990 981 0:68 /hermes-learn/hermes-data /opt/data rw,noatime - 9p D:\134 rw,aname=drvfs;path=D:\;uid=0;gid=0;metadata;symlinkroot=/mnt/host/,cache=5,access=client,msize=65536,trans=fd,rfd=5,wfd=5
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** ไม่มี output (exit 1) = grep ไม่เจอ `/opt/data` = ไม่ได้ mount (เช็กกล่อง 13) · เห็น `ext4` บน Windows = ไม่ใช่ bind จาก D: (อาจเป็น volume) เช็ก `source:` ในกล่อง 13
@@ -625,12 +619,12 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
    - ② **docker compose (CLI) → hermes-docker\compose.yaml** (อ่าน compose.yaml + .env): ได้ image ที่ล็อก digest และ bind mount `hermes-data` ↔ `/opt/data`
    - ③ **docker compose (CLI) → Docker Engine (WSL2)** (ขอสร้าง container ชั่วคราว): สร้าง network `hermes-learn_default` (ถ้ายังไม่มี) แล้ว container `hermes-learn-hermes-run-xxxx`
    - ④ **Docker Engine (WSL2) → container ชั่วคราว (run --rm)** (grep อ่านตาราง mount): ไฟล์บนไดรฟ์ D: ไม่ได้อยู่ใน VM จริง ๆ Docker Desktop ส่งต่อการอ่านเขียนข้ามจาก Windows เข้า VM ผ่านโปรโตคอลชื่อ 9p ทุกครั้งที่ container แตะไฟล์ ตารางนี้บอกว่า /opt/data มาทางนี้ · *เปรียบเทียบ:* เหมือนตู้ที่ตั้งอยู่ในบ้านคุณ แต่ครัวในอีกตึกหยิบของผ่านช่องส่งของ ทุกครั้งต้องส่งผ่านช่องนี้ จึงช้ากว่าและล็อกพร้อมกันหลายคนไม่ได้ Hermes รู้แล้วเลยเลือกวิธีบันทึกที่ปลอดภัยกว่า
-   - ⑤ **container ชั่วคราว (run --rm) → CMD (cmd.exe)** (พิมพ์ผล แล้ว --rm ลบ container): โปรแกรมจบ = container จบ แล้วถูกลบ · network ยังอยู่จนกว่าจะ `down` (กล่อง 25)
+   - ⑤ **container ชั่วคราว (run --rm) → CMD (cmd.exe)** (พิมพ์ผล แล้ว --rm ลบ container): โปรแกรมจบ = container จบ แล้วถูกลบ · network ยังอยู่จนกว่าจะ `down` (กล่อง 27)
 
 #### ขั้นที่ 19: เขียนไฟล์จากฝั่ง Windows ลง hermes-data
 
 1. **ทำไปเพื่ออะไร:** เตรียมพิสูจน์ว่า `D:\hermes-learn\hermes-data` กับ `/opt/data` คือที่เดียวกัน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    echo hello from windows> D:\hermes-learn\hermes-data\from-windows.txt
@@ -644,18 +638,18 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 #### ขั้นที่ 20: มองไฟล์เดียวกันจากใน container 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นไฟล์ที่เพิ่งเขียนบน Windows โผล่ใน `/opt/data` ทันที โดยไม่ต้อง copy
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose run --rm --entrypoint ls hermes -la /opt/data
    ```
-4. **อธิบาย:** `--entrypoint ls` = รายการไฟล์ · `-la` = แบบยาว + รวมไฟล์ที่ขึ้นต้นด้วยจุด · โฟลเดอร์ยังว่างนอกจากไฟล์ของเรา เพราะ Hermes **ยังไม่เคยบูต** (stage2 จะเติมไฟล์ตั้งต้นในบท 21) · เจ้าของไฟล์บน 9p ของ Windows คาดว่าขึ้น `root` (uid 0) เพราะ Windows ไม่มีเจ้าของไฟล์แบบ Linux (บท 13) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (ขนาดบน Windows น่าจะเป็น 20 เพราะ `echo` ใส่ CRLF ท้ายบรรทัด) · 📋 แปะทั้งหมด
+4. **อธิบาย:** `--entrypoint ls` = รายการไฟล์ · `-la` = แบบยาว + รวมไฟล์ที่ขึ้นต้นด้วยจุด · โฟลเดอร์ยังว่างนอกจากไฟล์ของเรา เพราะ Hermes **ยังไม่เคยบูต** (stage2 จะเติมไฟล์ตั้งต้นในบท 21) · เจ้าของไฟล์บน 9p ของ Windows ขึ้น `root` (uid 0) และสิทธิ์ `rwxrwxrwx` เพราะ Windows ไม่มีเจ้าของไฟล์แบบ Linux (บท 13, ผลจริง) · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน: ขนาด 20 byte เพราะ `echo` ใส่ CRLF ท้ายบรรทัด · สิทธิ์ขึ้น `rwxrwxrwx` และเจ้าของ `root` เพราะ 9p ของ Windows ไม่มีเจ้าของ/สิทธิ์แบบ Linux จริง
    ```text
-   total 12
-   drwxr-xr-x 2 root root 4096 Dec  8 04:21 .
+   total 4
+   drwxrwxrwx 1 root root 4096 Dec  8 04:44 .
    drwxr-xr-x 1 root root 4096 Oct 29 02:35 ..
-   -rw-r--r-- 1 root root   19 Dec  8 04:21 from-windows.txt
+   -rwxrwxrwx 1 root root   20 Dec  8 04:44 from-windows.txt
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** ไม่เห็น `from-windows.txt` = `source:` ชี้ผิดที่ เช็กกล่อง 13 และ `.env` · เห็นไฟล์อื่นเยอะ (`config.yaml`, `skills` ฯลฯ) = `hermes-data` เคยถูก Hermes ใช้แล้ว แปะกลับมาก่อนทำต่อ
@@ -664,109 +658,143 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
    - ② **docker compose (CLI) → hermes-docker\compose.yaml** (อ่าน compose.yaml + .env): ได้ image ที่ล็อก digest และ bind mount `hermes-data` ↔ `/opt/data`
    - ③ **docker compose (CLI) → Docker Engine (WSL2)** (ขอสร้าง container ชั่วคราว): สร้าง network `hermes-learn_default` (ถ้ายังไม่มี) แล้ว container `hermes-learn-hermes-run-xxxx`
    - ④ **Docker Engine (WSL2) → container ชั่วคราว (run --rm)** (ls อ่าน /opt/data): ทุกการอ่านใน `/opt/data` วิ่งผ่าน bind mount ไปที่ `D:\hermes-learn\hermes-data` จริง
-   - ⑤ **container ชั่วคราว (run --rm) → CMD (cmd.exe)** (พิมพ์ผล แล้ว --rm ลบ container): โปรแกรมจบ = container จบ แล้วถูกลบ · network ยังอยู่จนกว่าจะ `down` (กล่อง 25)
+   - ⑤ **container ชั่วคราว (run --rm) → CMD (cmd.exe)** (พิมพ์ผล แล้ว --rm ลบ container): โปรแกรมจบ = container จบ แล้วถูกลบ · network ยังอยู่จนกว่าจะ `down` (กล่อง 27)
 
 #### ขั้นที่ 21: ลบไฟล์ทดลอง
 
 1. **ทำไปเพื่ออะไร:** คืน `hermes-data` ให้ว่าง ก่อนให้ Hermes บูตครั้งแรกในบท 21
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    del D:\hermes-learn\hermes-data\from-windows.txt
    ```
 4. **อธิบาย:** `del` = ลบไฟล์ (ไม่ผ่านถังขยะ) · ลบที่ฝั่ง Windows = หายจาก `/opt/data` ด้วย · เปลี่ยนอะไร: ไฟล์หาย
-5. **ผลที่ควรเห็น:** ไม่มี output · `dir D:\hermes-learn\hermes-data` เห็นแค่ `.` และ `..` (กล่อง 26)
+5. **ผลที่ควรเห็น:** ไม่มี output · `dir D:\hermes-learn\hermes-data` เห็นแค่ `.` และ `..` (กล่อง 28)
 6. **ถ้า error:** `Could Not Find ...` = ลบไปแล้วหรือพิมพ์ชื่อผิด
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → D:\hermes-learn\hermes-data
    - ① **CMD (cmd.exe) → D:\hermes-learn\hermes-data** (Windows ลบไฟล์): container ไม่ได้รันอยู่ แต่ถ้ารันอยู่ก็จะเห็นไฟล์หายทันทีเหมือนกัน
 
 #### ขั้นที่ 22: ตั้ง HERMES_DATA ผิดโดยตั้งใจ
 
-1. **ทำไปเพื่ออะไร:** จำลองการพิมพ์ path ผิด เพื่อดู `create_host_path: false` กันไว้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+1. **ทำไปเพื่ออะไร:** จำลองการพิมพ์ path ผิด เพื่อเห็นว่า Docker Desktop ทำอะไรกับ path ที่ไม่มีอยู่จริง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    set HERMES_DATA=D:\hermes-learn\hermes-dta
    ```
-4. **อธิบาย:** `set ชื่อ=ค่า` = ตั้งตัวแปรเฉพาะหน้าต่าง CMD นี้ (บท 12) · ค่าในหน้าต่าง CMD **ชนะค่าใน `.env`** จึงใช้ทดลองได้โดยไม่ต้องแก้ไฟล์ · `hermes-dta` = สะกดผิดโดยตั้งใจ · เปลี่ยนอะไร: ตัวแปรของหน้าต่างนี้ (หายเมื่อปิดหน้าต่าง หรือกล่อง 24)
+4. **อธิบาย:** `set ชื่อ=ค่า` = ตั้งตัวแปรเฉพาะหน้าต่าง CMD นี้ (บท 12) · ค่าในหน้าต่าง CMD **ชนะค่าใน `.env`** จึงใช้ทดลองได้โดยไม่ต้องแก้ไฟล์ · `hermes-dta` = สะกดผิดโดยตั้งใจ · **ระวังช่องว่างท้ายบรรทัด** CMD เก็บไว้เป็นส่วนของค่าด้วย · เปลี่ยนอะไร: ตัวแปรของหน้าต่างนี้ (หายเมื่อปิดหน้าต่าง หรือกล่อง 26)
 5. **ผลที่ควรเห็น:** ไม่มี output · เช็กด้วย `echo %HERMES_DATA%`
 6. **ถ้า error:** อย่าใส่ช่องว่างรอบ `=` (CMD จะถือว่าช่องว่างเป็นส่วนของชื่อ/ค่า)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe)
    - ① **CMD (cmd.exe)** (จำตัวแปรไว้ในหน้าต่างนี้): โปรแกรมที่เปิดจากหน้าต่างนี้ (รวม docker compose) จะได้ตัวแปรนี้ติดไปด้วย
 
-#### ขั้นที่ 23: ลอง run ตอน path ผิด (ตั้งใจให้ error) 📋
+#### ขั้นที่ 23: ลอง run ตอน path ผิด
 
-1. **ทำไปเพื่ออะไร:** เห็นว่า Docker ปฏิเสธทันทีแทนที่จะสร้างโฟลเดอร์ว่าง `hermes-dta` แล้วให้ Hermes ไปเขียนผิดที่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+1. **ทำไปเพื่ออะไร:** เห็นว่า path ผิด**ไม่ error** แต่ได้โฟลเดอร์ว่างแทน ซึ่งอันตรายกว่า error
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose run --rm --entrypoint ls hermes /opt/data
    ```
-4. **อธิบาย:** compose ใช้ `HERMES_DATA` จากหน้าต่าง CMD (ผิด) · `create_host_path: false` = ห้ามสร้างต้นทางให้ → Engine ตอบ `bind source path does not exist` · ถ้าเป็นแบบสั้นของ v2 Docker Desktop จะสร้าง `D:\hermes-learn\hermes-dta` ว่าง ๆ ให้ แล้ว Hermes บูตแบบ "เครื่องใหม่" โดยไม่มีใครรู้ · เปลี่ยนอะไร: ไม่เปลี่ยน (container สร้างไม่สำเร็จ)
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud ทดสอบด้วย path `/tmp/l20/nope` บน Windows path ในข้อความจะเป็นรูปแบบของ Docker Desktop (**ยังไม่ยืนยัน** เช่น `/run/desktop/mnt/host/d/hermes-learn/hermes-dta`) · 📋 แปะบรรทัด `Error response from daemon`
-   ```text
-    Container hermes-learn-hermes-run-91c885520070 Creating
-    Container hermes-learn-hermes-run-91c885520070 Error response from daemon: invalid mount config for type "bind": bind source path does not exist: /tmp/l20/nope
-   Error response from daemon: invalid mount config for type "bind": bind source path does not exist: /tmp/l20/nope
-   ```
-   📋 แปะผลนี้
-6. **ถ้า error:** ไม่ error และ list ได้ = ไม่ได้ทำกล่อง 22 ในหน้าต่างเดียวกัน หรือ compose.yaml ยังเป็น v2 → เช็ก `dir D:\hermes-learn` ถ้ามี `hermes-dta` เกิดขึ้นให้ลบด้วย `rmdir D:\hermes-learn\hermes-dta`
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → hermes-docker\compose.yaml → Docker Engine (WSL2)
+4. **อธิบาย:** compose ใช้ `HERMES_DATA` จากหน้าต่าง CMD (ผิด) · bind mount ไปที่ `D:\hermes-learn\hermes-dta` ซึ่งไม่มีอยู่ → Docker Desktop **สร้างโฟลเดอร์ว่างให้** แล้ว `ls` เห็นโฟลเดอร์ว่างจึงไม่พิมพ์อะไร · ถ้าเป็นการบูตจริง Hermes จะคิดว่าเป็นเครื่องใหม่ สร้าง config ใหม่ลงโฟลเดอร์ผิด โดยไม่มีอะไรเตือน · ทางกัน: ดู `source:` ใน `docker compose config` ก่อน `up` ทุกครั้ง (กล่อง 13) · compose spec มี `create_host_path: false` แต่ Compose v2.40.3-desktop.1 บน Windows ไม่สนค่านี้ (ผลจริง) · เปลี่ยนอะไร: **มีโฟลเดอร์ใหม่ `D:\hermes-learn\hermes-dta`** (ลบในกล่อง 25) และ network
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน: ไม่มี output เลย (โฟลเดอร์ว่าง) ไม่มี error
+6. **ถ้า error:** เห็นไฟล์ของ Hermes = ไม่ได้ทำกล่อง 22 ในหน้าต่างเดียวกัน (ใช้ `hermes-data` จริง)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → hermes-docker\compose.yaml → Docker Engine (WSL2) → D:\hermes-learn\hermes-dta (ใหม่) → container ชั่วคราว (run --rm)
    - ① **CMD (cmd.exe) → docker compose (CLI)** (สั่ง run): หน้าต่างนี้มี `HERMES_DATA` ที่ตั้งผิดไว้
    - ② **docker compose (CLI) → hermes-docker\compose.yaml** (แทนค่า: CMD ชนะ .env): ลำดับความสำคัญ: ตัวแปรของ shell → `.env` → ค่าเริ่มต้นใน `${...:-}`
-   - ③ **docker compose (CLI) → Docker Engine (WSL2)** (ขอสร้าง container พร้อม bind): `create_host_path: false` ทำให้ compose ส่ง bind ผ่านช่อง `HostConfig.Mounts` ซึ่ง Engine ไม่สร้างโฟลเดอร์ให้ (แบบสั้นส่งผ่าน `Binds` ที่สร้างให้) · ผลจาก `docker inspect` ของ container ที่ path ถูกใน cloud: `Binds` = `null`
-   - ④ **Docker Engine (WSL2) → CMD (cmd.exe)** (ปฏิเสธ: ไม่มีต้นทาง): Engine เช็กก่อนว่าโฟลเดอร์ต้นทางมีอยู่จริงไหม พอไม่มีและเราสั่งห้ามสร้างให้ มันจึงหยุดตั้งแต่ตอนนี้ · *เปรียบเทียบ:* เหมือนบอกช่างว่า "ถ้าไม่เจอตู้หมายเลขนี้ อย่าซื้อตู้ใหม่มาวางแทน ให้โทรบอกก่อน"
+   - ③ **docker compose (CLI) → Docker Engine (WSL2)** (ขอสร้าง container พร้อม bind): ต้นทางไม่มีอยู่จริง
+   - ④ **Docker Engine (WSL2) → D:\hermes-learn\hermes-dta (ใหม่)** (สร้างโฟลเดอร์ว่างให้เอง): พอโฟลเดอร์ต้นทางไม่มี Docker Desktop ไม่ถามและไม่เตือน มันสร้างโฟลเดอร์ใหม่ชื่อตามที่พิมพ์ผิดให้เลย แล้ว container ก็ใช้โฟลเดอร์ว่างนั้นต่อ · *เปรียบเทียบ:* เหมือนสั่งช่างให้ไปหยิบของจากตู้หมายเลขที่จำผิด ช่างหาไม่เจอเลยซื้อตู้เปล่ามาวางแทนแล้วทำงานต่อ โดยไม่บอกใคร
+   - ⑤ **Docker Engine (WSL2) → container ชั่วคราว (run --rm)** (ls เห็นโฟลเดอร์ว่าง): ไม่มี output = ไม่มีไฟล์ · ไม่มี error
 
-#### ขั้นที่ 24: ล้างตัวแปรที่ตั้งผิด
+#### ขั้นที่ 24: ดูว่ามีโฟลเดอร์ใหม่เกิดขึ้น
+
+1. **ทำไปเพื่ออะไร:** เห็นหลักฐานว่า path ผิดสร้างโฟลเดอร์ใหม่บน D: จริง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
+3. **คำสั่ง:**
+   ```cmd
+   dir D:\hermes-learn
+   ```
+4. **อธิบาย:** รายการโฟลเดอร์ใน `D:\hermes-learn` · ต้องเห็น `hermes-dta` เพิ่มมาข้าง `hermes-data` · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน
+   ```text
+    Directory of D:\hermes-learn
+   
+   12/08/26  11:46 AM    <DIR>          .
+   12/03/26  11:38 AM    <DIR>          docker-disk
+   12/08/26  11:08 AM    <DIR>          hermes-anatomy
+   12/08/26  11:44 AM    <DIR>          hermes-data
+   12/08/26  11:41 AM    <DIR>          hermes-docker
+   12/08/26  11:46 AM    <DIR>          hermes-dta
+                  0 File(s)              0 bytes
+   ```
+6. **ถ้า error:** ไม่เห็น `hermes-dta` = กล่อง 23 ใช้ `hermes-data` จริง (ไม่ได้ทำกล่อง 22 ในหน้าต่างเดียวกัน) ข้ามกล่อง 25 ได้ · ถ้าตอน `set` มีช่องว่างติดท้าย ชื่อโฟลเดอร์อาจมีช่องว่างต่อท้ายด้วย แปะกลับมาก่อนลบ
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → D:\hermes-learn
+   - ① **CMD (cmd.exe) → D:\hermes-learn** (อ่านรายการโฟลเดอร์): Windows อ่านรายการ ยังไม่เกี่ยวกับ Docker
+
+#### ขั้นที่ 25: ลบโฟลเดอร์ที่เกิดจาก path ผิด
+
+1. **ทำไปเพื่ออะไร:** เก็บกวาดผลของการทดลอง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
+3. **คำสั่ง:**
+   ```cmd
+   rmdir D:\hermes-learn\hermes-dta
+   ```
+4. **อธิบาย:** `rmdir` = ลบโฟลเดอร์ **ได้เฉพาะโฟลเดอร์ว่าง** ถ้ามีไฟล์ข้างในจะ error และไม่ลบอะไร จึงปลอดภัย · เปลี่ยนอะไร: โฟลเดอร์ `hermes-dta` หาย
+5. **ผลที่ควรเห็น:** ไม่มี output (ผลจริงจากเครื่องผู้เรียน) · `dir D:\hermes-learn` ไม่เห็น `hermes-dta` แล้ว
+6. **ถ้า error:** `The directory is not empty.` = มีไฟล์อยู่ข้างใน หยุดแล้วแปะ `dir D:\hermes-learn\hermes-dta` กลับมา · `The system cannot find the file specified.` = ไม่มีโฟลเดอร์นี้ (ข้ามได้)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → D:\hermes-learn
+   - ① **CMD (cmd.exe) → D:\hermes-learn** (ลบโฟลเดอร์ว่าง): rmdir ไม่ลบไฟล์ เป็นการลบที่ปลอดภัย
+
+#### ขั้นที่ 26: ล้างตัวแปรที่ตั้งผิด
 
 1. **ทำไปเพื่ออะไร:** ให้ compose กลับไปใช้ค่าจาก `.env`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    set HERMES_DATA=
    ```
-4. **อธิบาย:** `set ชื่อ=` (ไม่มีค่า) = ลบตัวแปรออกจากหน้าต่างนี้ · เปลี่ยนอะไร: ตัวแปรของหน้าต่างนี้
+4. **อธิบาย:** `set ชื่อ=` (ไม่มีค่า) = ลบตัวแปรออกจากหน้าต่างนี้ · เช็กอีกชั้นด้วย `docker compose config` ต้องเห็น `source: D:\hermes-learn\hermes-data` · เปลี่ยนอะไร: ตัวแปรของหน้าต่างนี้
 5. **ผลที่ควรเห็น:** ไม่มี output · `echo %HERMES_DATA%` จะพิมพ์ `%HERMES_DATA%` ออกมาตรง ๆ = ไม่มีตัวแปรแล้ว
 6. **ถ้า error:** ปิดหน้าต่าง CMD แล้วเปิดใหม่ก็ได้ผลเหมือนกัน (อย่าลืม `cd /d` กลับมา)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe)
    - ① **CMD (cmd.exe)** (ลบตัวแปร): ครั้งหน้า compose จะหา `HERMES_DATA` ใน `.env` อีกครั้ง
 
-#### ขั้นที่ 25: เก็บกวาด network ที่ run สร้างไว้
+#### ขั้นที่ 27: เก็บกวาด network ที่ run สร้างไว้
 
 1. **ทำไปเพื่ออะไร:** ลบของที่บทนี้สร้างใน Docker ให้หมด ก่อนบูตจริงในบท 21
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose down
    ```
 4. **อธิบาย:** `down` = หยุดและลบ container + network ของ project `hermes-learn` · บทนี้ไม่มี container ค้าง (ทุกตัว `--rm`) เหลือแค่ network · **ไม่ลบ image** และ**ไม่แตะ `hermes-data`** (bind mount ไม่ใช่ของ compose) · ไม่ใส่ `-v` ก็ได้เพราะไม่มี named volume · เปลี่ยนอะไร: network `hermes-learn_default` หาย
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน
    ```text
-    Network hermes-learn_default Removing
-    Network hermes-learn_default Removed
+   [+] Running 1/1
+    ✔ Network hermes-learn_default  Removed
    ```
 6. **ถ้า error:** ไม่มี output เลย = ไม่มีอะไรค้าง (ปกติ)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)
    - ① **CMD (cmd.exe) → docker compose (CLI)** (สั่ง down): compose หาของที่มี label `com.docker.compose.project=hermes-learn`
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (ลบ network): image และ hermes-data ไม่ถูกแตะ
 
-#### ขั้นที่ 26: เช็กว่า hermes-data ว่างพร้อมบูตจริง 📋
+#### ขั้นที่ 28: เช็กว่า hermes-data ว่างพร้อมบูตจริง 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันสภาพเริ่มต้นของบท 21: โฟลเดอร์ข้อมูลว่าง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    dir D:\hermes-learn\hermes-data
    ```
 4. **อธิบาย:** ต้องเห็นแค่ `.` และ `..` และ `0 File(s)` · บท 21 จะ `docker compose up -d` ครั้งแรก แล้วดู stage2 เติมไฟล์ลงที่นี่ · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** (ตัวอย่าง) · 📋 แปะบรรทัด `File(s)` และ `Dir(s)`
+5. **ผลที่ควรเห็น:** ผลจริงจากเครื่องผู้เรียน
    ```text
     Directory of D:\hermes-learn\hermes-data
    
-   12/08/26  10:30 AM    <DIR>          .
-   12/03/26  11:38 AM    <DIR>          ..
+   12/08/26  11:44 AM    <DIR>          .
+   12/08/26  11:46 AM    <DIR>          ..
                   0 File(s)              0 bytes
-                  2 Dir(s)  ...
+                  2 Dir(s)  408,097,116,160 bytes free
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** ยังเห็น `from-windows.txt` = ทำกล่อง 21 อีกครั้ง
@@ -777,10 +805,10 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 
 ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้วในบท 11-18 · **ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน**
 
-#### ขั้นที่ 27: ดึง branch ของ PR มาดูบนเครื่อง
+#### ขั้นที่ 29: ดึง branch ของ PR มาดูบนเครื่อง
 
 1. **ทำไปเพื่ออะไร:** ได้หน้าเว็บและ notes ของบท 20 ที่ยังอยู่ใน PR #47
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    gh pr checkout 47
@@ -796,10 +824,10 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ถามว่า PR นี้อยู่ branch ไหน แล้ว fetch commit
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): สร้าง branch ในเครื่องแล้วสลับไป
 
-#### ขั้นที่ 28: เปิดเว็บบทเรียนดูบท 20
+#### ขั้นที่ 30: เปิดเว็บบทเรียนดูบท 20
 
 1. **ทำไปเพื่ออะไร:** ดูหน้าเว็บและ diagram รายขั้นก่อน merge
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -816,10 +844,10 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
    - ③ **Docker Engine (WSL2) → container hermes-anatomy-web-1** (รัน node scripts/serve.mjs): server อ่านไฟล์เว็บจาก `/repo/site`
    - ④ **container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)** (อ่านไฟล์บท 20): bind mount `.:/repo:ro` อ่านอย่างเดียว
 
-#### ขั้นที่ 29: ดึง commit ที่แก้ตามผลจริงของคุณ
+#### ขั้นที่ 31: ดึง commit ที่แก้ตามผลจริงของคุณ
 
 1. **ทำไปเพื่ออะไร:** หลัง Claude อัปเดต PR ตามผลที่คุณแปะ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    git pull
@@ -836,10 +864,10 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
    - ② **git (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ขอ commit ใหม่ของ branch
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): fast-forward branch ในเครื่อง
 
-#### ขั้นที่ 30: เช็ก build ของ PR
+#### ขั้นที่ 32: เช็ก build ของ PR
 
 1. **ทำไปเพื่ออะไร:** ห้าม merge ถ้า check ไม่ผ่าน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    gh pr checks 47
@@ -852,10 +880,10 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): อ่านสถานะ check ของ PR
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): แค่แสดงผล
 
-#### ขั้นที่ 31: merge บท 20
+#### ขั้นที่ 33: merge บท 20
 
 1. **ทำไปเพื่ออะไร:** รวมบท 20 เข้า `main` บน GitHub
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    gh pr merge 47 --merge
@@ -871,10 +899,10 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สร้าง merge commit บน main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ยังไม่เปลี่ยนจนกว่าจะ pull
 
-#### ขั้นที่ 32: กลับ main
+#### ขั้นที่ 34: กลับ main
 
 1. **ทำไปเพื่ออะไร:** ออกจาก branch ของ PR
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    git switch main
@@ -889,10 +917,10 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main
 
-#### ขั้นที่ 33: ดึง main ล่าสุด
+#### ขั้นที่ 35: ดึง main ล่าสุด
 
 1. **ทำไปเพื่ออะไร:** ได้บท 20 บน main ในเครื่อง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    git pull
@@ -909,10 +937,10 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
    - ② **git (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ดึง merge commit
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): main ในเครื่องตรงกับ GitHub
 
-#### ขั้นที่ 34: ให้ submodule ตรงหมุด
+#### ขั้นที่ 36: ให้ submodule ตรงหมุด
 
 1. **ทำไปเพื่ออะไร:** hermes-agent ตรงกับ commit ที่ปักหมุดของ main
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    git submodule update --init
@@ -924,10 +952,10 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): upstream/hermes-agent อยู่ที่ a6d60eda
 
-#### ขั้นที่ 35: เช็กว่า merge ลงเครื่องแล้ว
+#### ขั้นที่ 37: เช็กว่า merge ลงเครื่องแล้ว
 
 1. **ทำไปเพื่ออะไร:** ยืนยันสถานะก่อนติด tag
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    git log --oneline -5
@@ -939,10 +967,10 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): อ่านอย่างเดียว
 
-#### ขั้นที่ 36: ติด tag lesson-20
+#### ขั้นที่ 38: ติด tag lesson-20
 
 1. **ทำไปเพื่ออะไร:** ทำ snapshot ของบทนี้บน GitHub
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    gh release create lesson-20 --target main --title "Lesson 20" --generate-notes
@@ -958,10 +986,10 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สร้าง tag lesson-20 ที่ main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ไม่เปลี่ยน
 
-#### ขั้นที่ 37: build เว็บและ /v/20/
+#### ขั้นที่ 39: build เว็บและ /v/20/
 
 1. **ทำไปเพื่ออะไร:** สร้างเว็บล่าสุดและ snapshot `/v/20/` บน GitHub Pages **(ต้องรันหลังสร้าง tag)**
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main
@@ -977,10 +1005,10 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สั่ง workflow pages บน main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ไม่เปลี่ยน
 
-#### ขั้นที่ 38: ปิดเว็บบทเรียน
+#### ขั้นที่ 40: ปิดเว็บบทเรียน
 
 1. **ทำไปเพื่ออะไร:** ปิด container ของเว็บเมื่อดูเสร็จ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose down
@@ -1011,12 +1039,12 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
    - ทั้งคู่
    - Docker Hub
    (API key ของ Hermes อยู่อีกไฟล์ `hermes-data\.env` (บท 22))
-3. ถ้าพิมพ์ `HERMES_DATA` ผิด compose v3 จะเป็นยังไง
-   - **Engine ปฏิเสธ `bind source path does not exist` เพราะ `create_host_path: false`**
-   - สร้างโฟลเดอร์ใหม่ให้เงียบ ๆ
+3. ถ้าพิมพ์ `HERMES_DATA` ผิดบน Docker Desktop จะเป็นยังไง
+   - compose error ทันที
+   - **Docker Desktop สร้างโฟลเดอร์ว่างใหม่ให้เงียบ ๆ แล้ว container ใช้โฟลเดอร์นั้น**
    - ใช้ named volume แทน
    - ใช้ C: แทน
-   (กล่อง 22-23 · แบบสั้นของ v2 จะสร้างให้)
+   (ผลจริงกล่อง 22-24 · ป้องกันด้วยการดู `source:` ใน `docker compose config` ก่อน `up`)
 4. `docker compose run --rm --entrypoint cat hermes …` เขียนอะไรลง `hermes-data` บ้าง
    - config.yaml
    - .env ที่มี API_SERVER_KEY
@@ -1038,7 +1066,8 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 
 ## 10. คำถามค้าง
 
-- ผลบน Windows ของทุก 📋 โดยเฉพาะ: fstype ของ `/opt/data` กับ compose (คาด `9p`), path ในข้อความ `bind source path does not exist` บน Docker Desktop, เวลา/ขนาดดาวน์โหลดจริงของ `compose pull` เมื่อมี `latest` อยู่แล้ว
-- Docker Desktop อาจถามสิทธิ์แชร์ไดรฟ์ D: ตอน `run` ครั้งแรก (ยังไม่ยืนยัน)
+- ผลจริงบน Windows (2026-12-08, Docker Desktop + Compose v2.40.3-desktop.1) ของขั้นที่ 13, 16-28: digest `0baca7f8`, commit `a6d60eda`, `/opt/data` เป็น `9p` (`aname=drvfs`), ไฟล์ 20 byte สิทธิ์ `rwxrwxrwx` เจ้าของ root, `hermes-data` ว่างหลังจบ
+- **แก้ตามผลจริง:** เดิม v3 ใช้ bind แบบยาว + `create_host_path: false` ให้ path ผิด error (ผ่านใน cloud Compose v5.7.1) แต่บน Windows `config` เหลือแค่ `bind: {}` และ Docker Desktop สร้าง `hermes-dta` ให้เงียบ ๆ จึงเปลี่ยน v3 กลับเป็นแบบสั้น และเปลี่ยนขั้นที่ 22-26 เป็นการดูผลจริงนี้ + ลบโฟลเดอร์ + ย้ำให้ดู `source:` ก่อนบูต
+- ยังไม่มีผลจริง: ขั้นที่ 1-12, 14, 15 (เวลา/ขนาดดาวน์โหลดของ `compose pull` เมื่อมี `latest` อยู่แล้ว) · Docker Desktop ไม่ได้ถามสิทธิ์แชร์ไดรฟ์ D:
 - เปลี่ยนจากแผนในบท 18: ไม่ใส่ `ports:` ในบทนี้ ย้ายไปบท 25 (dashboard + auth)
 - คำถามค้างจากบท 18 (docs `docker.md:78` main program ของ `gateway run` เป็น heartbeat): **ยืนยันด้วยโค้ดแล้ว** `hermes_cli/gateway.py:4814` ส่ง gateway ไปให้ s6 แล้ว `:4858` `os.execvp("sleep", ["sleep", "infinity"])` · ทดสอบใน cloud: v3 บูตได้ log ขึ้น `→ gateway is now running under s6 supervision` จะให้ดูจริงในบท 21
