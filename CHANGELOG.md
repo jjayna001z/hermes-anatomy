@@ -12,7 +12,7 @@ issue #48 · PR #49
 - ผลจริงจาก Windows (ก่อน merge, Compose v2.40.3-desktop.1) กล่อง 12-30: ไม่มี `-wal`/`-shm` บน 9p ตรงตามโค้ด, ได้ `gateway.sock` ตรง ๆ, 9p + `metadata` เก็บเจ้าของ hermes / สิทธิ์ 600 ได้ · **แก้ตามผลจริง:** เครื่องผู้เรียนต่อ catalog ได้ default plugins จึงติดตั้ง `hermes-mobile-app-connector` และเขียน `config.yaml` (`plugins.enabled`, `_default_plugins_installed` `default_plugins.py:51`, `:146`) ทำให้ `cmp` ไม่ตรง จึงเปลี่ยนกล่อง 12 เป็น `diff` + อธิบายสำเนา `backups\config\config.yaml.good.*` (`config.py:2157`) · เลขบรรทัดของกล่อง 13 เลื่อน 3 บรรทัด · `models_dev_cache.json` · `stop` ได้ `Exited (137)` (cloud 0) ยังไม่ยืนยันสาเหตุ · CMD แสดง ✓ เป็น `Γ£ô`
 - อ้างอิง upstream: `docker/stage2-hook.sh:86`, `:228`, `:334-339`, `:350`, `:425-427`, `:500`, `:591`, `:678`, `:776`, `:799`, `hermes_cli/container_boot.py:89`, `:120`, `:175`, `:193`, `:435`, `:467`, `hermes_cli/gateway.py:4814`, `:4858`, `docker/main-wrapper.sh:97`, `gateway/status.py:40`, `:308`, `hermes_logging.py:335`, `:427-429`, `hermes_cli/venv_sync.py:66`, `gateway/control_socket.py:33-34`, `:41`, `:74`, `:262-276`, `sqlite_support.py:212`, `:262`, `:423-431`, `hermes_time.py:87`, `tools/skills_sync.py:38`, docs `docker.md:411`
 - ตาราง "อะไรอยู่ใน hermes-data", ตารางบูต 1 vs บูต 2, data shape, quiz 5 ข้อ · `lessons.json`: บท 21 เป็น done
-- กล่อง 1-11 ของบท 21 ยังไม่ได้ยืนยันบน Windows (ผู้เรียนยังไม่ได้แปะผล)
+- ผู้เรียนรายงานว่ากล่อง 1-11 ผ่าน จึงเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 21 ออกทั้งหมด
 
 ## lesson-20: เขียน compose.yaml และ .env สำหรับ Hermes (2026-12-08)
 

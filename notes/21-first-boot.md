@@ -4,7 +4,7 @@
 - issue #48 · PR #49 · หน้าเว็บ `site/lessons/21-first-boot.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ขั้นที่ 12-30 ยืนยันบน Windows แล้ว** (ผลจริงจากเครื่องผู้เรียน 2026-12-08, Compose v2.40.3-desktop.1) · ขั้นที่ 1-11 รอยืนยัน output เป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4)
+> **ยืนยันบน Windows แล้วทุกขั้น** (ผู้เรียนรายงานว่าผ่าน 2026-12-08, Compose v2.40.3-desktop.1) · ขั้นที่ 12-30 แสดงผลจริงจากเครื่องผู้เรียน · ขั้นที่ 1-11 แสดง**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4)
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก **แปะผลของทุก 📋 รวมในข้อความเดียว** · **ห้ามแปะเนื้อ `hermes-data\.env`** · เปิด Docker Desktop ให้ Engine running ก่อน
 > **ปลอดภัยกับของเดิมในเครื่อง:** สร้าง container `hermes-learn-hermes-1` + network `hermes-learn_default` และเขียนไฟล์ราว 6 MB ลง `hermes-data` (ตั้งใจ) · ไม่แตะ container `hermes` เดิม · ไม่ดาวน์โหลดใหม่ · ไม่เปิด port · ไม่ mount docker socket · จบด้วย `docker compose stop`
 > **บทนี้ไม่มีไฟล์ให้สร้าง:** ใช้ `compose.yaml` v3 + `.env` จากบท 20 ตามเดิม
@@ -131,12 +131,12 @@ docker compose up -d
 
 ## 6. ขั้นตอนบนเครื่องผู้เรียน
 
-ขั้นที่ 12-30 ยืนยันบน Windows แล้ว ขั้นที่ 1-11 รอยืนยัน · CMD ธรรมดา หน้าต่างเดียวตลอด · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 2-30 อยู่ที่ `D:\hermes-learn\hermes-docker` · ขั้นที่ 23-25 อยู่ใน container (หลังขั้นที่ 22)
+ทุกขั้นยืนยันบน Windows แล้ว · CMD ธรรมดา หน้าต่างเดียวตลอด · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 2-30 อยู่ที่ `D:\hermes-learn\hermes-docker` · ขั้นที่ 23-25 อยู่ใน container (หลังขั้นที่ 22)
 
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** `docker compose` อ่าน `compose.yaml` และ `.env` ที่คุณเขียนในบท 20 จากโฟลเดอร์ปัจจุบัน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -150,7 +150,7 @@ docker compose up -d
 #### ขั้นที่ 2: เช็กว่าไม่มี Hermes ตัวอื่นรันอยู่ 📋
 
 1. **ทำไปเพื่ออะไร:** กฎของ Hermes: ห้ามมี gateway สองตัวใช้โฟลเดอร์ข้อมูลเดียวกันพร้อมกัน จึงต้องเช็กก่อนบูต
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker ps -a --filter name=hermes
@@ -172,7 +172,7 @@ docker compose up -d
 #### ขั้นที่ 3: ดู hermes-data ก่อนบูต (ก่อน) 📋
 
 1. **ทำไปเพื่ออะไร:** จดสภาพ "ก่อน" ไว้เทียบ: ตอนนี้โฟลเดอร์ข้อมูลต้องว่าง (บท 20 กล่อง 28)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    dir /a /b D:\hermes-learn\hermes-data
@@ -191,7 +191,7 @@ docker compose up -d
 #### ขั้นที่ 4: ดู source ของ bind mount ก่อนบูต 📋
 
 1. **ทำไปเพื่ออะไร:** กฎจากบท 20: path ผิด = Docker Desktop สร้างโฟลเดอร์ว่างใหม่ให้เงียบ ๆ จึงต้องดูว่า `source:` ชี้ `hermes-data` จริงก่อน `up`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose config | findstr /c:"source:"
@@ -211,7 +211,7 @@ docker compose up -d
 #### ขั้นที่ 5: บูต Hermes ครั้งแรก
 
 1. **ทำไปเพื่ออะไร:** สร้างและเริ่ม container `hermes-learn-hermes-1` ครั้งแรก: ครั้งนี้ไม่ทับ entrypoint จึงผ่าน s6 + stage2 ซึ่งจะเติมไฟล์ลง `hermes-data`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -245,7 +245,7 @@ docker compose up -d
 #### ขั้นที่ 6: ดูสถานะ container 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า container ไม่ล้มวน (ถ้า stage2 พังจะเห็น `Restarting`)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose ps
@@ -265,7 +265,7 @@ docker compose up -d
 #### ขั้นที่ 7: อ่าน log การบูต เฉพาะบรรทัดของ stage2 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่าตอนบูตครั้งแรก stage2 ทำอะไรบ้าง โดยกรองเฉพาะบรรทัดสำคัญจาก log หลายร้อยบรรทัด
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose logs hermes | findstr /l /i /c:"[stage2]" /c:"reconcile:" /c:"Done:"
@@ -296,7 +296,7 @@ docker compose up -d
 #### ขั้นที่ 8: ดู log สดแบบ follow
 
 1. **ทำไปเพื่ออะไร:** เห็น log ใหม่ไหลเข้ามาเรื่อย ๆ แบบเรียลไทม์ (ใช้บ่อยตอนบท 23-24 คุยกับ Hermes)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose logs -f --tail 20 hermes
@@ -326,7 +326,7 @@ docker compose up -d
 #### ขั้นที่ 9: ดู hermes-data หลังบูต (หลัง) 📋
 
 1. **ทำไปเพื่ออะไร:** เทียบกับกล่อง 3: เห็นไฟล์ทั้งหมดที่บูตครั้งแรกสร้าง (สื่อหลักของบทนี้)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    dir /a /b D:\hermes-learn\hermes-data
@@ -391,7 +391,7 @@ docker compose up -d
 #### ขั้นที่ 10: เปิด hermes-data ใน VS Code
 
 1. **ทำไปเพื่ออะไร:** ใช้ Explorer ด้านซ้ายของ VS Code ไล่ดูต้นไม้โฟลเดอร์ และเปิดไฟล์อ่านในกล่องต่อ ๆ ไป
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data
@@ -406,7 +406,7 @@ docker compose up -d
 #### ขั้นที่ 11: อ่าน SOUL.md
 
 1. **ทำไปเพื่ออะไร:** ไฟล์ "ตัวตน" ของ agent ที่ stage2 คัดลอกมาให้ เป็นข้อความระบบที่ Hermes ใช้กำหนดนิสัยการตอบ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    type D:\hermes-learn\hermes-data\SOUL.md
@@ -1172,6 +1172,6 @@ docker compose up -d
 
 - **ผลจริงบน Windows (2026-12-08):** ไม่มี `-wal`/`-shm` บน 9p ตรงตามโค้ด (ขั้นที่ 18) · ได้ `gateway.sock` ตรง ๆ ไม่ใช้ทางสำรอง (ขั้นที่ 19) · 9p + `metadata` เก็บเจ้าของ `hermes` และสิทธิ์ 600 ได้ (ขั้นที่ 23-24) · ต่อ catalog ได้ จึงติดตั้ง `hermes-mobile-app-connector` และ `config.yaml` ต่างจากต้นฉบับ (ขั้นที่ 12 เปลี่ยนจาก `cmp` เป็น `diff`) · มี `models_dev_cache.json` 6.8 MB · บูตสองไม่มี `default plugins not settled`
 - `docker compose stop` บน Windows ได้ `Exited (137)` (cloud ได้ `Exited (0)`) ยังไม่ยืนยันสาเหตุ จะเช็กในบท 22 · `config.yaml` เป็น 600 หลัง default plugins เขียนใหม่ (บรรทัดในโค้ดที่ตั้ง 600 ยังไม่ยืนยัน)
-- ขั้นที่ 1-11 ยังไม่ได้แปะผล
+- ขั้นที่ 1-11 ผู้เรียนรายงานว่าผ่าน (ไม่ได้แปะ output)
 - คำถามค้างจากบท 18 (main program ของ `gateway run` เป็น heartbeat): **เห็นของจริงแล้วใน cloud** (ขั้นที่ 8 และ 20: `rc.init ... main-wrapper.sh gateway run` → `sleep infinity`, gateway อยู่ใต้ `s6-supervise gateway-default`)
 - `⚠ install out of sync (pnpm ...)` (`hermes_cli/venv_sync.py:66`) ขึ้นทุกครั้งที่เรียก `hermes` ใน image v0.23.6 · ยังไม่ยืนยันว่ากระทบฟีเจอร์ไหน
