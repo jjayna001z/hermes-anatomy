@@ -2,6 +2,8 @@
 // - lessons.json / anatomy.json / flows/*.json ถูกรูปแบบ
 // - ลิงก์โค้ด (a.code-ref) ชี้ไฟล์และบรรทัดที่มีจริงใน upstream/hermes-agent ที่ปักหมุด
 // - กล่องคำสั่ง (.cmd) มีครบ 6 ส่วนตามรูปแบบการเขียนคำสั่ง
+// - หน้าที่มี <main data-step-flows> (บท 18 ขึ้นไป): ทุกกล่องคำสั่งมี diagram รายขั้นวางติดกัน
+// - กล่องไฟล์ (.file) มี path และเนื้อไฟล์
 // - ลิงก์ภายในเว็บไม่เสีย
 // - ไม่มี secret หลุดในไฟล์ของ repo
 // รัน: docker compose run --rm check
@@ -129,18 +131,42 @@ export function runChecks({ root = process.cwd(), requireUpstream = false } = {}
     }
 
     // data-flow
-    for (const m of html.matchAll(/<div\b[^>]*class="flow"[^>]*>/g)) {
+    for (const m of html.matchAll(/<div\b[^>]*class="flow(?: step-flow)?"[^>]*>/g)) {
       const a = attrs(m[0]), at = `${R}:${lineOf(html, m.index)}`;
       const fp = path.join(site, a["data-src"] || "");
       if (!a["data-src"] || !fs.existsSync(fp)) { errors.push(`${at}: ไม่พบไฟล์ flow ${a["data-src"]}`); continue; }
+      const name = a["data-src"] + (a["data-key"] ? "#" + a["data-key"] : "");
       try {
-        const F = JSON.parse(fs.readFileSync(fp, "utf8"));
+        const D = JSON.parse(fs.readFileSync(fp, "utf8"));
+        const F = a["data-key"] ? (D.flows || {})[a["data-key"]] : D;
+        if (!F) { errors.push(`${at}: ไม่พบ flow "${a["data-key"]}" ใน ${a["data-src"]}`); continue; }
+        if (!F.nodes || !F.steps || !F.steps.length) { errors.push(`${name}: ต้องมี nodes และ steps`); continue; }
         const ids = new Set(F.nodes.map((n) => n.id));
         F.steps.forEach((s, i) => {
-          if (!ids.has(s.from) || !ids.has(s.to)) errors.push(`${a["data-src"]} ขั้น ${i + 1}: from/to ไม่มีใน nodes`);
-          if (!s.label || !s.explain) errors.push(`${a["data-src"]} ขั้น ${i + 1}: ต้องมี label และ explain`);
+          if (!ids.has(s.from) || !ids.has(s.to)) errors.push(`${name} ขั้น ${i + 1}: from/to ไม่มีใน nodes`);
+          if (!s.label || !s.explain) errors.push(`${name} ขั้น ${i + 1}: ต้องมี label และ explain`);
+          if (a["data-key"] && !s.payload) errors.push(`${name} ขั้น ${i + 1}: diagram รายขั้นต้องมี payload (ข้อมูลจริงที่ส่ง)`);
         });
       } catch (e) { errors.push(`${a["data-src"]}: ${e.message}`); }
+    }
+
+    // diagram รายขั้น: ทุกกล่องคำสั่งต้องตามด้วย details.step-flow-wrap ที่มี .flow ทันที
+    if (/<main\b[^>]*data-step-flows/.test(html)) {
+      for (const m of html.matchAll(/<div\b[^>]*class="cmd"[^>]*>/g)) {
+        const body = elementAt(html, m.index, "div");
+        const after = html.slice(m.index + body.length).replace(/^\s+/, "");
+        if (!after.startsWith("<details class=\"step-flow-wrap\"") || !/^<details[^>]*>[\s\S]*?class="flow step-flow"/.test(after.slice(0, 600))) {
+          errors.push(`${R}:${lineOf(html, m.index)}: กล่องคำสั่งต้องมี diagram การไหลของข้อมูลของขั้นนั้นวางติดกัน (details.step-flow-wrap)`);
+        }
+      }
+    }
+
+    // กล่องไฟล์
+    for (const m of html.matchAll(/<div\b[^>]*class="file"[^>]*>/g)) {
+      const a = attrs(m[0]), at = `${R}:${lineOf(html, m.index)}`;
+      const body = elementAt(html, m.index, "div");
+      if (!a["data-path"]) errors.push(`${at}: กล่องไฟล์ต้องมี data-path`);
+      if (!body.includes("class=\"file-code\"")) errors.push(`${at}: กล่องไฟล์ต้องมี pre.file-code`);
     }
 
     // ลิงก์ภายใน

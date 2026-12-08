@@ -18,11 +18,13 @@
   }
   function url(path) { return new URL(path, BASE).href; }
   // no-cache: ให้เบราว์เซอร์ถาม server ทุกครั้ง (ETag) Timeline จะไม่ค้างที่ lessons.json เก่าหลัง deploy
+  // จำ promise ต่อ path ไว้: หน้าเดียวมี diagram หลายอันที่อ่านไฟล์ flow เดียวกัน (บท 18 ขึ้นไป) ดึงครั้งเดียวพอ
+  var jsonCache = {};
   function getJSON(path) {
-    return fetch(url(path), { cache: "no-cache" }).then(function (r) {
+    return jsonCache[path] || (jsonCache[path] = fetch(url(path), { cache: "no-cache" }).then(function (r) {
       if (!r.ok) throw new Error(path + " → HTTP " + r.status);
       return r.json();
-    });
+    }));
   }
   function store(key, val) {
     try {
@@ -120,8 +122,12 @@
   }
 
   // ---------- data-flow animation ----------
+  // data-src = ไฟล์ flow · data-key (ถ้ามี) = เลือก flow ย่อยจาก { "flows": { key: {...} } }
+  // ใช้กับ diagram รายขั้นที่วางติดกล่องคำสั่ง (บท 18 ขึ้นไป)
   function flow(el) {
-    getJSON(el.dataset.src).then(function (F) {
+    getJSON(el.dataset.src).then(function (D) {
+      var F = el.dataset.key ? (D.flows || {})[el.dataset.key] : D;
+      if (!F) throw new Error("ไม่พบ flow " + el.dataset.key + " ใน " + el.dataset.src);
       var n = F.nodes.length, cols = Math.min(n, 4), rows = Math.ceil(n / cols);
       var W = 1000, NW = 200, NH = 64, GAPY = 70;
       var H = rows * NH + (rows - 1) * GAPY + 40;
@@ -255,6 +261,30 @@
     el.insertBefore(head, el.firstChild);
   }
 
+  // ---------- กล่องไฟล์ (ผู้เรียนสร้างไฟล์เองแล้ววางโค้ด) ----------
+  function copyButton(getText, label) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = label;
+    btn.setAttribute("aria-label", "คัดลอกเนื้อไฟล์ทั้งหมด");
+    btn.addEventListener("click", function () {
+      (navigator.clipboard ? navigator.clipboard.writeText(getText()) : Promise.reject()).then(function () {
+        btn.textContent = "copied ✓";
+      }, function () { btn.textContent = "เลือกข้อความแล้วกด Ctrl+C"; });
+      setTimeout(function () { btn.textContent = label; }, 1800);
+    });
+    return btn;
+  }
+  function fileBox(el) {
+    var code = el.querySelector("pre.file-code");
+    var head = document.createElement("div");
+    head.className = "file-head";
+    head.innerHTML = "<span class=\"shell\">[ไฟล์]</span><span class=\"cwd\">" + esc(el.dataset.path || "") + "</span>" +
+      (el.dataset.version ? "<span class=\"badge\">" + esc(el.dataset.version) + "</span>" : "") + "<span class=\"spacer\"></span>";
+    if (code) head.appendChild(copyButton(function () { return code.textContent.replace(/\s+$/, "") + "\n"; }, "copy ทั้งไฟล์"));
+    el.insertBefore(head, el.firstChild);
+  }
+
   // ---------- ลิงก์โค้ด ----------
   function codeRef(a) {
     var line = a.dataset.line ? a.dataset.line.split("-") : [];
@@ -349,6 +379,7 @@
   function init() {
     topbar();
     document.querySelectorAll(".cmd").forEach(cmdBox);
+    document.querySelectorAll(".file").forEach(fileBox);
     document.querySelectorAll("a.code-ref").forEach(codeRef);
     document.querySelectorAll("ul.checklist").forEach(checklist);
     document.querySelectorAll(".quiz").forEach(quiz);
