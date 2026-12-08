@@ -2,6 +2,19 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-20: เขียน compose.yaml และ .env สำหรับ Hermes (2026-12-08)
+
+issue #46 · PR #47
+
+- หน้า `site/lessons/20-compose-hermes.html` และ `notes/20-compose-hermes.md` 28 กล่อง lab + 12 กล่อง GitHub: `cd /d hermes-docker`, `dir`, `docker ps -a --filter name=hermes`, `code compose.yaml` (v1/v2/v3 ผู้เรียนวางเอง), `code .env`, `code .gitignore`, `compose config` (v1/v2/v3 + ตอนไม่มี `.env` ตั้งใจให้ error), `ren .env env.bak` และคืน, `compose pull`, `images --digests`, `run --rm --entrypoint cat ... install-stamp.json` / `grep /opt/data /proc/self/mountinfo` / `ls -la /opt/data`, `echo > hermes-data\from-windows.txt` และ `del`, `set HERMES_DATA=...hermes-dta` + run แล้ว `dir D:\hermes-learn` เห็นโฟลเดอร์ใหม่ + `rmdir` + `set HERMES_DATA=`, `compose down`, `dir hermes-data`
+- compose ตัวจริงของผู้เรียน (`D:\hermes-learn\hermes-docker`): project `hermes-learn` (ไม่ชน container `hermes` เดิม), service `hermes`, image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8...` ผ่าน `.env` (`${HERMES_IMAGE:?}`), bind `${HERMES_DATA:?}:/opt/data`, `command: ["gateway", "run"]`, `restart: unless-stopped`, `HERMES_TIMEZONE: Asia/Bangkok`, log json-file 3×10m · ไม่มี `ports:` (ย้ายไปบท 25 เปลี่ยนจากแผนในบท 18) · ไม่ mount docker socket · ยังไม่บูต Hermes (บท 21)
+- ทดสอบจริงใน cloud: `config` ทั้ง 3 เวอร์ชัน (path `D:\...` ยังเป็น bind ทั้งแบบสั้นและแบบยาว), error ของ `:?`, pull ด้วย digest, `install-stamp.json` commit `a6d60eda` / `0.23.6`, v3 บูตได้จริง (container Up, `HERMES_TIMEZONE`, LogConfig, RestartPolicy) แล้วลบทิ้ง
+- คำถามค้างจากบท 18 (docs `docker.md:78`): ยืนยันด้วยโค้ด `hermes_cli/gateway.py:4814` `_maybe_redirect_run_to_s6_supervision()` และ `:4858` heartbeat `sleep infinity`
+- อ้างอิง upstream: `Dockerfile:503`, `:557`, `:591`, `docker-compose.windows.yml:14-22`, `:24-38`, `docker/main-wrapper.sh:97`, `hermes_cli/gateway.py:4814`, `:4858`, `sqlite_support.py:212`, `:262`, `:285`, `:423-431`, `hermes_time.py:95`, `gateway/run.py:1938-1939`, docs `docker.md:22`, `:180`, `:387-394`, `:411`, `:543`
+- **diagram ตั้งแต่บท 19:** `check.mjs` ไม่บังคับ `role` / `simple` / `analogy` ทุกขั้นย่อยแล้วสำหรับหน้าบท 19 ขึ้นไป (บังคับ `label` + `simple` หรือ `explain` และถ้ามี `analogy` ต้องมี `simple`) บท 18 ยังบังคับแบบเดิม · `site.js` แสดง `explain` ในกล่อง "ขั้นนี้" เมื่อขั้นนั้นไม่มี `simple` · บทนี้ใส่คำอธิบายภาษาง่าย/คำเปรียบเทียบเฉพาะขั้นที่ใหม่หรือยาก (การแทนค่า `.env`, `:?`, digest, 9p, `create_host_path`, bind สองฝั่ง)
+- ตาราง data shape, quiz 5 ข้อ · `lessons.json`: บท 20 เป็น done
+- ผลจริงจาก Windows (ก่อน merge, Docker Desktop + Compose v2.40.3-desktop.1): ขั้นที่ 13, 16-28 ผ่านและใส่ output จริงแล้ว (digest `0baca7f8` คู่กับ `latest`/`stable` เดิม, commit `a6d60eda`, `/opt/data` = `9p` `aname=drvfs`, ไฟล์ 20 byte `rwxrwxrwx` root) · **แก้ตามผลจริง:** `create_host_path: false` (ผ่านใน cloud Compose v5.7.1) ใช้ไม่ได้กับ Compose v2.40.3-desktop.1 (`config` เหลือ `bind: {}` และ Docker Desktop สร้าง `hermes-dta` ให้เงียบ ๆ) จึงเปลี่ยน v3 กลับเป็น bind แบบสั้น และเปลี่ยนขั้นที่ 22-26 เป็นการดูผลจริงนี้ + `rmdir` + ย้ำให้ดู `source:` ใน `config` ก่อนบูต · ผู้เรียนรายงานว่าทุกขั้นผ่าน จึงเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 20 ออกทั้งหมด
+
 ## lesson-18: อ่าน entrypoint, s6-overlay และ compose ของ hermes-agent (2026-12-08)
 
 issue #43 · PR #44

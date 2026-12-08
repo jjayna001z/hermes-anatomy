@@ -393,7 +393,7 @@
         var y = HEAD + i * ROW + ROW / 2 + 4, sa = cx(s.from), sb = cx(s.to);
         el.querySelector(".fnode[data-id=\"" + s.to + "\"]").classList.add("active");
         counter.textContent = (i + 1) + " / " + F.steps.length;
-        text.innerHTML = "<b>ขั้น " + (i + 1) + ": " + esc(s.label) + "</b><br>" + esc(s.simple || "") +
+        text.innerHTML = "<b>ขั้น " + (i + 1) + ": " + esc(s.label) + "</b><br>" + (s.simple ? esc(s.simple) : (s.explain || "")) +
           (s.analogy ? "<br><span class=\"an\">เปรียบเทียบ: " + esc(s.analogy) + "</span>" : "");
         if (s.payload) {
           plTitle.innerHTML = "payload จริงของขั้นนี้: <b>" + esc(s.payload.title || "") + "</b>";

@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 20: เขียน compose.yaml และ .env สำหรับ Hermes · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main data-step-flows>
+    <p class="meta">Phase 2: ติดตั้ง Hermes ใน Docker · บท 20 · anatomy: Docker Engine, config ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/46">issue #46</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/47">PR #47</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-p68gox/notes/20-compose-hermes.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/20-compose-hermes.md">notes (main หลัง merge)</a></p>
+    <h1>บท 20: เขียน compose.yaml และ .env สำหรับ Hermes</h1>
+    <p class="lead">บทแรกของ Phase 2: <b>คุณเขียน <code>compose.yaml</code> และ <code>.env</code> ของ Hermes ตัวจริงเอง</b> ใน <code>D:\hermes-learn\hermes-docker</code>
+      ใช้ image ทางการที่ล็อก digest ของ v0.23.6 และ bind mount <code>D:\hermes-learn\hermes-data</code> ↔ <code>/opt/data</code>
+      แล้วพิสูจน์ทุกชิ้นด้วย container ชั่วคราวที่ยังไม่บูต Hermes · บท 21 จะ <code>docker compose up -d</code> ครั้งแรกด้วยไฟล์ชุดนี้</p>
+    <p><span class="badge">ยืนยันบน Windows แล้ว</span>
+      ผู้เรียนรันครบทุกกล่องบน Windows และรายงานว่าผ่าน (2026-12-08, Compose v2.40.3-desktop.1) · กล่อง 13 และ 16-28 แสดง output จริงจากเครื่องผู้เรียน · output อื่นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, 2026-12-08) กับ image <code>nousresearch/hermes-agent:v0.23.6</code> (digest <code>0baca7f8</code>) 
+      · กล่องที่มี 📋 ขอแค่บรรทัดที่บอก <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> หรือพิมพ์ "ผ่าน" · <b>เปิด Docker Desktop ให้ขึ้น Engine running ก่อน</b>
+      · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
+      · ตั้งแต่บทนี้ คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่เป็นของใหม่หรือเข้าใจยาก (เช่น การแทนค่า <code>.env</code>, digest, 9p, <code>create_host_path</code>) ส่วนที่เคยอธิบายแล้วมีแค่รายละเอียดเทคนิค</p>
+    <p><b>ปลอดภัยกับของเดิมในเครื่อง:</b> ของที่บทนี้สร้างใน Docker ชื่อขึ้นต้นด้วย <code>hermes-learn</code> (container ชั่วคราว <code>hermes-learn-hermes-run-…</code> ที่ลบเอง, network <code>hermes-learn_default</code> ลบในกล่อง 27)
+      · ไม่แตะ container <code>hermes</code> เดิม · ดาวน์โหลด image v0.23.6 <b>ราว 1.16 GB</b> (กล่อง 15) · <b>ยังไม่บูต Hermes</b> จึงไม่มีอะไรถูกเขียนลง <code>hermes-data</code> นอกจากไฟล์ทดลองที่ลบในกล่อง 21 · กล่อง 23 ตั้งใจให้เกิดโฟลเดอร์ <code>hermes-dta</code> แล้วลบในกล่อง 25
+      · ไม่มี API key ในบทนี้ · ไม่เปิด port · ไม่ mount docker socket</p>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (VS Code เขียน <code>hermes-docker\compose.yaml</code> + <code>.env</code>, CMD สั่ง compose) → <b>Docker Desktop (WSL2)</b> Engine ดึง image ด้วย digest และสร้าง container → <b>container</b> ชั่วคราว (ยังไม่บูต Hermes) →
+      <b>bind mount</b> <code>D:\hermes-learn\hermes-data</code> ↔ <code>/opt/data</code> ผ่าน 9p</p>
+    <div class="anatomy" data-current="config"></div>
+
+    <h2 id="concept">2. compose ของเราต่างจาก upstream ตรงไหน และทำไม</h2>
+    <p>บท 18 อ่าน compose 2 ไฟล์ของ upstream แล้ว บทนี้<b>เขียนของเราเอง</b>ที่ <code>D:\hermes-learn\hermes-docker</code> ทีละเวอร์ชัน (v1 → v2 → v3) ตรวจด้วย <code>docker compose config</code> ทุกครั้ง
+      แล้วพิสูจน์ด้วย container ชั่วคราวที่<b>ไม่บูต Hermes</b> (ทับ entrypoint) ว่า image ถูกตัว และ <code>hermes-data</code> จับคู่กับ <code>/opt/data</code> จริง · การบูตครั้งแรกอยู่ในบท 21</p>
+    <pre><code>Windows (D:)                                    Docker Desktop (WSL2)                 container hermes-learn-hermes-*
+D:\hermes-learn\hermes-docker\
+  compose.yaml  ─┐  docker compose อ่าน
+  .env          ─┴─► แทน ${HERMES_IMAGE} ${HERMES_DATA} ─► Engine ─► image @sha256:0baca7f8… ─► PID 1 (บทนี้: cat/grep/ls)
+D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ═══════ bind mount ═══════════════════► /opt/data  (= HERMES_HOME)
+  (ว่าง: บท 21 stage2 จะเติม .env, config.yaml, SOUL.md, skills, logs, state.db)</code></pre>
+    <div class="table-wrap"><table class="shape">
+<tr><th>หัวข้อ</th><th>upstream <code>docker-compose.windows.yml</code></th><th>ของเรา (v3)</th><th>เหตุผล</th></tr>
+<tr><td>ชื่อ</td><td><code>container_name: hermes</code> (<code>:15</code>)</td><td><code>name: hermes-learn</code> ไม่ตั้ง container_name</td><td>เครื่องคุณมี container <code>hermes</code> อยู่แล้ว (กล่อง 3) ชื่อซ้ำ = <code>Conflict</code></td></tr>
+<tr><td>image</td><td><code>nousresearch/hermes-agent:latest</code> (<code>:14</code>)</td><td><code>v0.23.6@sha256:0baca7f8…</code> ผ่าน <code>.env</code></td><td>ตรงกับ commit ที่ปักหมุด docs <code>docker.md:22</code> แนะนำ digest · <code>latest</code> เลื่อนเองได้</td></tr>
+<tr><td>ข้อมูล</td><td><code>${USERPROFILE}/.hermes:/opt/data</code> (<code>:18</code>) อยู่บน C:</td><td><code>${HERMES_DATA}:/opt/data</code> = <code>D:\hermes-learn\hermes-data</code> ผ่าน <code>.env</code></td><td>เปิดไฟล์ดูได้, ไม่กิน C: · path ผิด = Docker Desktop สร้างโฟลเดอร์ว่างใหม่เงียบ ๆ (ผลจริงกล่อง 22-24) จึงต้องดู <code>source:</code> ใน <code>config</code> ก่อนบูต · <code>create_host_path: false</code> ใช้ไม่ได้กับ Compose v2.40.3-desktop.1</td></tr>
+<tr><td>UID</td><td><code>HERMES_UID=10000</code>, <code>HERMES_GID=10000</code> (<code>:20-21</code>)</td><td>ไม่ตั้ง</td><td>เท่าค่าเริ่มต้นอยู่แล้ว และบน 9p ของ Windows เจ้าของไฟล์แบบ Linux ไม่มีผล (บท 13)</td></tr>
+<tr><td>command / restart</td><td><code>["gateway", "run"]</code>, <code>unless-stopped</code> (<code>:22</code>, <code>:16</code>)</td><td>เหมือนกัน</td><td><code>gateway run</code> ใน container ถูกส่งไปให้ s6 เฝ้า (<code>hermes_cli/gateway.py:4814</code>) ตัวหลักเหลือ <code>sleep infinity</code> (<code>:4858</code>) ยืนยันคำถามค้างจากบท 18 ด้วยโค้ด จะเห็นจริงบท 21</td></tr>
+<tr><td>ports</td><td>เฉพาะ service dashboard <code>127.0.0.1:9119</code> (<code>:36-37</code>)</td><td><b>ไม่มี</b></td><td>dashboard ของ upstream ใช้ไม่ได้ (exit 78 บท 18) · API server ฟัง 127.0.0.1 ใน container (บท 14) · เพิ่ม port ในบท 25 พร้อม auth (เปลี่ยนจากแผนในบท 18 ที่ว่าจะใส่ ports ในบทนี้)</td></tr>
+<tr><td>dashboard</td><td>container แยก <code>hermes-dashboard</code> (<code>:24-38</code>)</td><td>ไม่มี</td><td>docs <code>docker.md:180</code>: dashboard แยก container ต้องแชร์ PID/network กับ gateway ซึ่ง Windows ไม่มี host network</td></tr>
+<tr><td>เพิ่มเอง</td><td>ไม่มี</td><td><code>HERMES_TIMEZONE</code>, <code>logging</code> 3×10 MB</td><td>เวลาใน Hermes เป็นเวลาไทย (<code>hermes_time.py:95</code>) · log ของ container ไม่บวมกินดิสก์ (บท 16)</td></tr></table></div>
+    <h3>.env สองไฟล์ ไม่เกี่ยวกัน</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>ไฟล์</th><th>ใครอ่าน</th><th>อ่านตอนไหน</th><th>ใส่อะไร</th><th>บทที่ใช้</th></tr>
+<tr><td><code>D:\hermes-learn\hermes-docker\.env</code></td><td><code>docker compose</code> บน Windows</td><td>ทุกคำสั่ง compose ก่อนคุยกับ Engine</td><td>ค่าที่ไม่ลับ: <code>HERMES_IMAGE</code>, <code>HERMES_DATA</code> · Hermes ใน container มองไม่เห็น</td><td>บทนี้</td></tr>
+<tr><td><code>D:\hermes-learn\hermes-data\.env</code> = <code>/opt/data/.env</code></td><td>Hermes ใน container (<code>load_hermes_dotenv()</code> แบบ override บท 12)</td><td>ทุกครั้งที่ Hermes เริ่ม</td><td><b>API key</b> และความลับ · stage2 สร้างให้ตอนบูตแรก (บท 18)</td><td>บท 21-22</td></tr></table></div>
+    <p class="note"><b>ฐานข้อมูลบน bind mount ของ Windows:</b> docs <code>docker.md:387-394</code> เตือนว่า SQLite แบบ WAL พังเงียบบนระบบไฟล์ที่ข้าม VM เช่น 9p ของ Docker Desktop บน Windows
+      โค้ดที่ปักหมุดตรวจเองจาก <code>/proc/self/mountinfo</code> (<code>sqlite_support.py:262</code> <code>_mountinfo_fstype()</code>, รายชื่อชนิดที่ <code>:212</code>) แล้วไม่เปิด WAL ให้ฐานข้อมูลใหม่ (<code>:423-431</code>) · กล่อง 18 ให้คุณดูบรรทัดเดียวกับที่ Hermes อ่าน
+      · อีกกฎที่ต้องจำตั้งแต่บท 21: <b>ห้ามมี gateway สองตัวใช้โฟลเดอร์ข้อมูลเดียวกันพร้อมกัน</b> (<code>docker.md:411</code>)</p>
+    <p class="note"><b>Docker สองความหมาย:</b> บทนี้คือ (ก) Hermes รันอยู่ใน Docker · compose ของเรา<b>ไม่ mount</b> <code>/var/run/docker.sock</code> ซึ่งเป็นทางของ (ข) Hermes ใช้ Docker เป็น terminal backend · ความเสี่ยงของ socket (ใครสั่งได้ = root ของเครื่อง) อธิบายเต็มในบท 44</p>
+
+    <h2 id="flow">3. โปรแกรมทำงานต่อกันยังไง (ภาพรวมทั้งสาย)</h2>
+    <p>ภาพรวมของทั้งบท: ไฟล์ที่คุณเขียน → compose แทนค่า → Engine ดึง image ด้วย digest → container ชั่วคราวเห็น <code>hermes-data</code> ที่ <code>/opt/data</code> · ทุกขั้นย่อยเปิดไว้ตลอด · diagram ของแต่ละขั้นอยู่ใต้กล่องคำสั่งในหัวข้อ 6</p>
+    <div class="flow" data-src="flows/20-compose-hermes.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+<tr><td><code>name</code></td><td>string</td><td>ชื่อ project = คำนำหน้าของ container/network</td><td>compose.yaml v1</td><td>docker compose</td><td>label <code>com.docker.compose.project</code></td><td><code>hermes-docker\compose.yaml</code></td></tr>
+<tr><td><code>HERMES_IMAGE</code></td><td>string (repo:tag@sha256:…)</td><td>image ที่ล็อก digest</td><td><code>.env</code> (กล่อง 6)</td><td>compose (interpolation)</td><td>ไม่มี (compose ใช้เอง)</td><td><code>hermes-docker\.env</code></td></tr>
+<tr><td><code>HERMES_DATA</code></td><td>path Windows</td><td>ต้นทางของ bind mount</td><td><code>.env</code></td><td>compose → Engine</td><td>ไม่มี</td><td><code>hermes-docker\.env</code></td></tr>
+<tr><td><code>${VAR:?msg}</code></td><td>ไวยากรณ์ compose</td><td>ไม่มีค่า = หยุดพร้อม msg</td><td>compose.yaml v2</td><td>compose</td><td>ไม่มี</td><td>ไม่มี</td></tr>
+<tr><td><code>volumes[0]</code></td><td>bind (short syntax)</td><td><code>source</code> ↔ <code>target</code> · ต้นทางไม่มี = Docker Desktop สร้างให้</td><td>compose.yaml v2/v3</td><td>Engine</td><td><code>/opt/data</code></td><td><code>D:\hermes-learn\hermes-data</code></td></tr>
+<tr><td><code>HERMES_HOME</code></td><td>env ของ image</td><td>บ้านของ Hermes</td><td><code>Dockerfile:503</code></td><td>Hermes ทุกตัว</td><td><code>/opt/data</code></td><td><code>hermes-data</code></td></tr>
+<tr><td><code>HERMES_TIMEZONE</code></td><td>IANA tz</td><td>เขตเวลาที่ Hermes ใช้</td><td>compose.yaml v3 <code>environment:</code></td><td><code>hermes_time.py:95</code></td><td>env ของ container</td><td>ไม่มี (อยู่ใน compose.yaml)</td></tr>
+<tr><td><code>logging.options</code></td><td>max-size / max-file</td><td>หมุน log ของ <code>docker compose logs</code></td><td>compose.yaml v3</td><td>Docker Engine</td><td><code>/var/lib/docker/containers/&lt;id&gt;/*-json.log</code> (ใน VM)</td><td>ใน <code>docker-disk</code></td></tr>
+<tr><td><code>install-stamp.json</code></td><td>JSON</td><td>commit/เวอร์ชันที่ build image</td><td>Dockerfile ตอน build (บท 17)</td><td>คุณ (กล่อง 17)</td><td><code>/opt/hermes/install-stamp.json</code></td><td>ไม่มี (ใน image)</td></tr>
+<tr><td>mountinfo fstype</td><td>string</td><td>ชนิดระบบไฟล์ของ <code>/opt/data</code> (<code>9p</code> บน Windows)</td><td>kernel</td><td><code>sqlite_support.py:262</code></td><td><code>/proc/self/mountinfo</code></td><td>ไม่มี</td></tr>
+<tr><td><code>.gitignore</code></td><td>รายชื่อไฟล์</td><td>กัน <code>.env</code> ขึ้น Git</td><td>กล่อง 14</td><td>git</td><td>ไม่มี</td><td><code>hermes-docker\.gitignore</code></td></tr></table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>Hermes รันใน Docker (ความหมาย ก) ที่ commit ที่ปักหมุด (คลิกเพื่อเปิดบรรทัดบน GitHub):</p>
+    <ul>
+      <li><a class="code-ref" data-path="Dockerfile" data-line="503" data-expect="HERMES_HOME=/opt/data">Dockerfile:503</a> <code>HERMES_HOME</code> · <a class="code-ref" data-path="Dockerfile" data-line="557" data-expect="VOLUME">:557</a> · <a class="code-ref" data-path="Dockerfile" data-line="591" data-expect="entrypoint-dispatch.sh">:591</a> ENTRYPOINT ที่ <code>--entrypoint</code> ทับ</li>
+      <li><a class="code-ref" data-path="docker-compose.windows.yml" data-line="14" data-expect="hermes-agent:latest">docker-compose.windows.yml:14</a> image · <a class="code-ref" data-path="docker-compose.windows.yml" data-line="15" data-expect="container_name: hermes">:15</a> · <a class="code-ref" data-path="docker-compose.windows.yml" data-line="16" data-expect="unless-stopped">:16</a> · <a class="code-ref" data-path="docker-compose.windows.yml" data-line="18" data-expect="USERPROFILE">:18</a> · <a class="code-ref" data-path="docker-compose.windows.yml" data-line="20-21" data-expect="HERMES_UID">:20-21</a> · <a class="code-ref" data-path="docker-compose.windows.yml" data-line="22" data-expect="gateway">:22</a> · <a class="code-ref" data-path="docker-compose.windows.yml" data-line="36-37" data-expect="9119">:36-37</a></li>
+      <li><a class="code-ref" data-path="docker/main-wrapper.sh" data-line="97" data-expect="drop hermes &quot;$@&quot;">docker/main-wrapper.sh:97</a> <code>gateway run</code> → <code>hermes gateway run</code> · <a class="code-ref" data-path="hermes_cli/gateway.py" data-line="4814" data-expect="_maybe_redirect_run_to_s6_supervision">hermes_cli/gateway.py:4814</a> <code>_maybe_redirect_run_to_s6_supervision()</code> · <a class="code-ref" data-path="hermes_cli/gateway.py" data-line="4858" data-expect="os.execvp(&quot;sleep&quot;">:4858</a> heartbeat</li>
+      <li><a class="code-ref" data-path="sqlite_support.py" data-line="212" data-expect="_CROSS_VM_FSTYPES">sqlite_support.py:212</a> <code>_CROSS_VM_FSTYPES</code> · <a class="code-ref" data-path="sqlite_support.py" data-line="262" data-expect="def _mountinfo_fstype">:262</a> <code>_mountinfo_fstype()</code> · <a class="code-ref" data-path="sqlite_support.py" data-line="285" data-expect="def _detect_cross_vm_fs">:285</a> · <a class="code-ref" data-path="sqlite_support.py" data-line="423-431" data-expect="path_on_cross_vm_fs">:423-431</a> ไม่เปิด WAL</li>
+      <li><a class="code-ref" data-path="hermes_time.py" data-line="95" data-expect="HERMES_TIMEZONE">hermes_time.py:95</a> <code>_env_timezone()</code> · <a class="code-ref" data-path="gateway/run.py" data-line="1938-1939" data-expect="HERMES_TIMEZONE">gateway/run.py:1938-1939</a></li>
+      <li>docs <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="22" data-expect="Use a digest">docker.md:22</a> · <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="180" data-expect="network_mode: host">:180</a> · <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="387" data-expect="WAL">:387-394</a> · <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="411" data-expect="Never run two Hermes">:411</a> · <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="543" data-expect="/opt/data/.env">:543</a></li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) <b>หน้าต่างเดียวตลอดบท</b> ทำทีละกล่องตามลำดับ · กล่อง 2-28 อยู่ที่ <code>D:\hermes-learn\hermes-docker</code>
+      · <b>กล่อง 4, 6, 7, 12, 14 ให้คุณสร้าง/แก้ไฟล์เอง</b> ใน VS Code: มีโค้ดตัวเต็ม (ปุ่ม copy ทั้งไฟล์), ตารางอธิบายทีละบรรทัด, ส่วนที่เปลี่ยน และคำอธิบายความต่าง แล้วตามด้วยกล่องตรวจ <code>docker compose config</code>
+      · กล่อง 10 <b>ตั้งใจให้ error</b> · กล่อง 22-26 ทดลองพิมพ์ path ผิด</p>
+    <h3 class="step" id="s1">1. เข้าโฟลเดอร์ hermes-docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไฟล์ของบทนี้ทั้งหมดอยู่ที่ <code>D:\hermes-learn\hermes-docker</code> (สร้างไว้แล้วในบท 02) และ <code>docker compose</code> อ่านไฟล์จากโฟลเดอร์ปัจจุบัน</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-docker</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cd</code> = เปลี่ยนโฟลเดอร์ · <code>/d</code> = เปลี่ยนไดรฟ์ด้วย ถ้าตอนนี้อยู่ C: · ครั้งนี้เขียนไฟล์ที่ <b>ตัวโฟลเดอร์ <code>hermes-docker</code> เอง</b> ไม่ใช่ในโฟลเดอร์ย่อย <code>lab18</code> เพราะเป็น compose ใช้งานจริง · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่าง CMD นี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-docker&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่มีโฟลเดอร์ ย้อนบท 02 (<code>mkdir D:\hermes-learn\hermes-docker</code>)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 1"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 1</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b01"></div>
+    </section>
+    <h3 class="step" id="s2">2. ดูว่าในโฟลเดอร์มีอะไรอยู่แล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ก่อนสร้างไฟล์ เช็กว่ายังไม่มี <code>compose.yaml</code> หรือ <code>.env</code> เก่าอยู่ (จะได้ไม่วางทับของที่ไม่รู้ที่มา)</p>
+      <pre class="run">dir</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>dir</code> = แสดงรายการไฟล์ในโฟลเดอร์ปัจจุบัน · <code>&lt;DIR&gt;</code> = โฟลเดอร์ · ควรเห็นแค่ <code>lab18</code> จากบท 18 · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) วันที่และเวลาจะต่างไป</p><pre><code> Directory of D:\hermes-learn\hermes-docker
+
+12/08/26  10:05 AM    &lt;DIR&gt;          .
+12/08/26  10:05 AM    &lt;DIR&gt;          ..
+12/08/26  10:05 AM    &lt;DIR&gt;          lab18
+               0 File(s)              0 bytes</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>เห็น <code>compose.yaml</code> หรือ <code>.env</code> อยู่แล้ว = <b>หยุด</b> ดูเนื้อไฟล์ด้วย <code>type compose.yaml</code> แล้วบอก Claude ก่อนวางทับ</li><li>ไม่เห็น <code>lab18</code> = ไม่เป็นไร (อาจลบไปแล้ว) ทำต่อได้</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 2"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 2</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b02"></div>
+    </section>
+    <h3 class="step" id="s3">3. เช็กชื่อ container ที่มีคำว่า hermes อยู่แล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่าชื่อ project <code>hermes-learn</code> จะไม่ชนกับ container <code>hermes</code> เดิมในเครื่อง (ที่บท 11 เจอ) <span class="badge">📋</span></p>
+      <pre class="run">docker ps -a --filter name=hermes</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>ps -a</code> = แสดง container ทุกตัวรวมตัวที่หยุด · <code>--filter name=hermes</code> = เฉพาะตัวที่ชื่อ<b>มีคำว่า</b> <code>hermes</code> · ถ้าใช้ <code>container_name: hermes</code> แบบ upstream (<code>docker-compose.windows.yml:15</code>) Docker จะตอบ <code>Conflict</code> เพราะชื่อซ้ำ บทนี้จึงไม่ตั้ง <code>container_name</code> ให้ compose ตั้งเองเป็น <code>hermes-learn-hermes-1</code> · <b>ห้ามลบ container เดิม</b> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>เครื่องคุณน่าจะเห็นแถว <code>hermes</code> ที่ STATUS เป็น <code>Exited</code> (cloud ไม่มี container นี้ จึงไม่มีผลจริงให้เทียบ) · 📋 แปะแถวที่เห็น</p><pre><code>CONTAINER ID   IMAGE                       COMMAND                  CREATED       STATUS                   PORTS   NAMES
+xxxxxxxxxxxx   nousresearch/hermes-agent   &quot;/opt/hermes/docker/…&quot;   x weeks ago   Exited (0) x weeks ago           hermes</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> / <code>dockerDesktopLinuxEngine</code> = Docker Desktop ยังไม่เปิด รอ Engine running</li><li>เห็น <code>hermes-learn-hermes-1</code> อยู่แล้ว = เคยลองมาก่อน แปะกลับมาก่อนทำต่อ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 3"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 3</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b03"></div>
+    </section>
+    <h3 class="step" id="s4">4. สร้าง compose.yaml (v1) ด้วย VS Code</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เขียน compose ของ Hermes ตัวจริงเวอร์ชันเล็กที่สุด: image ที่ล็อก digest + คำสั่ง gateway + bind mount <code>hermes-data</code></p>
+      <pre class="run">code compose.yaml</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\compose.yaml" data-version="v1">
+        <pre class="file-code"># compose.yaml ของ Hermes ตัวจริง (บท 20)
+# อยู่ที่ D:\hermes-learn\hermes-docker\compose.yaml
+name: hermes-learn
+
+services:
+  hermes:
+    image: nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+    command: [&quot;gateway&quot;, &quot;run&quot;]
+    volumes:
+      - D:\hermes-learn\hermes-data:/opt/data</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-2</td><td><code># ...</code></td><td>คอมเมนต์ บอกว่าไฟล์นี้คืออะไรและอยู่ที่ไหน</td><td>ไม่มี</td></tr>
+<tr><td>3</td><td><code>name: hermes-learn</code></td><td>ชื่อ project ของ compose ทุกอย่างที่สร้างขึ้นต้นด้วยชื่อนี้: container <code>hermes-learn-hermes-1</code>, network <code>hermes-learn_default</code> · <b>ไม่ใช้ชื่อ <code>hermes</code></b> เพราะเครื่องคุณมี container ชื่อ <code>hermes</code> อยู่แล้ว (กล่อง 3)</td><td>upstream ตั้ง <code>container_name: hermes</code> (<code>docker-compose.windows.yml:15</code>) เราไม่ตั้ง จึงไม่ชน</td></tr>
+<tr><td>5-6</td><td><code>services: / hermes:</code></td><td>service เดียวชื่อ <code>hermes</code> ใช้ในคำสั่ง <code>run hermes</code>, <code>exec hermes</code>, <code>logs hermes</code></td><td>upstream ใช้ชื่อ <code>gateway</code> (<code>docker-compose.windows.yml:13</code>) เราใช้ <code>hermes</code> ให้ตรงกับบท 15 (<code>docker compose exec hermes hermes ...</code>)</td></tr>
+<tr><td>7</td><td><code>image: nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8...</code></td><td>image ทางการ <b>ล็อกด้วย digest</b> (ลายนิ้วมือของ image) ได้ของเดียวกับที่บทเรียนทดสอบเป๊ะ ไม่ว่า tag จะถูกย้ายไปไหน</td><td>commit <code>a6d60eda</code> ใน README · docs <code>docker.md:22</code> แนะนำ digest สำหรับปักหมุด · upstream ใช้ <code>:latest</code> (<code>docker-compose.windows.yml:14</code>) ซึ่งเลื่อนเองได้</td></tr>
+<tr><td>8</td><td><code>command: [&quot;gateway&quot;, &quot;run&quot;]</code></td><td>argument ที่ส่งต่อท้าย ENTRYPOINT · เหมือน upstream</td><td><code>main-wrapper.sh:97</code> แปลงเป็น <code>hermes gateway run</code> แล้ว <code>hermes_cli/gateway.py:4814</code> <code>_maybe_redirect_run_to_s6_supervision()</code> ส่ง gateway ไปให้ s6 เฝ้า ตัวหลักเหลือแค่ <code>sleep infinity</code> (<code>:4858</code>) · ได้เห็นจริงในบท 21</td></tr>
+<tr><td>9-10</td><td><code>volumes: / - D:\hermes-learn\hermes-data:/opt/data</code></td><td>bind mount: ซ้าย = โฟลเดอร์บน Windows, ขวา = path ใน container คั่นด้วย <code>:</code> ตัวสุดท้าย (compose รู้ว่า <code>D:</code> คือไดรฟ์ ไม่ใช่ตัวคั่น)</td><td><code>/opt/data</code> = <code>HERMES_HOME</code> (<code>Dockerfile:503</code>, <code>VOLUME</code> <code>:557</code>) ทุก state ของ Hermes อยู่ที่นี่</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> <code>code &lt;ชื่อไฟล์&gt;</code> = เปิดไฟล์ใน VS Code ไฟล์ยังไม่มีจึงได้แท็บว่าง · <b>วางเนื้อไฟล์ด้านล่างทั้งหมด</b> (ปุ่ม copy ทั้งไฟล์) แล้ว <b>Ctrl+S</b> · YAML เยื้องด้วยช่องว่าง 2 ช่องต่อชั้น ห้าม Tab · ตารางใต้ไฟล์อธิบายทีละบรรทัด · ยังไม่ใช้ <code>.env</code> (v2 จะย้ายค่าออก) · เปลี่ยนอะไร: มีไฟล์ <code>D:\hermes-learn\hermes-docker\compose.yaml</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>หลัง Ctrl+S จุดกลมบนแท็บหายไป · กล่องถัดไปตรวจว่าวางถูก</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิดหน้าต่าง CMD ใหม่ หรือย้อนบท 03</li><li>เผลอบันทึกเป็น <code>compose.yaml.txt</code> = <code>ren compose.yaml.txt compose.yaml</code></li><li>undo: <code>del compose.yaml</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 4"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 4</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → hermes-docker\compose.yaml</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b04"></div>
+    </section>
+    <h3 class="step" id="s5">5. ตรวจ v1 ด้วย docker compose config</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ compose อ่านไฟล์แล้วพิมพ์ฉบับที่มันเข้าใจ ถ้าวางผิดจะ error ตรงนี้ก่อนสร้างอะไรจริง</p>
+      <pre class="run">docker compose config</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>config</code> = ตรวจ + พิมพ์ฉบับเต็ม (เรียงหัวข้อใหม่, เติม network <code>default</code>) <b>ไม่สร้างอะไรเลย</b> · สังเกตบรรทัด volume: compose แปลง <code>D:\...:/opt/data</code> แบบสั้นเป็น <code>type: bind</code> + <code>source</code> + <code>target</code> = รู้ว่าเป็น bind mount เพราะขึ้นต้นด้วยไดรฟ์ (บท 13) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud ต้องมี <code>name: hermes-learn</code>, <code>type: bind</code>, <code>source: D:\hermes-learn\hermes-data</code>, <code>target: /opt/data</code></p><pre><code>name: hermes-learn
+services:
+  hermes:
+    command:
+      - gateway
+      - run
+    image: nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+    networks:
+      default: null
+    volumes:
+      - type: bind
+        source: D:\hermes-learn\hermes-data
+        target: /opt/data
+        bind: {}
+networks:
+  default:
+    name: hermes-learn_default</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>yaml: line N: ...</code> = เยื้องผิดที่บรรทัด N เทียบกับกล่อง 4</li><li><code>no configuration file provided: not found</code> = อยู่ผิดโฟลเดอร์ หรือชื่อไฟล์ผิด (<code>dir</code> ดู)</li><li><code>services.hermes additional properties 'xxx' not allowed</code> = พิมพ์ชื่อหัวข้อผิด</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 5"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 5</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes-docker\compose.yaml</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b05"></div>
+    </section>
+    <h3 class="step" id="s6">6. สร้าง .env ของ compose</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ย้ายค่าที่ยาวและอาจเปลี่ยน (image, path ข้อมูล) ออกจาก compose.yaml ไปไว้ในไฟล์ค่าแยก</p>
+      <pre class="run">code .env</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\.env" data-version="ใหม่">
+        <pre class="file-code"># .env ของ compose (บท 20): ค่าที่ compose เอาไปแทน ${...} ใน compose.yaml
+# ห้ามใส่ API key ที่นี่ (API key ของ Hermes อยู่ใน D:\hermes-learn\hermes-data\.env บท 22)
+HERMES_IMAGE=nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+HERMES_DATA=D:\hermes-learn\hermes-data</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-2</td><td><code># ...</code></td><td>คอมเมนต์ (บรรทัดที่ขึ้นต้นด้วย <code>#</code> compose ข้าม)</td><td>เตือนว่า API key อยู่อีกไฟล์ (บท 22)</td></tr>
+<tr><td>3</td><td><code>HERMES_IMAGE=nousresearch/...@sha256:...</code></td><td><code>ชื่อ=ค่า</code> ไม่มีช่องว่างรอบ <code>=</code> ไม่ต้องใส่เครื่องหมายคำพูด</td><td>compose เอาไปแทน <code>${HERMES_IMAGE...}</code> · Hermes ใน container <b>ไม่เห็น</b>ตัวแปรนี้ (ไม่ได้อยู่ใน <code>environment:</code>)</td></tr>
+<tr><td>4</td><td><code>HERMES_DATA=D:\hermes-learn\hermes-data</code></td><td>path บน Windows ใช้ <code>\</code> ได้ตรง ๆ (ค่าที่ไม่ใส่เครื่องหมายคำพูด compose ไม่แปลง <code>\</code>) ถ้า path มีช่องว่างให้ครอบด้วย <code>&quot;...&quot;</code></td><td>อยากย้ายข้อมูลไปที่อื่นแก้บรรทัดเดียว ไม่ต้องแตะ compose.yaml</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> ไฟล์ชื่อ <code>.env</code> (ขึ้นต้นด้วยจุด ไม่มีนามสกุล) ข้าง <code>compose.yaml</code> compose อ่านเองอัตโนมัติ (บท 12) · <b>ไฟล์นี้ไม่มี API key</b> มีแค่ค่าที่ไม่ลับ · Hermes มี <code>.env</code> ของตัวเองอีกไฟล์ที่ <code>hermes-data\.env</code> (บท 22) สองไฟล์นี้ไม่เกี่ยวกัน · วางเนื้อด้านล่างแล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>D:\hermes-learn\hermes-docker\.env</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>แท็บ <code>.env</code> ใน VS Code · ไฟล์ขึ้นต้นด้วยจุด <code>dir</code> ก็เห็นตามปกติ</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>VS Code บันทึกเป็น <code>.env.txt</code> = <code>ren .env.txt .env</code></li><li>undo: <code>del .env</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 6"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 6</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → hermes-docker\.env</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b06"></div>
+    </section>
+    <h3 class="step" id="s7">7. แก้ compose.yaml เป็น v2 ให้ใช้ค่าจาก .env</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ compose.yaml อ้างชื่อตัวแปรแทนค่าจริง และฟ้องทันทีถ้าไม่มีค่า</p>
+      <pre class="run">code compose.yaml</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\compose.yaml" data-version="v2">
+        <pre class="file-code"># compose.yaml ของ Hermes ตัวจริง (บท 20)
+# อยู่ที่ D:\hermes-learn\hermes-docker\compose.yaml
+name: hermes-learn
+
+services:
+  hermes:
+    image: ${HERMES_IMAGE:?set HERMES_IMAGE in .env}
+    command: [&quot;gateway&quot;, &quot;run&quot;]
+    volumes:
+      - ${HERMES_DATA:?set HERMES_DATA in .env}:/opt/data</pre>
+      </div>
+      <p><b>ส่วนที่เปลี่ยน (เขียว = เพิ่ม, แดง = ลบ):</b></p>
+      <pre class="diff"><span class="del">-     image: nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b</span>
+<span class="add">+     image: ${HERMES_IMAGE:?set HERMES_IMAGE in .env}</span>
+<span class="same">      command: [&quot;gateway&quot;, &quot;run&quot;]</span>
+<span class="same">      volumes:</span>
+<span class="del">-       - D:\hermes-learn\hermes-data:/opt/data</span>
+<span class="add">+       - ${HERMES_DATA:?set HERMES_DATA in .env}:/opt/data</span></pre>
+      <p><b>ต่างจากเวอร์ชันเก่ายังไง:</b> บรรทัด <code>image:</code> และบรรทัด volume เปลี่ยนจากค่าจริงเป็น <code>${HERMES_IMAGE:?...}</code> / <code>${HERMES_DATA:?...}</code> (สีแดง = บรรทัดเดิมที่ถูกแทน) ผลที่ compose เข้าใจ<b>เท่าเดิมทุกตัวอักษร</b> (กล่อง 8) แต่ตอนนี้แก้ path หรืออัปเดต image ได้ที่ <code>.env</code> บรรทัดเดียว</p>
+      <div class="explain"><b>อธิบาย:</b> เปิดไฟล์เดิม <b>ลบเนื้อเก่าทั้งหมด (Ctrl+A) แล้ววางโค้ดตัวเต็มด้านล่าง</b> แล้ว Ctrl+S · <code>${ชื่อ}</code> = ให้ compose เติมค่าจากตัวแปร · <code>:?ข้อความ</code> = ถ้าไม่มีค่าหรือค่าว่าง ให้หยุดพร้อมข้อความนี้ (ต่างจาก <code>:-ค่าเริ่มต้น</code> ที่ใช้ค่าสำรองแทน บท 12) · ข้อความเป็นภาษาอังกฤษเพราะ CMD แสดงภาษาไทยเพี้ยนได้ · เปลี่ยนอะไร: <code>compose.yaml</code> (2 บรรทัด)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>กล่องถัดไปตรวจ</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: วาง v1 จากกล่อง 4 กลับ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 7"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 7</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → hermes-docker\compose.yaml</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b07"></div>
+    </section>
+    <h3 class="step" id="s8">8. ตรวจ v2: ค่าจาก .env ถูกเติมครบ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> พิสูจน์ว่า compose อ่าน <code>.env</code> แล้วได้ผลเหมือน v1 เป๊ะ <span class="badge">📋</span></p>
+      <pre class="run">docker compose config</pre>
+      <div class="explain"><b>อธิบาย:</b> ผลต้อง<b>เหมือนกล่อง 5 ทุกบรรทัด</b> ถ้าเหมือน = แทนค่าถูก · ข้อควรรู้: <code>config</code> พิมพ์ค่าที่แทนแล้วออกจอ ถ้าวันหนึ่งใส่ความลับใน <code>.env</code> ของ compose มันจะโผล่ตรงนี้และใน <code>docker inspect</code> ด้วย นี่คือเหตุผลที่ API key ไปอยู่ใน <code>hermes-data\.env</code> แทน (บท 12, 22) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (เหมือนกล่อง 5) · 📋 แปะบรรทัด <code>image:</code> และ <code>source:</code></p><pre><code>name: hermes-learn
+services:
+  hermes:
+    command:
+      - gateway
+      - run
+    image: nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+    networks:
+      default: null
+    volumes:
+      - type: bind
+        source: D:\hermes-learn\hermes-data
+        target: /opt/data
+        bind: {}
+networks:
+  default:
+    name: hermes-learn_default</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>required variable HERMES_IMAGE is missing a value</code> = ไม่มี <code>.env</code> หรือชื่อตัวแปรใน <code>.env</code> สะกดต่างจาก compose.yaml</li><li><code>source:</code> เป็น path แปลก ๆ = ใน <code>.env</code> มีช่องว่างหรือเครื่องหมายคำพูดเกิน</li><li>มีบรรทัด <code>WARN[0000] The "xxx" variable is not set</code> = มี <code>${xxx}</code> ที่ไม่มี <code>:?</code> และไม่มีค่า เทียบไฟล์กับกล่อง 7</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 8"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 8</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes-docker\compose.yaml → hermes-docker\.env</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b08"></div>
+    </section>
+    <h3 class="step" id="s9">9. ลองซ่อน .env ชั่วคราว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูว่าถ้าลืม <code>.env</code> (เช่น copy โฟลเดอร์ไปเครื่องอื่น) compose จะฟ้องยังไง</p>
+      <pre class="run">ren .env env.bak</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>ren</code> = rename เปลี่ยนชื่อไฟล์ · compose หาเฉพาะชื่อ <code>.env</code> เป๊ะ ๆ ชื่ออื่นมันไม่อ่าน · เปลี่ยนอะไร: ชื่อไฟล์ (เนื้อไฟล์ไม่เปลี่ยน กล่อง 11 เปลี่ยนกลับ)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output · <code>dir</code> จะเห็น <code>env.bak</code> แทน <code>.env</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A duplicate file name exists</code> = มี <code>env.bak</code> อยู่แล้ว ลบด้วย <code>del env.bak</code> ก่อน (ดูให้แน่ใจว่าไม่ใช่ไฟล์เดียวที่มีค่า)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 9"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 9</b> (1 ขั้นย่อย): CMD (cmd.exe) → hermes-docker\.env</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b09"></div>
+    </section>
+    <h3 class="step" id="s10">10. ตรวจอีกรอบตอนไม่มี .env (ตั้งใจให้ error)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นข้อความของ <code>${...:?...}</code> ทำงานจริง ก่อนจะเจอตอนใช้งาน <span class="badge">📋</span></p>
+      <pre class="run">docker compose config</pre>
+      <div class="explain"><b>อธิบาย:</b> ไม่มี <code>.env</code> = ไม่มีค่า → compose หยุดทันทีพร้อมข้อความที่เราเขียนไว้ และบอกตำแหน่งในไฟล์ (<code>services.hermes.image</code>) · ถ้าใช้ <code>${HERMES_DATA}</code> เฉย ๆ (ไม่มี <code>:?</code>) compose แค่เตือนแล้วใช้ค่าว่าง ได้ volume ผิดแบบเงียบ ๆ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · exit code 1 · 📋 แปะ 2 บรรทัดนี้</p><pre><code>error while interpolating services.hermes.image: required variable HERMES_IMAGE is missing a value: set HERMES_IMAGE in .env
+error while interpolating services.hermes.volumes.[]: required variable HERMES_DATA is missing a value: set HERMES_DATA in .env</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่ error และพิมพ์ config ออกมา = ใน CMD นี้เคย <code>set HERMES_IMAGE=...</code> ไว้ ค่าจาก CMD ใช้แทน <code>.env</code> ได้ (บท 12) เปิดหน้าต่าง CMD ใหม่แล้วลอง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 10"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 10</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes-docker\compose.yaml → hermes-docker\.env</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b10"></div>
+    </section>
+    <h3 class="step" id="s11">11. คืนชื่อ .env</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับสู่สภาพปกติ</p>
+      <pre class="run">ren env.bak .env</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนชื่อกลับ · ถ้าอยากเช็ก รัน <code>docker compose config</code> ต้องได้ผลเหมือนกล่อง 8 · เปลี่ยนอะไร: ชื่อไฟล์</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output · <code>dir</code> เห็น <code>.env</code> อีกครั้ง</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the file specified.</code> = ไม่ได้ทำกล่อง 9 หรือพิมพ์ชื่อผิด ใช้ <code>dir</code> ดู</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 11"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 11</b> (1 ขั้นย่อย): CMD (cmd.exe) → hermes-docker\.env</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b11"></div>
+    </section>
+    <h3 class="step" id="s12">12. แก้ compose.yaml เป็น v3 (ตัวจริงที่จะใช้ต่อ)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เพิ่มสิ่งที่ compose ใช้งานจริงควรมี: เริ่มเองเมื่อล่ม, เขตเวลา, จำกัดขนาด log</p>
+      <pre class="run">code compose.yaml</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\compose.yaml" data-version="v3">
+        <pre class="file-code"># compose.yaml ของ Hermes ตัวจริง (บท 20)
+# อยู่ที่ D:\hermes-learn\hermes-docker\compose.yaml
+name: hermes-learn
+
+services:
+  hermes:
+    image: ${HERMES_IMAGE:?set HERMES_IMAGE in .env}
+    command: [&quot;gateway&quot;, &quot;run&quot;]
+    restart: unless-stopped
+    volumes:
+      - ${HERMES_DATA:?set HERMES_DATA in .env}:/opt/data
+    environment:
+      HERMES_TIMEZONE: Asia/Bangkok
+    logging:
+      driver: json-file
+      options:
+        max-size: &quot;10m&quot;
+        max-file: &quot;3&quot;</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>9</td><td><code>restart: unless-stopped</code></td><td>ถ้า container ล่มหรือ Docker Desktop เปิดใหม่ ให้เริ่มเองอีก ยกเว้นคุณสั่งหยุดเอง (<code>docker compose stop</code>)</td><td>เหมือน upstream (<code>docker-compose.windows.yml:16</code>) · ข้างใน s6 เฝ้า gateway ซ้ำอีกชั้น (บท 18)</td></tr>
+<tr><td>10-11</td><td><code>volumes: / - ${HERMES_DATA:?...}:/opt/data</code></td><td>เหมือน v2 · <b>ข้อควรระวัง</b>: ถ้าค่าใน <code>HERMES_DATA</code> ชี้ไปโฟลเดอร์ที่ไม่มี Docker Desktop จะ<b>สร้างโฟลเดอร์ว่างให้เงียบ ๆ</b> (ผลจริงบน Windows กล่อง 22-24) จึงต้องดู <code>source:</code> ใน <code>docker compose config</code> ทุกครั้งก่อนบูต</td><td>compose spec มี <code>bind.create_host_path: false</code> ไว้กันเรื่องนี้ ใช้ได้ใน cloud (Compose v5.7.1) แต่ <b>Compose v2.40.3-desktop.1 บน Windows ไม่สนค่านี้</b> (ผลจริง: <code>config</code> เหลือแค่ <code>bind: {}</code> และโฟลเดอร์ถูกสร้าง) บทนี้จึงไม่ใช้</td></tr>
+<tr><td>12-13</td><td><code>environment: / HERMES_TIMEZONE: Asia/Bangkok</code></td><td>ตัวแปรที่<b>ส่งเข้าไปใน container</b> (ต่างจาก <code>.env</code> ของ compose ที่ใช้แค่แทนค่า) · ไม่ลับ จึงเขียนในไฟล์ได้</td><td><code>hermes_time.py:95</code> อ่าน <code>HERMES_TIMEZONE</code> ก่อน <code>timezone</code> ใน config.yaml · gateway เขียนทับด้วยค่าใน config.yaml ถ้ามี (<code>gateway/run.py:1938-1939</code>)</td></tr>
+<tr><td>14-18</td><td><code>logging: json-file / max-size 10m / max-file 3</code></td><td>จำกัด log ของ container (<code>docker compose logs</code>) ไว้ไม่เกิน 3 ไฟล์ × 10 MB ไม่ให้กินดิสก์ของ Docker (บท 16)</td><td>log ของ gateway ตัวจริงยังอยู่ใน <code>hermes-data\logs\</code> แยกต่างหาก (บท 24)</td></tr>
+</table></div>
+      <p><b>ส่วนที่เปลี่ยน (เขียว = เพิ่ม, แดง = ลบ):</b></p>
+      <pre class="diff"><span class="same">      command: [&quot;gateway&quot;, &quot;run&quot;]</span>
+<span class="add">+     restart: unless-stopped</span>
+<span class="same">      volumes:</span>
+<span class="same">        - ${HERMES_DATA:?set HERMES_DATA in .env}:/opt/data</span>
+<span class="add">+     environment:</span>
+<span class="add">+       HERMES_TIMEZONE: Asia/Bangkok</span>
+<span class="add">+     logging:</span>
+<span class="add">+       driver: json-file</span>
+<span class="add">+       options:</span>
+<span class="add">+         max-size: &quot;10m&quot;</span>
+<span class="add">+         max-file: &quot;3&quot;</span></pre>
+      <p><b>ต่างจากเวอร์ชันเก่ายังไง:</b> เพิ่ม <code>restart</code>, <code>environment</code>, <code>logging</code> · <code>image</code>, <code>command</code> และ volume เหมือน v2 · ทดสอบใน cloud แล้วว่าไฟล์ชุดนี้บูต Hermes ได้จริง (container <code>Up</code>, <code>HERMES_TIMEZONE=Asia/Bangkok</code>, LogConfig <code>max-size 10m / max-file 3</code>) แต่บทนี้ยังไม่บูต รอบท 21</p>
+      <div class="explain"><b>อธิบาย:</b> Ctrl+A แล้ววางโค้ดตัวเต็มด้านล่าง แล้ว Ctrl+S · ตารางใต้ไฟล์อธิบายเฉพาะบรรทัดใหม่ (บรรทัดที่เหลือเหมือน v2) · <b>ไม่มี <code>ports:</code></b> เพราะยังไม่มีอะไรให้ Windows ต่อเข้าไป: API server ของ gateway ฟังแค่ <code>127.0.0.1</code> ใน container (บท 14) และ dashboard ต้องมี auth ก่อน จะเพิ่มในบท 25 · <b>ไม่ mount docker socket</b> (บท 44) · เปลี่ยนอะไร: <code>compose.yaml</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>กล่องถัดไปตรวจ</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: วาง v2 จากกล่อง 7 กลับ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 12"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 12</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → hermes-docker\compose.yaml</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b12"></div>
+    </section>
+    <h3 class="step" id="s13">13. ตรวจ v3</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า compose เข้าใจหัวข้อใหม่ทั้งหมด</p>
+      <pre class="run">docker compose config</pre>
+      <div class="explain"><b>อธิบาย:</b> มองหา <code>restart: unless-stopped</code>, <code>HERMES_TIMEZONE: Asia/Bangkok</code>, <code>max-size: 10m</code> และ <code>source: D:\hermes-learn\hermes-data</code> · compose เรียงหัวข้อใหม่เอง ลำดับจึงไม่ตรงกับไฟล์ ไม่เป็นไร · <b>บรรทัด <code>source:</code> คือสิ่งที่ต้องดูทุกครั้งก่อนบูต</b> เพราะถ้าชี้ผิด Docker Desktop จะสร้างโฟลเดอร์ใหม่ให้เงียบ ๆ (กล่อง 22-24) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจากเครื่องผู้เรียน (Windows, Compose v2.40.3-desktop.1)</p><pre><code>name: hermes-learn
+services:
+  hermes:
+    command:
+      - gateway
+      - run
+    environment:
+      HERMES_TIMEZONE: Asia/Bangkok
+    image: nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b
+    logging:
+      driver: json-file
+      options:
+        max-file: &quot;3&quot;
+        max-size: 10m
+    networks:
+      default: null
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: D:\hermes-learn\hermes-data
+        target: /opt/data
+        bind: {}
+networks:
+  default:
+    name: hermes-learn_default</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>yaml: line N: did not find expected key</code> = เยื้องผิด เทียบกับกล่อง 12</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes-docker\compose.yaml → hermes-docker\.env</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b13"></div>
+    </section>
+    <h3 class="step" id="s14">14. สร้าง .gitignore กัน .env</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ถ้าวันหลังเก็บโฟลเดอร์นี้เป็น Git repo (เช่น สำรอง compose ขึ้น GitHub) <code>.env</code> จะไม่ติดไปด้วย</p>
+      <pre class="run">code .gitignore</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\.gitignore" data-version="ใหม่">
+        <pre class="file-code"># กันไฟล์ลับไม่ให้ขึ้น Git ถ้าวันหลังเก็บโฟลเดอร์นี้เป็น repo
+# .env ของโฟลเดอร์นี้ไม่มี API key แต่ตั้งนิสัยไว้ก่อน
+.env
+*.bak
+env.bak</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-2</td><td><code># ...</code></td><td>คอมเมนต์</td><td>ไม่มี</td></tr>
+<tr><td>3</td><td><code>.env</code></td><td>Git จะไม่สนไฟล์ชื่อ <code>.env</code> ในโฟลเดอร์นี้</td><td>repo บทเรียนก็กัน <code>.env</code> และ <code>hermes-data/</code> แบบเดียวกัน (<code>.gitignore</code> ของ repo)</td></tr>
+<tr><td>4-5</td><td><code>*.bak / env.bak</code></td><td>ไฟล์สำรองที่กล่อง 9 สร้างชั่วคราว</td><td>ไม่มี</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> <code>.gitignore</code> = รายชื่อไฟล์ที่ Git ต้องไม่สนใจ (บท 00) · ตอนนี้โฟลเดอร์นี้ยังไม่ใช่ repo ไฟล์นี้จึงยังไม่ทำอะไร เป็นการตั้งนิสัย · <code>hermes-data</code> อยู่นอกโฟลเดอร์นี้จึงไม่ต้องใส่ · วางแล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>.gitignore</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: <code>del .gitignore</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → hermes-docker\.gitignore</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b14"></div>
+    </section>
+    <h3 class="step" id="s15">15. ดาวน์โหลด image ที่ล็อก digest</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้ image v0.23.6 ตัวเดียวกับที่บทเรียนทดสอบไว้ในเครื่อง (ของเดิมในเครื่องคุณเป็น <code>latest</code> คนละตัว บท 10) <span class="badge">📋</span></p>
+      <pre class="run">docker compose pull</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>pull</code> = ดาวน์โหลด image ของทุก service ตาม <code>image:</code> · <b>ขนาดดาวน์โหลดราว 1.16 GB, กินดิสก์ราว 4.67 GB</b> (บท 16) ใช้เวลาตามเน็ต layer ที่ซ้ำกับ <code>latest</code> เดิมไม่ต้องโหลดซ้ำ · digest ทำให้ Docker Hub ส่ง<b>ของชิ้นนี้เท่านั้น</b> ถ้าใครย้าย tag <code>v0.23.6</code> ไปที่อื่น เราก็ยังได้ของเดิม · ดิสก์ของ Docker อยู่ที่ <code>D:\hermes-learn\docker-disk</code> (บท 07) ไม่กิน C: · เปลี่ยนอะไร: มี image ใหม่ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (ตัดแถบความคืบหน้าของแต่ละ layer) บรรทัดสุดท้ายต้องเป็น <code>Pulled</code> · 📋 แปะบรรทัดสุดท้าย</p><pre><code> Image nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b Pulling
+ ...
+ Image nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b Pulled</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>manifest unknown</code> หรือ <code>not found</code> = พิมพ์ digest ใน <code>.env</code> ผิด เทียบทีละตัวอักษรกับกล่อง 6</li><li><code>toomanyrequests</code> = Docker Hub จำกัดจำนวนครั้ง รอแล้วลองใหม่ (หรือ login Docker Desktop)</li><li><code>no space left on device</code> = ดิสก์ D: ไม่พอ ดู <code>docker system df</code> (บท 16) ห้ามใช้ prune แบบเหวี่ยงแห</li><li>เน็ตหลุดกลางทาง = รันใหม่ ต่อจาก layer ที่โหลดแล้ว</li><li>undo: <code>docker rmi nousresearch/hermes-agent@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes-docker\.env → Docker Engine (WSL2) → Docker Hub (registry) → image store ในเครื่อง</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b15"></div>
+    </section>
+    <h3 class="step" id="s16">16. ดู digest ของ image ในเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่าในเครื่องมี image ที่ digest ตรงกับ README (<code>0baca7f8...</code>) <span class="badge">📋</span></p>
+      <pre class="run">docker images --digests nousresearch/hermes-agent</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>images</code> = รายการ image · <code>--digests</code> = เพิ่มคอลัมน์ DIGEST · ชื่อหลังสุด = กรองเฉพาะ repository นี้ · ดึงด้วย digest แล้ว TAG ขึ้น <code>&lt;none&gt;</code> เป็นเรื่องปกติ: image ถูกเก็บด้วยลายนิ้วมือ ไม่ได้ติดป้าย <code>v0.23.6</code> ในเครื่อง (compose ใช้ digest หาเจอเสมอ) · แถว <code>latest</code> เดิมของคุณจะอยู่ด้วย คนละ IMAGE ID · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจากเครื่องผู้เรียน: แถว <code>&lt;none&gt;</code> คือตัวที่ล็อก digest แถว <code>latest</code>/<code>stable</code> คือ image เดิม (คนละ ID ใช้ร่วมกันบาง layer)</p><pre><code>REPOSITORY                  TAG       DIGEST                                                                    IMAGE ID       CREATED       SIZE
+nousresearch/hermes-agent   &lt;none&gt;    sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b   0baca7f8fc79   6 days ago    4.67GB
+nousresearch/hermes-agent   latest    sha256:bc79a80fc9cb97521f4380c5d5b2ad88e2469e50fc1d5027339bbb42cc206854   bc79a80fc9cb   10 days ago   4.66GB
+nousresearch/hermes-agent   stable    sha256:bc79a80fc9cb97521f4380c5d5b2ad88e2469e50fc1d5027339bbb42cc206854   bc79a80fc9cb   10 days ago   4.66GB</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีแถว <code>0baca7f8...</code> = กล่อง 15 ยังไม่สำเร็จ</li><li>Docker Desktop บางเวอร์ชันแสดงหัวตารางอีกแบบ (บท 10) ให้ดูคอลัมน์ DIGEST/ID ที่ขึ้นต้น <code>0baca7f8</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → image store ในเครื่อง</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b16"></div>
+    </section>
+    <h3 class="step" id="s17">17. อ่าน install-stamp.json โดยไม่บูต Hermes</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า image ที่ compose ใช้สร้างจาก commit <code>a6d60eda</code> ตรงกับ submodule ที่บทเรียนอ้างอิง <span class="badge">📋</span></p>
+      <pre class="run">docker compose run --rm --entrypoint cat hermes /opt/hermes/install-stamp.json</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>run</code> = สร้าง container ชั่วคราวจาก service <code>hermes</code> · <code>--rm</code> = จบแล้วลบ · <code>--entrypoint cat</code> = ทับ ENTRYPOINT (<code>Dockerfile:591</code>) ให้เป็นโปรแกรม <code>cat</code> แทน = <b>ไม่บูต s6/stage2 ไม่มีอะไรถูกเขียนลง <code>hermes-data</code></b> · <code>hermes</code> = ชื่อ service · <code>/opt/hermes/install-stamp.json</code> = argument ของ <code>cat</code> (ไฟล์ที่ Dockerfile เขียนตอน build บท 17) · เปลี่ยนอะไร: มี network <code>hermes-learn_default</code> (ลบในกล่อง 27)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจากเครื่องผู้เรียน · ดู <code>"commit": "a6d60eda..."</code> และ <code>"displayVersion": "0.23.6"</code> · บรรทัด <code>[+] Creating</code> ขึ้นเฉพาะครั้งแรกที่ยังไม่มี network</p><pre><code>[+] Creating 1/1
+ ✔ Network hermes-learn_default  Created
+{&quot;schemaVersion&quot;: 2, &quot;commit&quot;: &quot;a6d60eda2aa6d0bf59189a79647ca8e35600a141&quot;, &quot;commitDate&quot;: 1796185231, &quot;branch&quot;: &quot;main&quot;, &quot;builtAt&quot;: &quot;2026-12-02T04:26:29.064616+00:00&quot;, &quot;dirty&quot;: false, &quot;source&quot;: &quot;ci&quot;, &quot;distribution&quot;: &quot;docker&quot;, &quot;updateMechanism&quot;: &quot;external&quot;, &quot;baseVersion&quot;: &quot;0.23.6&quot;, &quot;displayVersion&quot;: &quot;0.23.6&quot;, &quot;distance&quot;: 0, &quot;payload&quot;: &quot;bootstrap&quot;, &quot;tag&quot;: null, &quot;pmRuntime&quot;: &quot;/opt/hermes/pm-runtime&quot;}</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>No such file or directory</code> = image ไม่ใช่ของทางการหรือเก่ามาก เช็ก <code>image:</code> ในกล่อง 13 และ <code>.env</code></li><li><code>bind source path does not exist</code> = ไม่มีโฟลเดอร์ <code>D:\hermes-learn\hermes-data</code> สร้างด้วย <code>mkdir D:\hermes-learn\hermes-data</code> (บท 02)</li><li>ถ้า Docker Desktop ถามสิทธิ์แชร์ไดรฟ์ D: = กดอนุญาต</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes-docker\compose.yaml → Docker Engine (WSL2) → container ชั่วคราว (run --rm)</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b17"></div>
+    </section>
+    <h3 class="step" id="s18">18. ดูชนิดระบบไฟล์ของ /opt/data</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า <code>hermes-data</code> ข้ามจาก Windows เข้า VM ผ่านระบบไฟล์ <code>9p</code> ซึ่ง Hermes ตรวจแล้วเลี่ยงโหมด WAL ของฐานข้อมูลเอง <span class="badge">📋</span></p>
+      <pre class="run">docker compose run --rm --entrypoint grep hermes /opt/data /proc/self/mountinfo</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--entrypoint grep</code> = โปรแกรมค้นข้อความ · <code>hermes</code> = ชื่อ service (ไม่ใช่คำที่ค้น) · <code>/opt/data</code> = คำที่ค้น · <code>/proc/self/mountinfo</code> = ตาราง mount ที่ Linux ทำให้ทุก process อ่านได้ · ข้อความหลัง <code> - </code> คือชนิดระบบไฟล์: บน Windows เป็น <code>9p</code> + <code>aname=drvfs</code> (ผลจริง ตรงกับบท 07) · Hermes อ่านไฟล์เดียวกันนี้ใน <code>_mountinfo_fstype()</code> (<code>sqlite_support.py:262</code>) ถ้าเป็น <code>9p</code> จะไม่เปิดโหมด WAL ให้ <code>state.db</code> (<code>:423-431</code>) เพราะ WAL พังเงียบบนระบบไฟล์ข้าม VM (docs <code>docker.md:387-394</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจากเครื่องผู้เรียน: <code> - 9p</code> + <code>aname=drvfs</code> (cloud ที่ไม่มี Windows ได้ <code>ext4</code>)</p><pre><code>990 981 0:68 /hermes-learn/hermes-data /opt/data rw,noatime - 9p D:\134 rw,aname=drvfs;path=D:\;uid=0;gid=0;metadata;symlinkroot=/mnt/host/,cache=5,access=client,msize=65536,trans=fd,rfd=5,wfd=5</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มี output (exit 1) = grep ไม่เจอ <code>/opt/data</code> = ไม่ได้ mount (เช็กกล่อง 13)</li><li>เห็น <code>ext4</code> บน Windows = ไม่ใช่ bind จาก D: (อาจเป็น volume) เช็ก <code>source:</code> ในกล่อง 13</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes-docker\compose.yaml → Docker Engine (WSL2) → container ชั่วคราว (run --rm)</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b18"></div>
+    </section>
+    <h3 class="step" id="s19">19. เขียนไฟล์จากฝั่ง Windows ลง hermes-data</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เตรียมพิสูจน์ว่า <code>D:\hermes-learn\hermes-data</code> กับ <code>/opt/data</code> คือที่เดียวกัน</p>
+      <pre class="run">echo hello from windows&gt; D:\hermes-learn\hermes-data\from-windows.txt</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>echo ข้อความ</code> = พิมพ์ข้อความ · <code>&gt;</code> = เขียนผลลงไฟล์แทนการพิมพ์ออกจอ (ไม่มีช่องว่างก่อน <code>&gt;</code> เพื่อไม่ให้ช่องว่างติดไปในไฟล์) · path เต็มเพราะเราอยู่ที่ <code>hermes-docker</code> ไม่ใช่ <code>hermes-data</code> · เปลี่ยนอะไร: มีไฟล์ใหม่ 1 ไฟล์ใน <code>hermes-data</code> (ลบในกล่อง 21 ก่อนบูต Hermes จริง)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output · เช็กด้วย <code>type D:\hermes-learn\hermes-data\from-windows.txt</code> ได้ <code>hello from windows</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ไม่มีโฟลเดอร์ <code>hermes-data</code> (บท 02)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-data</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b19"></div>
+    </section>
+    <h3 class="step" id="s20">20. มองไฟล์เดียวกันจากใน container</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นไฟล์ที่เพิ่งเขียนบน Windows โผล่ใน <code>/opt/data</code> ทันที โดยไม่ต้อง copy <span class="badge">📋</span></p>
+      <pre class="run">docker compose run --rm --entrypoint ls hermes -la /opt/data</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--entrypoint ls</code> = รายการไฟล์ · <code>-la</code> = แบบยาว + รวมไฟล์ที่ขึ้นต้นด้วยจุด · โฟลเดอร์ยังว่างนอกจากไฟล์ของเรา เพราะ Hermes <b>ยังไม่เคยบูต</b> (stage2 จะเติมไฟล์ตั้งต้นในบท 21) · เจ้าของไฟล์บน 9p ของ Windows ขึ้น <code>root</code> (uid 0) และสิทธิ์ <code>rwxrwxrwx</code> เพราะ Windows ไม่มีเจ้าของไฟล์แบบ Linux (บท 13, ผลจริง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจากเครื่องผู้เรียน: ขนาด 20 byte เพราะ <code>echo</code> ใส่ CRLF ท้ายบรรทัด · สิทธิ์ขึ้น <code>rwxrwxrwx</code> และเจ้าของ <code>root</code> เพราะ 9p ของ Windows ไม่มีเจ้าของ/สิทธิ์แบบ Linux จริง</p><pre><code>total 4
+drwxrwxrwx 1 root root 4096 Dec  8 04:44 .
+drwxr-xr-x 1 root root 4096 Oct 29 02:35 ..
+-rwxrwxrwx 1 root root   20 Dec  8 04:44 from-windows.txt</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น <code>from-windows.txt</code> = <code>source:</code> ชี้ผิดที่ เช็กกล่อง 13 และ <code>.env</code></li><li>เห็นไฟล์อื่นเยอะ (<code>config.yaml</code>, <code>skills</code> ฯลฯ) = <code>hermes-data</code> เคยถูก Hermes ใช้แล้ว แปะกลับมาก่อนทำต่อ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes-docker\compose.yaml → Docker Engine (WSL2) → container ชั่วคราว (run --rm)</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b20"></div>
+    </section>
+    <h3 class="step" id="s21">21. ลบไฟล์ทดลอง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> คืน <code>hermes-data</code> ให้ว่าง ก่อนให้ Hermes บูตครั้งแรกในบท 21</p>
+      <pre class="run">del D:\hermes-learn\hermes-data\from-windows.txt</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>del</code> = ลบไฟล์ (ไม่ผ่านถังขยะ) · ลบที่ฝั่ง Windows = หายจาก <code>/opt/data</code> ด้วย · เปลี่ยนอะไร: ไฟล์หาย</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output · <code>dir D:\hermes-learn\hermes-data</code> เห็นแค่ <code>.</code> และ <code>..</code> (กล่อง 28)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Could Not Find ...</code> = ลบไปแล้วหรือพิมพ์ชื่อผิด</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-data</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b21"></div>
+    </section>
+    <h3 class="step" id="s22">22. ตั้ง HERMES_DATA ผิดโดยตั้งใจ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> จำลองการพิมพ์ path ผิด เพื่อเห็นว่า Docker Desktop ทำอะไรกับ path ที่ไม่มีอยู่จริง</p>
+      <pre class="run">set HERMES_DATA=D:\hermes-learn\hermes-dta</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>set ชื่อ=ค่า</code> = ตั้งตัวแปรเฉพาะหน้าต่าง CMD นี้ (บท 12) · ค่าในหน้าต่าง CMD <b>ชนะค่าใน <code>.env</code></b> จึงใช้ทดลองได้โดยไม่ต้องแก้ไฟล์ · <code>hermes-dta</code> = สะกดผิดโดยตั้งใจ · <b>ระวังช่องว่างท้ายบรรทัด</b> CMD เก็บไว้เป็นส่วนของค่าด้วย · เปลี่ยนอะไร: ตัวแปรของหน้าต่างนี้ (หายเมื่อปิดหน้าต่าง หรือกล่อง 26)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output · เช็กด้วย <code>echo %HERMES_DATA%</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>อย่าใส่ช่องว่างรอบ <code>=</code> (CMD จะถือว่าช่องว่างเป็นส่วนของชื่อ/ค่า)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 22"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 22</b> (1 ขั้นย่อย): CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b22"></div>
+    </section>
+    <h3 class="step" id="s23">23. ลอง run ตอน path ผิด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า path ผิด<b>ไม่ error</b> แต่ได้โฟลเดอร์ว่างแทน ซึ่งอันตรายกว่า error</p>
+      <pre class="run">docker compose run --rm --entrypoint ls hermes /opt/data</pre>
+      <div class="explain"><b>อธิบาย:</b> compose ใช้ <code>HERMES_DATA</code> จากหน้าต่าง CMD (ผิด) · bind mount ไปที่ <code>D:\hermes-learn\hermes-dta</code> ซึ่งไม่มีอยู่ → Docker Desktop <b>สร้างโฟลเดอร์ว่างให้</b> แล้ว <code>ls</code> เห็นโฟลเดอร์ว่างจึงไม่พิมพ์อะไร · ถ้าเป็นการบูตจริง Hermes จะคิดว่าเป็นเครื่องใหม่ สร้าง config ใหม่ลงโฟลเดอร์ผิด โดยไม่มีอะไรเตือน · ทางกัน: ดู <code>source:</code> ใน <code>docker compose config</code> ก่อน <code>up</code> ทุกครั้ง (กล่อง 13) · compose spec มี <code>create_host_path: false</code> แต่ Compose v2.40.3-desktop.1 บน Windows ไม่สนค่านี้ (ผลจริง) · เปลี่ยนอะไร: <b>มีโฟลเดอร์ใหม่ <code>D:\hermes-learn\hermes-dta</code></b> (ลบในกล่อง 25) และ network</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจากเครื่องผู้เรียน: ไม่มี output เลย (โฟลเดอร์ว่าง) ไม่มี error</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>เห็นไฟล์ของ Hermes = ไม่ได้ทำกล่อง 22 ในหน้าต่างเดียวกัน (ใช้ <code>hermes-data</code> จริง)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 23"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 23</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes-docker\compose.yaml → Docker Engine (WSL2) → D:\hermes-learn\hermes-dta (ใหม่) → container ชั่วคราว (run --rm)</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b23"></div>
+    </section>
+    <h3 class="step" id="s24">24. ดูว่ามีโฟลเดอร์ใหม่เกิดขึ้น</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นหลักฐานว่า path ผิดสร้างโฟลเดอร์ใหม่บน D: จริง</p>
+      <pre class="run">dir D:\hermes-learn</pre>
+      <div class="explain"><b>อธิบาย:</b> รายการโฟลเดอร์ใน <code>D:\hermes-learn</code> · ต้องเห็น <code>hermes-dta</code> เพิ่มมาข้าง <code>hermes-data</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจากเครื่องผู้เรียน</p><pre><code> Directory of D:\hermes-learn
+
+12/08/26  11:46 AM    &lt;DIR&gt;          .
+12/03/26  11:38 AM    &lt;DIR&gt;          docker-disk
+12/08/26  11:08 AM    &lt;DIR&gt;          hermes-anatomy
+12/08/26  11:44 AM    &lt;DIR&gt;          hermes-data
+12/08/26  11:41 AM    &lt;DIR&gt;          hermes-docker
+12/08/26  11:46 AM    &lt;DIR&gt;          hermes-dta
+               0 File(s)              0 bytes</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น <code>hermes-dta</code> = กล่อง 23 ใช้ <code>hermes-data</code> จริง (ไม่ได้ทำกล่อง 22 ในหน้าต่างเดียวกัน) ข้ามกล่อง 25 ได้</li><li>ถ้าตอน <code>set</code> มีช่องว่างติดท้าย ชื่อโฟลเดอร์อาจมีช่องว่างต่อท้ายด้วย แปะกลับมาก่อนลบ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 24"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 24</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b24"></div>
+    </section>
+    <h3 class="step" id="s25">25. ลบโฟลเดอร์ที่เกิดจาก path ผิด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เก็บกวาดผลของการทดลอง</p>
+      <pre class="run">rmdir D:\hermes-learn\hermes-dta</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>rmdir</code> = ลบโฟลเดอร์ <b>ได้เฉพาะโฟลเดอร์ว่าง</b> ถ้ามีไฟล์ข้างในจะ error และไม่ลบอะไร จึงปลอดภัย · เปลี่ยนอะไร: โฟลเดอร์ <code>hermes-dta</code> หาย</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output (ผลจริงจากเครื่องผู้เรียน) · <code>dir D:\hermes-learn</code> ไม่เห็น <code>hermes-dta</code> แล้ว</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The directory is not empty.</code> = มีไฟล์อยู่ข้างใน หยุดแล้วแปะ <code>dir D:\hermes-learn\hermes-dta</code> กลับมา</li><li><code>The system cannot find the file specified.</code> = ไม่มีโฟลเดอร์นี้ (ข้ามได้)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 25"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 25</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b25"></div>
+    </section>
+    <h3 class="step" id="s26">26. ล้างตัวแปรที่ตั้งผิด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ compose กลับไปใช้ค่าจาก <code>.env</code></p>
+      <pre class="run">set HERMES_DATA=</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>set ชื่อ=</code> (ไม่มีค่า) = ลบตัวแปรออกจากหน้าต่างนี้ · เช็กอีกชั้นด้วย <code>docker compose config</code> ต้องเห็น <code>source: D:\hermes-learn\hermes-data</code> · เปลี่ยนอะไร: ตัวแปรของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output · <code>echo %HERMES_DATA%</code> จะพิมพ์ <code>%HERMES_DATA%</code> ออกมาตรง ๆ = ไม่มีตัวแปรแล้ว</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ปิดหน้าต่าง CMD แล้วเปิดใหม่ก็ได้ผลเหมือนกัน (อย่าลืม <code>cd /d</code> กลับมา)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 26"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 26</b> (1 ขั้นย่อย): CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b26"></div>
+    </section>
+    <h3 class="step" id="s27">27. เก็บกวาด network ที่ run สร้างไว้</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ลบของที่บทนี้สร้างใน Docker ให้หมด ก่อนบูตจริงในบท 21</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>down</code> = หยุดและลบ container + network ของ project <code>hermes-learn</code> · บทนี้ไม่มี container ค้าง (ทุกตัว <code>--rm</code>) เหลือแค่ network · <b>ไม่ลบ image</b> และ<b>ไม่แตะ <code>hermes-data</code></b> (bind mount ไม่ใช่ของ compose) · ไม่ใส่ <code>-v</code> ก็ได้เพราะไม่มี named volume · เปลี่ยนอะไร: network <code>hermes-learn_default</code> หาย</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจากเครื่องผู้เรียน</p><pre><code>[+] Running 1/1
+ ✔ Network hermes-learn_default  Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มี output เลย = ไม่มีอะไรค้าง (ปกติ)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 27"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 27</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b27"></div>
+    </section>
+    <h3 class="step" id="s28">28. เช็กว่า hermes-data ว่างพร้อมบูตจริง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสภาพเริ่มต้นของบท 21: โฟลเดอร์ข้อมูลว่าง <span class="badge">📋</span></p>
+      <pre class="run">dir D:\hermes-learn\hermes-data</pre>
+      <div class="explain"><b>อธิบาย:</b> ต้องเห็นแค่ <code>.</code> และ <code>..</code> และ <code>0 File(s)</code> · บท 21 จะ <code>docker compose up -d</code> ครั้งแรก แล้วดู stage2 เติมไฟล์ลงที่นี่ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจากเครื่องผู้เรียน</p><pre><code> Directory of D:\hermes-learn\hermes-data
+
+12/08/26  11:44 AM    &lt;DIR&gt;          .
+12/08/26  11:46 AM    &lt;DIR&gt;          ..
+               0 File(s)              0 bytes
+               2 Dir(s)  408,097,116,160 bytes free</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยังเห็น <code>from-windows.txt</code> = ทำกล่อง 21 อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 28"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 28</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-data</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b28"></div>
+    </section>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-18 · <b>ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #47 ตามผลจริง</p>
+    <h3 class="step" id="s29">29. ดึง branch ของ PR มาดูบนเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้หน้าเว็บและ notes ของบท 20 ที่ยังอยู่ใน PR #47</p>
+      <pre class="run">gh pr checkout 47</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch <code>claude/project-thread-p68gox</code> แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 20 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Switched to a new branch &#x27;claude/project-thread-p68gox&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 29"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 29</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b29"></div>
+    </section>
+    <h3 class="step" id="s30">30. เปิดเว็บบทเรียนดูบท 20</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าเว็บและ diagram รายขั้นก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ไม่ใช่ <code>hermes-learn</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/20-compose-hermes.html</code> · เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>port ชน: <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li>undo: <code>docker compose down</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 30"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 30</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b30"></div>
+    </section>
+    <h3 class="step" id="s31">31. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลัง Claude อัปเดต PR ตามผลที่คุณแปะ</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น · เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>There is no tracking information</code> = รัน <code>gh pr checkout 47</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 31"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 31</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b31"></div>
+    </section>
+    <h3 class="step" id="s32">32. เช็ก build ของ PR</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้าม merge ถ้า check ไม่ผ่าน</p>
+      <pre class="run">gh pr checks 47</pre>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติ (<code>pages / build</code> รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fail</code> = ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><code>pending</code> = รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 32"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 32</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b32"></div>
+    </section>
+    <h3 class="step" id="s33">33. merge บท 20</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมบท 20 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 47 --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) · เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 20 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#47 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude</li><li>undo: ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 33"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 33</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b33"></div>
+    </section>
+    <h3 class="step" id="s34">34. กลับ main</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก branch ของ PR</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 20 หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ...</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 34"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 34</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b34"></div>
+    </section>
+    <h3 class="step" id="s35">35. ดึง main ล่าสุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้บท 20 บน main ในเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #47 · เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 35"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 35</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b35"></div>
+    </section>
+    <h3 class="step" id="s36">36. ให้ submodule ตรงหมุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hermes-agent ตรงกับ commit ที่ปักหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: ...</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 36"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 36</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b36"></div>
+    </section>
+    <h3 class="step" id="s37">37. เช็กว่า merge ลงเครื่องแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสถานะก่อนติด tag</p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #47 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น #47 = ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 37"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 37</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b37"></div>
+    </section>
+    <h3 class="step" id="s38">38. ติด tag lesson-20</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำ snapshot ของบทนี้บน GitHub</p>
+      <pre class="run">gh release create lesson-20 --target main --title &quot;Lesson 20&quot; --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-20</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง · เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-20</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>tag already exists</code> = ติดไปแล้ว ข้ามได้</li><li>undo: <code>gh release delete lesson-20 --cleanup-tag</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 38"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 38</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b38"></div>
+    </section>
+    <h3 class="step" id="s39">39. build เว็บและ /v/20/</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ snapshot <code>/v/20/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag จึงยังไม่มี <code>/v/20/</code> ต้องสั่งอีกรอบ · เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #46</p><pre><code>✓ Created workflow_dispatch event for pages.yml at main</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>HTTP 403</code> = token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 39"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 39</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b39"></div>
+    </section>
+    <h3 class="step" id="s40">40. ปิดเว็บบทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด container ของเว็บเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network · เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 40"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 40</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
+      <div class="flow step-flow" data-src="flows/20-compose-hermes.json" data-key="b40"></div>
+    </section>
+
+    <h2 id="checklist">8. Checklist</h2>
+    <ul class="checklist" data-key="lesson-20">
+      <li data-id="c1">เช็กชื่อ container ที่มีอยู่ 📋 แล้วเขียน <code>compose.yaml</code> v1 เอง + <code>config</code> ผ่าน</li>
+      <li data-id="c2">เขียน <code>.env</code> + v2 แล้ว <code>config</code> ได้ผลเหมือน v1 📋 · ลองไม่มี <code>.env</code> เห็น error ของ <code>:?</code> 📋</li>
+      <li data-id="c3">v3 (restart, bind แบบยาว, HERMES_TIMEZONE, logging) + <code>.gitignore</code></li>
+      <li data-id="c4"><code>compose pull</code> 📋 · digest <code>0baca7f8</code> 📋 · <code>install-stamp.json</code> commit <code>a6d60eda</code> 📋</li>
+      <li data-id="c5">fstype ของ <code>/opt/data</code> 📋 · ไฟล์จาก Windows โผล่ใน container 📋 · path ผิดได้โฟลเดอร์ใหม่ แล้วลบทิ้ง</li>
+      <li data-id="c6"><code>down</code> แล้ว <code>hermes-data</code> ว่าง 📋 พร้อมบท 21</li>
+      <li data-id="c7">ตอบ quiz ครบ</li>
+      <li data-id="c8">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #47, ติด tag <code>lesson-20</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">9. Quiz</h2>
+    <div class="quiz" data-answer="2">
+      <p class="q">1. ทำไมบทนี้ใส่ <code>@sha256:…</code> ต่อท้าย <code>v0.23.6</code></p>
+      <ol><li>ให้ดาวน์โหลดเร็วขึ้น</li><li>Docker บังคับ</li><li>ให้ได้ image ชิ้นเดียวกับที่บทเรียนทดสอบเสมอ แม้ tag ถูกย้าย</li><li>ให้ได้เวอร์ชันล่าสุดเสมอ</li></ol>
+      <p class="why">docs <code>docker.md:22</code> · กล่อง 15-16</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">2. ไฟล์ <code>hermes-docker\.env</code> ของบทนี้ ใครอ่าน</p>
+      <ol><li>Hermes ใน container</li><li><code>docker compose</code> บน Windows ตอนแทนค่า <code>${...}</code></li><li>ทั้งคู่</li><li>Docker Hub</li></ol>
+      <p class="why">API key ของ Hermes อยู่อีกไฟล์ <code>hermes-data\.env</code> (บท 22)</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">3. ถ้าพิมพ์ <code>HERMES_DATA</code> ผิดบน Docker Desktop จะเป็นยังไง</p>
+      <ol><li>compose error ทันที</li><li>Docker Desktop สร้างโฟลเดอร์ว่างใหม่ให้เงียบ ๆ แล้ว container ใช้โฟลเดอร์นั้น</li><li>ใช้ named volume แทน</li><li>ใช้ C: แทน</li></ol>
+      <p class="why">ผลจริงกล่อง 22-24 · ป้องกันด้วยการดู <code>source:</code> ใน <code>docker compose config</code> ก่อน <code>up</code></p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">4. <code>docker compose run --rm --entrypoint cat hermes …</code> เขียนอะไรลง <code>hermes-data</code> บ้าง</p>
+      <ol><li>config.yaml</li><li>.env ที่มี API_SERVER_KEY</li><li>skills 44 ตัว</li><li>ไม่เขียนอะไรเลย เพราะทับ entrypoint จึงไม่ผ่าน s6/stage2</li></ol>
+      <p class="why">stage2 ทำงานเฉพาะตอนบูตผ่าน <code>/init</code> (บท 18) · บูตจริงบท 21</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">5. ทำไม Hermes ไม่ใช้ WAL กับ <code>state.db</code> ใน <code>hermes-data</code> บน Windows</p>
+      <ol><li>Windows ไม่รองรับ SQLite</li><li>Hermes อ่าน mountinfo เห็น <code>9p</code> ซึ่งอยู่ใน <code>_CROSS_VM_FSTYPES</code> และ WAL พังเงียบบนระบบไฟล์ข้าม VM</li><li>เพราะ <code>create_host_path: false</code></li><li>เพราะไม่มี ports</li></ol>
+      <p class="why"><code>sqlite_support.py:212</code>, <code>:262</code>, <code>:423-431</code> · กล่อง 18</p>
+    </div>
+  </main>
+</body>
+</html>

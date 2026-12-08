@@ -3,7 +3,9 @@
 // - ลิงก์โค้ด (a.code-ref) ชี้ไฟล์และบรรทัดที่มีจริงใน upstream/hermes-agent ที่ปักหมุด
 // - กล่องคำสั่ง (.cmd) มีครบ 6 ส่วนตามรูปแบบการเขียนคำสั่ง
 // - หน้าที่มี <main data-step-flows> (บท 18 ขึ้นไป): ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมวางติดกัน
-//   แบบ static (section.step-flow-wrap ไม่มี <details>) ทุก node มี role และทุกขั้นย่อยมี simple + analogy
+//   แบบ static (section.step-flow-wrap ไม่มี <details>) · บท 18: ทุก node มี role และทุกขั้นย่อยมี simple + analogy
+//   · บท 19 ขึ้นไป: role / simple / analogy ไม่บังคับ (ใส่เฉพาะส่วนที่เข้าใจยากหรือของใหม่) แต่ทุกขั้นย่อยต้องมี label
+//     และคำอธิบายอย่างน้อยหนึ่งแบบ (simple หรือ explain) และถ้าใส่ analogy ต้องมี simple คู่กัน
 // - กล่องไฟล์ (.file) มี path และเนื้อไฟล์
 // - ลิงก์ภายในเว็บไม่เสีย
 // - ไม่มี secret หลุดในไฟล์ของ repo
@@ -133,6 +135,9 @@ export function runChecks({ root = process.cwd(), requireUpstream = false } = {}
 
     // data-flow
     const stepPage = /<main\b[^>]*data-step-flows/.test(html);
+    // บทที่ 19 ขึ้นไป: คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นที่เข้าใจยาก/ของใหม่ ไม่บังคับทุกขั้น
+    const lessonNo = Number((path.basename(file).match(/^(\d\d)-/) || [])[1]);
+    const strictAnalogy = stepPage && !(lessonNo >= 19);
     for (const m of html.matchAll(/<div\b[^>]*class="flow(?: step-flow)?"[^>]*>/g)) {
       const a = attrs(m[0]), at = `${R}:${lineOf(html, m.index)}`;
       const fp = path.join(site, a["data-src"] || "");
@@ -144,12 +149,16 @@ export function runChecks({ root = process.cwd(), requireUpstream = false } = {}
         if (!F) { errors.push(`${at}: ไม่พบ flow "${a["data-key"]}" ใน ${a["data-src"]}`); continue; }
         if (!F.nodes || !F.steps || !F.steps.length) { errors.push(`${name}: ต้องมี nodes และ steps`); continue; }
         const ids = new Set(F.nodes.map((n) => n.id));
-        if (stepPage) F.nodes.forEach((n) => { if (!n.role) errors.push(`${name} node ${n.id}: ต้องมี role (บทบาทในคำเปรียบเทียบ)`); });
+        if (strictAnalogy) F.nodes.forEach((n) => { if (!n.role) errors.push(`${name} node ${n.id}: ต้องมี role (บทบาทในคำเปรียบเทียบ)`); });
         F.steps.forEach((s, i) => {
           if (!ids.has(s.from) || !ids.has(s.to)) errors.push(`${name} ขั้น ${i + 1}: from/to ไม่มีใน nodes`);
-          if (stepPage) {
-            // diagram การทำงานของโปรแกรม: label = ทำอะไร, simple = ภาษาง่าย, analogy = คำเปรียบเทียบ (explain ไม่บังคับ)
+          if (strictAnalogy) {
+            // diagram การทำงานของโปรแกรม (บท 18): label = ทำอะไร, simple = ภาษาง่าย, analogy = คำเปรียบเทียบ (explain ไม่บังคับ)
             if (!s.label || !s.simple || !s.analogy) errors.push(`${name} ขั้น ${i + 1}: ต้องมี label, simple (คำอธิบายภาษาง่าย) และ analogy (คำเปรียบเทียบ)`);
+          } else if (stepPage) {
+            // บท 19 ขึ้นไป: simple / analogy ใส่เฉพาะขั้นที่ยากหรือใหม่
+            if (!s.label || !(s.simple || s.explain)) errors.push(`${name} ขั้น ${i + 1}: ต้องมี label และ simple หรือ explain อย่างน้อยหนึ่งอย่าง`);
+            if (s.analogy && !s.simple) errors.push(`${name} ขั้น ${i + 1}: มี analogy ต้องมี simple (คำอธิบายภาษาง่าย) คู่กัน`);
           } else if (!s.label || !s.explain) errors.push(`${name} ขั้น ${i + 1}: ต้องมี label และ explain`);
           if (a["data-key"] && !s.payload) errors.push(`${name} ขั้น ${i + 1}: diagram รายขั้นต้องมี payload (ข้อมูลจริงที่ส่ง)`);
         });
