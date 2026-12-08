@@ -2,6 +2,18 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-21: บูตครั้งแรก: ส่องไฟล์ใน hermes-data (2026-12-08)
+
+issue #48 · PR #49
+
+- หน้า `site/lessons/21-first-boot.html` และ `notes/21-first-boot.md` 30 กล่อง lab + 12 กล่อง GitHub: `cd /d hermes-docker`, `docker ps -a --filter name=hermes` (กันสอง gateway ใช้โฟลเดอร์เดียว), `dir /a /b hermes-data` ก่อน/หลัง, `compose config | findstr source:`, `up -d`, `ps`, `logs | findstr /l /i "[stage2]" ...`, `logs -f --tail 20`, `code hermes-data`, `type SOUL.md`, `exec cmp config.yaml cli-config.yaml.example && echo SAME`, `findstr` หัวข้อหลักของ config.yaml, เช็ก `API_SERVER_KEY` แบบ `> nul && echo` (ไม่พิมพ์ค่า), `type gateway_state.json` / `container-boot.log` / `gateway.log`, `dir *.db*` (WAL บน 9p), `dir gateway.sock*`, `exec ps --forest`, `exec hermes status`, `exec sh` + [Container] `ls -la /opt/data`, `stat`, `exit`, `restart` + เทียบ log บูตสอง, `stop`, `ps -a`
+- ไม่มีไฟล์ให้สร้าง: ใช้ compose.yaml v3 + .env จากบท 20 · จบบทด้วย `docker compose stop` (บท 22 เริ่มด้วย `start`)
+- ทดสอบจริงใน cloud (Docker Engine 29.9.3, Compose v5.7.1, ext4) กับ image v0.23.6: stage2 seed `.env` (543 บรรทัด + API_SERVER_KEY), `config.yaml` = `cli-config.yaml.example` ทั้งไฟล์, `SOUL.md`, skills 44 ตัว · reconcile seed `gateway_state.json` `migrated_from: legacy-container-cmd` · gateway เป็น user hermes ใต้ `s6-supervise gateway-default`, main program `sleep infinity` (คำถามค้างบท 18 เห็นของจริงแล้ว) · API server 127.0.0.1:8642 · `hermes status` = Providers none connected · บูตสอง: ไม่ chown, ไม่สร้าง key ใหม่, skills `0 new 44 unchanged`, `prior_exit=clean`
+- จุดที่คาดว่า Windows ต่าง (รอผลจริง): ไม่มี `-wal`/`-shm` บน 9p, control socket อาจใช้ `gateway.sock.path`, เจ้าของ/สิทธิ์ไฟล์บน 9p
+- อ้างอิง upstream: `docker/stage2-hook.sh:86`, `:228`, `:334-339`, `:350`, `:425-427`, `:500`, `:591`, `:678`, `:776`, `:799`, `hermes_cli/container_boot.py:89`, `:120`, `:175`, `:193`, `:435`, `:467`, `hermes_cli/gateway.py:4814`, `:4858`, `docker/main-wrapper.sh:97`, `gateway/status.py:40`, `:308`, `hermes_logging.py:335`, `:427-429`, `hermes_cli/venv_sync.py:66`, `gateway/control_socket.py:33-34`, `:41`, `:74`, `:262-276`, `sqlite_support.py:212`, `:262`, `:423-431`, `hermes_time.py:87`, `tools/skills_sync.py:38`, docs `docker.md:411`
+- ตาราง "อะไรอยู่ใน hermes-data", ตารางบูต 1 vs บูต 2, data shape, quiz 5 ข้อ · `lessons.json`: บท 21 เป็น done
+- ทุกกล่องของบท 21 ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-20: เขียน compose.yaml และ .env สำหรับ Hermes (2026-12-08)
 
 issue #46 · PR #47

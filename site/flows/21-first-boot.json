@@ -1,0 +1,2603 @@
+{
+  "title": "บูตครั้งแรก: compose → s6 → stage2 / reconcile → gateway → ไฟล์ใน hermes-data",
+  "intro": "payload เป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4, 2026-12-08) กับ image nousresearch/hermes-agent:v0.23.6 · ยังไม่ได้ทดสอบบน Windows · คำอธิบายภาษาง่ายและคำเปรียบเทียบมีเฉพาะขั้นที่ใหม่หรือเข้าใจยาก",
+  "nodes": [
+    {
+      "id": "cmd",
+      "label": "CMD (cmd.exe)",
+      "zone": "host"
+    },
+    {
+      "id": "cli",
+      "label": "docker compose (CLI)",
+      "zone": "host"
+    },
+    {
+      "id": "eng",
+      "label": "Docker Engine (WSL2)",
+      "zone": "vm"
+    },
+    {
+      "id": "s6",
+      "label": "s6-overlay /init (PID 1)",
+      "zone": "container",
+      "role": "ผู้จัดการกะ: เปิดร้าน เรียกพนักงานตามลำดับ และคอยดูว่าใครล้ม"
+    },
+    {
+      "id": "st2",
+      "label": "stage2-hook.sh (01-hermes-setup)",
+      "zone": "container",
+      "role": "พนักงานเปิดร้านรอบเช้า: จัดชั้น เติมของที่ขาด แล้วค่อยเปิดประตู"
+    },
+    {
+      "id": "sks",
+      "label": "skills_sync.py",
+      "zone": "container"
+    },
+    {
+      "id": "rec",
+      "label": "container_boot.py (02-reconcile-profiles)",
+      "zone": "container",
+      "role": "สมุดสั่งงานกะ: ดูว่าเมื่อวานสั่งให้ใครเข้างานต่อ"
+    },
+    {
+      "id": "mw",
+      "label": "main-wrapper.sh → hermes gateway run",
+      "zone": "container"
+    },
+    {
+      "id": "gw",
+      "label": "gateway (python, user hermes)",
+      "zone": "container"
+    },
+    {
+      "id": "data",
+      "label": "hermes-data ↔ /opt/data (bind)",
+      "zone": "volume"
+    }
+  ],
+  "steps": [
+    {
+      "from": "cmd",
+      "to": "cli",
+      "label": "docker compose up -d",
+      "explain": "ไฟล์ชุดเดิมจากบท 20 (compose.yaml v3 + .env) ไม่มี <code>--entrypoint</code> ครั้งนี้จึงบูตเต็ม",
+      "payload": {
+        "title": "คำสั่ง",
+        "body": "docker compose up -d"
+      }
+    },
+    {
+      "from": "cli",
+      "to": "eng",
+      "label": "สร้าง + เริ่ม container",
+      "explain": "<code>hermes-learn-hermes-1</code> bind <code>hermes-data</code> ↔ <code>/opt/data</code>",
+      "payload": {
+        "title": "ผลจริงจาก cloud",
+        "body": " Network hermes-learn_default Creating\n Network hermes-learn_default Created\n Container hermes-learn-hermes-1 Creating\n Container hermes-learn-hermes-1 Created\n Container hermes-learn-hermes-1 Starting\n Container hermes-learn-hermes-1 Started"
+      }
+    },
+    {
+      "from": "eng",
+      "to": "s6",
+      "label": "PID 1 = s6-overlay",
+      "explain": "ENTRYPOINT → <code>/init</code> (บท 18)",
+      "payload": {
+        "title": "process",
+        "body": "PID 1: s6-svscan -d4 -- /run/service"
+      }
+    },
+    {
+      "from": "s6",
+      "to": "st2",
+      "label": "cont-init 01: stage2",
+      "explain": "root ทำงานเตรียมบ้านก่อนบริการอื่น (<code>docker/stage2-hook.sh</code>)",
+      "payload": {
+        "title": "log",
+        "body": "[stage2] Fixing ownership ... / Generated API_SERVER_KEY ... / Setup complete"
+      },
+      "simple": "ก่อน Hermes ตัวจริงเริ่ม มีสคริปต์เตรียมบ้านให้ครั้งเดียว: สร้างโฟลเดอร์ คัดลอกไฟล์ตั้งต้น สร้างรหัสภายใน ครั้งต่อไปเห็นของครบแล้วก็ข้าม",
+      "analogy": "พนักงานเปิดร้านรอบเช้า จัดชั้นและเติมของที่ขาด ก่อนเปิดประตูให้ลูกค้า"
+    },
+    {
+      "from": "st2",
+      "to": "data",
+      "label": "seed ไฟล์ตั้งต้น",
+      "explain": "เฉพาะไฟล์ที่ยังไม่มี (<code>stage2-hook.sh:425-427</code>)",
+      "payload": {
+        "title": "ไฟล์",
+        "body": ".env  config.yaml  SOUL.md  + โฟลเดอร์ย่อย 14 ตัว"
+      }
+    },
+    {
+      "from": "st2",
+      "to": "sks",
+      "label": "sync skills",
+      "explain": "<code>tools/skills_sync.py</code>",
+      "payload": {
+        "title": "log",
+        "body": "Done: 44 new, 0 updated, 0 unchanged. 44 total bundled."
+      }
+    },
+    {
+      "from": "sks",
+      "to": "data",
+      "label": "skills\\ + .bundled_manifest",
+      "explain": "44 skill ใน 12 หมวด",
+      "payload": {
+        "title": "ไฟล์",
+        "body": "skills/software-development/github/SKILL.md ...\nskills/.bundled_manifest  (ชื่อ:hash 44 บรรทัด)"
+      }
+    },
+    {
+      "from": "s6",
+      "to": "rec",
+      "label": "cont-init 02: reconcile",
+      "explain": "ตัดสินว่าจะเริ่ม gateway ไหม (<code>container_boot.py:175</code>)",
+      "payload": {
+        "title": "log",
+        "body": "reconcile: profile=default prior_state=running action=started"
+      },
+      "simple": "Hermes จดไว้ในไฟล์ว่า gateway ควรรันอยู่ไหม บูตครั้งหน้าจะทำตามที่จด ครั้งแรกยังไม่มีไฟล์จึงดูจาก compose.yaml",
+      "analogy": "สมุดสั่งงานกะ: เปิดดูว่าเมื่อวานสั่งให้ใครเข้างานต่อ"
+    },
+    {
+      "from": "rec",
+      "to": "data",
+      "label": "gateway_state.json",
+      "explain": "intent = running",
+      "payload": {
+        "title": "ไฟล์",
+        "body": "{\"gateway_state\":\"running\",\"desired_state\":\"running\",...,\"migrated_from\":\"legacy-container-cmd\"}"
+      }
+    },
+    {
+      "from": "s6",
+      "to": "mw",
+      "label": "main program",
+      "explain": "<code>main-wrapper.sh:97</code> → <code>hermes gateway run</code> → ส่งให้ s6 (<code>gateway.py:4814</code>) → <code>sleep infinity</code> (<code>:4858</code>)",
+      "payload": {
+        "title": "process",
+        "body": "hermes  sleep infinity"
+      }
+    },
+    {
+      "from": "s6",
+      "to": "gw",
+      "label": "s6 เริ่ม gateway-default",
+      "explain": "user hermes UID 10000 · API server 127.0.0.1:8642 ใน container",
+      "payload": {
+        "title": "process",
+        "body": "hermes  python ... hermes gateway run --replace"
+      }
+    },
+    {
+      "from": "gw",
+      "to": "data",
+      "label": "state + log",
+      "explain": "SQLite (บน 9p ไม่ใช้ WAL), pid, lock, log 3 ไฟล์",
+      "payload": {
+        "title": "ไฟล์",
+        "body": "state.db  kanban.db  gateway.pid  gateway.lock  logs/agent.log  logs/gateway.log"
+      }
+    },
+    {
+      "from": "data",
+      "to": "cmd",
+      "label": "คุณเปิดดูจาก Windows",
+      "explain": "<code>dir</code>, <code>type</code>, <code>findstr</code>, VS Code อ่าน D: ตรง ๆ",
+      "payload": {
+        "title": "ตัวอย่าง",
+        "body": "type D:\\hermes-learn\\hermes-data\\gateway_state.json"
+      }
+    }
+  ],
+  "flows": {
+    "b01": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs",
+          "label": "D:\\hermes-learn\\hermes-docker",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs",
+          "label": "CMD จำโฟลเดอร์ปัจจุบัน",
+          "explain": "compose จะหา <code>compose.yaml</code> และ <code>.env</code> (v3 จากบท 20) ที่นี่",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-docker>"
+          }
+        }
+      ],
+      "title": "ขั้น 1: เข้าโฟลเดอร์ hermes-docker",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b02": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "สั่ง ps",
+          "explain": "<code>docker ps</code> เป็นคำสั่งของ Docker CLI ตรง ๆ ไม่ได้อ่าน compose.yaml",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker ps -a --filter name=hermes"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "ขอรายการ container",
+          "explain": "กรองเฉพาะชื่อที่มี <code>hermes</code>",
+          "payload": {
+            "title": "คำขอ",
+            "body": "GET /containers/json?all=1&filters={\"name\":[\"hermes\"]}"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "data",
+          "label": "ใครถือ hermes-data อยู่ไหม",
+          "explain": "gateway เขียน <code>gateway.lock</code> + <code>gateway.pid</code> ลงโฟลเดอร์ข้อมูล ถ้าสองตัวแชร์โฟลเดอร์เดียวกันจะแย่งกัน (docs <code>docker.md:411</code>)",
+          "payload": {
+            "title": "กฎ",
+            "body": "1 โฟลเดอร์ข้อมูล = gateway 1 ตัวเท่านั้น"
+          },
+          "simple": "Hermes สองตัวเขียนไฟล์ชุดเดียวกันพร้อมกันได้ไม่ปลอดภัย ฐานข้อมูลและไฟล์ล็อกจะชนกัน",
+          "analogy": "เหมือนพนักงานสองคนใช้สมุดบัญชีเล่มเดียวกันพร้อมกัน ต่างคนต่างเขียนทับกัน"
+        },
+        {
+          "from": "eng",
+          "to": "cmd",
+          "label": "ตอบรายการ",
+          "explain": "container เดิมชื่อ <code>hermes</code> ไม่เกี่ยวกับ project <code>hermes-learn</code>",
+          "payload": {
+            "title": "ที่ควรเห็น",
+            "body": "hermes   Exited (...)"
+          }
+        }
+      ],
+      "title": "ขั้น 2: เช็กว่าไม่มี Hermes ตัวอื่นรันอยู่",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b03": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "dir /a /b",
+          "explain": "Windows อ่านรายการในโฟลเดอร์ ยังไม่เกี่ยวกับ Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "dir /a /b D:\\hermes-learn\\hermes-data"
+          }
+        },
+        {
+          "from": "win",
+          "to": "data",
+          "label": "อ่านโฟลเดอร์ข้อมูล",
+          "explain": "ยังไม่มีใครเขียนอะไร (บท 20 ทับ entrypoint ทุกครั้ง จึงไม่ผ่าน stage2)",
+          "payload": {
+            "title": "ผล",
+            "body": "File Not Found  ← ว่าง"
+          }
+        }
+      ],
+      "title": "ขั้น 3: ดู hermes-data ก่อนบูต (ก่อน)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b04": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "fs",
+          "label": "D:\\hermes-learn\\hermes-docker",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "config",
+          "explain": "compose อ่าน <code>compose.yaml</code> + <code>.env</code> แล้วแทน <code>${HERMES_DATA:?...}</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose config"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "fs",
+          "label": "อ่านสองไฟล์",
+          "explain": "<code>.env</code> บอกค่า <code>HERMES_DATA</code> (บท 20)",
+          "payload": {
+            "title": ".env",
+            "body": "HERMES_DATA=D:\\hermes-learn\\hermes-data"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "cmd",
+          "label": "pipe เข้า findstr",
+          "explain": "output หลายสิบบรรทัดถูกส่งต่อให้ <code>findstr</code> กรองเหลือบรรทัดเดียว",
+          "payload": {
+            "title": "ผล",
+            "body": "        source: D:\\hermes-learn\\hermes-data"
+          },
+          "simple": "เครื่องหมาย | เอาผลของคำสั่งแรกไปให้คำสั่งที่สองกรองต่อ แทนที่จะพิมพ์ทั้งหมดออกจอ",
+          "analogy": "เหมือนเทน้ำผ่านกระชอน เหลือแค่สิ่งที่อยากเห็น"
+        }
+      ],
+      "title": "ขั้น 4: ดู source ของ bind mount ก่อนบูต",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b05": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "s6",
+          "label": "s6-overlay /init (PID 1)",
+          "zone": "container",
+          "role": "ผู้จัดการกะ: เปิดร้าน เรียกพนักงานตามลำดับ และคอยดูว่าใครล้ม"
+        },
+        {
+          "id": "st2",
+          "label": "stage2-hook.sh (01-hermes-setup)",
+          "zone": "container",
+          "role": "พนักงานเปิดร้านรอบเช้า: จัดชั้น เติมของที่ขาด แล้วค่อยเปิดประตู"
+        },
+        {
+          "id": "rec",
+          "label": "container_boot.py (02-reconcile-profiles)",
+          "zone": "container",
+          "role": "สมุดสั่งงานกะ: ดูว่าเมื่อวานสั่งให้ใครเข้างานต่อ"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (python, user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "up -d",
+          "explain": "compose อ่าน compose.yaml v3 + .env ของบท 20",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "สร้าง network + container แล้ว start",
+          "explain": "ไม่มี <code>--entrypoint</code> ทับ ครั้งนี้จึงบูตเต็ม",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": " Network hermes-learn_default Creating\n Network hermes-learn_default Created\n Container hermes-learn-hermes-1 Creating\n Container hermes-learn-hermes-1 Created\n Container hermes-learn-hermes-1 Starting\n Container hermes-learn-hermes-1 Started"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "s6",
+          "label": "เริ่ม container → /init",
+          "explain": "ENTRYPOINT <code>entrypoint-dispatch.sh</code> (<code>Dockerfile:591</code>) ส่งต่อให้ <code>/init</code> ของ s6-overlay เป็น PID 1 (บท 18)",
+          "payload": {
+            "title": "process แรก",
+            "body": "PID 1: s6-svscan -d4 -- /run/service"
+          }
+        },
+        {
+          "from": "s6",
+          "to": "st2",
+          "label": "cont-init 01: stage2",
+          "explain": "รันเป็น root ก่อนบริการอื่น: สร้างโฟลเดอร์, ตั้งเจ้าของ, คัดลอกไฟล์ตั้งต้น, สร้าง API_SERVER_KEY, sync skills",
+          "payload": {
+            "title": "log",
+            "body": "[stage2] Fixing ownership of /opt/data (targeted) to hermes (10000)\n[stage2] Generated API_SERVER_KEY ...\n[stage2] Setup complete; starting user services"
+          }
+        },
+        {
+          "from": "st2",
+          "to": "data",
+          "label": "เขียนไฟล์ตั้งต้นลง /opt/data",
+          "explain": "<code>seed_one</code> คัดลอกเฉพาะไฟล์ที่<b>ยังไม่มี</b> (<code>stage2-hook.sh:425-427</code>) · โฟลเดอร์ย่อย <code>:350</code>",
+          "payload": {
+            "title": "ไฟล์ใหม่",
+            "body": ".env (จาก .env.example + API_SERVER_KEY)\nconfig.yaml (จาก cli-config.yaml.example)\nSOUL.md (จาก docker/SOUL.md)\nskills/ (44 ตัว) logs/ sessions/ memories/ cron/ ..."
+          }
+        },
+        {
+          "from": "s6",
+          "to": "rec",
+          "label": "cont-init 02: reconcile",
+          "explain": "<code>container_boot.py</code> เห็นว่ายังไม่มี <code>gateway_state.json</code> แต่ CMD คือ <code>gateway run</code> จึงเขียน intent = running (<code>container_boot.py:175</code>)",
+          "payload": {
+            "title": "log",
+            "body": "reconcile: profile=default prior_state=running action=started"
+          }
+        },
+        {
+          "from": "s6",
+          "to": "gw",
+          "label": "s6 เริ่ม gateway-default",
+          "explain": "gateway รันเป็น user <code>hermes</code> (UID 10000) ใต้ <code>s6-supervise</code> ล้มแล้ว s6 เริ่มใหม่ให้",
+          "payload": {
+            "title": "process",
+            "body": "hermes 160 /opt/hermes/.venv/bin/python ... hermes gateway run --replace"
+          }
+        },
+        {
+          "from": "gw",
+          "to": "data",
+          "label": "gateway เขียน state + log",
+          "explain": "state.db, gateway_state.json, gateway.pid, logs/gateway.log ...",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "gateway.pid  gateway.lock  gateway_state.json\nstate.db  kanban.db  logs/agent.log  logs/gateway.log"
+          }
+        }
+      ],
+      "title": "ขั้น 5: บูต Hermes ครั้งแรก",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b06": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "ps",
+          "explain": "กรองด้วย label <code>com.docker.compose.project=hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose ps"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "ถามสถานะ",
+          "explain": "Engine ตอบ State ของ container (บท 15)",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "NAME                    IMAGE                                          COMMAND                  SERVICE   CREATED          STATUS          PORTS\nhermes-learn-hermes-1   nousresearch/hermes-agent:v0.23.6@sha256:0b…   \"/opt/hermes/docker/…\"   hermes    45 seconds ago   Up 45 seconds"
+          }
+        }
+      ],
+      "title": "ขั้น 6: ดูสถานะ container",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b07": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "s6",
+          "label": "s6-overlay /init (PID 1)",
+          "zone": "container",
+          "role": "ผู้จัดการกะ: เปิดร้าน เรียกพนักงานตามลำดับ และคอยดูว่าใครล้ม"
+        },
+        {
+          "id": "st2",
+          "label": "stage2-hook.sh (01-hermes-setup)",
+          "zone": "container",
+          "role": "พนักงานเปิดร้านรอบเช้า: จัดชั้น เติมของที่ขาด แล้วค่อยเปิดประตู"
+        },
+        {
+          "id": "sks",
+          "label": "skills_sync.py",
+          "zone": "container"
+        },
+        {
+          "id": "rec",
+          "label": "container_boot.py (02-reconcile-profiles)",
+          "zone": "container",
+          "role": "สมุดสั่งงานกะ: ดูว่าเมื่อวานสั่งให้ใครเข้างานต่อ"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "logs | findstr",
+          "explain": "compose ขอ log จาก Engine แล้ว <code>findstr</code> กรอง",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose logs hermes | findstr /l /i /c:\"[stage2]\" /c:\"reconcile:\" /c:\"Done:\""
+          }
+        },
+        {
+          "from": "s6",
+          "to": "st2",
+          "label": "Fixing ownership",
+          "explain": "<code>/opt/data</code> ยังไม่ใช่ของ UID 10000 (<code>stage2-hook.sh:228</code> <code>needs_chown</code>) จึง chown เฉพาะตัวโฟลเดอร์ + โฟลเดอร์ย่อยของ Hermes ไม่ chown ทั้งต้น (กันไฟล์ของคุณเสีย)",
+          "payload": {
+            "title": "log",
+            "body": "[stage2] Fixing ownership of /opt/data (targeted) to hermes (10000)"
+          }
+        },
+        {
+          "from": "st2",
+          "to": "data",
+          "label": "Generated API_SERVER_KEY",
+          "explain": "ยังไม่มี key ใน <code>.env</code> จึงสุ่ม 32 byte เป็น hex ต่อท้าย <code>/opt/data/.env</code> (<code>stage2-hook.sh:500</code>) ใช้กับ API server ที่ฟังแค่ 127.0.0.1:8642 ใน container",
+          "payload": {
+            "title": "log",
+            "body": "[stage2] Generated API_SERVER_KEY for the loopback gateway api_server\n(.env: API_SERVER_KEY=<สุ่ม 64 ตัว ห้ามแปะ>)"
+          },
+          "simple": "Hermes สร้างรหัสผ่านให้ช่องทางควบคุมภายในของตัวเองอัตโนมัติ และเก็บในไฟล์ .env ของ Hermes ซึ่งเป็นความลับ",
+          "analogy": "เหมือนร้านทำกุญแจประตูหลังร้านดอกใหม่ในวันเปิดร้าน แล้วแขวนไว้ในตู้เซฟ ไม่ใช่ติดไว้หน้าร้าน"
+        },
+        {
+          "from": "st2",
+          "to": "sks",
+          "label": "sync skills",
+          "explain": "<code>tools/skills_sync.py</code> (<code>stage2-hook.sh:776</code>) คัดลอก skill ที่มากับ image ลง <code>/opt/data/skills</code> และจด hash ใน <code>.bundled_manifest</code>",
+          "payload": {
+            "title": "log",
+            "body": "Done: 44 new, 0 updated, 0 unchanged. 44 total bundled."
+          }
+        },
+        {
+          "from": "st2",
+          "to": "s6",
+          "label": "Setup complete",
+          "explain": "stage2 จบ (<code>:799</code>) s6 จึงไปสคริปต์ cont-init ถัดไป",
+          "payload": {
+            "title": "log",
+            "body": "[stage2] Setup complete; starting user services"
+          }
+        },
+        {
+          "from": "s6",
+          "to": "rec",
+          "label": "reconcile",
+          "explain": "ยังไม่มี <code>gateway_state.json</code> + CMD เป็น <code>gateway run</code> → ถือว่าอยากให้ gateway รัน (<code>container_boot.py:175</code>)",
+          "payload": {
+            "title": "log",
+            "body": "reconcile: profile=default prior_state=running action=started"
+          },
+          "simple": "ตอนบูต Hermes ดูไฟล์บันทึกว่า gateway ควรรันอยู่ไหม ครั้งแรกยังไม่มีไฟล์ จึงดูจากคำสั่งใน compose.yaml แทน แล้วจดไว้ให้ครั้งหน้า",
+          "analogy": "เหมือนผู้จัดการกะเปิดสมุดดูว่าเมื่อวานสั่งให้แคชเชียร์เข้างานไหม สมุดยังว่างก็ดูจากใบสั่งงานหลักแทน แล้วจดลงสมุด"
+        }
+      ],
+      "title": "ขั้น 7: อ่าน log การบูต เฉพาะบรรทัดของ stage2",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b08": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "mw",
+          "label": "main-wrapper.sh → hermes gateway run",
+          "zone": "container"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (python, user hermes)",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "logs -f",
+          "explain": "เปิดสายค้างไว้กับ Engine",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose logs -f --tail 20 hermes"
+          }
+        },
+        {
+          "from": "mw",
+          "to": "gw",
+          "label": "gateway run ถูกส่งให้ s6",
+          "explain": "<code>main-wrapper.sh:97</code> รัน <code>hermes gateway run</code> แต่ใน container ที่มี s6 คำสั่งนี้ไม่รัน gateway เอง (<code>hermes_cli/gateway.py:4814</code>) ให้ s6 slot <code>gateway-default</code> รันแทน",
+          "payload": {
+            "title": "stdout",
+            "body": "→ gateway is now running under s6 supervision (auto-restart on crash, ..."
+          },
+          "simple": "คำสั่ง gateway run ใน compose ไม่ได้เป็นตัวทำงานเอง มันแค่ส่งงานให้ s6 ดูแล แล้วตัวเองนั่งรอเฉย ๆ",
+          "analogy": "เหมือนพนักงานที่ได้ใบสั่ง ส่งต่อให้หัวหน้ากะจัดคนทำ แล้วยืนเฝ้าประตูไว้เฉย ๆ ให้ร้านยังเปิดอยู่"
+        },
+        {
+          "from": "mw",
+          "to": "eng",
+          "label": "ตัวหลักกลายเป็น sleep infinity",
+          "explain": "<code>gateway.py:4858</code> <code>os.execvp(\"sleep\", ...)</code> ให้ main program ไม่จบ container จึงไม่ปิด (ยืนยันคำถามค้างบท 18 ด้วยของจริง กล่อง 20)",
+          "payload": {
+            "title": "process",
+            "body": "hermes  sleep infinity   ← main program ของ container"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "cmd",
+          "label": "บรรทัดใหม่ไหลมาเรื่อย ๆ",
+          "explain": "Ctrl+C ตัดสายนี้ ไม่ได้หยุด container",
+          "payload": {
+            "title": "หน้าจอ",
+            "body": "┌───┐ ☤ Hermes Gateway Starting... └───┘"
+          }
+        }
+      ],
+      "title": "ขั้น 8: ดู log สดแบบ follow",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b09": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        },
+        {
+          "id": "st2",
+          "label": "stage2-hook.sh (01-hermes-setup)",
+          "zone": "container",
+          "role": "พนักงานเปิดร้านรอบเช้า: จัดชั้น เติมของที่ขาด แล้วค่อยเปิดประตู"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (python, user hermes)",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "dir /a /b",
+          "explain": "Windows อ่านโฟลเดอร์ผ่าน NTFS ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "dir /a /b D:\\hermes-learn\\hermes-data"
+          }
+        },
+        {
+          "from": "st2",
+          "to": "data",
+          "label": "ไฟล์จาก stage2",
+          "explain": "ไฟล์ตั้งต้น + โฟลเดอร์ว่าง",
+          "payload": {
+            "title": "ชุดที่ 1",
+            "body": ".env  config.yaml  SOUL.md  skills\\  logs\\  sessions\\  memories\\  cron\\  hooks\\  plans\\  workspace\\ ..."
+          }
+        },
+        {
+          "from": "gw",
+          "to": "data",
+          "label": "ไฟล์จาก gateway",
+          "explain": "ฐานข้อมูล SQLite, ไฟล์สถานะ, ไฟล์ล็อก",
+          "payload": {
+            "title": "ชุดที่ 2",
+            "body": "state.db  kanban.db  response_store.db  runs_idempotency.db\ngateway.pid  gateway.lock  gateway_state.json  gateway.sock"
+          }
+        },
+        {
+          "from": "data",
+          "to": "win",
+          "label": "Windows เห็นไฟล์ที่ container เขียน",
+          "explain": "bind mount = ไฟล์ชุดเดียวกันสองชื่อ (บท 13, 20)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "(ราว 50 รายการ)"
+          }
+        }
+      ],
+      "title": "ขั้น 9: ดู hermes-data หลังบูต (หลัง)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b10": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "เปิดโฟลเดอร์",
+          "explain": "VS Code อ่านจาก NTFS ตรง ๆ เหมือน <code>dir</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data"
+          }
+        },
+        {
+          "from": "code",
+          "to": "data",
+          "label": "อ่านอย่างเดียว",
+          "explain": "ไฟล์เดียวกับที่ gateway กำลังใช้ แก้ตอนนี้อาจชนกับ Hermes",
+          "payload": {
+            "title": "กติกา",
+            "body": "อ่านได้ทุกไฟล์\nห้ามบันทึก\nห้ามแปะ .env"
+          }
+        }
+      ],
+      "title": "ขั้น 10: เปิด hermes-data ใน VS Code",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b11": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        },
+        {
+          "id": "st2",
+          "label": "stage2-hook.sh (01-hermes-setup)",
+          "zone": "container",
+          "role": "พนักงานเปิดร้านรอบเช้า: จัดชั้น เติมของที่ขาด แล้วค่อยเปิดประตู"
+        }
+      ],
+      "steps": [
+        {
+          "from": "st2",
+          "to": "data",
+          "label": "seed_one SOUL.md",
+          "explain": "คัดลอกเฉพาะเมื่อยังไม่มีไฟล์ (<code>[ ! -f ]</code>) แก้แล้วบูตใหม่ ของคุณไม่ถูกทับ",
+          "payload": {
+            "title": "ที่มา",
+            "body": "/opt/hermes/docker/SOUL.md → /opt/data/SOUL.md"
+          }
+        },
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "type",
+          "explain": "อ่านไฟล์ผ่าน NTFS",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of the ask — a one ..."
+          }
+        }
+      ],
+      "title": "ขั้น 11: อ่าน SOUL.md",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b12": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "sh",
+          "label": "sh ใน container (root)",
+          "zone": "container"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "exec cmp",
+          "explain": "exec เข้า container ที่รันอยู่ (ไม่ได้สร้างใหม่แบบ run)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes cmp /opt/data/config.yaml /opt/hermes/cli-config.yaml.example"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "sh",
+          "label": "รัน cmp ใน container",
+          "explain": "ต้นฉบับอยู่ใน layer ของ image (บท 17)",
+          "payload": {
+            "title": "สองไฟล์",
+            "body": "/opt/hermes/cli-config.yaml.example   (2463 บรรทัด, 133909 byte)\n/opt/data/config.yaml                 (สำเนา)"
+          }
+        },
+        {
+          "from": "sh",
+          "to": "data",
+          "label": "seed_one config.yaml",
+          "explain": "<code>stage2-hook.sh:426</code> คัดลอกครั้งเดียวตอนยังไม่มีไฟล์",
+          "payload": {
+            "title": "ผล",
+            "body": "cmp เงียบ exit 0 → && → echo SAME"
+          }
+        }
+      ],
+      "title": "ขั้น 12: พิสูจน์ว่า config.yaml คือสำเนาของตัวอย่างใน image",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b13": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "findstr",
+          "explain": "ค้นในไฟล์ข้อความบน Windows ตรง ๆ",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "findstr /n /b /l /i \"_config_version: model: terminal: memory:\" ...\\config.yaml"
+          }
+        },
+        {
+          "from": "win",
+          "to": "data",
+          "label": "อ่าน config.yaml",
+          "explain": "หัวข้อชั้นบนสุดมีราว 30 หัวข้อ (<code>cli-config.yaml.example</code>)",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "10:_config_version: 56\n78:model:\n437:terminal:\n1040:memory:"
+          }
+        }
+      ],
+      "title": "ขั้น 13: ดูหัวข้อหลักใน config.yaml",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b14": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        },
+        {
+          "id": "st2",
+          "label": "stage2-hook.sh (01-hermes-setup)",
+          "zone": "container",
+          "role": "พนักงานเปิดร้านรอบเช้า: จัดชั้น เติมของที่ขาด แล้วค่อยเปิดประตู"
+        }
+      ],
+      "steps": [
+        {
+          "from": "st2",
+          "to": "data",
+          "label": "สร้าง .env + key",
+          "explain": "<code>(umask 077 && seed_one .env .env.example)</code> (<code>stage2-hook.sh:425</code>) แล้วต่อท้าย key ที่สุ่ม (<code>:500</code>) และ <code>chmod 600</code> (<code>:591</code>)",
+          "payload": {
+            "title": ".env",
+            "body": "# ... 542 บรรทัดจาก .env.example ...\nAPI_SERVER_KEY=<สุ่ม 64 ตัว ห้ามแปะ>"
+          }
+        },
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "findstr > nul",
+          "explain": "ผลไปที่ nul เหลือแค่รหัสสำเร็จ/ไม่สำเร็จ",
+          "payload": {
+            "title": "ผล",
+            "body": "has API_SERVER_KEY"
+          },
+          "simple": "เราถามแค่ว่ามีไหม ไม่ขอดูค่า ผลค้นหาถูกโยนทิ้ง เหลือแค่คำตอบใช่/ไม่ใช่",
+          "analogy": "เหมือนถามพนักงานว่ามีกุญแจในตู้เซฟไหม โดยไม่ให้หยิบกุญแจออกมาโชว์"
+        }
+      ],
+      "title": "ขั้น 14: เช็กว่ามี API_SERVER_KEY โดยไม่พิมพ์ค่าออกมา",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b15": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "rec",
+          "label": "container_boot.py (02-reconcile-profiles)",
+          "zone": "container",
+          "role": "สมุดสั่งงานกะ: ดูว่าเมื่อวานสั่งให้ใครเข้างานต่อ"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (python, user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "rec",
+          "to": "data",
+          "label": "seed intent ครั้งแรก",
+          "explain": "ยังไม่มีไฟล์ + CMD = gateway run → เขียน running (<code>container_boot.py:189-195</code>)",
+          "payload": {
+            "title": "ครั้งแรก",
+            "body": "{\"gateway_state\": \"running\", \"desired_state\": \"running\", \"timestamp\": ..., \"migrated_from\": \"legacy-container-cmd\"}"
+          }
+        },
+        {
+          "from": "gw",
+          "to": "data",
+          "label": "gateway เติมรายละเอียด",
+          "explain": "pid, platform, metrics, commit (<code>gateway/status.py:40</code> <code>_RUNTIME_STATUS_FILE</code>)",
+          "payload": {
+            "title": "ตอนนี้",
+            "body": "{\"gateway_state\":\"running\",\"desired_state\":\"running\",\"timestamp\":1796710995,\"migrated_from\":\"legacy-container-cmd\",\"updated_at\":\"2026-12-08T06:23:54.309651+00:00\",\"platforms\":{\"api_server\":{\"state\":\"connected\", ... \"listener_base\":\"http://127.0.0.1:8642\", ...}},\"kind\":\"hermes-gateway\",\"pid\":160,\"argv\":[\"hermes\",\"gateway\",\"run\",\"--replace\"], ... \"code_sha\":\"a6d60eda2aa6d0bf59189a79647ca8e35600a141\",\"code_version\":\"0.23.6\",\"multiplex_standalone_reason\":\"only one profile exists (nothing to multiplex)\", ...}"
+          }
+        },
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "type",
+          "explain": "อ่านผ่าน NTFS",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "type D:\\hermes-learn\\hermes-data\\gateway_state.json"
+          }
+        }
+      ],
+      "title": "ขั้น 15: อ่าน gateway_state.json",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b16": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "rec",
+          "label": "container_boot.py (02-reconcile-profiles)",
+          "zone": "container",
+          "role": "สมุดสั่งงานกะ: ดูว่าเมื่อวานสั่งให้ใครเข้างานต่อ"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "rec",
+          "to": "data",
+          "label": "เขียน 1 บรรทัด/บูต",
+          "explain": "เกินขนาดจะหมุนเป็น <code>container-boot.log.1</code> (<code>container_boot.py:423-438</code>)",
+          "payload": {
+            "title": "บรรทัด",
+            "body": "2026-12-08T06:23:15+0000 profile=default prior_state=running action=started prior_exit=unknown folded_into_root=False"
+          }
+        },
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "type",
+          "explain": "อ่านผ่าน NTFS",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "2026-12-08T06:23:15+0000 profile=default prior_state=running action=started prior_exit=unknown folded_into_root=False"
+          }
+        }
+      ],
+      "title": "ขั้น 16: อ่าน container-boot.log",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b17": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (python, user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "gw",
+          "to": "data",
+          "label": "logging → 3 ไฟล์",
+          "explain": "<code>hermes_logging.py:427-429</code> หมุนไฟล์ที่ 5 MB × 3 สำหรับ gateway.log",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "logs/agent.log   logs/errors.log   logs/gateway.log"
+          }
+        },
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "type",
+          "explain": "อ่านผ่าน NTFS",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "2026-12-08 06:23:23,180 INFO gateway.control_socket: Gateway control socket listening at /opt/data/gateway.sock\n2026-12-08 06:23:23,779 INFO gateway.run: Starting Hermes Gateway...\n2026-12-08 06:23:23,784 INFO gateway.run: Session storage: /opt/data/sessions\n2026-12-08 06:23:23,793 INFO gateway.run: Secret redaction: ENABLED (tool output, logs, and chat responses are scrubbed before delivery)\n2026-12-08 06:23:24,306 INFO gateway.platforms.api_server: [Api_Server] API server listening on http://127.0.0.1:8642 (model: hermes-agent)\n2026-12-08 06:23:24,373 INFO gateway.run: ✓ api_server connected\n2026-12-08 06:23:24,615 INFO gateway.run: Gateway running with 1 platform(s)\n2026-12-08 06:23:25,146 INFO gateway.run: Model context warmed: anthropic/claude-opus-4.6 -> 1000000 tokens (detected)\n2026-12-08 06:23:27,910 INFO gateway.run: Cron scheduler will tick 1 profile(s): ['default']\n2026-12-08 06:23:27,935 INFO gateway.run: Gateway housekeeping started (interval=60s)"
+          }
+        }
+      ],
+      "title": "ขั้น 17: อ่าน logs\\gateway.log",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b18": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (python, user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "gw",
+          "to": "data",
+          "label": "เปิด SQLite",
+          "explain": "<code>_mountinfo_fstype()</code> (<code>sqlite_support.py:262</code>) อ่านชนิดระบบไฟล์ของโฟลเดอร์ฐานข้อมูล",
+          "payload": {
+            "title": "mountinfo (Windows บท 20)",
+            "body": "... /opt/data ... - 9p D:\\134 rw,aname=drvfs;..."
+          }
+        },
+        {
+          "from": "gw",
+          "to": "data",
+          "label": "เลือก journal mode",
+          "explain": "9p ∈ <code>_CROSS_VM_FSTYPES</code> → DELETE ไม่ใช่ WAL (<code>sqlite_support.py:423-431</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "Windows (9p): state.db เท่านั้น\ncloud (ext4): state.db + state.db-wal + state.db-shm"
+          },
+          "simple": "WAL เป็นโหมดเร็วของ SQLite ที่ต้องใช้หน่วยความจำร่วมกัน ข้ามจาก Linux VM ไป Windows แล้วใช้ไม่ได้จริง Hermes เลยเลือกโหมดธรรมดาที่ช้ากว่าแต่ปลอดภัย",
+          "analogy": "เหมือนจดบัญชีด้วยกระดาษทดก่อนค่อยลอกลงสมุด ถ้ากระดาษทดอยู่คนละห้องกับสมุดจะลอกผิด เลยเขียนลงสมุดตรง ๆ แทน"
+        },
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "dir *.db*",
+          "explain": "นับไฟล์คู่ -wal / -shm",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "dir /b D:\\hermes-learn\\hermes-data\\*.db*"
+          }
+        }
+      ],
+      "title": "ขั้น 18: ดูไฟล์ฐานข้อมูล (WAL หรือไม่)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b19": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (python, user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "gw",
+          "to": "data",
+          "label": "bind socket",
+          "explain": "ลอง <code>$HERMES_HOME/gateway.sock</code> ก่อน · ระบบไฟล์ตอบ EOPNOTSUPP → WARNING แล้วไปโฟลเดอร์ชั่วคราว (<code>control_socket.py:262-276</code>, <code>_fallback_socket_path()</code> <code>:74</code>)",
+          "payload": {
+            "title": "สองทาง",
+            "body": "ปกติ:  /opt/data/gateway.sock\nสำรอง: $XDG_RUNTIME_DIR หรือ /tmp/hermes-gw-<hash>/control.sock + /opt/data/gateway.sock.path"
+          },
+          "simple": "socket คือประตูหลังให้คำสั่ง hermes คุยกับ gateway ที่รันอยู่ ถ้าสร้างในโฟลเดอร์ที่แชร์กับ Windows ไม่ได้ ก็ไปสร้างข้างในแล้วทิ้งโน้ตบอกทางไว้",
+          "analogy": "เหมือนติดกริ่งที่ประตูหลังไม่ได้ ก็ไปติดที่ประตูข้าง แล้วแปะป้ายบอกทางไว้ที่ประตูหลัง"
+        },
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "dir gateway.sock*",
+          "explain": "ดูว่าได้ทางไหน",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "gateway.sock"
+          }
+        }
+      ],
+      "title": "ขั้น 19: ดู control socket ของ gateway",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b20": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "s6",
+          "label": "s6-overlay /init (PID 1)",
+          "zone": "container",
+          "role": "ผู้จัดการกะ: เปิดร้าน เรียกพนักงานตามลำดับ และคอยดูว่าใครล้ม"
+        },
+        {
+          "id": "mw",
+          "label": "main-wrapper.sh → hermes gateway run",
+          "zone": "container"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (python, user hermes)",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "exec ps",
+          "explain": "รันในเครื่อง Linux ของ container",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes ps -eo pid,user,args --forest"
+          }
+        },
+        {
+          "from": "s6",
+          "to": "mw",
+          "label": "main program",
+          "explain": "<code>rc.init top</code> รัน CMD ของเรา → <code>hermes gateway run</code> → ส่งให้ s6 แล้ว exec เป็น sleep (<code>gateway.py:4858</code>)",
+          "payload": {
+            "title": "แถว",
+            "body": "16 root  rc.init top /opt/hermes/docker/main-wrapper.sh gateway run\n190 hermes  \\_ sleep infinity"
+          }
+        },
+        {
+          "from": "s6",
+          "to": "gw",
+          "label": "slot gateway-default",
+          "explain": "s6-svscan ของ user hermes (<code>/run/hermes-service</code> สร้างใน <code>02-reconcile-profiles</code>) เฝ้า gateway",
+          "payload": {
+            "title": "แถว",
+            "body": "148 hermes s6-svscan /run/hermes-service\n158 hermes  \\_ s6-supervise gateway-default\n160 hermes  |   \\_ python ... (gateway)"
+          }
+        }
+      ],
+      "title": "ขั้น 20: ดูต้นไม้ process ใน container",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b21": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "sh",
+          "label": "sh ใน container (root)",
+          "zone": "container"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (python, user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "exec hermes status",
+          "explain": "shim <code>/opt/hermes/bin/hermes</code> ลดสิทธิ์เป็น hermes (บท 15)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes status"
+          }
+        },
+        {
+          "from": "sh",
+          "to": "data",
+          "label": "อ่าน config + .env + state",
+          "explain": "model จาก config.yaml, provider จาก .env, gateway จาก gateway.pid",
+          "payload": {
+            "title": "อ่าน",
+            "body": "config.yaml  model.default = anthropic/claude-opus-4.6\n.env         (ยังไม่มี key ของ provider)\ngateway.pid  pid 160"
+          }
+        },
+        {
+          "from": "sh",
+          "to": "cmd",
+          "label": "สรุป",
+          "explain": "provider ยังว่าง = บท 22",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "Providers:    none connected\nGateway:      ✓ running"
+          }
+        }
+      ],
+      "title": "ขั้น 21: ถาม Hermes ว่าสถานะเป็นยังไง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b22": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "sh",
+          "label": "sh ใน container (root)",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "exec sh",
+          "explain": "เปิด shell แบบโต้ตอบ (-it อัตโนมัติ)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes sh"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "sh",
+          "label": "process ใหม่ใน container",
+          "explain": "ลูกของ container ที่รันอยู่ ปิด shell แล้ว container ไม่ปิด",
+          "payload": {
+            "title": "prompt",
+            "body": "#"
+          }
+        }
+      ],
+      "title": "ขั้น 22: เข้า shell ใน container",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b23": {
+      "nodes": [
+        {
+          "id": "sh",
+          "label": "sh ใน container (root)",
+          "zone": "container"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "sh",
+          "to": "data",
+          "label": "ls -la",
+          "explain": "kernel ของ Linux VM อ่านผ่าน bind mount (9p บน Windows)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "total 1040\ndrwxr-xr-x 27 hermes hermes   4096 Dec  8 06:26 .\ndrwxr-xr-x  1 root   root     4096 Oct 29 02:35 ..\n-rw-------  1 hermes hermes  27388 Dec  8 06:23 .env\ndrwxr-xr-x  3 hermes hermes   4096 Dec  8 06:23 .local\n-rw-r--r--  1 hermes hermes    668 Dec  8 06:23 SOUL.md\ndrwxr-xr-x  2 hermes hermes   4096 Dec  8 06:23 audio_cache\n-rw-r--r--  1 hermes hermes      0 Dec  8 06:25 auth.lock\ndrwxr-xr-x  3 hermes hermes   4096 Dec  8 06:23 backups\ndrwxr-xr-x  4 hermes hermes   4096 Dec  8 06:23 cache\n-rw-r--r--  1 hermes hermes     67 Dec  8 06:25 channel_directory.json\n-rw-r-----  1 hermes hermes 133909 Dec  8 06:23 config.yaml"
+          }
+        }
+      ],
+      "title": "ขั้น 23: [Container] เข้า /opt/data แล้วดูเจ้าของไฟล์",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b24": {
+      "nodes": [
+        {
+          "id": "sh",
+          "label": "sh ใน container (root)",
+          "zone": "container"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        },
+        {
+          "id": "st2",
+          "label": "stage2-hook.sh (01-hermes-setup)",
+          "zone": "container",
+          "role": "พนักงานเปิดร้านรอบเช้า: จัดชั้น เติมของที่ขาด แล้วค่อยเปิดประตู"
+        }
+      ],
+      "steps": [
+        {
+          "from": "st2",
+          "to": "data",
+          "label": "chown + chmod",
+          "explain": "ทุกบูต: <code>.env</code> → 600 (<code>stage2-hook.sh:591</code>) · <code>config.yaml</code> → 640 (<code>:334-339</code> ทำก่อน seed จึงมีผลตั้งแต่บูตที่สอง) · บน 9p อาจไม่มีผล",
+          "payload": {
+            "title": "ที่ตั้งใจ",
+            "body": "hermes:hermes 600 .env\nhermes:hermes 640 config.yaml"
+          }
+        },
+        {
+          "from": "sh",
+          "to": "data",
+          "label": "stat",
+          "explain": "อ่านเจ้าของ/สิทธิ์ที่ระบบไฟล์รายงาน",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "hermes:hermes 600 .env\nhermes:hermes 640 config.yaml\nhermes:hermes 600 state.db\nhermes:hermes 644 SOUL.md"
+          },
+          "simple": "Linux มีระบบเจ้าของไฟล์ของตัวเอง แต่โฟลเดอร์นี้จริง ๆ อยู่บน Windows ซึ่งเก็บสิทธิ์อีกแบบ ผลที่เห็นขึ้นกับว่าสะพานระหว่างสองฝั่งจำข้อมูลนี้ได้แค่ไหน",
+          "analogy": "เหมือนแปะป้าย 'ห้ามเปิด' ภาษาไทยไว้ที่ตู้ คนฝั่งที่อ่านภาษาไทยไม่ออกก็ไม่เห็นป้าย"
+        }
+      ],
+      "title": "ขั้น 24: [Container] ดูสิทธิ์ของไฟล์ลับ",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b25": {
+      "nodes": [
+        {
+          "id": "sh",
+          "label": "sh ใน container (root)",
+          "zone": "container"
+        },
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "sh",
+          "to": "cmd",
+          "label": "จบ sh",
+          "explain": "เหลือ container ตัวเดิมรันต่อ",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-docker>"
+          }
+        }
+      ],
+      "title": "ขั้น 25: [Container] ออกจาก shell",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b26": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "s6",
+          "label": "s6-overlay /init (PID 1)",
+          "zone": "container",
+          "role": "ผู้จัดการกะ: เปิดร้าน เรียกพนักงานตามลำดับ และคอยดูว่าใครล้ม"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (python, user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "st2",
+          "label": "stage2-hook.sh (01-hermes-setup)",
+          "zone": "container",
+          "role": "พนักงานเปิดร้านรอบเช้า: จัดชั้น เติมของที่ขาด แล้วค่อยเปิดประตู"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "restart",
+          "explain": "container เดิม",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose restart"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "s6",
+          "label": "SIGTERM → s6 ปิดบริการ",
+          "explain": "gateway ได้ SIGTERM แล้วปิดสะอาด",
+          "payload": {
+            "title": "log",
+            "body": "WARNING gateway.run: Shutdown context: signal=SIGTERM ... parent_name=s6-supervise"
+          }
+        },
+        {
+          "from": "s6",
+          "to": "st2",
+          "label": "stage2 อีกรอบ",
+          "explain": "ไฟล์มีอยู่แล้ว: ไม่ seed, ไม่สร้าง key ใหม่, skills ไม่เปลี่ยน",
+          "payload": {
+            "title": "log",
+            "body": "hermes-1  | [stage2] dependency environment: base\nhermes-1  | [stage2] collected 0 unused dependency generations\nhermes-1  | [stage2] Warning: default plugins not settled; continuing\nhermes-1  | Done: 0 new, 0 updated, 44 unchanged. 44 total bundled.\nhermes-1  | [stage2] Using pinned Chromium binary: /opt/hermes/tools/chromium-1254/chrome-linux64/chrome\nhermes-1  | [stage2] Setup complete; starting user services\nhermes-1  | reconcile: profile=default prior_state=running action=started"
+          },
+          "simple": "ทุกขั้นของการเปิดร้านเช็กก่อนว่ามีของแล้วหรือยัง มีแล้วข้าม ทำซ้ำกี่รอบผลก็เหมือนเดิม (idempotent)",
+          "analogy": "เหมือนพนักงานเปิดร้านรอบเช้าที่เดินดูชั้น ถ้าของเต็มแล้วก็ไม่เติมซ้ำ ไม่โยนของเก่าทิ้ง"
+        }
+      ],
+      "title": "ขั้น 26: บูตครั้งที่สอง (restart)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b27": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "st2",
+          "label": "stage2-hook.sh (01-hermes-setup)",
+          "zone": "container",
+          "role": "พนักงานเปิดร้านรอบเช้า: จัดชั้น เติมของที่ขาด แล้วค่อยเปิดประตู"
+        },
+        {
+          "id": "sks",
+          "label": "skills_sync.py",
+          "zone": "container"
+        },
+        {
+          "id": "rec",
+          "label": "container_boot.py (02-reconcile-profiles)",
+          "zone": "container",
+          "role": "สมุดสั่งงานกะ: ดูว่าเมื่อวานสั่งให้ใครเข้างานต่อ"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "st2",
+          "to": "data",
+          "label": "เช็กก่อนทำ",
+          "explain": "<code>needs_chown=false</code> · <code>seed_one</code> เห็นไฟล์แล้วข้าม · มี key แล้วข้าม (<code>stage2-hook.sh:228</code>, <code>:425-427</code>, <code>:500</code>)",
+          "payload": {
+            "title": "เทียบ",
+            "body": "บูต 1: Fixing ownership / Generated API_SERVER_KEY / Done: 44 new\nบูต 2: (ไม่มี)          / (ไม่มี)                  / Done: 0 new, 44 unchanged"
+          }
+        },
+        {
+          "from": "sks",
+          "to": "data",
+          "label": ".bundled_manifest",
+          "explain": "เทียบ hash ใน manifest แล้วไม่คัดลอกซ้ำ (<code>tools/skills_sync.py</code>)",
+          "payload": {
+            "title": "log",
+            "body": "Done: 0 new, 0 updated, 44 unchanged. 44 total bundled."
+          }
+        },
+        {
+          "from": "rec",
+          "to": "data",
+          "label": "อ่าน intent จากไฟล์",
+          "explain": "ครั้งนี้มี <code>gateway_state.json</code> แล้ว จึงไม่ migrate แต่อ่าน <code>desired_state</code>",
+          "payload": {
+            "title": "log",
+            "body": "reconcile: profile=default prior_state=running action=started"
+          }
+        }
+      ],
+      "title": "ขั้น 27: เทียบ log บูตครั้งที่สอง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b28": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "rec",
+          "label": "container_boot.py (02-reconcile-profiles)",
+          "zone": "container",
+          "role": "สมุดสั่งงานกะ: ดูว่าเมื่อวานสั่งให้ใครเข้างานต่อ"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "rec",
+          "to": "data",
+          "label": "ต่อท้ายบรรทัดใหม่",
+          "explain": "ไฟล์อยู่บน D: จึงไม่หายตอน container เริ่มใหม่",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "2026-12-08T06:23:15+0000 profile=default prior_state=running action=started prior_exit=unknown folded_into_root=False\n2026-12-08T06:24:57+0000 profile=default prior_state=running action=started prior_exit=clean folded_into_root=False"
+          }
+        },
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "type",
+          "explain": "อ่านผ่าน NTFS",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "type D:\\hermes-learn\\hermes-data\\logs\\container-boot.log"
+          }
+        }
+      ],
+      "title": "ขั้น 28: container-boot.log มี 2 บรรทัด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b29": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (python, user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "data",
+          "label": "hermes-data ↔ /opt/data (bind)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "stop",
+          "explain": "ไม่ลบอะไร",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose stop"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "gw",
+          "label": "SIGTERM",
+          "explain": "gateway ปิดสะอาด ลบไฟล์ runtime ของตัวเอง",
+          "payload": {
+            "title": "ไฟล์ที่หาย",
+            "body": "gateway.pid\ngateway.sock"
+          }
+        },
+        {
+          "from": "gw",
+          "to": "data",
+          "label": "ไฟล์ที่ยังอยู่",
+          "explain": "state บนดิสก์อยู่ครบ intent ยังเป็น running",
+          "payload": {
+            "title": "ยังอยู่",
+            "body": "gateway_state.json  (desired_state: running)\ngateway.lock  state.db  config.yaml  .env  skills\\ ..."
+          },
+          "simple": "หยุดคือปิดไฟร้านแต่ของทุกอย่างยังอยู่ ลบ (down) คือรื้อร้านแต่โกดังข้อมูลบน D: ยังอยู่ ทั้งสองแบบไม่แตะ hermes-data",
+          "analogy": "stop = ปิดร้านตอนเย็น, down = รื้อร้านทิ้งแต่โกดังสินค้าไม่ถูกแตะ"
+        }
+      ],
+      "title": "ขั้น 29: หยุด Hermes เมื่อจบบท",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b30": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "ps -a",
+          "explain": "รวมตัวที่หยุด",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose ps -a"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "สถานะ",
+          "explain": "พร้อมสำหรับบท 22 (<code>docker compose start</code>)",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "NAME                    IMAGE                                          COMMAND                  SERVICE   CREATED         STATUS                     PORTS\nhermes-learn-hermes-1   nousresearch/hermes-agent:v0.23.6@sha256:0b…   \"/opt/hermes/docker/…\"   hermes    3 minutes ago   Exited (0) 5 seconds ago"
+          }
+        }
+      ],
+      "title": "ขั้น 30: ยืนยันว่าหยุดแล้วแต่ยังอยู่",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-08 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b31": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr checkout 49"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ถามว่า PR นี้อยู่ branch ไหน แล้ว fetch commit",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "branch claude/project-thread-od4c6x"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "สร้าง branch ในเครื่องแล้วสลับไป",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "branch claude/project-thread-od4c6x"
+          }
+        }
+      ],
+      "title": "ขั้น 31: ดึง branch ของ PR มาดูบนเครื่อง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-20)"
+    },
+    "b32": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli2",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "web",
+          "label": "container hermes-anatomy-web-1",
+          "zone": "container"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy (bind mount /repo)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli2",
+          "label": "อ่าน compose.yaml ของ repo",
+          "explain": "project <code>hermes-anatomy</code> service <code>web</code> (บท 09) คนละ project กับ <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli2",
+          "to": "eng",
+          "label": "สร้าง + เริ่ม container",
+          "explain": "image <code>node:22-alpine</code> ที่ล็อก digest · publish <code>127.0.0.1:8080</code>",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-anatomy-web-1 Started"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "web",
+          "label": "รัน node scripts/serve.mjs",
+          "explain": "server อ่านไฟล์เว็บจาก <code>/repo/site</code>",
+          "payload": {
+            "title": "process",
+            "body": "node scripts/serve.mjs  (PORT=8080)"
+          }
+        },
+        {
+          "from": "web",
+          "to": "repo",
+          "label": "อ่านไฟล์บท 21",
+          "explain": "bind mount <code>.:/repo:ro</code> อ่านอย่างเดียว",
+          "payload": {
+            "title": "ไฟล์ที่ถูกอ่าน",
+            "body": "/repo/site/lessons/21-first-boot.html\n/repo/site/flows/21-first-boot.json"
+          }
+        }
+      ],
+      "title": "ขั้น 32: เปิดเว็บบทเรียนดูบท 21",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-20)"
+    },
+    "b33": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git pull"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ขอ commit ใหม่ของ branch",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Fast-forward"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "fast-forward branch ในเครื่อง",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Fast-forward"
+          }
+        }
+      ],
+      "title": "ขั้น 33: ดึง commit ที่แก้ตามผลจริงของคุณ",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-20)"
+    },
+    "b34": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr checks 49"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "อ่านสถานะ check ของ PR",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "build  pass"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "แค่แสดงผล",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "build  pass"
+          }
+        }
+      ],
+      "title": "ขั้น 34: เช็ก build ของ PR",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-20)"
+    },
+    "b35": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr merge 49 --merge"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สร้าง merge commit บน main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Merged #49"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ยังไม่เปลี่ยนจนกว่าจะ pull",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Merged #49"
+          }
+        }
+      ],
+      "title": "ขั้น 35: merge บท 21",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-20)"
+    },
+    "b36": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git switch main"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Switched to branch 'main'"
+          }
+        }
+      ],
+      "title": "ขั้น 36: กลับ main",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-20)"
+    },
+    "b37": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git pull"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ดึง merge commit",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Fast-forward"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "main ในเครื่องตรงกับ GitHub",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Fast-forward"
+          }
+        }
+      ],
+      "title": "ขั้น 37: ดึง main ล่าสุด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-20)"
+    },
+    "b38": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git submodule update --init"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "upstream/hermes-agent อยู่ที่ a6d60eda",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "(ไม่มี output)"
+          }
+        }
+      ],
+      "title": "ขั้น 38: ให้ submodule ตรงหมุด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-20)"
+    },
+    "b39": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git log --oneline -5"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "อ่านอย่างเดียว",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "xxxxxxx Merge pull request #49 ..."
+          }
+        }
+      ],
+      "title": "ขั้น 39: เช็กว่า merge ลงเครื่องแล้ว",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-20)"
+    },
+    "b40": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh release create lesson-21 --target main --title \"Lesson 21\" --generate-notes"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สร้าง tag lesson-21 ที่ main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "releases/tag/lesson-21"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ไม่เปลี่ยน",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "releases/tag/lesson-21"
+          }
+        }
+      ],
+      "title": "ขั้น 40: ติด tag lesson-21",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-20)"
+    },
+    "b41": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สั่ง workflow pages บน main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "build /, /v/00/ ... /v/21/"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ไม่เปลี่ยน",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "build /, /v/00/ ... /v/21/"
+          }
+        }
+      ],
+      "title": "ขั้น 41: build เว็บและ /v/21/",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-20)"
+    },
+    "b42": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli2",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "web",
+          "label": "container hermes-anatomy-web-1",
+          "zone": "container"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy (bind mount /repo)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli2",
+          "label": "สั่งปิด project",
+          "explain": "ที่ root ของ repo (ไม่ใช่ hermes-docker)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose down"
+          }
+        },
+        {
+          "from": "cli2",
+          "to": "eng",
+          "label": "หยุด + ลบ container และ network",
+          "explain": "ไฟล์ใน repo ไม่หาย (bind mount) · Hermes ของ project <code>hermes-learn</code> ไม่ถูกแตะ",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-anatomy-web-1 Removed\n Network hermes-anatomy_default Removed"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "web",
+          "label": "container หาย",
+          "explain": "เว็บที่ 127.0.0.1:8080 ปิด",
+          "payload": {
+            "title": "สถานะ",
+            "body": "docker compose ps → ว่าง"
+          }
+        }
+      ],
+      "title": "ขั้น 42: ปิดเว็บบทเรียน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-20)"
+    }
+  }
+}

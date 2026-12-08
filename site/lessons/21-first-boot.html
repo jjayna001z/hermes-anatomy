@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 21: บูตครั้งแรก: ส่องไฟล์ใน hermes-data · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main data-step-flows>
+    <p class="meta">Phase 2: ติดตั้ง Hermes ใน Docker · บท 21 · anatomy: config, logs ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/48">issue #48</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/49">PR #49</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-od4c6x/notes/21-first-boot.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/21-first-boot.md">notes (main หลัง merge)</a></p>
+    <h1>บท 21: บูตครั้งแรก: ส่องไฟล์ใน hermes-data</h1>
+    <p class="lead"><b>บูต Hermes ตัวจริงครั้งแรก</b> ด้วย <code>compose.yaml</code> + <code>.env</code> ที่คุณเขียนในบท 20 แล้วเปิดดูทุกไฟล์ที่การบูตสร้างใน <code>D:\hermes-learn\hermes-data</code>
+      ว่าใครสร้าง (stage2, reconcile, gateway, skills_sync) ใช้ทำอะไร และบูตครั้งที่สองต่างจากครั้งแรกยังไง · ยังไม่ใส่ API key (บท 22) จึงยังคุยกับ model ไม่ได้</p>
+    <p><span class="badge untested">ยังไม่ได้ทดสอบบน Windows</span>
+      output ในบทเป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4, 2026-12-08) กับ image <code>nousresearch/hermes-agent:v0.23.6</code> (digest <code>0baca7f8</code>)
+      · จุดที่คาดว่า Windows จะต่าง: ไม่มีไฟล์ <code>-wal</code> (กล่อง 18), socket (กล่อง 19), เจ้าของ/สิทธิ์ไฟล์ (กล่อง 23-24), หน้าตา output ของ compose
+      · กล่องที่มี 📋 ขอแค่บรรทัดที่บอก <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> · <b>ห้ามแปะเนื้อ <code>hermes-data\.env</code></b> · <b>เปิด Docker Desktop ให้ขึ้น Engine running ก่อน</b>
+      · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
+      · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก (stage2, reconcile, API_SERVER_KEY, WAL บน 9p, socket สำรอง, บูตซ้ำ, stop กับ down)</p>
+    <p><b>ปลอดภัยกับของเดิมในเครื่อง:</b> บทนี้สร้าง container <code>hermes-learn-hermes-1</code> + network <code>hermes-learn_default</code> และ<b>เขียนไฟล์ราว 6 MB ลง <code>hermes-data</code></b> (ตั้งใจ)
+      · ไม่แตะ container <code>hermes</code> เดิม (กล่อง 2 เช็กว่ามันไม่ได้รันอยู่) · ไม่ดาวน์โหลดอะไรใหม่ (image จากบท 20) · ไม่เปิด port · ไม่ mount docker socket · จบบทด้วย <code>stop</code> (ไม่ลบ)</p>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (CMD สั่ง compose, <code>dir</code>/<code>type</code>/VS Code เปิดไฟล์) → <b>Docker Desktop (WSL2)</b> Engine เริ่ม container → <b>container</b> s6 → stage2 → reconcile → gateway →
+      <b>bind mount</b> <code>D:\hermes-learn\hermes-data</code> ↔ <code>/opt/data</code> (9p) ที่ทุกชิ้นเขียนไฟล์ลง</p>
+    <div class="anatomy" data-current="config"></div>
+
+    <h2 id="concept">2. บูตครั้งแรกเกิดอะไรขึ้นบ้าง</h2>
+    <p>บท 20 ทับ entrypoint ทุกครั้ง จึงไม่มีอะไรถูกเขียนลง <code>hermes-data</code> บทนี้ <code>docker compose up -d</code> ด้วยไฟล์ชุดเดิม <b>ไม่ทับอะไร</b>
+      container จึงเริ่มที่ <code>/init</code> ของ s6 (บท 18) แล้วไหลตามลำดับนี้ และทุกขั้นทิ้งร่องรอยเป็นไฟล์ให้คุณเปิดดูได้</p>
+    <pre><code>docker compose up -d
+  └─ /init (s6-overlay, PID 1)
+       ├─ cont-init 01-hermes-setup = docker/stage2-hook.sh (root)
+       │    ├─ mkdir -p /opt/data + chown เฉพาะส่วนของ Hermes         :86, :228
+       │    ├─ mkdir โฟลเดอร์ย่อย 14 ตัว (as hermes)                    :350
+       │    ├─ seed .env / config.yaml / SOUL.md (เฉพาะที่ยังไม่มี)      :425-427
+       │    ├─ สร้าง API_SERVER_KEY ต่อท้าย .env + chmod 600             :500, :591
+       │    ├─ default plugins (อาจ Warning แล้วไปต่อ)                   :678
+       │    └─ skills_sync.py → skills\ 44 ตัว                          :776
+       ├─ cont-init 02-reconcile-profiles = hermes_cli/container_boot.py
+       │    └─ ไม่มี gateway_state.json + CMD = gateway run → intent running   :175
+       └─ s6-rc เริ่มบริการ
+            ├─ main-hermes: main-wrapper.sh gateway run → ส่งให้ s6 → sleep infinity
+            └─ profile-gateways → s6-supervise gateway-default → gateway (user hermes)
+                 └─ เขียน state.db, gateway_state.json, gateway.pid, logs\*.log</code></pre>
+    <h3>อะไรอยู่ใน hermes-data หลังบูต (ใครสร้าง / ใช้ทำอะไร / เรียนลึกบทไหน)</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>ไฟล์/โฟลเดอร์ใน <code>D:\hermes-learn\hermes-data</code></th><th>ใครสร้าง</th><th>ใช้ทำอะไร</th><th>บท</th></tr>
+<tr><td><code>.env</code></td><td>stage2 (<code>.env.example</code> + key)</td><td>ความลับของ Hermes: API key ของ provider (ยังว่าง), <code>API_SERVER_KEY</code> · <b>ห้ามแปะ</b></td><td>22</td></tr>
+<tr><td><code>config.yaml</code></td><td>stage2 (<code>cli-config.yaml.example</code>)</td><td>ค่าตั้งทั้งหมด 2,463 บรรทัด: model, terminal, memory, gateway ...</td><td>22, 30+</td></tr>
+<tr><td><code>SOUL.md</code></td><td>stage2 (<code>docker/SOUL.md</code>)</td><td>บุคลิก/ข้อความระบบของ agent</td><td>phase prompt</td></tr>
+<tr><td><code>skills\</code> + <code>.bundled_manifest</code></td><td><code>skills_sync.py</code></td><td>44 skill ที่มากับ image จด hash ไว้เพื่อไม่ทับของที่คุณแก้</td><td>phase skills</td></tr>
+<tr><td><code>sessions\</code> <code>memories\</code> <code>cron\</code> <code>hooks\</code> <code>plans\</code> <code>workspace\</code> <code>home\</code> <code>skins\</code> <code>pairing\</code> <code>platforms\</code> <code>backups\</code></td><td>stage2 (<code>:350</code>)</td><td>โฟลเดอร์ว่างเตรียมไว้ จะมีของเมื่อใช้ฟีเจอร์นั้น</td><td>23+</td></tr>
+<tr><td><code>gateway_state.json</code></td><td>reconcile แล้ว gateway เขียนทับ</td><td>intent (<code>desired_state</code>) + สถานะ platform + commit</td><td>21, 70</td></tr>
+<tr><td><code>gateway.pid</code> <code>gateway.lock</code></td><td>gateway</td><td>บอกว่า gateway ตัวไหนถือโฟลเดอร์นี้ (กันสองตัวชนกัน) · pid หายเมื่อ stop</td><td>21</td></tr>
+<tr><td><code>gateway.sock</code> (หรือ <code>gateway.sock.path</code>)</td><td>gateway</td><td>ช่องควบคุมให้คำสั่ง <code>hermes</code> คุยกับ gateway</td><td>21, 72</td></tr>
+<tr><td><code>state.db</code></td><td>gateway (SQLite)</td><td>sessions, messages, ... (27 ตาราง) ยังไม่มี session</td><td>23</td></tr>
+<tr><td><code>kanban.db</code> <code>response_store.db</code> <code>runs_idempotency.db</code></td><td>gateway</td><td>งาน kanban, ผลของ API server, กันรันซ้ำ</td><td>phase 5-7</td></tr>
+<tr><td><code>*.db-wal</code> <code>*.db-shm</code></td><td>SQLite โหมด WAL</td><td><b>ไม่ควรมีบน Windows</b> (9p) มีใน cloud (ext4)</td><td>21</td></tr>
+<tr><td><code>logs\agent.log</code> <code>errors.log</code> <code>gateway.log</code></td><td><code>hermes_logging.py:427-429</code></td><td>log ละเอียดของ Hermes ผ่านตัวปิดบังความลับ (agent = ทุกอย่างระดับ INFO ขึ้นไป, errors = WARNING ขึ้นไป, gateway = กลุ่ม logger ของ gateway <code>:335</code>)</td><td>24</td></tr>
+<tr><td><code>logs\container-boot.log</code></td><td><code>container_boot.py:435</code></td><td>1 บรรทัดต่อการบูต</td><td>21</td></tr>
+<tr><td><code>logs\gateways\default\current</code></td><td><code>s6-log</code></td><td>stdout ของ gateway ใต้ s6</td><td>24</td></tr>
+<tr><td><code>cache\</code> <code>installs\</code> <code>plugins\</code> <code>state\</code> <code>runtime\</code> <code>.local\</code> ...</td><td>gateway / plugin manager</td><td>ของภายใน ยังไม่ต้องสนใจ</td><td>phase 3+</td></tr></table></div>
+    <h3>บูตครั้งที่สองต่างจากครั้งแรกยังไง</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>บรรทัดใน log</th><th>บูต 1</th><th>บูต 2 (restart)</th><th>เพราะ</th></tr>
+<tr><td><code>Fixing ownership</code></td><td>มี</td><td>ไม่มี</td><td><code>/opt/data</code> เป็นของ UID 10000 แล้ว (<code>stage2-hook.sh:228</code>)</td></tr>
+<tr><td><code>Generated API_SERVER_KEY</code></td><td>มี</td><td>ไม่มี</td><td><code>.env</code> มี key แล้ว ไม่สร้างทับ</td></tr>
+<tr><td><code>Done: ...</code> ของ skills</td><td><code>44 new</code></td><td><code>0 new, 44 unchanged</code></td><td>hash ตรงกับ <code>.bundled_manifest</code></td></tr>
+<tr><td><code>reconcile: prior_state=</code></td><td><code>running</code> (จาก CMD)</td><td><code>running</code> (จากไฟล์)</td><td>มี <code>gateway_state.json</code> แล้ว</td></tr>
+<tr><td><code>container-boot.log</code></td><td>1 บรรทัด <code>prior_exit=unknown</code></td><td>2 บรรทัด <code>prior_exit=clean</code></td><td>ต่อท้ายทุกบูต</td></tr></table></div>
+    <p class="note"><b>คำเตือนที่จะเห็นแต่ไม่ทำให้บูตล้ม (ผลจริงจาก cloud):</b> <code>[stage2] Warning: default plugins not settled; continuing</code> (stage2 ทำต่อ <code>stage2-hook.sh:678-680</code> สาเหตุใน cloud คือ <code>owed: live catalog</code> ยังไม่ยืนยันว่าบนเครื่องคุณจะเป็นเหมือนกันไหม)
+      และ <code>⚠ install out of sync (pnpm: not installed or outdated)</code> ทุกครั้งที่เรียก <code>hermes</code> (<code>hermes_cli/venv_sync.py:66</code> ตรวจพบว่า image ไม่มี pnpm, gateway ยังขึ้นครบ ยังไม่ยืนยันว่ากระทบฟีเจอร์ไหน)</p>
+    <p class="note"><b>เวลาใน log:</b> container ไม่ได้ตั้ง <code>TZ</code> เวลาใน log ทุกไฟล์จึงเป็น UTC (บวก 7 ชั่วโมงเป็นเวลาไทย) · <code>HERMES_TIMEZONE</code> ที่ตั้งในบท 20 ใช้กับเวลาที่ Hermes บอก agent (<code>hermes_time.py:87</code> <code>_env_timezone()</code>) ไม่ใช่เวลาใน log</p>
+    <p class="note"><b>.env สองไฟล์ (ทวนบท 20):</b> <code>hermes-docker\.env</code> = ค่าของ compose ไม่ลับ · <code>hermes-data\.env</code> = ของ Hermes <b>มีความลับ</b> (ตอนนี้มี <code>API_SERVER_KEY</code>, บท 22 จะใส่ API key) · กล่อง 14 สอนเช็กว่ามี key โดยไม่พิมพ์ค่าออกมา</p>
+    <p class="note"><b>เริ่มใหม่จากศูนย์ (ถ้าจำเป็น ไม่ใช่ขั้นของบท):</b> <code>docker compose down</code> แล้ว<b>เปลี่ยนชื่อ</b>โฟลเดอร์เก่าเก็บไว้แทนการลบ <code>ren D:\hermes-learn\hermes-data hermes-data.old</code> และ <code>mkdir D:\hermes-learn\hermes-data</code> แล้ว <code>up -d</code> ใหม่ · การลบ hermes-data = ลบ API key, ประวัติแชต และ memory ทั้งหมด ย้อนไม่ได้</p>
+    <p class="note"><b>Docker สองความหมาย:</b> บทนี้คือ (ก) Hermes รันอยู่ใน Docker · ใน log ไม่มีบรรทัด <code>[stage2] ... Docker socket</code> เพราะ compose ของเราไม่ mount <code>/var/run/docker.sock</code> (stage2 ข้ามส่วนนั้นเมื่อไม่มี socket) · (ข) Hermes ใช้ Docker เป็น terminal backend และความเสี่ยงของ socket อยู่ในบท 44</p>
+
+    <h2 id="flow">3. โปรแกรมทำงานต่อกันยังไง (ภาพรวมทั้งสาย)</h2>
+    <p>ภาพรวมของการบูตครั้งแรก: compose → Engine → s6 → stage2 / skills_sync / reconcile → gateway → ไฟล์ใน hermes-data → คุณเปิดดูจาก Windows · diagram ของแต่ละขั้นอยู่ใต้กล่องคำสั่งในหัวข้อ 6</p>
+    <div class="flow" data-src="flows/21-first-boot.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+<tr><td><code>.env</code> (Hermes)</td><td>dotenv <code>KEY=value</code></td><td>ความลับของ Hermes · มี <code>API_SERVER_KEY</code> 64 hex</td><td>stage2 <code>:425</code>, <code>:500</code></td><td>Hermes ทุกตัว (override)</td><td><code>/opt/data/.env</code></td><td><code>hermes-data\.env</code></td></tr>
+<tr><td><code>config.yaml</code></td><td>YAML 2,463 บรรทัด</td><td>ค่าตั้ง (<code>_config_version: 56</code>, <code>model.default</code>, ...)</td><td>stage2 <code>:426</code></td><td>Hermes ทุกตัว</td><td><code>/opt/data/config.yaml</code></td><td><code>hermes-data\config.yaml</code></td></tr>
+<tr><td><code>SOUL.md</code></td><td>Markdown</td><td>บุคลิกของ agent</td><td>stage2 <code>:427</code></td><td>agent (system prompt)</td><td><code>/opt/data/SOUL.md</code></td><td><code>hermes-data\SOUL.md</code></td></tr>
+<tr><td><code>.bundled_manifest</code></td><td>ข้อความ <code>ชื่อ:md5</code> 44 บรรทัด</td><td>skill ไหนมาจาก image และ hash ตอนคัดลอก</td><td><code>skills_sync.py</code></td><td><code>skills_sync.py</code> (บูตถัดไป)</td><td><code>/opt/data/skills/.bundled_manifest</code></td><td><code>hermes-data\skills\.bundled_manifest</code></td></tr>
+<tr><td><code>gateway_state</code> / <code>desired_state</code></td><td>string (running/stopped)</td><td>สถานะจริง / ความตั้งใจ</td><td><code>container_boot.py:175</code> แล้ว gateway</td><td>reconcile ตอนบูต, <code>hermes status</code></td><td><code>/opt/data/gateway_state.json</code></td><td><code>hermes-data\gateway_state.json</code></td></tr>
+<tr><td><code>migrated_from</code></td><td>string</td><td><code>legacy-container-cmd</code> = seed จาก CMD <code>gateway run</code></td><td><code>container_boot.py:193</code></td><td>คนอ่าน (ประวัติ)</td><td>ใน gateway_state.json</td><td>ใน gateway_state.json</td></tr>
+<tr><td><code>platforms.api_server.listener_base</code></td><td>URL</td><td>API server ฟังที่ไหน</td><td>gateway</td><td>dashboard / client ใน container</td><td><code>http://127.0.0.1:8642</code> (loopback ของ container)</td><td>เข้าไม่ได้จาก Windows (ไม่มี ports)</td></tr>
+<tr><td><code>gateway.pid</code></td><td>JSON (pid, kind, argv, hermes_home)</td><td>gateway ตัวไหนรันอยู่</td><td>gateway (<code>gateway/status.py:308</code>)</td><td><code>hermes status</code>, gateway ตัวใหม่</td><td><code>/opt/data/gateway.pid</code></td><td><code>hermes-data\gateway.pid</code> (หายเมื่อ stop)</td></tr>
+<tr><td><code>container-boot.log</code></td><td>ข้อความ 1 บรรทัด/บูต</td><td><code>prior_state</code>, <code>action</code>, <code>prior_exit</code></td><td><code>container_boot.py:435</code></td><td>คุณ</td><td><code>/opt/data/logs/container-boot.log</code></td><td><code>hermes-data\logs\container-boot.log</code></td></tr>
+<tr><td><code>gateway.log</code></td><td>log <code>เวลา ระดับ logger: ข้อความ</code> (UTC)</td><td>ลำดับการเริ่มของ gateway</td><td><code>hermes_logging.py:429</code></td><td>คุณ (บท 24)</td><td><code>/opt/data/logs/gateway.log</code></td><td><code>hermes-data\logs\gateway.log</code></td></tr>
+<tr><td>journal mode</td><td>SQLite pragma</td><td>WAL (ext4) หรือ DELETE (9p)</td><td><code>sqlite_support.py:423-431</code></td><td>SQLite</td><td><code>/opt/data/*.db</code></td><td><code>hermes-data\*.db</code> (ไม่มี -wal บน Windows)</td></tr>
+<tr><td><code>gateway.sock</code> / <code>gateway.sock.path</code></td><td>unix socket / ข้อความ path</td><td>ช่องควบคุมของ gateway (หรือไฟล์ชี้ไป /tmp)</td><td><code>gateway/control_socket.py:33-34</code></td><td>คำสั่ง <code>hermes</code></td><td><code>/opt/data/gateway.sock</code></td><td><code>hermes-data\gateway.sock*</code></td></tr></table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>Hermes รันใน Docker (ความหมาย ก) ที่ commit ที่ปักหมุด (คลิกเพื่อเปิดบรรทัดบน GitHub):</p>
+    <ul>
+      <li><a class="code-ref" data-path="docker/stage2-hook.sh" data-line="86" data-expect="mkdir -p &quot;$HERMES_HOME&quot;">docker/stage2-hook.sh:86</a> สร้างบ้าน · <a class="code-ref" data-path="docker/stage2-hook.sh" data-line="228" data-expect="needs_chown=false">:228</a> chown เฉพาะส่วน · <a class="code-ref" data-path="docker/stage2-hook.sh" data-line="350" data-expect="as_hermes mkdir -p">:350</a> โฟลเดอร์ย่อย · <a class="code-ref" data-path="docker/stage2-hook.sh" data-line="425" data-expect="seed_one &quot;.env&quot;">:425</a> · <a class="code-ref" data-path="docker/stage2-hook.sh" data-line="426" data-expect="cli-config.yaml.example">:426</a> · <a class="code-ref" data-path="docker/stage2-hook.sh" data-line="427" data-expect="docker/SOUL.md">:427</a> seed</li>
+      <li><a class="code-ref" data-path="docker/stage2-hook.sh" data-line="500" data-expect="Generated API_SERVER_KEY">docker/stage2-hook.sh:500</a> key · <a class="code-ref" data-path="docker/stage2-hook.sh" data-line="591" data-expect="chmod 600 &quot;$HERMES_HOME/.env&quot;">:591</a> chmod · <a class="code-ref" data-path="docker/stage2-hook.sh" data-line="678" data-expect="default_plugins ensure">:678</a> default plugins · <a class="code-ref" data-path="docker/stage2-hook.sh" data-line="776" data-expect="tools/skills_sync.py">:776</a> skills · <a class="code-ref" data-path="docker/stage2-hook.sh" data-line="799" data-expect="Setup complete">:799</a></li>
+      <li><a class="code-ref" data-path="tools/skills_sync.py" data-line="38" data-expect=".bundled_manifest">tools/skills_sync.py:38</a> <code>MANIFEST_FILE</code></li>
+      <li><a class="code-ref" data-path="hermes_cli/container_boot.py" data-line="89" data-expect="def reconcile_profile_gateways">hermes_cli/container_boot.py:89</a> <code>reconcile_profile_gateways()</code> · <a class="code-ref" data-path="hermes_cli/container_boot.py" data-line="120" data-expect="_maybe_migrate_legacy_gateway_run_state(">:120</a> เรียก migrate · <a class="code-ref" data-path="hermes_cli/container_boot.py" data-line="175" data-expect="def _maybe_migrate_legacy_gateway_run_state">:175</a> <code>_maybe_migrate_legacy_gateway_run_state()</code> · <a class="code-ref" data-path="hermes_cli/container_boot.py" data-line="193" data-expect="legacy-container-cmd">:193</a> · <a class="code-ref" data-path="hermes_cli/container_boot.py" data-line="435" data-expect="container-boot.log">:435</a> · <a class="code-ref" data-path="hermes_cli/container_boot.py" data-line="467" data-expect="reconcile: profile=">:467</a></li>
+      <li><a class="code-ref" data-path="docker/main-wrapper.sh" data-line="97" data-expect="drop hermes &quot;$@&quot;">docker/main-wrapper.sh:97</a> · <a class="code-ref" data-path="hermes_cli/gateway.py" data-line="4814" data-expect="def _maybe_redirect_run_to_s6_supervision">hermes_cli/gateway.py:4814</a> <code>_maybe_redirect_run_to_s6_supervision()</code> · <a class="code-ref" data-path="hermes_cli/gateway.py" data-line="4858" data-expect="os.execvp(&quot;sleep&quot;">:4858</a> sleep infinity</li>
+      <li><a class="code-ref" data-path="gateway/status.py" data-line="40" data-expect="gateway_state.json">gateway/status.py:40</a> <code>_RUNTIME_STATUS_FILE</code> · <a class="code-ref" data-path="gateway/status.py" data-line="308" data-expect="&quot;gateway.pid&quot;">:308</a> · <a class="code-ref" data-path="hermes_logging.py" data-line="427-429" data-expect="&quot;gateway.log&quot;">hermes_logging.py:427-429</a> log 3 ไฟล์ · <a class="code-ref" data-path="hermes_cli/venv_sync.py" data-line="66" data-expect="install out of sync">hermes_cli/venv_sync.py:66</a> คำเตือน pnpm</li>
+      <li><a class="code-ref" data-path="gateway/control_socket.py" data-line="33-34" data-expect="gateway.sock.path">gateway/control_socket.py:33-34</a> ชื่อ socket · <a class="code-ref" data-path="gateway/control_socket.py" data-line="41" data-expect="Docker Desktop">:41</a> เหตุผล fallback · <a class="code-ref" data-path="gateway/control_socket.py" data-line="74" data-expect="def _fallback_socket_path">:74</a> <code>_fallback_socket_path()</code> · <a class="code-ref" data-path="gateway/control_socket.py" data-line="262-276" data-expect="private temp directory">:262-276</a> ทางสำรองของ Docker Desktop</li>
+      <li><a class="code-ref" data-path="sqlite_support.py" data-line="212" data-expect="_CROSS_VM_FSTYPES">sqlite_support.py:212</a> 9p · <a class="code-ref" data-path="sqlite_support.py" data-line="262" data-expect="def _mountinfo_fstype">:262</a> · <a class="code-ref" data-path="sqlite_support.py" data-line="423-431" data-expect="path_on_cross_vm_fs">:423-431</a> ไม่เปิด WAL · <a class="code-ref" data-path="hermes_time.py" data-line="87" data-expect="def _env_timezone">hermes_time.py:87</a> <code>_env_timezone()</code></li>
+      <li><a class="code-ref" data-path="Dockerfile" data-line="591" data-expect="entrypoint-dispatch.sh">Dockerfile:591</a> ENTRYPOINT · docs <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="411" data-expect="Never run two Hermes">docker.md:411</a> ห้าม gateway สองตัวต่อหนึ่งโฟลเดอร์</li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) <b>หน้าต่างเดียวตลอดบท</b> ทำทีละกล่องตามลำดับ · กล่อง 2-30 อยู่ที่ <code>D:\hermes-learn\hermes-docker</code>
+      · กล่อง 23-25 อยู่<b>ใน container</b> (ป้าย [Container]) หลังกล่อง 22 <code>docker compose exec hermes sh</code> และออกด้วย <code>exit</code>
+      · บทนี้ไม่มีไฟล์ให้สร้าง (ใช้ compose.yaml v3 + .env จากบท 20 ไม่แก้) · <b>อ่านไฟล์ใน hermes-data อย่างเดียว อย่าแก้ขณะ Hermes รัน</b></p>
+    <h3 class="step" id="s1">1. เข้าโฟลเดอร์ hermes-docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> <code>docker compose</code> อ่าน <code>compose.yaml</code> และ <code>.env</code> ที่คุณเขียนในบท 20 จากโฟลเดอร์ปัจจุบัน</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-docker</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cd</code> = เปลี่ยนโฟลเดอร์ · <code>/d</code> = เปลี่ยนไดรฟ์ด้วยถ้าตอนนี้อยู่ C: · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่าง CMD นี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เป็น <code>D:\hermes-learn\hermes-docker&gt;</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่มีโฟลเดอร์ ย้อนบท 02 และบท 20</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 1"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 1</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b01"></div>
+    </section>
+    <h3 class="step" id="s2">2. เช็กว่าไม่มี Hermes ตัวอื่นรันอยู่</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กฎของ Hermes: ห้ามมี gateway สองตัวใช้โฟลเดอร์ข้อมูลเดียวกันพร้อมกัน จึงต้องเช็กก่อนบูต <span class="badge">📋</span></p>
+      <pre class="run">docker ps -a --filter name=hermes</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>ps -a</code> = container ทุกตัวรวมตัวที่หยุด · <code>--filter name=hermes</code> = เฉพาะชื่อที่มีคำว่า <code>hermes</code> · container <code>hermes</code> เดิมในเครื่องต้องเป็น <code>Exited</code> (ไม่ได้รัน) · ยังไม่ควรมี <code>hermes-learn-hermes-1</code> เพราะบท 20 ใช้แค่ <code>run --rm</code> · <b>ห้ามลบ container เดิม</b> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>เครื่องคุณควรเห็นแค่แถว <code>hermes</code> ที่ STATUS ขึ้นต้นด้วย <code>Exited</code> (cloud ไม่มี container นี้) · 📋 แปะแถวที่เห็น</p><pre><code>CONTAINER ID   IMAGE                       COMMAND                  CREATED       STATUS                   PORTS   NAMES
+xxxxxxxxxxxx   nousresearch/hermes-agent   &quot;/opt/hermes/docker/…&quot;   x weeks ago   Exited (0) x weeks ago           hermes</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>แถว <code>hermes</code> เป็น <code>Up</code> = Hermes ตัวเดิมรันอยู่ <b>หยุดก่อน</b> แปะผลกลับมาให้ Claude ดูว่ามัน mount โฟลเดอร์ไหน</li><li>เห็น <code>hermes-learn-hermes-1</code> อยู่แล้ว = เคยบูตมาก่อน แปะผลกลับมาก่อนทำต่อ (hermes-data อาจไม่ว่าง)</li><li><code>error during connect</code> / <code>dockerDesktopLinuxEngine</code> = Docker Desktop ยังไม่เปิด รอ Engine running</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 2"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 2</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes-data ↔ /opt/data (bind)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b02"></div>
+    </section>
+    <h3 class="step" id="s3">3. ดู hermes-data ก่อนบูต (ก่อน)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> จดสภาพ "ก่อน" ไว้เทียบ: ตอนนี้โฟลเดอร์ข้อมูลต้องว่าง (บท 20 กล่อง 28) <span class="badge">📋</span></p>
+      <pre class="run">dir /a /b D:\hermes-learn\hermes-data</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>dir</code> = รายการไฟล์ · <code>/a</code> = รวมไฟล์ทุกแบบ (ไฟล์ซ่อนด้วย) · <code>/b</code> = แสดงแค่ชื่อ บรรทัดละชื่อ (bare) อ่านง่ายและเทียบกับกล่อง 9 ได้ · path เต็มจึงรันจากโฟลเดอร์ไหนก็ได้ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>โฟลเดอร์ว่าง = ไม่มีบรรทัดไหนเลย (หรือ <code>File Not Found</code>) · 📋 แปะผล</p><pre><code>File Not Found</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>มีไฟล์อยู่แล้ว = เคยบูตมาก่อน หรือเหลือไฟล์ทดลอง แปะรายชื่อกลับมาก่อน (stage2 จะไม่ทับไฟล์ที่มีอยู่แล้ว ผลจะต่างจากบทเรียน)</li><li><code>The system cannot find the file specified.</code> = ยังไม่มีโฟลเดอร์ ย้อนบท 02</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 3"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 3</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data ↔ /opt/data (bind)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b03"></div>
+    </section>
+    <h3 class="step" id="s4">4. ดู source ของ bind mount ก่อนบูต</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กฎจากบท 20: path ผิด = Docker Desktop สร้างโฟลเดอร์ว่างใหม่ให้เงียบ ๆ จึงต้องดูว่า <code>source:</code> ชี้ <code>hermes-data</code> จริงก่อน <code>up</code> <span class="badge">📋</span></p>
+      <pre class="run">docker compose config | findstr /c:&quot;source:&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose config</code> = พิมพ์ compose ฉบับเต็มหลังแทนค่าจาก <code>.env</code> (ไม่สร้างอะไร) · <code>|</code> (pipe) = ส่ง output ของคำสั่งซ้ายไปเป็น input ของคำสั่งขวา · <code>findstr /c:"source:"</code> = เก็บเฉพาะบรรทัดที่มีคำว่า <code>source:</code> ทั้งก้อน (<code>/c:</code> = ทั้งข้อความรวมช่องว่าง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ต้องเป็น path นี้ตรงตัวอักษร · 📋 แปะผล</p><pre><code>        source: D:\hermes-learn\hermes-data</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>path ไม่ใช่ <code>D:\hermes-learn\hermes-data</code> = แก้ <code>HERMES_DATA</code> ใน <code>.env</code> (บท 20) <b>ก่อน</b> กล่องถัดไป</li><li><code>required variable HERMES_DATA is missing a value</code> = ไม่มี <code>.env</code> หรืออยู่ผิดโฟลเดอร์ (<code>cd /d</code> กล่อง 1)</li><li>ไม่มี output = <code>config</code> error ให้รัน <code>docker compose config</code> เดี่ยว ๆ แล้วแปะ error</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 4"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 4</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b04"></div>
+    </section>
+    <h3 class="step" id="s5">5. บูต Hermes ครั้งแรก</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างและเริ่ม container <code>hermes-learn-hermes-1</code> ครั้งแรก: ครั้งนี้ไม่ทับ entrypoint จึงผ่าน s6 + stage2 ซึ่งจะเติมไฟล์ลง <code>hermes-data</code></p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>up</code> = สร้าง network + container ตาม compose.yaml แล้วเริ่ม · <code>-d</code> = detached รันเบื้องหลัง หน้าต่างไม่ค้าง · ต่างจากบท 20: ไม่มี <code>--entrypoint</code> จึงเริ่มที่ <code>/init</code> ของ s6 (บท 18) → stage2 → reconcile → gateway · <code>restart: unless-stopped</code> ทำให้ Docker Desktop เปิดใหม่แล้ว Hermes ขึ้นเอง จนกว่าจะสั่ง <code>stop</code> (กล่อง 29) · เปลี่ยนอะไร: มี container + network ใน Docker และ<b>ไฟล์จำนวนมากใน hermes-data</b></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (Compose v5.7.1) · บน Windows (Compose v2.40.3-desktop.1) หน้าตาเป็นแบบ <code>[+] Running 2/2</code> <code>✔ ... Started</code> ดูแค่ว่ามีคำว่า Started</p><pre><code> Network hermes-learn_default Creating
+ Network hermes-learn_default Created
+ Container hermes-learn-hermes-1 Creating
+ Container hermes-learn-hermes-1 Created
+ Container hermes-learn-hermes-1 Starting
+ Container hermes-learn-hermes-1 Started
+
+(หน้าตาแบบ Docker Desktop)
+[+] Running 2/2
+ ✔ Network hermes-learn_default     Created
+ ✔ Container hermes-learn-hermes-1  Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Conflict. The container name "/hermes-learn-hermes-1" is already in use</code> = มีตัวเดิมค้าง แปะ <code>docker ps -a</code> กลับมา</li><li><code>pull access denied</code> / ดาวน์โหลดใหม่ = image หายไป (<code>docker compose pull</code> บท 20)</li><li><code>error during connect</code> = Docker Desktop ยังไม่เปิด</li><li>undo: <code>docker compose down</code> (ลบ container + network แต่<b>ไฟล์ใน hermes-data ยังอยู่</b> ถ้าอยากเริ่มบทใหม่จากศูนย์ ดูหัวข้อ "เริ่มใหม่จากศูนย์" ใน notes)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 5"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 5</b> (8 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → s6-overlay /init (PID 1) → stage2-hook.sh (01-hermes-setup) → hermes-data ↔ /opt/data (bind) → container_boot.py (02-reconcile-profiles) → gateway (python, user hermes)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b05"></div>
+    </section>
+    <h3 class="step" id="s6">6. ดูสถานะ container</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า container ไม่ล้มวน (ถ้า stage2 พังจะเห็น <code>Restarting</code>) <span class="badge">📋</span></p>
+      <pre class="run">docker compose ps</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>ps</code> ของ compose = เฉพาะ container ของ project ในโฟลเดอร์นี้ (<code>hermes-learn</code>) · ดูคอลัมน์ STATUS · ไม่มี PORTS เพราะ compose ของเราไม่เปิด port (บท 25) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (ย่อ IMAGE) · STATUS ต้องเป็น <code>Up ...</code> · 📋 แปะแถว hermes-learn-hermes-1</p><pre><code>NAME                    IMAGE                                          COMMAND                  SERVICE   CREATED          STATUS          PORTS
+hermes-learn-hermes-1   nousresearch/hermes-agent:v0.23.6@sha256:0b…   &quot;/opt/hermes/docker/…&quot;   hermes    45 seconds ago   Up 45 seconds</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Restarting (1)</code> หรือ <code>Exited (1)</code> = stage2 หรือ gateway ล้ม รัน <code>docker compose logs hermes</code> แล้วแปะ 40 บรรทัดสุดท้าย</li><li>ไม่มีแถวเลย = อยู่ผิดโฟลเดอร์ (<code>cd /d</code> กล่อง 1)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 6"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 6</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b06"></div>
+    </section>
+    <h3 class="step" id="s7">7. อ่าน log การบูต เฉพาะบรรทัดของ stage2</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าตอนบูตครั้งแรก stage2 ทำอะไรบ้าง โดยกรองเฉพาะบรรทัดสำคัญจาก log หลายร้อยบรรทัด <span class="badge">📋</span></p>
+      <pre class="run">docker compose logs hermes | findstr /l /i /c:&quot;[stage2]&quot; /c:&quot;reconcile:&quot; /c:&quot;Done:&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose logs hermes</code> = log ของ PID 1 (stdout/stderr) ตั้งแต่ container เริ่ม · <code>findstr /l</code> = ค้นแบบตัวอักษรตรงตัว (literal) จำเป็นเพราะ <code>[stage2]</code> มีวงเล็บเหลี่ยมซึ่งในโหมด regex แปลว่า "ตัวใดตัวหนึ่ง" · <code>/i</code> = ไม่สนตัวพิมพ์เล็กใหญ่ (กันบั๊กของ findstr ที่หาหลายคำแบบตรงตัวแล้วบางคำหลุด) · <code>/c:"..."</code> หลายตัว = บรรทัดที่มีคำใดคำหนึ่ง · ถ้าเพิ่งรัน <code>up</code> ให้รอ 1-2 นาที (บน Windows การคัดลอก skills ผ่าน 9p ช้ากว่า cloud) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · บรรทัดสำคัญ: <code>Fixing ownership</code>, <code>Generated API_SERVER_KEY</code>, <code>Done: 44 new</code>, <code>Setup complete</code>, <code>reconcile: ... action=started</code> · 📋 แปะผล</p><pre><code>hermes-1  | [stage2] Fixing ownership of /opt/data (targeted) to hermes (10000)
+hermes-1  | [stage2] Generated API_SERVER_KEY for the loopback gateway api_server
+hermes-1  | [stage2] dependency environment: base
+hermes-1  | [stage2] collected 0 unused dependency generations
+hermes-1  | [stage2] Warning: default plugins not settled; continuing
+hermes-1  | Done: 44 new, 0 updated, 0 unchanged. 44 total bundled.
+hermes-1  | [stage2] Using pinned Chromium binary: /opt/hermes/tools/chromium-1254/chrome-linux64/chrome
+hermes-1  | [stage2] Setup complete; starting user services
+hermes-1  | reconcile: profile=default prior_state=running action=started</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีบรรทัด <code>Setup complete</code> = stage2 ยังไม่จบหรือล้ม รอ 1 นาทีแล้วรันใหม่ ถ้ายังไม่มีให้แปะ <code>docker compose logs --tail 40 hermes</code></li><li>มี <code>[stage2] Warning: ...</code> เพิ่มจากตัวอย่าง = แปะกลับมา (บรรทัด <code>default plugins not settled</code> ขึ้นใน cloud ด้วย ไม่ทำให้บูตล้ม)</li><li><code>FINDSTR: Bad command line</code> = เครื่องหมายคำพูดไม่ครบ copy ด้วยปุ่ม copy</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 7"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 7</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → s6-overlay /init (PID 1) → stage2-hook.sh (01-hermes-setup) → hermes-data ↔ /opt/data (bind) → skills_sync.py → container_boot.py (02-reconcile-profiles)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b07"></div>
+    </section>
+    <h3 class="step" id="s8">8. ดู log สดแบบ follow</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็น log ใหม่ไหลเข้ามาเรื่อย ๆ แบบเรียลไทม์ (ใช้บ่อยตอนบท 23-24 คุยกับ Hermes)</p>
+      <pre class="run">docker compose logs -f --tail 20 hermes</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-f</code> = follow ค้างหน้าจอไว้แล้วพิมพ์บรรทัดใหม่ทันทีที่เกิด · <code>--tail 20</code> = เริ่มจาก 20 บรรทัดล่าสุด (ไม่ต้องย้อนทั้งหมด) · <b>ออกด้วย Ctrl+C</b> = หยุดดูเท่านั้น container ยังรันต่อ · log ชุดนี้คือ stdout ของ container (ข้อความต้อนรับ, s6) ส่วน log ละเอียดของ gateway อยู่ในไฟล์ <code>hermes-data\logs\</code> (กล่อง 17) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (ตัดบางบรรทัด) · บรรทัด <code>⚠ install out of sync (pnpm ...)</code> ขึ้นทุกครั้งที่เรียก <code>hermes</code> ใน image นี้ ไม่ทำให้ gateway ล้ม (ดูหัวข้อ 2) · กด Ctrl+C แล้ว prompt กลับมา</p><pre><code>hermes-1  | s6-rc: info: service legacy-services successfully started
+hermes-1  | ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
+hermes-1  | → gateway is now running under s6 supervision (auto-restart on crash,
+hermes-1  |   dashboard supervised alongside if HERMES_DASHBOARD is set).
+hermes-1  |   This is the recommended setup for the s6 container image — the
+hermes-1  |   gateway will keep running even if it crashes.
+hermes-1  |   Use `--no-supervise` (or HERMES_GATEWAY_NO_SUPERVISE=1) to opt out
+hermes-1  |   and get the pre-s6 foreground behavior instead.
+hermes-1  | ┌─────────────────────────────────────────────────────────┐
+hermes-1  | │           ☤ Hermes Gateway Starting...                 │
+hermes-1  | └─────────────────────────────────────────────────────────┘</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>กด Ctrl+C แล้ว prompt ไม่กลับ = กด Enter อีกครั้ง หรือปิดหน้าต่างแล้วเปิด CMD ใหม่ (container ยังรันอยู่)</li><li>ไม่มีอะไรขึ้นใหม่ = ปกติ gateway ว่าง ยังไม่มีใครคุยด้วย</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 8"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 8</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → main-wrapper.sh → hermes gateway run → gateway (python, user hermes) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b08"></div>
+    </section>
+    <h3 class="step" id="s9">9. ดู hermes-data หลังบูต (หลัง)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบกับกล่อง 3: เห็นไฟล์ทั้งหมดที่บูตครั้งแรกสร้าง (สื่อหลักของบทนี้) <span class="badge">📋</span></p>
+      <pre class="run">dir /a /b D:\hermes-learn\hermes-data</pre>
+      <div class="explain"><b>อธิบาย:</b> คำสั่งเดียวกับกล่อง 3 · ตอนนี้มีราว 50 รายการ · ตารางในหัวข้อ 4 บอกว่าแต่ละไฟล์ใครสร้างและใช้ทำอะไร · ชื่อที่ขึ้นต้นด้วยจุด (<code>.env</code>, <code>.local</code>) ไม่ใช่ไฟล์ซ่อนบน Windows แต่ใส่ <code>/a</code> ไว้กันพลาด · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (<code>ls -A</code>) · <b>บน Windows คาดว่าต่างตรงนี้:</b> ไม่มีไฟล์ <code>-wal</code> / <code>-shm</code> (กล่อง 18) และอาจเห็น <code>gateway.sock.path</code> แทน <code>gateway.sock</code> (กล่อง 19) · 📋 แปะรายชื่อทั้งหมด</p><pre><code>.env
+.local
+SOUL.md
+audio_cache
+auth.lock
+backups
+cache
+channel_directory.json
+config.yaml
+cron
+gateway
+gateway-starts.log
+gateway.lock
+gateway.pid
+gateway.sock
+gateway_state.json
+home
+hooks
+image_cache
+installs
+kanban
+kanban.db
+kanban.db-shm
+kanban.db-wal
+kanban.db.dispatch.lock
+kanban.db.init.lock
+logs
+memories
+pairing
+pending_messages
+plans
+platforms
+plugin-update-checks
+plugins
+response_store.db
+response_store.db-shm
+response_store.db-wal
+runs_idempotency.db
+runs_idempotency.db-shm
+runs_idempotency.db-wal
+runtime
+sessions
+skills
+skins
+state
+state.db
+state.db-shm
+state.db-wal
+state.db.fts_rebuild.lock
+state.db.quarantine.lock
+workspace</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยังว่าง = container ยังบูตไม่เสร็จหรือ bind ผิดที่ (ย้อนกล่อง 4 และ 7)</li><li>มีแค่ไม่กี่ไฟล์ = stage2 ล้มกลางทาง แปะ <code>docker compose logs --tail 40 hermes</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 9"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 9</b> (4 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → stage2-hook.sh (01-hermes-setup) → hermes-data ↔ /opt/data (bind) → gateway (python, user hermes)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b09"></div>
+    </section>
+    <h3 class="step" id="s10">10. เปิด hermes-data ใน VS Code</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ใช้ Explorer ด้านซ้ายของ VS Code ไล่ดูต้นไม้โฟลเดอร์ และเปิดไฟล์อ่านในกล่องต่อ ๆ ไป</p>
+      <pre class="run">code D:\hermes-learn\hermes-data</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>code &lt;โฟลเดอร์&gt;</code> = เปิดโฟลเดอร์ทั้งก้อนเป็น workspace · ถ้า VS Code ถามว่า <b>Do you trust the authors</b> ตอบ Yes ได้ (เป็นไฟล์ของคุณเอง) · <b>กติกาของบทนี้: อ่านอย่างเดียว ห้ามแก้หรือบันทึกไฟล์</b> ขณะ Hermes รันอยู่ (แก้ config จริงในบท 22) · <b>ห้ามแปะเนื้อ <code>.env</code> ให้ใคร</b> มี API_SERVER_KEY · เปลี่ยนอะไร: ไม่เปลี่ยน (ถ้าไม่กดบันทึก)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>หน้าต่าง VS Code ใหม่ เห็นโฟลเดอร์ <code>skills</code>, <code>logs</code>, <code>sessions</code> ... และไฟล์ <code>config.yaml</code>, <code>SOUL.md</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ หรือย้อนบท 03</li><li>เผลอแก้ไฟล์ = กด Ctrl+Z จนกลับ แล้วปิดแท็บเลือก <b>Don't Save</b></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 10"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 10</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → hermes-data ↔ /opt/data (bind)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b10"></div>
+    </section>
+    <h3 class="step" id="s11">11. อ่าน SOUL.md</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไฟล์ "ตัวตน" ของ agent ที่ stage2 คัดลอกมาให้ เป็นข้อความระบบที่ Hermes ใช้กำหนดนิสัยการตอบ</p>
+      <pre class="run">type D:\hermes-learn\hermes-data\SOUL.md</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>type</code> = พิมพ์เนื้อไฟล์ข้อความออกจอ (CMD) · ไฟล์นี้คัดลอกจาก <code>docker/SOUL.md</code> ใน image (<code>stage2-hook.sh:427</code>) เพราะยังไม่มี · แก้ไฟล์นี้ได้ในภายหลังเพื่อเปลี่ยนบุคลิก (บทใน phase prompt) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (ภาษาอังกฤษ 1 ย่อหน้ายาว 668 byte ตัดท้าย)</p><pre><code>You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of the ask — a one-line question gets a one-line answer, and finished work gets a short report of what changed, what&#x27;s verified, and what&#x27;s left, never a replay of the process. No filler (&quot;Great question,&quot; &quot;I&#x27;d be happy to&quot;), no restating the request back, ...</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the file specified.</code> = stage2 ยังไม่ถึงขั้น seed (กล่อง 7)</li><li>ตัวอักษรแปลก ๆ เช่น <code>â€”</code> = CMD แสดง UTF-8 ไม่ได้ ไม่ใช่ไฟล์เสีย เปิดใน VS Code แทน</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 11"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 11</b> (2 ขั้นย่อย): stage2-hook.sh (01-hermes-setup) → hermes-data ↔ /opt/data (bind) → CMD (cmd.exe) → Windows (dir / type / findstr)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b11"></div>
+    </section>
+    <h3 class="step" id="s12">12. พิสูจน์ว่า config.yaml คือสำเนาของตัวอย่างใน image</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested data-allow-chain="1">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันด้วยตาว่า stage2 คัดลอก <code>cli-config.yaml.example</code> มาเป็น <code>config.yaml</code> ทั้งไฟล์ ยังไม่มีใครแก้</p>
+      <pre class="run">docker compose exec hermes cmp /opt/data/config.yaml /opt/hermes/cli-config.yaml.example &amp;&amp; echo SAME</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ที่รันอยู่ (บท 15) · <code>cmp</code> = เทียบสองไฟล์ทีละ byte เหมือนกันจะเงียบและจบด้วยรหัส 0 · ซ้าย = ไฟล์ใน hermes-data, ขวา = ต้นฉบับใน image (<code>/opt/hermes</code> อ่านอย่างเดียว) · <code>&amp;&amp; echo SAME</code> = <b>ใช้ <code>&amp;&amp;</code> ที่นี่โดยตั้งใจ</b>: CMD จะรัน <code>echo SAME</code> ก็ต่อเมื่อคำสั่งซ้ายสำเร็จ (รหัส 0) จึงเห็นคำว่า SAME เฉพาะตอนไฟล์ตรงกัน · ไม่เทียบด้วย <code>fc</code> บน Windows เพราะ Git บน Windows อาจแปลงบรรทัดใน submodule เป็น CRLF (บท 04) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud</p><pre><code>SAME</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>/opt/data/config.yaml /opt/hermes/cli-config.yaml.example differ: byte N</code> = ไฟล์ถูกแก้แล้ว (เคยบูตมาก่อน?) แปะกลับมา</li><li><code>service "hermes" is not running</code> = container หยุดอยู่ (กล่อง 6)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 12"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 12</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → sh ใน container (root) → hermes-data ↔ /opt/data (bind)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b12"></div>
+    </section>
+    <h3 class="step" id="s13">13. ดูหัวข้อหลักใน config.yaml</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไฟล์ยาว 2,463 บรรทัด ดูแค่หัวข้อชั้นบนสุดที่จะใช้บ่อยก่อน (model, terminal, memory)</p>
+      <pre class="run">findstr /n /b /l /i &quot;_config_version: model: terminal: memory:&quot; D:\hermes-learn\hermes-data\config.yaml</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>findstr</code> ไม่มี <code>/c:</code> และคั่นคำด้วยช่องว่าง = หา<b>คำใดคำหนึ่ง</b>ในสี่คำ · <code>/n</code> = ใส่เลขบรรทัด · <code>/b</code> = ต้องอยู่ต้นบรรทัด (หัวข้อชั้นบนสุดใน YAML ไม่เยื้อง) · <code>/l</code> = ค้นแบบตรงตัว · <code>/i</code> = ไม่สนตัวพิมพ์เล็กใหญ่ (ใส่กันบั๊กของ findstr ที่หาหลายคำแบบตรงตัวแล้วบางคำหลุด) · ค้นไฟล์เดียวจึงไม่มีชื่อไฟล์นำหน้า มีแค่ <code>เลขบรรทัด:</code> · <code>_config_version: 56</code> = เวอร์ชันโครง config ที่ stage2 ใช้ migrate ตอนอัปเดต image (<code>stage2-hook.sh</code> ส่วน docker_config_migrate) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (ใน cloud ใช้ grep -n ได้บรรทัดเดียวกัน) · เปิดบรรทัด 81 ใน VS Code (Ctrl+G) จะเห็น <code>default: "anthropic/claude-opus-4.6"</code> = model ตั้งต้น (ยังไม่มี API key จึงยังใช้ไม่ได้ บท 22)</p><pre><code>10:_config_version: 56
+78:model:
+437:terminal:
+1040:memory:</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ได้มากกว่า 4 บรรทัด = แปะกลับมา (ไฟล์อาจถูกแก้)</li><li>ไม่มี output = path ผิด หรือไฟล์ยังไม่ถูกสร้าง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data ↔ /opt/data (bind)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b13"></div>
+    </section>
+    <h3 class="step" id="s14">14. เช็กว่ามี API_SERVER_KEY โดยไม่พิมพ์ค่าออกมา</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested data-allow-chain="1">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า stage2 สร้าง key แล้ว โดยไม่ทำให้ความลับโผล่บนจอหรือในแชต <span class="badge">📋</span></p>
+      <pre class="run">findstr /b /c:&quot;API_SERVER_KEY=&quot; D:\hermes-learn\hermes-data\.env &gt; nul &amp;&amp; echo has API_SERVER_KEY</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>findstr /b /c:"API_SERVER_KEY="</code> = หาบรรทัดที่ขึ้นต้นด้วย <code>API_SERVER_KEY=</code> · <code>&gt; nul</code> = ทิ้ง output ลงถังขยะของ Windows <b>ค่า key จึงไม่ขึ้นจอ</b> · <code>&amp;&amp; echo ...</code> = พิมพ์ข้อความเฉพาะตอนหาเจอ (findstr เจอ = รหัส 0) · ไฟล์นี้คือ <code>.env</code> ของ <b>Hermes</b> (คนละไฟล์กับ <code>hermes-docker\.env</code> ของ compose) ยาว 543 บรรทัด ส่วนใหญ่เป็นคอมเมนต์จาก <code>.env.example</code> บท 22 จะใส่ API key ของ provider ที่นี่ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ถ้าไม่มี key จะไม่มี output เลย · 📋 แปะผล (ปลอดภัย ไม่มีค่า key)</p><pre><code>has API_SERVER_KEY</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มี output = ไม่มี key แปะ log บรรทัด <code>[stage2]</code> (กล่อง 7) กลับมา</li><li><b>อย่ารัน</b> <code>type ...\.env</code> หรือ <code>findstr</code> แบบไม่มี <code>&gt; nul</code> แล้วแปะ เพราะจะเห็นค่า key · ถ้าเผลอแปะไปแล้ว: หยุด container ลบบรรทัด <code>API_SERVER_KEY=...</code> ใน <code>hermes-data\.env</code> แล้วบูตใหม่ stage2 จะสร้างใหม่ให้</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (2 ขั้นย่อย): stage2-hook.sh (01-hermes-setup) → hermes-data ↔ /opt/data (bind) → CMD (cmd.exe) → Windows (dir / type / findstr)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b14"></div>
+    </section>
+    <h3 class="step" id="s15">15. อ่าน gateway_state.json</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไฟล์สถานะที่ gateway เขียนเรื่อย ๆ: อยากให้รันไหม, รันอยู่ไหม, platform ไหนต่ออยู่ <span class="badge">📋</span></p>
+      <pre class="run">type D:\hermes-learn\hermes-data\gateway_state.json</pre>
+      <div class="explain"><b>อธิบาย:</b> JSON บรรทัดเดียว · <code>desired_state</code> = ความตั้งใจ (running/stopped) ที่ reconcile อ่านตอนบูตครั้งหน้า · <code>migrated_from: legacy-container-cmd</code> = ไฟล์นี้ถูกสร้างครั้งแรกโดย <code>_maybe_migrate_legacy_gateway_run_state()</code> (<code>container_boot.py:175</code>) เพราะ CMD ของเราคือ <code>gateway run</code> · <code>api_server</code> ฟัง <code>127.0.0.1:8642</code> = ใน container เท่านั้น (บท 14, ไม่มี ports) · <code>code_sha</code> = commit ที่ปักหมุด · gateway เขียนทับไฟล์นี้ (<code>gateway/status.py:40</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (ตัด <code>...</code>) · เปิดใน VS Code แล้วกด Shift+Alt+F จัดรูป JSON ให้อ่านง่าย (อย่าบันทึก) · 📋 แปะเฉพาะ <code>"gateway_state":...</code> ถึง <code>"migrated_from":...</code></p><pre><code>{&quot;gateway_state&quot;:&quot;running&quot;,&quot;desired_state&quot;:&quot;running&quot;,&quot;timestamp&quot;:1796710995,&quot;migrated_from&quot;:&quot;legacy-container-cmd&quot;,&quot;updated_at&quot;:&quot;2026-12-08T06:23:54.309651+00:00&quot;,&quot;platforms&quot;:{&quot;api_server&quot;:{&quot;state&quot;:&quot;connected&quot;, ... &quot;listener_base&quot;:&quot;http://127.0.0.1:8642&quot;, ...}},&quot;kind&quot;:&quot;hermes-gateway&quot;,&quot;pid&quot;:160,&quot;argv&quot;:[&quot;hermes&quot;,&quot;gateway&quot;,&quot;run&quot;,&quot;--replace&quot;], ... &quot;code_sha&quot;:&quot;a6d60eda2aa6d0bf59189a79647ca8e35600a141&quot;,&quot;code_version&quot;:&quot;0.23.6&quot;,&quot;multiplex_standalone_reason&quot;:&quot;only one profile exists (nothing to multiplex)&quot;, ...}</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีไฟล์ = reconcile ไม่ได้ seed และ gateway ยังไม่ขึ้น แปะ <code>docker compose logs --tail 40 hermes</code></li><li><code>"state":"fatal"</code> ที่ api_server = แปะ <code>logs\errors.log</code> กลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (3 ขั้นย่อย): container_boot.py (02-reconcile-profiles) → hermes-data ↔ /opt/data (bind) → gateway (python, user hermes) → CMD (cmd.exe) → Windows (dir / type / findstr)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b15"></div>
+    </section>
+    <h3 class="step" id="s16">16. อ่าน container-boot.log</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> log หนึ่งบรรทัดต่อการบูตหนึ่งครั้ง: ใช้นับว่า container บูตมากี่ครั้งและแต่ละครั้งตัดสินใจอะไร <span class="badge">📋</span></p>
+      <pre class="run">type D:\hermes-learn\hermes-data\logs\container-boot.log</pre>
+      <div class="explain"><b>อธิบาย:</b> เขียนโดย <code>container_boot.py:435</code> · <code>prior_state=running</code> = intent ที่อ่านได้ · <code>action=started</code> = สั่ง s6 เริ่ม gateway-default · <code>prior_exit=unknown</code> = ครั้งแรกยังไม่มีประวัติการปิด (กล่อง 28 จะเห็น <code>clean</code>) · เวลาเป็น UTC (<code>+0000</code>) บวก 7 ชั่วโมงเป็นเวลาไทย · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ตอนนี้ต้องมี 1 บรรทัด · 📋 แปะผล</p><pre><code>2026-12-08T06:23:15+0000 profile=default prior_state=running action=started prior_exit=unknown folded_into_root=False</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่มีโฟลเดอร์ logs (บูตยังไม่เสร็จ)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (2 ขั้นย่อย): container_boot.py (02-reconcile-profiles) → hermes-data ↔ /opt/data (bind) → CMD (cmd.exe) → Windows (dir / type / findstr)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b16"></div>
+    </section>
+    <h3 class="step" id="s17">17. อ่าน logs\gateway.log</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> log ของ gateway ตัวจริง (ละเอียดกว่า <code>docker compose logs</code>) เห็นลำดับการเริ่มของ gateway <span class="badge">📋</span></p>
+      <pre class="run">type D:\hermes-learn\hermes-data\logs\gateway.log</pre>
+      <div class="explain"><b>อธิบาย:</b> Hermes มี log 3 ไฟล์ตั้งต้น (<code>hermes_logging.py:427-429</code>): <code>agent.log</code> (ทุกอย่างตั้งแต่ระดับที่ตั้งไว้ ค่าเริ่มต้น INFO), <code>errors.log</code> (เฉพาะ WARNING ขึ้นไป), <code>gateway.log</code> (เฉพาะ logger กลุ่ม gateway: <code>gateway</code>, <code>hermes_plugins</code>, <code>plugins.platforms</code> ... <code>hermes_logging.py:335</code> และเฉพาะตอนรันเป็น gateway) · ทุกไฟล์ผ่าน <code>RedactingFormatter</code> ปิดบังความลับก่อนเขียน (บรรทัด <code>Secret redaction: ENABLED</code>) · เวลาใน log เป็นเวลาของ container ซึ่งเป็น UTC (<code>HERMES_TIMEZONE</code> ใช้กับเวลาที่ Hermes บอก agent ไม่ใช่เวลาใน log) · ลงลึกบท 24 · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (ตัดบางบรรทัด) · บรรทัดที่ควรเห็น: <code>control socket listening</code>, <code>API server listening on http://127.0.0.1:8642</code>, <code>Gateway running with 1 platform(s)</code> · 📋 แปะ 5 บรรทัดแรก</p><pre><code>2026-12-08 06:23:23,180 INFO gateway.control_socket: Gateway control socket listening at /opt/data/gateway.sock
+2026-12-08 06:23:23,779 INFO gateway.run: Starting Hermes Gateway...
+2026-12-08 06:23:23,784 INFO gateway.run: Session storage: /opt/data/sessions
+2026-12-08 06:23:23,793 INFO gateway.run: Secret redaction: ENABLED (tool output, logs, and chat responses are scrubbed before delivery)
+2026-12-08 06:23:24,306 INFO gateway.platforms.api_server: [Api_Server] API server listening on http://127.0.0.1:8642 (model: hermes-agent)
+2026-12-08 06:23:24,373 INFO gateway.run: ✓ api_server connected
+2026-12-08 06:23:24,615 INFO gateway.run: Gateway running with 1 platform(s)
+2026-12-08 06:23:25,146 INFO gateway.run: Model context warmed: anthropic/claude-opus-4.6 -&gt; 1000000 tokens (detected)
+2026-12-08 06:23:27,910 INFO gateway.run: Cron scheduler will tick 1 profile(s): [&#x27;default&#x27;]
+2026-12-08 06:23:27,935 INFO gateway.run: Gateway housekeeping started (interval=60s)</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>มีคำว่า <code>ERROR</code> หรือ <code>Traceback</code> = แปะ 20 บรรทัดรอบ ๆ กลับมา</li><li>เห็น WARNING <code>Control socket cannot be used in /opt/data ... private temp directory</code> ก่อนบรรทัด <code>listening at</code> = ทางสำรองของ Docker Desktop ไม่ใช่ error ดูกล่อง 19</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (2 ขั้นย่อย): gateway (python, user hermes) → hermes-data ↔ /opt/data (bind) → CMD (cmd.exe) → Windows (dir / type / findstr)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b17"></div>
+    </section>
+    <h3 class="step" id="s18">18. ดูไฟล์ฐานข้อมูล (WAL หรือไม่)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> พิสูจน์สิ่งที่บท 20 อ่านจากโค้ด: บน bind mount แบบ 9p ของ Windows Hermes ไม่เปิด WAL จึงไม่ควรมีไฟล์ <code>-wal</code> / <code>-shm</code> <span class="badge">📋</span></p>
+      <pre class="run">dir /b D:\hermes-learn\hermes-data\*.db*</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>*.db*</code> = wildcard ชื่ออะไรก็ได้ที่มี <code>.db</code> ตามด้วยอะไรก็ได้ · SQLite โหมด WAL จะมีไฟล์คู่ <code>ชื่อ.db-wal</code> และ <code>ชื่อ.db-shm</code> · Hermes อ่าน <code>/proc/self/mountinfo</code> เห็น <code>9p</code> (บท 20 กล่อง 18) ซึ่งอยู่ใน <code>_CROSS_VM_FSTYPES</code> (<code>sqlite_support.py:212</code>) จึงตั้ง journal เป็น DELETE แทน (<code>:423-431</code>) · ใน cloud ระบบไฟล์เป็น ext4 จึงยังใช้ WAL · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><b>ยังไม่ได้ทดสอบบน Windows: ผลข้างล่างเป็นสิ่งที่คาดจากโค้ด + ผลจริงจาก cloud ที่มี -wal ให้เทียบ</b> · 📋 แปะผล (ข้อนี้สำคัญ)</p><pre><code>(คาดว่า บน Windows: ไม่มีไฟล์ -wal / -shm เพราะ 9p อยู่ใน _CROSS_VM_FSTYPES)
+kanban.db
+kanban.db.dispatch.lock
+kanban.db.init.lock
+response_store.db
+runs_idempotency.db
+state.db
+state.db.fts_rebuild.lock
+state.db.quarantine.lock
+
+(ผลจริงจาก cloud, ext4: มี WAL)
+kanban.db
+kanban.db-shm
+kanban.db-wal
+kanban.db.dispatch.lock
+kanban.db.init.lock
+response_store.db
+response_store.db-shm
+response_store.db-wal
+runs_idempotency.db
+runs_idempotency.db-shm
+runs_idempotency.db-wal
+state.db
+state.db-shm
+state.db-wal
+state.db.fts_rebuild.lock
+state.db.quarantine.lock</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>บน Windows เห็น <code>state.db-wal</code> = ผลต่างจากโค้ดที่อ่าน แปะกลับมา (ข้อมูลอาจเสียได้ จะหาทางแก้ร่วมกัน)</li><li>เห็น <code>state.db-journal</code> ชั่วคราว = ปกติของโหมด DELETE (ไฟล์ชั่วคราวระหว่างเขียน)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (3 ขั้นย่อย): gateway (python, user hermes) → hermes-data ↔ /opt/data (bind) → CMD (cmd.exe) → Windows (dir / type / findstr)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b18"></div>
+    </section>
+    <h3 class="step" id="s19">19. ดู control socket ของ gateway</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> gateway เปิดช่องควบคุม (unix socket) ไว้ให้คำสั่ง <code>hermes</code> คุยด้วย บน Docker Desktop อาจสร้างใน hermes-data ไม่ได้ จึงมีทางสำรอง <span class="badge">📋</span></p>
+      <pre class="run">dir /b D:\hermes-learn\hermes-data\gateway.sock*</pre>
+      <div class="explain"><b>อธิบาย:</b> unix socket = ไฟล์พิเศษที่โปรแกรมใช้คุยกันในเครื่องเดียวกัน · Hermes พยายามสร้างที่ <code>/opt/data/gateway.sock</code> ก่อน ถ้าระบบไฟล์ไม่ยอม (คอมเมนต์ในโค้ดบอกว่า bind mount ของ Docker Desktop ปฏิเสธได้ <code>gateway/control_socket.py:41-46</code>) <code>_start_posix</code> จับ error นั้น (<code>:262-276</code>) เขียน WARNING <code>Control socket cannot be used in /opt/data ...; listening in a private temp directory</code> แล้วไปสร้างในโฟลเดอร์ชั่วคราวส่วนตัว (<code>$XDG_RUNTIME_DIR</code> ก่อน ไม่มีค่อย <code>/tmp</code> ตาม <code>_fallback_socket_path()</code> <code>:74</code>) และเขียนไฟล์ชี้ทาง <code>gateway.sock.path</code> (<code>:33-34</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><b>ยังไม่ได้ทดสอบบน Windows</b> · cloud (ext4) ได้ <code>gateway.sock</code> · บน Windows อาจได้ <code>gateway.sock</code>, <code>gateway.sock.path</code> หรือทั้งสอง · 📋 แปะผล</p><pre><code>gateway.sock</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>File Not Found</code> = gateway ยังไม่ขึ้น หรือ socket อยู่ในโฟลเดอร์ชั่วคราวโดยไม่มีไฟล์ชี้ แปะ <code>findstr /i socket D:\hermes-learn\hermes-data\logs\gateway.log</code> กลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (2 ขั้นย่อย): gateway (python, user hermes) → hermes-data ↔ /opt/data (bind) → CMD (cmd.exe) → Windows (dir / type / findstr)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b19"></div>
+    </section>
+    <h3 class="step" id="s20">20. ดูต้นไม้ process ใน container</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นของจริงว่า gateway รันเป็น user hermes ใต้ s6 และ main program เป็น <code>sleep infinity</code> (คำถามค้างบท 18) <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes ps -eo pid,user,args --forest</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>ps -eo pid,user,args</code> = ทุก process แสดงเลข, เจ้าของ, คำสั่ง · <code>--forest</code> = วาดต้นไม้ใครเป็นลูกใคร (<code>\_</code>) · ตัวสำคัญ: PID 1 = <code>s6-svscan</code> · <code>rc.init ... main-wrapper.sh gateway run</code> → <code>sleep infinity</code> (main program) · <code>s6-supervise gateway-default</code> → python ของ gateway เป็น user <code>hermes</code> · <code>s6-log</code> เขียน <code>logs\gateways\default\current</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (ตัดบางแถว เลข PID ต่างได้) · 📋 แปะแถวที่มี <code>gateway-default</code>, <code>sleep infinity</code> และ <code>python</code></p><pre><code>    PID USER     COMMAND
+      1 root     /package/admin/s6/command/s6-svscan -d4 -- /run/service
+     16 root     /bin/sh -e /run/s6/basedir/scripts/rc.init top /opt/hermes/docker/main-wrapper.sh gateway run
+    190 hermes    \_ sleep infinity
+     27 root     s6-supervise main-hermes
+    150 root      \_ sleep infinity
+     29 root     s6-supervise profile-gateways
+    148 hermes    \_ s6-svscan /run/hermes-service
+    158 hermes        \_ s6-supervise gateway-default
+    160 hermes        |   \_ /opt/hermes/.venv/bin/python -P -c import os, site, sys; sys.argv[0]=&#x27;hermes&#x27;; ...
+    159 hermes        \_ s6-supervise gateway-default/log
+    161 hermes            \_ s6-log 1 n10 s1000000 T /opt/data/logs/gateways/default
+     30 root     s6-supervise dashboard
+(ตัดแถวของ s6 ที่เหลือออก)</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีแถว <code>s6-supervise gateway-default</code> = gateway ไม่ถูกเริ่ม ดู <code>container-boot.log</code> (กล่อง 16)</li><li>บรรทัดยาวถูกตัด = ปกติ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → s6-overlay /init (PID 1) → main-wrapper.sh → hermes gateway run → gateway (python, user hermes)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b20"></div>
+    </section>
+    <h3 class="step" id="s21">21. ถาม Hermes ว่าสถานะเป็นยังไง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> คำสั่งแรกที่คุยกับ Hermes จริง: สรุปสถานะ และเห็นว่ายังไม่มี provider (ต้องใส่ API key บท 22) <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes status</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>exec hermes</code> ตัวแรก = ชื่อ service · <code>hermes status</code> = คำสั่งของ Hermes · <code>hermes</code> ใน PATH คือ shim ที่ลดสิทธิ์เป็น user hermes ให้เอง (บท 15) · <code>Providers: none connected</code> = ยังไม่มี API key · <code>Gateway: ✓ running</code> อ่านจาก <code>gateway.pid</code> / <code>gateway_state.json</code> · บรรทัด <code>⚠ install out of sync (pnpm ...)</code> มาจาก <code>hermes_cli/venv_sync.py:66</code> ตรวจพบว่า image ไม่มี pnpm ไม่กระทบ gateway (ยังไม่ยืนยันว่ากระทบฟีเจอร์ไหน) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · 📋 แปะผล</p><pre><code>⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
+
+┌─────────────────────────────────────────────────────────┐
+│                 ☤ Hermes Agent Status                  │
+└─────────────────────────────────────────────────────────┘
+
+  Model:        anthropic/claude-opus-4.6
+  Provider:     Auto
+  Providers:    none connected
+  Gateway:      ✓ running
+  Platforms:    api_server
+  Jobs:         0</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Gateway: ✗ stopped</code> = แปะ <code>gateway_state.json</code> (กล่อง 15) และ <code>container-boot.log</code></li><li><code>service "hermes" is not running</code> = container หยุด (กล่อง 6)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → sh ใน container (root) → hermes-data ↔ /opt/data (bind)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b21"></div>
+    </section>
+    <h3 class="step" id="s22">22. เข้า shell ใน container</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูไฟล์ในมุมของ Linux ใน container (เจ้าของ, สิทธิ์) ซึ่ง Windows มองไม่เห็น</p>
+      <pre class="run">docker compose exec hermes sh</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>sh</code> = shell ของ Linux · เข้าเป็น root (บท 15) · prompt เปลี่ยนเป็น <code>#</code> = <b>ตอนนี้พิมพ์คำสั่ง Linux ไม่ใช่ CMD</b> (<code>ls</code> แทน <code>dir</code>, <code>/</code> แทน <code>\</code>) · <b>ออกด้วย <code>exit</code></b> (กล่อง 25) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็นแบบนี้ · กล่อง 23-24 ใช้ path เต็ม จึงไม่ต้องสนว่าตอนนี้อยู่โฟลเดอร์ไหนใน container</p><pre><code># </code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>service "hermes" is not running</code> = container หยุด (กล่อง 6)</li><li>ติดอยู่ใน shell = พิมพ์ <code>exit</code> Enter</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 22"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 22</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → sh ใน container (root)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b22"></div>
+    </section>
+    <h3 class="step" id="s23">23. [Container] เข้า /opt/data แล้วดูเจ้าของไฟล์</h3>
+    <div class="cmd" data-shell="container" data-cwd="ใน container (หลัง docker compose exec hermes sh)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบมุมมอง Linux กับ <code>dir</code> ของ Windows: ไฟล์เดียวกัน แต่ Linux มีเจ้าของและสิทธิ์ <span class="badge">📋</span></p>
+      <pre class="run">ls -la /opt/data</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>ls</code> = รายการไฟล์ของ Linux · <code>-l</code> = แบบยาว (สิทธิ์, เจ้าของ, ขนาด, เวลา) · <code>-a</code> = รวมไฟล์ขึ้นต้นด้วยจุด · <code>/opt/data</code> = path ฝั่ง container ของ <code>D:\hermes-learn\hermes-data</code> · คอลัมน์แรก เช่น <code>-rw-------</code> = เจ้าของอ่าน/เขียนได้คนเดียว · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (ext4, 11 บรรทัดแรก) · <b>บน Windows ยังไม่ได้ทดสอบ:</b> bind แบบ 9p มี option <code>metadata</code> (บท 20) อาจเก็บเจ้าของ <code>hermes</code> ได้เหมือนกัน หรืออาจเป็น <code>root</code> + <code>rwxrwxrwx</code> ทั้งหมด · 📋 แปะ 11 บรรทัดแรก</p><pre><code>total 1040
+drwxr-xr-x 27 hermes hermes   4096 Dec  8 06:26 .
+drwxr-xr-x  1 root   root     4096 Oct 29 02:35 ..
+-rw-------  1 hermes hermes  27388 Dec  8 06:23 .env
+drwxr-xr-x  3 hermes hermes   4096 Dec  8 06:23 .local
+-rw-r--r--  1 hermes hermes    668 Dec  8 06:23 SOUL.md
+drwxr-xr-x  2 hermes hermes   4096 Dec  8 06:23 audio_cache
+-rw-r--r--  1 hermes hermes      0 Dec  8 06:25 auth.lock
+drwxr-xr-x  3 hermes hermes   4096 Dec  8 06:23 backups
+drwxr-xr-x  4 hermes hermes   4096 Dec  8 06:23 cache
+-rw-r--r--  1 hermes hermes     67 Dec  8 06:25 channel_directory.json
+-rw-r-----  1 hermes hermes 133909 Dec  8 06:23 config.yaml</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>ls: can't open '/opt/data'</code> = พิมพ์ผิด ตัวพิมพ์เล็กใหญ่มีผลใน Linux</li><li>พิมพ์ <code>dir</code> แล้ว <code>not found</code> = ตอนนี้อยู่ใน Linux ใช้ <code>ls</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 23"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 23</b> (1 ขั้นย่อย): sh ใน container (root) → hermes-data ↔ /opt/data (bind)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b23"></div>
+    </section>
+    <h3 class="step" id="s24">24. [Container] ดูสิทธิ์ของไฟล์ลับ</h3>
+    <div class="cmd" data-shell="container" data-cwd="ใน container (หลัง docker compose exec hermes sh)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็กว่า <code>chmod 600</code> ของ stage2 มีผลจริงบน hermes-data ของ Windows ไหม (ถ้าไม่มีผล การป้องกัน <code>.env</code> อยู่ที่บัญชี Windows ของคุณ) <span class="badge">📋</span></p>
+      <pre class="run">stat -c &quot;%U:%G %a %n&quot; /opt/data/.env /opt/data/config.yaml /opt/data/state.db /opt/data/SOUL.md</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>stat</code> = ข้อมูลของไฟล์ · <code>-c "..."</code> = กำหนดรูปแบบเอง: <code>%U:%G</code> เจ้าของ:กลุ่ม, <code>%a</code> สิทธิ์เป็นตัวเลข (600 = เจ้าของอ่าน/เขียน คนอื่นไม่ได้, 640 = กลุ่มอ่านได้, 644 = ทุกคนอ่านได้), <code>%n</code> ชื่อไฟล์ · stage2 สั่ง <code>chmod 600 .env</code> ทุกบูต (<code>stage2-hook.sh:591</code>) และ <code>chmod 640 config.yaml</code> (<code>:334-339</code>) ซึ่งทำ<b>ก่อน</b> seed (<code>:426</code>) จึงมีผลตั้งแต่บูตครั้งที่สอง · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · <b>ยังไม่ได้ทดสอบบน Windows</b> ถ้าได้ <code>root:root 777</code> ทั้งหมด = 9p ไม่เก็บสิทธิ์ Linux (ไฟล์ยังอ่านได้ปกติ) · 📋 แปะผล</p><pre><code>hermes:hermes 600 .env
+hermes:hermes 640 config.yaml
+hermes:hermes 600 state.db
+hermes:hermes 644 SOUL.md</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>stat: can't stat</code> = พิมพ์ path ผิด</li><li>ได้ <code>777</code> = ไม่ใช่ error แต่จำไว้ว่า <code>.env</code> บน D: ป้องกันด้วยสิทธิ์ของ Windows เท่านั้น อย่าแชร์โฟลเดอร์นี้</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 24"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 24</b> (2 ขั้นย่อย): stage2-hook.sh (01-hermes-setup) → hermes-data ↔ /opt/data (bind) → sh ใน container (root)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b24"></div>
+    </section>
+    <h3 class="step" id="s25">25. [Container] ออกจาก shell</h3>
+    <div class="cmd" data-shell="container" data-cwd="ใน container" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับมาที่ CMD ของ Windows ก่อนกล่องถัดไป</p>
+      <pre class="run">exit</pre>
+      <div class="explain"><b>อธิบาย:</b> จบ process <code>sh</code> ที่ exec สร้าง · container และ gateway <b>ยังรันต่อ</b> · prompt กลับเป็น <code>D:\hermes-learn\hermes-docker&gt;</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt กลับเป็นของ CMD</p><pre><code>D:\hermes-learn\hermes-docker&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>พิมพ์ <code>exit</code> ใน CMD โดยไม่ได้อยู่ใน container = หน้าต่าง CMD ปิด เปิดใหม่แล้ว <code>cd /d</code> (กล่อง 1)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 25"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 25</b> (1 ขั้นย่อย): sh ใน container (root) → CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b25"></div>
+    </section>
+    <h3 class="step" id="s26">26. บูตครั้งที่สอง (restart)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูว่าบูตครั้งต่อไปต่างจากครั้งแรกยังไง: stage2 ต้อง<b>ไม่ทับ</b>ไฟล์ที่มีอยู่แล้ว</p>
+      <pre class="run">docker compose restart</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>restart</code> = หยุดแล้วเริ่ม container <b>ตัวเดิม</b> (ไม่สร้างใหม่ ไม่อ่าน compose.yaml ใหม่) · ตอนหยุด s6 ส่ง SIGTERM ให้ gateway ปิดอย่างเรียบร้อย · ตอนเริ่ม stage2 + reconcile รันอีกรอบ · ต่างจาก <code>up -d</code> ที่สร้าง container ใหม่ถ้า compose.yaml เปลี่ยน · เปลี่ยนอะไร: process ใน container เริ่มใหม่ · ไฟล์ใน hermes-data อยู่ครบ</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · รอ 1 นาทีก่อนกล่องถัดไป</p><pre><code> Container hermes-learn-hermes-1 Restarting
+ Container hermes-learn-hermes-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ค้างนานเกิน 30 วินาทีตอน Stopping = s6 รอ process ปิด (ปกติไม่เกิน 10 วินาที) ถ้าค้างนานแปะ <code>docker compose logs --tail 30 hermes</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 26"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 26</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → s6-overlay /init (PID 1) → stage2-hook.sh (01-hermes-setup)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b26"></div>
+    </section>
+    <h3 class="step" id="s27">27. เทียบ log บูตครั้งที่สอง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หาบรรทัดที่<b>หายไป</b>เมื่อเทียบกับกล่อง 7: ยืนยันว่าไฟล์ของคุณไม่ถูกทับ <span class="badge">📋</span></p>
+      <pre class="run">docker compose logs --since 2m hermes | findstr /l /i /c:&quot;[stage2]&quot; /c:&quot;reconcile:&quot; /c:&quot;Done:&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> เหมือนกล่อง 7 แต่ <code>--since 2m</code> = เฉพาะ log 2 นาทีล่าสุด (รอบ restart) · บรรทัดที่<b>ไม่มี</b>แล้ว: <code>Fixing ownership</code> (โฟลเดอร์เป็นของ hermes แล้ว), <code>Generated API_SERVER_KEY</code> (มี key แล้ว) · <code>Done: 0 new, 0 updated, 44 unchanged</code> = skills ไม่ถูกคัดลอกซ้ำ · <code>reconcile: prior_state=running</code> ครั้งนี้อ่านจาก <code>gateway_state.json</code> จริง · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · 📋 แปะผล</p><pre><code>hermes-1  | [stage2] dependency environment: base
+hermes-1  | [stage2] collected 0 unused dependency generations
+hermes-1  | [stage2] Warning: default plugins not settled; continuing
+hermes-1  | Done: 0 new, 0 updated, 44 unchanged. 44 total bundled.
+hermes-1  | [stage2] Using pinned Chromium binary: /opt/hermes/tools/chromium-1254/chrome-linux64/chrome
+hermes-1  | [stage2] Setup complete; starting user services
+hermes-1  | reconcile: profile=default prior_state=running action=started</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยังเห็น <code>Generated API_SERVER_KEY</code> = key หายจาก <code>.env</code> (เผลอแก้?) แปะกลับมา</li><li>ไม่มี output = เกิน 2 นาทีแล้ว เปลี่ยนเป็น <code>--since 10m</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 27"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 27</b> (3 ขั้นย่อย): stage2-hook.sh (01-hermes-setup) → hermes-data ↔ /opt/data (bind) → skills_sync.py → container_boot.py (02-reconcile-profiles)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b27"></div>
+    </section>
+    <h3 class="step" id="s28">28. container-boot.log มี 2 บรรทัด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่าไฟล์ใน hermes-data เก็บประวัติข้ามการบูต (state อยู่บนดิสก์ของคุณ ไม่ได้อยู่ใน container) <span class="badge">📋</span></p>
+      <pre class="run">type D:\hermes-learn\hermes-data\logs\container-boot.log</pre>
+      <div class="explain"><b>อธิบาย:</b> คำสั่งเดียวกับกล่อง 16 · บรรทัดที่ 2 มี <code>prior_exit=clean</code> = ครั้งก่อนปิดเรียบร้อย (SIGTERM จาก restart) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · 📋 แปะผล</p><pre><code>2026-12-08T06:23:15+0000 profile=default prior_state=running action=started prior_exit=unknown folded_into_root=False
+2026-12-08T06:24:57+0000 profile=default prior_state=running action=started prior_exit=clean folded_into_root=False</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>มีบรรทัดเดียว = restart ยังไม่จบ รอแล้วรันใหม่</li><li><code>prior_exit=</code> เป็นค่าอื่น เช่น <code>crash</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 28"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 28</b> (2 ขั้นย่อย): container_boot.py (02-reconcile-profiles) → hermes-data ↔ /opt/data (bind) → CMD (cmd.exe) → Windows (dir / type / findstr)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b28"></div>
+    </section>
+    <h3 class="step" id="s29">29. หยุด Hermes เมื่อจบบท</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไม่ปล่อย Hermes รันทิ้งไว้ (ยังไม่มี API key ใช้งานไม่ได้) แต่เก็บ container + ข้อมูลไว้ให้บท 22</p>
+      <pre class="run">docker compose stop</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>stop</code> = หยุด container แต่<b>ไม่ลบ</b> (ต่างจาก <code>down</code> ที่ลบ container + network) · หลัง <code>stop</code> นโยบาย <code>unless-stopped</code> จะ<b>ไม่</b>ปลุก Hermes ตอนเปิด Docker Desktop ครั้งหน้า · gateway ลบ <code>gateway.pid</code> และ <code>gateway.sock</code> ตอนปิด แต่ <code>gateway_state.json</code> ยังจำ <code>desired_state: running</code> ไว้ บูตครั้งหน้าจึงเริ่ม gateway ให้เอง · บท 22 เริ่มด้วย <code>docker compose start</code> · เปลี่ยนอะไร: container หยุด · ไฟล์ใน hermes-data อยู่ครบ</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud</p><pre><code> Container hermes-learn-hermes-1 Stopping
+ Container hermes-learn-hermes-1 Stopped</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ค้างที่ Stopping นาน = รอได้ถึง 10 วินาทีแล้ว Docker ส่ง SIGKILL เอง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 29"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 29</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → gateway (python, user hermes) → hermes-data ↔ /opt/data (bind)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b29"></div>
+    </section>
+    <h3 class="step" id="s30">30. ยืนยันว่าหยุดแล้วแต่ยังอยู่</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูสภาพสุดท้ายของบทนี้: container <code>Exited (0)</code> และไม่ถูกลบ <span class="badge">📋</span></p>
+      <pre class="run">docker compose ps -a</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-a</code> = รวม container ที่หยุดแล้ว (ไม่ใส่จะไม่เห็นอะไร) · <code>Exited (0)</code> = ปิดตามปกติ รหัส 0 · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (ย่อ IMAGE) · 📋 แปะผล</p><pre><code>NAME                    IMAGE                                          COMMAND                  SERVICE   CREATED         STATUS                     PORTS
+hermes-learn-hermes-1   nousresearch/hermes-agent:v0.23.6@sha256:0b…   &quot;/opt/hermes/docker/…&quot;   hermes    3 minutes ago   Exited (0) 5 seconds ago</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Exited (137)</code> = ถูก SIGKILL เพราะปิดช้า ไม่อันตราย แต่แปะกลับมา</li><li>ไม่มีแถว = ถูก <code>down</code> ไปแล้ว ไม่เป็นไร ข้อมูลยังอยู่ บท 22 ใช้ <code>up -d</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 30"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 30</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b30"></div>
+    </section>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-20 · <b>ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #49 ตามผลจริง</p>
+    <h3 class="step" id="s31">31. ดึง branch ของ PR มาดูบนเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้หน้าเว็บและ notes ของบท 21 ที่ยังอยู่ใน PR #49</p>
+      <pre class="run">gh pr checkout 49</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch <code>claude/project-thread-od4c6x</code> แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 21 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Switched to a new branch &#x27;claude/project-thread-od4c6x&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 31"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 31</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b31"></div>
+    </section>
+    <h3 class="step" id="s32">32. เปิดเว็บบทเรียนดูบท 21</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าเว็บและ diagram รายขั้นก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ไม่ใช่ <code>hermes-learn</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/21-first-boot.html</code> · เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>port ชน: <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li>undo: <code>docker compose down</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 32"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 32</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b32"></div>
+    </section>
+    <h3 class="step" id="s33">33. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลัง Claude อัปเดต PR ตามผลที่คุณแปะ</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น · เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>There is no tracking information</code> = รัน <code>gh pr checkout 49</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 33"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 33</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b33"></div>
+    </section>
+    <h3 class="step" id="s34">34. เช็ก build ของ PR</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้าม merge ถ้า check ไม่ผ่าน</p>
+      <pre class="run">gh pr checks 49</pre>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติ (<code>pages / build</code> รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fail</code> = ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><code>pending</code> = รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 34"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 34</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b34"></div>
+    </section>
+    <h3 class="step" id="s35">35. merge บท 21</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมบท 21 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 49 --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) · เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 21 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#49 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude</li><li>undo: ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 35"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 35</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b35"></div>
+    </section>
+    <h3 class="step" id="s36">36. กลับ main</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก branch ของ PR</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 21 หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ...</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 36"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 36</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b36"></div>
+    </section>
+    <h3 class="step" id="s37">37. ดึง main ล่าสุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้บท 21 บน main ในเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #49 · เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 37"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 37</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b37"></div>
+    </section>
+    <h3 class="step" id="s38">38. ให้ submodule ตรงหมุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hermes-agent ตรงกับ commit ที่ปักหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: ...</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 38"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 38</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b38"></div>
+    </section>
+    <h3 class="step" id="s39">39. เช็กว่า merge ลงเครื่องแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสถานะก่อนติด tag</p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #49 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น #49 = ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 39"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 39</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b39"></div>
+    </section>
+    <h3 class="step" id="s40">40. ติด tag lesson-21</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำ snapshot ของบทนี้บน GitHub</p>
+      <pre class="run">gh release create lesson-21 --target main --title &quot;Lesson 21&quot; --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-21</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง · เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-21</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>tag already exists</code> = ติดไปแล้ว ข้ามได้</li><li>undo: <code>gh release delete lesson-21 --cleanup-tag</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 40"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 40</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b40"></div>
+    </section>
+    <h3 class="step" id="s41">41. build เว็บและ /v/21/</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ snapshot <code>/v/21/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag จึงยังไม่มี <code>/v/21/</code> ต้องสั่งอีกรอบ · เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #48</p><pre><code>✓ Created workflow_dispatch event for pages.yml at main</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>HTTP 403</code> = token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 41"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 41</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b41"></div>
+    </section>
+    <h3 class="step" id="s42">42. ปิดเว็บบทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด container ของเว็บเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network · เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 42"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 42</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
+      <div class="flow step-flow" data-src="flows/21-first-boot.json" data-key="b42"></div>
+    </section>
+
+    <h2 id="checklist">8. Checklist</h2>
+    <ul class="checklist" data-key="lesson-21">
+      <li data-id="c1">เช็กว่าไม่มี Hermes ตัวอื่นรัน 📋 · hermes-data ว่าง 📋 · <code>source:</code> ถูก 📋</li>
+      <li data-id="c2"><code>up -d</code> · <code>ps</code> เป็น Up 📋 · log ของ stage2 📋 · <code>logs -f</code> แล้ว Ctrl+C</li>
+      <li data-id="c3">hermes-data หลังบูต 📋 · เปิดใน VS Code · SOUL.md · config.yaml = ตัวอย่าง (SAME) · หัวข้อหลัก</li>
+      <li data-id="c4">มี API_SERVER_KEY (ไม่พิมพ์ค่า) 📋 · gateway_state.json 📋 · container-boot.log 📋 · gateway.log 📋</li>
+      <li data-id="c5">ไฟล์ .db ไม่มี -wal 📋 · gateway.sock 📋 · ต้นไม้ process 📋 · <code>hermes status</code> 📋</li>
+      <li data-id="c6">เข้า container: <code>ls -la</code> 📋 · <code>stat</code> 📋 · <code>exit</code></li>
+      <li data-id="c7"><code>restart</code> · log บูต 2 📋 · container-boot.log 2 บรรทัด 📋 · <code>stop</code> · <code>ps -a</code> 📋</li>
+      <li data-id="c8">ตอบ quiz ครบ</li>
+      <li data-id="c9">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #49, ติด tag <code>lesson-21</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">9. Quiz</h2>
+    <div class="quiz" data-answer="2">
+      <p class="q">1. ทำไมบท 20 ไม่มีไฟล์อะไรใน <code>hermes-data</code> แต่บทนี้มีราว 50 รายการ</p>
+      <ol><li>บท 20 ใช้ image คนละตัว</li><li>บทนี้ใส่ API key แล้ว</li><li>บท 20 ทับ entrypoint ทุกครั้ง จึงไม่ผ่าน s6/stage2 · บทนี้บูตเต็ม stage2 จึง seed ไฟล์และ gateway เขียน state</li><li>Docker Desktop คัดลอกไฟล์จาก C: มาให้</li></ol>
+      <p class="why">กล่อง 3 เทียบ 9 · <code>stage2-hook.sh:425-427</code></p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">2. รีสตาร์ต container แล้ว <code>config.yaml</code> ที่คุณแก้ไว้จะเป็นยังไง</p>
+      <ol><li>ถูกทับด้วยตัวอย่างใหม่ทุกครั้ง</li><li>อยู่เหมือนเดิม เพราะ <code>seed_one</code> คัดลอกเฉพาะตอนยังไม่มีไฟล์</li><li>หายไป</li><li>ถูกย้ายไป backups</li></ol>
+      <p class="why"><code>stage2-hook.sh</code> <code>seed_one()</code> เช็ก <code>[ ! -f ]</code> · กล่อง 26-27</p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">3. วิธีที่ปลอดภัยในการยืนยันว่ามี <code>API_SERVER_KEY</code> คือ</p>
+      <ol><li><code>type hermes-data\.env</code> แล้วแปะในแชต</li><li>ส่ง screenshot ของ .env</li><li>เปิด .env แล้ว copy ค่ามาเทียบ</li><li><code>findstr ... &gt; nul &amp;&amp; echo has ...</code> ให้ผลเป็นแค่ใช่/ไม่ใช่</li></ol>
+      <p class="why">กล่อง 14</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">4. ใครตัดสินว่าจะเริ่ม gateway ตอนบูต และอ่านจากไหน</p>
+      <ol><li>Docker Engine อ่าน compose.yaml</li><li><code>container_boot.py</code> (cont-init 02) อ่าน <code>desired_state</code> ใน <code>gateway_state.json</code> (ครั้งแรกไม่มีไฟล์จึงดู CMD <code>gateway run</code>)</li><li>คุณต้องพิมพ์ <code>hermes gateway start</code> เองทุกครั้ง</li><li>dashboard</li></ol>
+      <p class="why"><code>container_boot.py:175</code> · กล่อง 15-16</p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">5. บน Windows ทำไมไม่ควรเห็น <code>state.db-wal</code></p>
+      <ol><li>Windows ลบไฟล์ -wal ทิ้งเอง</li><li>Hermes ไม่ใช้ SQLite</li><li>Hermes อ่าน mountinfo เห็น <code>9p</code> แล้วไม่เปิด WAL เพราะ WAL พังเงียบบนระบบไฟล์ข้าม VM</li><li>เพราะยังไม่มี API key</li></ol>
+      <p class="why"><code>sqlite_support.py:212</code>, <code>:423-431</code> · กล่อง 18</p>
+    </div>
+  </main>
+</body>
+</html>
