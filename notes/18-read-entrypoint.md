@@ -46,7 +46,7 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 | s6-overlay `/init` | `/init`, `/command/`, `/package/` (`:136-163`) | ทาง PID 1 · dispatch `exec` | root | stage 1-3: เตรียม `/run`, cont-init, s6-rc, main program, ปิดเครื่อง |
 | `docker/stage2-hook.sh` | ผ่าน `/etc/cont-init.d/01-hermes-setup` (`:478-481`) | ทุกบูต · cont-init | root (ลดสิทธิ์บางคำสั่งด้วย `as_hermes`) | กัน `--user`, remap UID, docker socket, chown, seed ไฟล์, API_SERVER_KEY, migrate, skills |
 | `docker/cont-init.d/015-supervise-perms` | `/etc/cont-init.d/` (`:482`) | ทุกบูต · cont-init | root | ให้กลุ่ม hermes อ่าน/สั่ง service ได้ |
-| `docker/cont-init.d/02-reconcile-profiles` | `/etc/cont-init.d/` (`:483`) | ทุกบูต · cont-init | hermes | สร้างช่อง gateway ต่อ profile จาก `/opt/data/profiles` ลง `/run/hermes-service` |
+| `docker/cont-init.d/02-reconcile-profiles` | `/etc/cont-init.d/` (`:483`) | ทุกบูต · cont-init | root → hermes (`s6-setuidgid` ที่ `:37`) | สร้างช่อง gateway ต่อ profile จาก `/opt/data/profiles` ลง `/run/hermes-service` |
 | `docker/s6-rc.d/*` | `/etc/s6-overlay/s6-rc.d/` (`:468`) | หลัง cont-init · s6-rc | ตาม run script | 3 service แบบ longrun: `main-hermes`, `dashboard`, `profile-gateways` |
 | `docker/main-wrapper.sh` | `/opt/hermes/docker/` | main program ของ `/init` หรือ fallback | root → hermes | แยกทาง argument แล้ว `s6-setuidgid hermes` |
 | `docker/entrypoint.sh`, `docker/tini-shim.sh` | `/opt/hermes/docker/`, `/usr/bin/tini` (`:175`) | เฉพาะระบบเก่าที่ทับ entrypoint | root | ทางผ่านเพื่อเข้ากันได้ย้อนหลัง (deprecated) |
@@ -104,7 +104,7 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 
 ## 5. ไฟล์ที่ต้องอ่าน (upstream a6d60eda)
 
-- `Dockerfile:591-592` ENTRYPOINT/CMD · `:65-70` เลิก tini · `:136-163` ติดตั้ง s6-overlay 3.2.3.0 · `:175` tini shim · `:426-429` เริ่มเป็น root · `:468` s6-rc.d · `:478-483` cont-init.d · `:528`
+- `Dockerfile:591-592` ENTRYPOINT/CMD · `:65-70` เลิก tini · `:136-163` ติดตั้ง s6-overlay 3.2.3.0 · `:175` tini shim · `:415` `USER root` + `:426-429` เหตุผลที่เริ่มเป็น root · `:468` s6-rc.d · `:478-483` cont-init.d · `:528`
 - `docker/entrypoint-dispatch.sh:17`, `:22-25`, `:26`, `:29-33`
 - `docker/main-wrapper.sh:23-28`, `:31` (`drop()`), `:40-59`, `:65`, `:79-81`, `:86-94`, `:97`
 - `docker/stage2-hook.sh:24` (`as_hermes()`), `:49-74`, `:104-116`, `:147-172`, `:228-255`, `:350-364`, `:412-427` (`seed_one()`), `:454-510`, `:630-643`, `:775-778`, `:799`
@@ -116,7 +116,7 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 
 ## 6. ขั้นตอนบนเครื่องผู้เรียน
 
-ทุกขั้นยังไม่ได้ทดสอบบน Windows · CMD ธรรมดา (Win+R → `cmd`) · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 3-30 อยู่ที่ `D:\hermes-learn\hermes-docker\lab18` · ขั้นที่ 12-18 เป็น [Container] · ขั้นที่ 31-34 อยู่ที่ `D:\hermes-learn\hermes-anatomy`
+ทุกขั้นยังไม่ได้ทดสอบบน Windows · CMD ธรรมดา (Win+R → `cmd`) · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 3-30 อยู่ที่ `D:\hermes-learn\hermes-docker\lab18` · ขั้นที่ 12-18 เป็น [Container] · ขั้นที่ 31 ย้ายไป `D:\hermes-learn\hermes-anatomy` แล้วขั้นที่ 32-46 อยู่ที่นั่น
 
 #### ขั้นที่ 1: สร้างโฟลเดอร์ทดลอง
 
@@ -359,7 +359,7 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    ```cmd
    docker compose logs boot
    ```
-4. **อธิบาย:** `logs boot` = stdout/stderr ที่ process ใน container พิมพ์ (บท 11) · รอ ~30 วินาทีหลังกล่อง 8 ก่อนรัน · อ่านตามลำดับ: (1) `preinit` = s6 เช็กสิทธิ์ (2) `s6-rc ... legacy-cont-init` = เริ่มรันไฟล์ใน `/etc/cont-init.d/` ตามลำดับชื่อ `01-` `015-` `02-` (3) บรรทัด `[stage2]` มาจาก `stage2-hook.sh` (4) `reconcile:` มาจาก `hermes_cli.container_boot` (5) `profile-gateways`, `main-hermes`, `dashboard` = service ใน `/etc/s6-overlay/s6-rc.d/` (6) `legacy-services successfully started` = พร้อม แล้วจึงรัน main program · `dashboard successfully started` ไม่ได้แปลว่า dashboard ทำงาน (กล่อง 15) · เปลี่ยนอะไร: ไม่เปลี่ยน
+4. **อธิบาย:** `logs boot` = stdout/stderr ที่ process ใน container พิมพ์ (บท 11) · รอ ~30 วินาทีหลังกล่อง 8 ก่อนรัน · อ่านตามลำดับ: (1) `preinit` = s6 เช็กสิทธิ์ (2) `s6-rc ... legacy-cont-init` = เริ่มรันไฟล์ใน `/etc/cont-init.d/` ตามลำดับชื่อ `01-` `015-` `02-` (3) บรรทัด `[stage2]` มาจาก `stage2-hook.sh` (4) `reconcile:` มาจาก `hermes_cli.container_boot` (5) `profile-gateways`, `main-hermes`, `dashboard` = service ใน `/etc/s6-overlay/s6-rc.d/` (6) `legacy-services successfully started` = พร้อม แล้วจึงรัน main program · `dashboard successfully started` ไม่ได้แปลว่า dashboard ทำงาน (กล่อง 16) · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (ทุกบรรทัดขึ้นต้นด้วย `boot-1  | ` ตัดออกให้อ่านง่าย) · บูตรอบนี้ไม่มี `Generated API_SERVER_KEY` และ skill เป็น `0 new` เพราะ volume มีไฟล์แล้ว
    ```text
    /package/admin/s6-overlay/libexec/preinit: info: container permissions: uid=0 (root), euid=0, gid=0 (root), egid=0
@@ -812,7 +812,7 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** ยังเห็น `s6-rc:` = log ปนของ container เก่า? ไม่ควร (Recreate = container ใหม่) แปะกลับมา
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** entrypoint-dispatch.sh → log ของ container → cont-init.d → stage2-hook.sh → main-wrapper.sh
+7. **ข้อมูลวิ่ง (diagram ในเว็บ):** entrypoint-dispatch.sh → log ของ container → stage2-hook.sh (เรียกตรงจาก dispatch:32) → main-wrapper.sh
 
 #### ขั้นที่ 29: ดูต้นไม้ process แบบไม่มี s6 📋
 

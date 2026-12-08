@@ -2,6 +2,20 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-18: อ่าน entrypoint, s6-overlay และ compose ของ hermes-agent (2026-12-08)
+
+issue #43 · PR #44
+
+- หน้า `site/lessons/18-read-entrypoint.html` และ `notes/18-read-entrypoint.md` 34 กล่อง lab + 12 กล่อง GitHub: `mkdir` / `cd /d` `hermes-docker\lab18`, `code compose.yaml` (v1/v2/v3 ผู้เรียนวางเอง), `compose config`, `run --rm boot id` / `--version` / `--user 1000` (ตั้งใจให้ error), `up -d`, `logs`, `exec ps -eo`, `exec sh` + [Container] `ls /etc/cont-init.d`, `cat 01-hermes-setup`, `ls .../user/contents.d`, `s6-svstat` main-hermes / dashboard, `ls -la /opt/data`, `exit`, dashboard ใต้ s6 + `pkill` แล้ว s6 เริ่มใหม่, `init: true` fallback, `down -v`, `findstr /c:"/init"`, `code --diff` compose 2 ไฟล์, `code stage2-hook.sh`
+- **กติกาใหม่ (ตั้งแต่บท 18):** ผู้เรียนสร้างไฟล์เองใน VS Code (ไม่มีไฟล์สำเร็จรูปใน repo) กล่องไฟล์มีโค้ดเต็ม + ปุ่ม copy ทั้งไฟล์ + ตารางอธิบายทีละบรรทัด, การแก้ไฟล์มีโค้ดเต็ม + diff + คำอธิบายความต่าง + กล่องตรวจ (`docker compose config`) · diagram การไหลของข้อมูลรายขั้นวางใต้**ทุก**กล่องคำสั่ง (46 อัน, payload จริง) ใน `site/flows/18-read-entrypoint.json` (`flows.bNN`)
+- เว็บ: `site.js` รองรับ `data-key` (flow ย่อยในไฟล์เดียว, cache JSON), กล่องไฟล์ `.file`, `pre.diff` · `check.mjs` บังคับ: หน้าที่มี `<main data-step-flows>` ทุกกล่องคำสั่งต้องตามด้วย diagram, flow รายขั้นต้องมี payload, กล่องไฟล์ต้องมี path
+- ทดสอบจริงใน cloud กับ `nousresearch/hermes-agent:v0.23.6`: log การบูต (preinit → cont-init 01/015/02 → s6-rc → main program), ต้นไม้ process (PID 1 `s6-svscan`, CMD เป็น hermes), `hermes --version` = `v0.23.6 · upstream a6d60eda`, `--user 1000` ถูกปฏิเสธสองด่าน exit 1, dashboard pid 146 → 253 หลัง `pkill`, `init: true` → PID 1 `docker-init` ไม่มี s6, dashboard ของ `docker-compose.windows.yml` (`--host 0.0.0.0 --insecure`) exit 78
+- จุดที่ docs/คอมเมนต์ขัดกับโค้ด: `docker-compose.yml:18-20` (ENTRYPOINT ตกรุ่น เทียบ `Dockerfile:591`), `docker-compose.windows.yml:38` (`--insecure` ไม่มีผลแล้ว `web_server.py:1039-1047`), docs `docker.md:78` ยังไม่ยืนยัน
+- อ้างอิง upstream: `Dockerfile:65-70`, `:136-163`, `:175`, `:415`, `:426-429`, `:468`, `:478-483`, `:591-592`, `docker/entrypoint-dispatch.sh:17`, `:22-26`, `:29-33`, `docker/main-wrapper.sh:23-28`, `:31`, `:40-59`, `:79-97`, `docker/stage2-hook.sh:24`, `:49-74`, `:104-172`, `:228-255`, `:350-364`, `:412-510`, `:630-643`, `:775-778`, `docker/s6-rc.d/*`, `docker/cont-init.d/*`, compose 2 ไฟล์, docs `docker.md:445`, `:519`, `:532`, `:752-762`, `:786`, `:807`
+- ตาราง data shape, quiz 5 ข้อ · `lessons.json`: บท 18 เป็น done
+- แผนหลักสูตร: เพิ่ม Phase 7 "พื้นฐานสำหรับออกแบบระบบ" บท 70-74 (Gateway anatomy, จุดต่อขยาย, Hermes คุยกับภายนอก, Memory/state, Security/multi-user) ใน `lessons.json` และ Timeline
+- ทุกกล่องของบท 18 ยังไม่ได้ทดสอบบน Windows · PR นี้รวมการเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 17 ออกด้วย
+
 ## lesson-17: อ่าน Dockerfile ของ hermes-agent ทีละ stage (2026-12-04)
 
 issue #41 · PR #42

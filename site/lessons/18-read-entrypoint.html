@@ -64,7 +64,7 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 <tr><td>s6-overlay <code>/init</code></td><td><code>/init</code>, <code>/command/</code>, <code>/package/</code> (<code>:136-163</code>)</td><td>ทาง PID 1 · dispatch <code>exec</code></td><td>root</td><td>stage 1-3: เตรียม <code>/run</code>, cont-init, s6-rc, main program, ปิดเครื่อง</td></tr>
 <tr><td><code>docker/stage2-hook.sh</code></td><td>ผ่าน <code>/etc/cont-init.d/01-hermes-setup</code> (<code>:478-481</code>)</td><td>ทุกบูต · cont-init</td><td>root (ลดสิทธิ์บางคำสั่งด้วย <code>as_hermes</code>)</td><td>กัน <code>--user</code>, remap UID, docker socket, chown, seed ไฟล์, API_SERVER_KEY, migrate, skills</td></tr>
 <tr><td><code>docker/cont-init.d/015-supervise-perms</code></td><td><code>/etc/cont-init.d/</code> (<code>:482</code>)</td><td>ทุกบูต · cont-init</td><td>root</td><td>ให้กลุ่ม hermes อ่าน/สั่ง service ได้</td></tr>
-<tr><td><code>docker/cont-init.d/02-reconcile-profiles</code></td><td><code>/etc/cont-init.d/</code> (<code>:483</code>)</td><td>ทุกบูต · cont-init</td><td>hermes</td><td>สร้างช่อง gateway ต่อ profile จาก <code>/opt/data/profiles</code> ลง <code>/run/hermes-service</code></td></tr>
+<tr><td><code>docker/cont-init.d/02-reconcile-profiles</code></td><td><code>/etc/cont-init.d/</code> (<code>:483</code>)</td><td>ทุกบูต · cont-init</td><td>root → hermes (<code>s6-setuidgid</code> ที่ <code>:37</code>)</td><td>สร้างช่อง gateway ต่อ profile จาก <code>/opt/data/profiles</code> ลง <code>/run/hermes-service</code></td></tr>
 <tr><td><code>docker/s6-rc.d/*</code></td><td><code>/etc/s6-overlay/s6-rc.d/</code> (<code>:468</code>)</td><td>หลัง cont-init · s6-rc</td><td>ตาม run script</td><td>3 service แบบ longrun: <code>main-hermes</code>, <code>dashboard</code>, <code>profile-gateways</code></td></tr>
 <tr><td><code>docker/main-wrapper.sh</code></td><td><code>/opt/hermes/docker/</code></td><td>main program ของ <code>/init</code> หรือ fallback</td><td>root → hermes</td><td>แยกทาง argument แล้ว <code>s6-setuidgid hermes</code></td></tr>
 <tr><td><code>docker/entrypoint.sh</code>, <code>docker/tini-shim.sh</code></td><td><code>/opt/hermes/docker/</code>, <code>/usr/bin/tini</code> (<code>:175</code>)</td><td>เฉพาะระบบเก่าที่ทับ entrypoint</td><td>root</td><td>ทางผ่านเพื่อเข้ากันได้ย้อนหลัง (deprecated)</td></tr></table></div>
@@ -130,7 +130,7 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
     </ul>
 
     <h2 id="handson">6. Hands-on</h2>
-    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) ทำทีละกล่องตามลำดับ · กล่อง 3-30 อยู่ที่ <code>D:\hermes-learn\hermes-docker\lab18</code> · กล่อง 12-18 เป็น [Container] (เข้าด้วยกล่อง 11 ออกด้วยกล่อง 18) · กล่อง 31-34 อยู่ที่ repo
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) ทำทีละกล่องตามลำดับ · กล่อง 3-30 อยู่ที่ <code>D:\hermes-learn\hermes-docker\lab18</code> · กล่อง 12-18 เป็น [Container] (เข้าด้วยกล่อง 11 ออกด้วยกล่อง 18) · กล่อง 31 ย้ายไป repo แล้วกล่อง 32-46 อยู่ที่นั่น
       · <b>กล่อง 3, 19, 26 ให้คุณสร้าง/แก้ไฟล์เอง</b> ใน VS Code: มีโค้ดตัวเต็ม (ปุ่ม copy ทั้งไฟล์), ส่วนที่เพิ่ม และคำอธิบายความต่าง ตามด้วยกล่องตรวจ</p>
     <h3 class="step" id="s1">1. สร้างโฟลเดอร์ทดลอง</h3>
     <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
@@ -331,7 +331,7 @@ s6-rc: warning: service s6rc-oneshot-runner is marked as essential, not stopping
     <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker\lab18" data-untested>
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นลำดับการบูตของ s6-overlay ครบ: preinit → cont-init ทีละไฟล์ → service → main program <span class="badge">📋</span></p>
       <pre class="run">docker compose logs boot</pre>
-      <div class="explain"><b>อธิบาย:</b> <code>logs boot</code> = stdout/stderr ที่ process ใน container พิมพ์ (บท 11) · รอ ~30 วินาทีหลังกล่อง 8 ก่อนรัน · อ่านตามลำดับ: (1) <code>preinit</code> = s6 เช็กสิทธิ์ (2) <code>s6-rc ... legacy-cont-init</code> = เริ่มรันไฟล์ใน <code>/etc/cont-init.d/</code> ตามลำดับชื่อ <code>01-</code> <code>015-</code> <code>02-</code> (3) บรรทัด <code>[stage2]</code> มาจาก <code>stage2-hook.sh</code> (4) <code>reconcile:</code> มาจาก <code>hermes_cli.container_boot</code> (5) <code>profile-gateways</code>, <code>main-hermes</code>, <code>dashboard</code> = service ใน <code>/etc/s6-overlay/s6-rc.d/</code> (6) <code>legacy-services successfully started</code> = พร้อม แล้วจึงรัน main program · <code>dashboard successfully started</code> ไม่ได้แปลว่า dashboard ทำงาน (กล่อง 15) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <div class="explain"><b>อธิบาย:</b> <code>logs boot</code> = stdout/stderr ที่ process ใน container พิมพ์ (บท 11) · รอ ~30 วินาทีหลังกล่อง 8 ก่อนรัน · อ่านตามลำดับ: (1) <code>preinit</code> = s6 เช็กสิทธิ์ (2) <code>s6-rc ... legacy-cont-init</code> = เริ่มรันไฟล์ใน <code>/etc/cont-init.d/</code> ตามลำดับชื่อ <code>01-</code> <code>015-</code> <code>02-</code> (3) บรรทัด <code>[stage2]</code> มาจาก <code>stage2-hook.sh</code> (4) <code>reconcile:</code> มาจาก <code>hermes_cli.container_boot</code> (5) <code>profile-gateways</code>, <code>main-hermes</code>, <code>dashboard</code> = service ใน <code>/etc/s6-overlay/s6-rc.d/</code> (6) <code>legacy-services successfully started</code> = พร้อม แล้วจึงรัน main program · <code>dashboard successfully started</code> ไม่ได้แปลว่า dashboard ทำงาน (กล่อง 16) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
       <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (ทุกบรรทัดขึ้นต้นด้วย <code>boot-1  | </code> ตัดออกให้อ่านง่าย) · บูตรอบนี้ไม่มี <code>Generated API_SERVER_KEY</code> และ skill เป็น <code>0 new</code> เพราะ volume มีไฟล์แล้ว</p><pre><code>/package/admin/s6-overlay/libexec/preinit: info: container permissions: uid=0 (root), euid=0, gid=0 (root), egid=0
 s6-rc: info: service s6rc-oneshot-runner: starting
 s6-rc: info: service fix-attrs: starting
@@ -681,7 +681,7 @@ volumes:
 [stage2] Setup complete; starting user services</code></pre><p>📋 แปะผลนี้</p></details>
       <details class="error"><summary>ถ้า error</summary><ul><li>ยังเห็น <code>s6-rc:</code> = log ปนของ container เก่า? ไม่ควร (Recreate = container ใหม่) แปะกลับมา</li></ul></details>
     </div>
-    <details class="step-flow-wrap"><summary><b>ข้อมูลวิ่งยังไงในขั้น 28</b> (3 ขั้นย่อย): entrypoint-dispatch.sh → log ของ container → cont-init.d → stage2-hook.sh → main-wrapper.sh</summary>
+    <details class="step-flow-wrap"><summary><b>ข้อมูลวิ่งยังไงในขั้น 28</b> (3 ขั้นย่อย): entrypoint-dispatch.sh → log ของ container → stage2-hook.sh (เรียกตรงจาก dispatch:32) → main-wrapper.sh</summary>
       <div class="flow step-flow" data-src="flows/18-read-entrypoint.json" data-key="b28"></div>
     </details>
     <h3 class="step" id="s29">29. ดูต้นไม้ process แบบไม่มี s6</h3>
