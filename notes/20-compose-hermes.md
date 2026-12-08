@@ -1071,3 +1071,20 @@ D:\hermes-learn\hermes-data\  ◄═══════ 9p (drvfs) ════�
 - ขั้นที่ 1-12, 14, 15 ผู้เรียนรายงานว่าผ่าน (ไม่ได้แปะ output) · Docker Desktop ไม่ได้ถามสิทธิ์แชร์ไดรฟ์ D:
 - เปลี่ยนจากแผนในบท 18: ไม่ใส่ `ports:` ในบทนี้ ย้ายไปบท 25 (dashboard + auth)
 - คำถามค้างจากบท 18 (docs `docker.md:78` main program ของ `gateway run` เป็น heartbeat): **ยืนยันด้วยโค้ดแล้ว** `hermes_cli/gateway.py:4814` ส่ง gateway ไปให้ s6 แล้ว `:4858` `os.execvp("sleep", ["sleep", "infinity"])` · ทดสอบใน cloud: v3 บูตได้ log ขึ้น `→ gateway is now running under s6 supervision` จะให้ดูจริงในบท 21
+
+<!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+## 11. คำศัพท์ที่ควรรู้
+
+คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · หน้ารวมคำศัพท์ทุกบท: `site/glossary.html`
+
+| คำ | ความหมายแบบง่าย | นึกภาพ |
+|---|---|---|
+| `HERMES_HOME` (`/opt/data`) | โฟลเดอร์ที่ Hermes เก็บทุกอย่างของตัวเอง (config, sessions, memory, skills, logs) ใน container คือ `/opt/data` ซึ่งเรา bind mount ไปที่ `D:\hermes-learn\hermes-data` | เหมือนกระเป๋าเป้ประจำตัวของ Hermes ย้ายไปไหนก็สะพายใบเดิม และเราเปิดดูของในกระเป๋าได้ |
+| `.env` สองไฟล์ | `hermes-docker\.env` = ค่าที่ไม่ลับสำหรับ compose (image, path) ส่วน `hermes-data\.env` = ค่าที่ Hermes อ่านเอง รวม API key (บท 22) ห้ามสลับกัน | เหมือนใบสั่งงานช่าง กับสมุดรหัสส่วนตัวของเจ้าของบ้าน หน้าตาคล้ายกันแต่คนละเรื่อง |
+| `install-stamp.json` | ไฟล์ใน image (`/opt/hermes/install-stamp.json`) ที่บอกว่า image นี้ build จาก commit ไหน ใช้ยืนยันว่าตรงกับ commit ที่ปักหมุด | เหมือนสติกเกอร์วันผลิตและเลขล็อตใต้กล่องสินค้า |
+| ทับ entrypoint (container ชั่วคราว) | ใช้ `--entrypoint` หรือ `entrypoint:` สั่งให้ container รันคำสั่งเราแทนการบูต Hermes เช่น `cat`, `ls` เพื่อส่องของโดยไม่ผ่าน s6 และ stage2 จึงไม่มีอะไรถูกเขียนลง `hermes-data` | เหมือนเข้าไปดูในร้านตอนร้านยังไม่เปิด ดูของได้ แต่ไม่มีพนักงานเริ่มงาน |
+| `name:` และชื่อ container ชน | ชื่อ container ห้ามซ้ำในเครื่อง upstream ตั้ง `container_name: hermes` ซึ่งชนกับของเดิม เราจึงใช้ `name: hermes-learn` ให้ compose ตั้งชื่อเองแทน | เหมือนจองห้องประชุมชื่อเดียวกับที่มีคนจองไว้แล้ว ระบบไม่ยอม ต้องใช้ชื่อห้องใหม่ |
+| upstream | โปรเจกต์ต้นทางที่เราอ้างอิง ในที่นี้คือ `NousResearch/hermes-agent` (อยู่ที่ `upstream/hermes-agent`) เราอ่านแต่ไม่แก้ไฟล์ในนั้น | เหมือนต้นน้ำของแม่น้ำ เราตักน้ำปลายทางไปใช้ แต่ไม่ได้ไปเปลี่ยนต้นน้ำ |
+
+**คำที่เคยอธิบายแล้วและใช้ในบทนี้:** [bind mount](13-volume-bind.md) (บท 13) · [digest (@sha256:...)](09-run-site.md) (บท 09) · [9p (drvfs)](07-docker-desktop.md) (บท 07) · [interpolation (${VAR})](12-compose-env.md) (บท 12) · [${VAR:?ข้อความ}](12-compose-env.md) (บท 12)
+<!-- glossary:end -->

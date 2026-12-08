@@ -59,11 +59,24 @@ flowchart LR
 ## ขั้นตอน GitHub ท้ายบท
 <!-- gh pr list / gh pr view / gh pr checkout / gh pr merge / git switch main / git pull / git submodule update --init / git tag / git status -->
 
+## คำศัพท์ที่ควรรู้
+<!--
+คำที่ใหม่หรือสำคัญในบทนี้ (อย่างน้อย 3 คำ) แต่ละคำมี: ความหมายแบบภาษาง่าย + ภาพเปรียบเทียบในชีวิตประจำวัน
+คำที่บทก่อนอธิบายแล้วไม่ต้องเขียนซ้ำ ให้อ้างกลับบทเดิม
+ใส่ใน site/data/glossary.json แล้วรัน docker compose run --rm glossary
+-->
+| คำ | ความหมายแบบง่าย | นึกภาพ |
+|---|---|---|
+|  |  |  |
+
+คำที่เคยอธิบายแล้ว:
+
 ## คำถามค้าง
 
 ## Definition of Done
 - [ ] notes/NN-slug.md เขียนครบตามรูปแบบ 6 ส่วน
 - [ ] หน้าเว็บ site/lessons/NN-slug.html มีแผนที่ anatomy, data-flow animation, ตาราง data shape, code walkthrough, hands-on, checklist, quiz
+- [ ] หัวข้อ "คำศัพท์ที่ควรรู้" ท้ายบท (glossary.json + `docker compose run --rm glossary`) ทั้งหน้าเว็บและ notes
 - [ ] ทุกข้อความที่อ้างโค้ดมี path:line ที่ commit ที่ปักหมุด
 - [ ] subagent ตรวจ (ก) อ้างอิงโค้ด (ข) คำสั่ง/shell (ค) ไม่มี secret
 - [ ] `docker compose run --rm build` ผ่าน

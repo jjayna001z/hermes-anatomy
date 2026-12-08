@@ -6,6 +6,9 @@
 //   แบบ static (section.step-flow-wrap ไม่มี <details>) · บท 18: ทุก node มี role และทุกขั้นย่อยมี simple + analogy
 //   · บท 19 ขึ้นไป: role / simple / analogy ไม่บังคับ (ใส่เฉพาะส่วนที่เข้าใจยากหรือของใหม่) แต่ทุกขั้นย่อยต้องมี label
 //     และคำอธิบายอย่างน้อยหนึ่งแบบ (simple หรือ explain) และถ้าใส่ analogy ต้องมี simple คู่กัน
+// - คำศัพท์ที่ควรรู้ (site/data/glossary.json): ทุกคำมี term / simple / analogy, id และชื่อคำไม่ซ้ำข้ามบท,
+//   seeAlso ชี้คำของบทก่อนหน้า · บท 22 ขึ้นไปต้องมีหัวข้อนี้ (อย่างน้อย 3 คำ) ทั้งในหน้าเว็บและ notes
+//   · หน้าเว็บ, notes และ site/glossary.html ต้องตรงกับ glossary.json (สร้างด้วย docker compose run --rm glossary)
 // - กล่องไฟล์ (.file) มี path และเนื้อไฟล์
 // - ลิงก์ภายในเว็บไม่เสีย
 // - ไม่มี secret หลุดในไฟล์ของ repo
@@ -13,9 +16,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { sync as glossarySync, HEADING as GLOSSARY_HEADING } from "./glossary.mjs";
 
 const SHELLS = ["cmd", "powershell", "container", "ui", "browser"];
 const STATUSES = ["done", "planned"];
+const GLOSSARY_FROM = 22;     // บทแรกที่บังคับหัวข้อ "คำศัพท์ที่ควรรู้"
+const GLOSSARY_MIN_TERMS = 3; // จำนวนคำขั้นต่ำต่อบท (บทที่บังคับ)
 
 function walk(dir, skip, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -81,6 +87,52 @@ export function runChecks({ root = process.cwd(), requireUpstream = false } = {}
     for (const s of l.shells) if (!["cmd", "powershell", "container"].includes(s)) errors.push(`${where}: shell "${s}" ไม่รู้จัก`);
     if (l.page && !fs.existsSync(path.join(site, l.page))) errors.push(`${where}: ไม่พบหน้า ${l.page}`);
     if (l.status === "done" && (!l.page || !l.date)) errors.push(`${where}: บทที่ done ต้องมี page และ date`);
+  }
+
+  // ---- คำศัพท์ที่ควรรู้ ----
+  let glossary = null;
+  try { glossary = JSON.parse(fs.readFileSync(path.join(site, "data/glossary.json"), "utf8")); } catch (e) { errors.push("site/data/glossary.json: " + e.message); }
+  if (glossary) {
+    const G = glossary.lessons || {};
+    const termLesson = new Map(), termNames = new Map();
+    for (const lid of Object.keys(G).sort()) {
+      const where = `glossary.json บท ${lid}`;
+      if (!seen.has(lid)) errors.push(`${where}: ไม่มีบทนี้ใน lessons.json`);
+      const terms = G[lid].terms;
+      if (!Array.isArray(terms) || !terms.length) { errors.push(`${where}: ต้องมี terms อย่างน้อย 1 คำ`); continue; }
+      for (const t of terms) {
+        if (!/^[a-z0-9][a-z0-9-]*$/.test(t.id || "")) errors.push(`${where}: id "${t.id}" ต้องเป็นตัวเล็ก ตัวเลข และ - เท่านั้น`);
+        for (const k of ["term", "simple", "analogy"]) if (!t[k] || !String(t[k]).trim()) errors.push(`${where} คำ ${t.id}: ต้องมี ${k}${k === "analogy" ? " (ภาพเปรียบเทียบ)" : k === "simple" ? " (คำอธิบายภาษาง่าย)" : ""}`);
+        if (termLesson.has(t.id)) errors.push(`${where}: id "${t.id}" ซ้ำกับบท ${termLesson.get(t.id)} (คำเดิมให้ใส่ใน seeAlso แทน)`);
+        termLesson.set(t.id, lid);
+        const name = String(t.term || "").replace(/`/g, "").trim().toLowerCase();
+        if (termNames.has(name)) errors.push(`${where}: คำ "${t.term}" ซ้ำกับบท ${termNames.get(name)} (คำเดิมให้ใส่ใน seeAlso แทน)`);
+        termNames.set(name, lid);
+      }
+    }
+    for (const lid of Object.keys(G)) for (const sid of G[lid].seeAlso || []) {
+      if (!termLesson.has(sid)) errors.push(`glossary.json บท ${lid}: seeAlso "${sid}" ไม่มีคำนี้`);
+      else if (termLesson.get(sid) >= lid) errors.push(`glossary.json บท ${lid}: seeAlso "${sid}" ต้องเป็นคำของบทก่อนหน้า (อยู่บท ${termLesson.get(sid)})`);
+    }
+    // บท 22 ขึ้นไป: บังคับหัวข้อคำศัพท์
+    const notesDir = path.join(root, "notes");
+    const notesFiles = fs.existsSync(notesDir) ? fs.readdirSync(notesDir) : [];
+    for (const l of lessons.lessons) {
+      if (Number(l.id) < GLOSSARY_FROM || !l.page || !fs.existsSync(path.join(site, l.page))) continue;
+      const where = `บท ${l.id}`;
+      const n = ((G[l.id] || {}).terms || []).length;
+      if (n < GLOSSARY_MIN_TERMS) errors.push(`${where}: ต้องมีหัวข้อ "${GLOSSARY_HEADING}" อย่างน้อย ${GLOSSARY_MIN_TERMS} คำใน site/data/glossary.json (ตอนนี้ ${n} คำ)`);
+      if (!fs.readFileSync(path.join(site, l.page), "utf8").includes('<h2 id="glossary">')) errors.push(`${where}: ${l.page} ไม่มีหัวข้อ "${GLOSSARY_HEADING}" (รัน docker compose run --rm glossary)`);
+      const nf = notesFiles.find((f) => f.startsWith(l.id + "-") && f.endsWith(".md"));
+      if (!nf) errors.push(`${where}: ไม่พบ notes/${l.id}-*.md`);
+      else if (!fs.readFileSync(path.join(notesDir, nf), "utf8").includes(GLOSSARY_HEADING)) errors.push(`${where}: notes/${nf} ไม่มีหัวข้อ "${GLOSSARY_HEADING}" (รัน docker compose run --rm glossary)`);
+    }
+    // ไฟล์ที่สร้างต้องตรงกับ glossary.json
+    if (!errors.some((e) => e.startsWith("glossary.json"))) {
+      try {
+        for (const f of glossarySync({ root, write: false })) errors.push(`${f}: หัวข้อคำศัพท์ไม่ตรงกับ site/data/glossary.json (รัน docker compose run --rm glossary)`);
+      } catch (e) { errors.push("glossary.mjs: " + e.message); }
+    }
   }
 
   // ---- HTML ----
