@@ -1,0 +1,2818 @@
+{
+  "title": "บูต Hermes หนึ่งรอบ: CMD → Engine → dispatch → /init → stage2 → s6 → main-wrapper → hermes",
+  "intro": "payload เป็นผลจริงจาก cloud (Docker Engine 29.9.3 บน Linux, 2026-12-08) กับ image nousresearch/hermes-agent:v0.23.6 ยังไม่ได้ทดสอบบน Windows",
+  "nodes": [
+    {
+      "id": "cmd",
+      "label": "CMD (cmd.exe)",
+      "zone": "host"
+    },
+    {
+      "id": "cli",
+      "label": "docker compose (CLI)",
+      "zone": "host"
+    },
+    {
+      "id": "eng",
+      "label": "Docker Engine (WSL2)",
+      "zone": "vm"
+    },
+    {
+      "id": "disp",
+      "label": "entrypoint-dispatch.sh",
+      "zone": "container"
+    },
+    {
+      "id": "init",
+      "label": "/init (s6-overlay)",
+      "zone": "container"
+    },
+    {
+      "id": "s2",
+      "label": "cont-init.d → stage2-hook.sh",
+      "zone": "container"
+    },
+    {
+      "id": "vol",
+      "label": "volume lesson18_data (/opt/data)",
+      "zone": "volume"
+    },
+    {
+      "id": "svc",
+      "label": "s6-rc services",
+      "zone": "container"
+    },
+    {
+      "id": "wrap",
+      "label": "main-wrapper.sh",
+      "zone": "container"
+    },
+    {
+      "id": "prog",
+      "label": "โปรแกรม (เป็น hermes)",
+      "zone": "container"
+    }
+  ],
+  "steps": [
+    {
+      "from": "cmd",
+      "to": "cli",
+      "label": "สั่ง run",
+      "explain": "compose อ่าน <code>compose.yaml</code> แล้วรู้ว่าต้องใช้ image ไหน volume ไหน",
+      "payload": {
+        "title": "คำสั่ง",
+        "body": "docker compose run --rm boot id"
+      }
+    },
+    {
+      "from": "cli",
+      "to": "eng",
+      "label": "ขอสร้าง container",
+      "explain": "CLI ส่ง request ผ่านท่อ <code>dockerDesktopLinuxEngine</code> ไปหา Engine ใน WSL2 (สร้าง volume + network ก่อนถ้ายังไม่มี)",
+      "payload": {
+        "title": "ค่าที่ container ได้ (docker inspect)",
+        "body": "docker inspect ของ container ที่ compose สร้าง (ผลจริงจาก cloud):\n  Path   = \"/opt/hermes/docker/entrypoint-dispatch.sh\"   ← ENTRYPOINT ของ image (Dockerfile:591)\n  Args   = [\"id\"]                                         ← คำที่พิมพ์ต่อท้าย run (แทน command ใน compose)\n  Config.User = \"root\"                                    ← ไม่มีใครตั้ง USER อื่น (Dockerfile:415)\n  Mounts = [{\"Type\":\"volume\",\"Name\":\"lesson18_data\",\"Destination\":\"/opt/data\",\"RW\":true}]\n  HostConfig.AutoRemove = true                            ← --rm"
+      }
+    },
+    {
+      "from": "eng",
+      "to": "disp",
+      "label": "เริ่ม process แรก = PID 1",
+      "explain": "Engine รัน ENTRYPOINT + argument → <code>entrypoint-dispatch.sh id</code> เป็น process หมายเลข 1",
+      "payload": {
+        "title": "entrypoint-dispatch.sh:17 และ :26",
+        "body": "if [ \"$$\" -eq 1 ]; then          # $$ = PID ของตัวเอง = 1 → จริง\n    ...\n    exec /init /opt/hermes/docker/main-wrapper.sh \"$@\"   # \"$@\" = id"
+      }
+    },
+    {
+      "from": "disp",
+      "to": "init",
+      "label": "exec /init",
+      "explain": "<code>exec</code> = แทนที่ตัวเองด้วย <code>/init</code> ของ s6-overlay (ยังเป็น PID 1) ส่ง <code>main-wrapper.sh id</code> ไปเป็น \"main program\"",
+      "payload": {
+        "title": "log จริง",
+        "body": "/package/admin/s6-overlay/libexec/preinit: info: container permissions: uid=0 (root), euid=0, gid=0 (root), egid=0\ns6-rc: info: service s6rc-oneshot-runner: starting\ns6-rc: info: service fix-attrs: starting\ns6-rc: info: service legacy-cont-init: starting\ncont-init: info: running /etc/cont-init.d/01-hermes-setup"
+      }
+    },
+    {
+      "from": "init",
+      "to": "s2",
+      "label": "รัน /etc/cont-init.d/* ตามลำดับชื่อ",
+      "explain": "<code>01-hermes-setup</code> (= stage2-hook.sh, Dockerfile:478-481) → <code>015-supervise-perms</code> → <code>02-reconcile-profiles</code> ทั้งหมดรันเป็น root",
+      "payload": {
+        "title": "log จริงของ stage2",
+        "body": "[stage2] Generated API_SERVER_KEY for the loopback gateway api_server\n[stage2] dependency environment: base\n[stage2] collected 0 unused dependency generations\n{\"state\": \"owed\", \"pending_before\": [], \"installed\": [], \"owed\": [\"live catalog\"], \"elapsed_ms\": 3179}\n[stage2] Warning: default plugins not settled; continuing\nSyncing bundled skills into ~/.hermes/skills/ ...\nDone: 44 new, 0 updated, 0 unchanged. 44 total bundled.\n[stage2] Using pinned Chromium binary: /opt/hermes/tools/chromium-1254/chrome-linux64/chrome\n[stage2] Setup complete; starting user services"
+      }
+    },
+    {
+      "from": "s2",
+      "to": "vol",
+      "label": "เขียนไฟล์ตั้งต้นลง /opt/data",
+      "explain": "บูตครั้งแรก volume ว่าง: <code>seed_one</code> copy ไฟล์ตัวอย่าง (stage2-hook.sh:425-427), สร้างโฟลเดอร์ (:350-364), สุ่ม API_SERVER_KEY ลง .env (:478-510), sync skill 44 ตัว (:775-778)",
+      "payload": {
+        "title": "ไฟล์ที่ถูกเขียน",
+        "body": "/opt/data (ผลจริงจาก cloud หลังบูตครั้งแรก)\n-rw-------  hermes hermes  .env          ← มี API_SERVER_KEY ที่สุ่มให้ (ความลับ ห้ามเปิดแปะ)\n-rw-r--r--  hermes hermes  SOUL.md       ← copy จาก /opt/hermes/docker/SOUL.md\n-rw-r--r--  hermes hermes  config.yaml   ← copy จาก /opt/hermes/cli-config.yaml.example\ndrwxr-xr-x  hermes hermes  backups cron sessions logs hooks memories skills skins plans workspace home pairing platforms\nskills/ = 44 skill ที่ติดมากับ image (tools/skills_sync.py)\nlogs/container-boot.log = บรรทัด reconcile ของการบูตแต่ละครั้ง"
+      }
+    },
+    {
+      "from": "s2",
+      "to": "svc",
+      "label": "เริ่ม service ของ s6-rc",
+      "explain": "อ่านจาก <code>/etc/s6-overlay/s6-rc.d/</code> (Dockerfile:468): profile-gateways, main-hermes, dashboard",
+      "payload": {
+        "title": "log จริง",
+        "body": "cont-init: info: /etc/cont-init.d/01-hermes-setup exited 0\ncont-init: info: running /etc/cont-init.d/015-supervise-perms\n[supervise-perms] static s6-rc services: supervise/ readable/controllable by group hermes\ncont-init: info: /etc/cont-init.d/015-supervise-perms exited 0\ncont-init: info: running /etc/cont-init.d/02-reconcile-profiles\nreconcile: profile=default prior_state=None action=registered\ncont-init: info: /etc/cont-init.d/02-reconcile-profiles exited 0\ns6-rc: info: service legacy-cont-init successfully started\ns6-rc: info: service profile-gateways: starting\ns6-rc: info: service main-hermes: starting\ns6-rc: info: service dashboard: starting\ns6-rc: info: service dashboard successfully started\ns6-rc: info: service main-hermes successfully started\ns6-rc: info: service profile-gateways successfully started\ns6-rc: info: service legacy-services: starting\ns6-rc: info: service legacy-services successfully started"
+      }
+    },
+    {
+      "from": "svc",
+      "to": "wrap",
+      "label": "exec main program",
+      "explain": "s6 รัน <code>main-wrapper.sh id</code> ผ่าน <code>rc.init</code> ด้วย stdin/stdout ของ container",
+      "payload": {
+        "title": "main-wrapper.sh:23-28 (ดึง env กลับด้วย with-contenv)",
+        "body": "if [ -z \"${HERMES_MAIN_WRAPPER_ENV_READY:-}\" ] && [ -z \"${HERMES_HOME:-}\" ] && [ -x /command/with-contenv ]; then\n    export HERMES_MAIN_WRAPPER_ENV_READY=1\n    exec /command/with-contenv sh \"$0\" \"$@\"\nfi"
+      }
+    },
+    {
+      "from": "wrap",
+      "to": "prog",
+      "label": "แยกทาง: id เป็นโปรแกรม → ลดสิทธิ์",
+      "explain": "<code>command -v id</code> เจอ <code>/usr/bin/id</code> → <code>drop id</code> → <code>s6-setuidgid hermes id</code>",
+      "payload": {
+        "title": "main-wrapper.sh:31 และ :89-91",
+        "body": "drop() { [ \"$(id -u)\" = 0 ] && set -- s6-setuidgid hermes \"$@\"; exec \"$@\"; }\n...\nif command -v \"$1\" >/dev/null 2>&1; then\n    drop \"$@\"          # → s6-setuidgid hermes id"
+      }
+    },
+    {
+      "from": "prog",
+      "to": "cmd",
+      "label": "ผลกลับ แล้ว container จบ",
+      "explain": "โปรแกรมหลักจบ → s6 ปิด service ทั้งหมด (stage 3) → <code>--rm</code> ลบ container · volume ยังอยู่",
+      "payload": {
+        "title": "output",
+        "body": "uid=10000(hermes) gid=10000(hermes) groups=10000(hermes)"
+      }
+    }
+  ],
+  "flows": {
+    "b01": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs",
+          "label": "D:\\hermes-learn\\hermes-docker",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cmd",
+          "label": "CMD อ่านคำสั่ง",
+          "explain": "ขั้นนี้ยังไม่เกี่ยวกับ Docker เลย ทำงานบน Windows ล้วน",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "mkdir D:\\hermes-learn\\hermes-docker\\lab18"
+          }
+        },
+        {
+          "from": "cmd",
+          "to": "fs",
+          "label": "Windows สร้างโฟลเดอร์บน D:",
+          "explain": "ระบบไฟล์ NTFS ของ Windows สร้างโฟลเดอร์ว่าง",
+          "payload": {
+            "title": "ผล (dir D:\\hermes-learn\\hermes-docker)",
+            "body": "<DIR>          lab18"
+          }
+        }
+      ],
+      "title": "ขั้น 1: สร้างโฟลเดอร์ทดลอง",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b02": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs",
+          "label": "D:\\hermes-learn\\hermes-docker\\lab18",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs",
+          "label": "CMD จำโฟลเดอร์ปัจจุบัน",
+          "explain": "ทุกคำสั่งต่อจากนี้ในหน้าต่างนี้เริ่มที่โฟลเดอร์นี้ compose จะหา <code>compose.yaml</code> ที่นี่",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-docker\\lab18>"
+          }
+        }
+      ],
+      "title": "ขั้น 2: เข้าโฟลเดอร์ทดลอง",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b03": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "yaml",
+          "label": "lab18\\compose.yaml",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "เปิด VS Code",
+          "explain": "CMD เรียก <code>code.cmd</code> ที่ติดตั้งในบท 03 ส่งชื่อไฟล์ไปด้วย",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code compose.yaml"
+          }
+        },
+        {
+          "from": "code",
+          "to": "yaml",
+          "label": "วางโค้ดแล้ว Ctrl+S",
+          "explain": "VS Code เขียนไฟล์ UTF-8 ลง D: (ยังไม่มี Docker เกี่ยว)",
+          "payload": {
+            "title": "เนื้อไฟล์ที่ถูกเขียน",
+            "body": "# lab18: ดู Hermes บูตผ่าน entrypoint-dispatch.sh และ s6-overlay\n# ไฟล์ทดลองของบท 18 ไม่ใช่ compose ใช้งานจริง (บท 20 จะเขียนอันจริง)\nname: lesson18\n\nservices:\n  boot:\n    image: nousresearch/hermes-agent:latest\n    pull_policy: never\n    command: [\"sleep\", \"infinity\"]\n    volumes:\n      - data:/opt/data\n\nvolumes:\n  data:\n"
+          }
+        }
+      ],
+      "title": "ขั้น 3: สร้าง compose.yaml (v1) ด้วย VS Code",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b04": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "yaml",
+          "label": "lab18\\compose.yaml",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "เรียก docker compose",
+          "explain": "<code>docker.exe</code> บน Windows ส่งงานให้ plugin <code>compose</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose config"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "yaml",
+          "label": "อ่าน compose.yaml",
+          "explain": "compose หาไฟล์ชื่อ <code>compose.yaml</code> ในโฟลเดอร์ปัจจุบัน แล้วแปลง YAML เป็นโครงข้อมูล",
+          "payload": {
+            "title": "ไฟล์ที่ถูกอ่าน",
+            "body": "# lab18: ดู Hermes บูตผ่าน entrypoint-dispatch.sh และ s6-overlay\n# ไฟล์ทดลองของบท 18 ไม่ใช่ compose ใช้งานจริง (บท 20 จะเขียนอันจริง)\nname: lesson18\n\nservices:\n  boot:\n    image: nousresearch/hermes-agent:latest\n    pull_policy: never\n    command: [\"sleep\", \"infinity\"]\n    volumes:\n      - data:/opt/data\n\nvolumes:\n  data:\n"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "cmd",
+          "label": "พิมพ์ฉบับเต็ม",
+          "explain": "ขั้นนี้<b>ไม่คุยกับ Docker Engine</b> (ไม่สร้าง container) แค่ตรวจไฟล์",
+          "payload": {
+            "title": "output (ผลจริงจาก cloud)",
+            "body": "name: lesson18\nservices:\n  boot:\n    command:\n      - sleep\n      - infinity\n    image: nousresearch/hermes-agent:latest\n    networks:\n      default: null\n    pull_policy: never\n    volumes:\n      - type: volume\n        source: data\n        target: /opt/data\n        volume: {}\nnetworks:\n  default:\n    name: lesson18_default\nvolumes:\n  data:\n    name: lesson18_data"
+          }
+        }
+      ],
+      "title": "ขั้น 4: ตรวจว่าวางถูก",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b05": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "disp",
+          "label": "entrypoint-dispatch.sh",
+          "zone": "container"
+        },
+        {
+          "id": "init",
+          "label": "/init (s6-overlay)",
+          "zone": "container"
+        },
+        {
+          "id": "s2",
+          "label": "cont-init.d → stage2-hook.sh",
+          "zone": "container"
+        },
+        {
+          "id": "vol",
+          "label": "volume lesson18_data (/opt/data)",
+          "zone": "volume"
+        },
+        {
+          "id": "svc",
+          "label": "s6-rc services",
+          "zone": "container"
+        },
+        {
+          "id": "wrap",
+          "label": "main-wrapper.sh",
+          "zone": "container"
+        },
+        {
+          "id": "prog",
+          "label": "โปรแกรม (เป็น hermes)",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "สั่ง run",
+          "explain": "compose อ่าน <code>compose.yaml</code> แล้วรู้ว่าต้องใช้ image ไหน volume ไหน",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose run --rm boot id"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "ขอสร้าง container",
+          "explain": "CLI ส่ง request ผ่านท่อ <code>dockerDesktopLinuxEngine</code> ไปหา Engine ใน WSL2 (สร้าง volume + network ก่อนถ้ายังไม่มี)",
+          "payload": {
+            "title": "ค่าที่ container ได้ (docker inspect)",
+            "body": "docker inspect ของ container ที่ compose สร้าง (ผลจริงจาก cloud):\n  Path   = \"/opt/hermes/docker/entrypoint-dispatch.sh\"   ← ENTRYPOINT ของ image (Dockerfile:591)\n  Args   = [\"id\"]                                         ← คำที่พิมพ์ต่อท้าย run (แทน command ใน compose)\n  Config.User = \"root\"                                    ← ไม่มีใครตั้ง USER อื่น (Dockerfile:415)\n  Mounts = [{\"Type\":\"volume\",\"Name\":\"lesson18_data\",\"Destination\":\"/opt/data\",\"RW\":true}]\n  HostConfig.AutoRemove = true                            ← --rm"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "disp",
+          "label": "เริ่ม process แรก = PID 1",
+          "explain": "Engine รัน ENTRYPOINT + argument → <code>entrypoint-dispatch.sh id</code> เป็น process หมายเลข 1",
+          "payload": {
+            "title": "entrypoint-dispatch.sh:17 และ :26",
+            "body": "if [ \"$$\" -eq 1 ]; then          # $$ = PID ของตัวเอง = 1 → จริง\n    ...\n    exec /init /opt/hermes/docker/main-wrapper.sh \"$@\"   # \"$@\" = id"
+          }
+        },
+        {
+          "from": "disp",
+          "to": "init",
+          "label": "exec /init",
+          "explain": "<code>exec</code> = แทนที่ตัวเองด้วย <code>/init</code> ของ s6-overlay (ยังเป็น PID 1) ส่ง <code>main-wrapper.sh id</code> ไปเป็น \"main program\"",
+          "payload": {
+            "title": "log จริง",
+            "body": "/package/admin/s6-overlay/libexec/preinit: info: container permissions: uid=0 (root), euid=0, gid=0 (root), egid=0\ns6-rc: info: service s6rc-oneshot-runner: starting\ns6-rc: info: service fix-attrs: starting\ns6-rc: info: service legacy-cont-init: starting\ncont-init: info: running /etc/cont-init.d/01-hermes-setup"
+          }
+        },
+        {
+          "from": "init",
+          "to": "s2",
+          "label": "รัน /etc/cont-init.d/* ตามลำดับชื่อ",
+          "explain": "<code>01-hermes-setup</code> (= stage2-hook.sh, Dockerfile:478-481) → <code>015-supervise-perms</code> → <code>02-reconcile-profiles</code> ทั้งหมดรันเป็น root",
+          "payload": {
+            "title": "log จริงของ stage2",
+            "body": "[stage2] Generated API_SERVER_KEY for the loopback gateway api_server\n[stage2] dependency environment: base\n[stage2] collected 0 unused dependency generations\n{\"state\": \"owed\", \"pending_before\": [], \"installed\": [], \"owed\": [\"live catalog\"], \"elapsed_ms\": 3179}\n[stage2] Warning: default plugins not settled; continuing\nSyncing bundled skills into ~/.hermes/skills/ ...\nDone: 44 new, 0 updated, 0 unchanged. 44 total bundled.\n[stage2] Using pinned Chromium binary: /opt/hermes/tools/chromium-1254/chrome-linux64/chrome\n[stage2] Setup complete; starting user services"
+          }
+        },
+        {
+          "from": "s2",
+          "to": "vol",
+          "label": "เขียนไฟล์ตั้งต้นลง /opt/data",
+          "explain": "บูตครั้งแรก volume ว่าง: <code>seed_one</code> copy ไฟล์ตัวอย่าง (stage2-hook.sh:425-427), สร้างโฟลเดอร์ (:350-364), สุ่ม API_SERVER_KEY ลง .env (:478-510), sync skill 44 ตัว (:775-778)",
+          "payload": {
+            "title": "ไฟล์ที่ถูกเขียน",
+            "body": "/opt/data (ผลจริงจาก cloud หลังบูตครั้งแรก)\n-rw-------  hermes hermes  .env          ← มี API_SERVER_KEY ที่สุ่มให้ (ความลับ ห้ามเปิดแปะ)\n-rw-r--r--  hermes hermes  SOUL.md       ← copy จาก /opt/hermes/docker/SOUL.md\n-rw-r--r--  hermes hermes  config.yaml   ← copy จาก /opt/hermes/cli-config.yaml.example\ndrwxr-xr-x  hermes hermes  backups cron sessions logs hooks memories skills skins plans workspace home pairing platforms\nskills/ = 44 skill ที่ติดมากับ image (tools/skills_sync.py)\nlogs/container-boot.log = บรรทัด reconcile ของการบูตแต่ละครั้ง"
+          }
+        },
+        {
+          "from": "s2",
+          "to": "svc",
+          "label": "เริ่ม service ของ s6-rc",
+          "explain": "อ่านจาก <code>/etc/s6-overlay/s6-rc.d/</code> (Dockerfile:468): profile-gateways, main-hermes, dashboard",
+          "payload": {
+            "title": "log จริง",
+            "body": "cont-init: info: /etc/cont-init.d/01-hermes-setup exited 0\ncont-init: info: running /etc/cont-init.d/015-supervise-perms\n[supervise-perms] static s6-rc services: supervise/ readable/controllable by group hermes\ncont-init: info: /etc/cont-init.d/015-supervise-perms exited 0\ncont-init: info: running /etc/cont-init.d/02-reconcile-profiles\nreconcile: profile=default prior_state=None action=registered\ncont-init: info: /etc/cont-init.d/02-reconcile-profiles exited 0\ns6-rc: info: service legacy-cont-init successfully started\ns6-rc: info: service profile-gateways: starting\ns6-rc: info: service main-hermes: starting\ns6-rc: info: service dashboard: starting\ns6-rc: info: service dashboard successfully started\ns6-rc: info: service main-hermes successfully started\ns6-rc: info: service profile-gateways successfully started\ns6-rc: info: service legacy-services: starting\ns6-rc: info: service legacy-services successfully started"
+          }
+        },
+        {
+          "from": "svc",
+          "to": "wrap",
+          "label": "exec main program",
+          "explain": "s6 รัน <code>main-wrapper.sh id</code> ผ่าน <code>rc.init</code> ด้วย stdin/stdout ของ container",
+          "payload": {
+            "title": "main-wrapper.sh:23-28 (ดึง env กลับด้วย with-contenv)",
+            "body": "if [ -z \"${HERMES_MAIN_WRAPPER_ENV_READY:-}\" ] && [ -z \"${HERMES_HOME:-}\" ] && [ -x /command/with-contenv ]; then\n    export HERMES_MAIN_WRAPPER_ENV_READY=1\n    exec /command/with-contenv sh \"$0\" \"$@\"\nfi"
+          }
+        },
+        {
+          "from": "wrap",
+          "to": "prog",
+          "label": "แยกทาง: id เป็นโปรแกรม → ลดสิทธิ์",
+          "explain": "<code>command -v id</code> เจอ <code>/usr/bin/id</code> → <code>drop id</code> → <code>s6-setuidgid hermes id</code>",
+          "payload": {
+            "title": "main-wrapper.sh:31 และ :89-91",
+            "body": "drop() { [ \"$(id -u)\" = 0 ] && set -- s6-setuidgid hermes \"$@\"; exec \"$@\"; }\n...\nif command -v \"$1\" >/dev/null 2>&1; then\n    drop \"$@\"          # → s6-setuidgid hermes id"
+          }
+        },
+        {
+          "from": "prog",
+          "to": "cmd",
+          "label": "ผลกลับ แล้ว container จบ",
+          "explain": "โปรแกรมหลักจบ → s6 ปิด service ทั้งหมด (stage 3) → <code>--rm</code> ลบ container · volume ยังอยู่",
+          "payload": {
+            "title": "output",
+            "body": "uid=10000(hermes) gid=10000(hermes) groups=10000(hermes)"
+          }
+        }
+      ],
+      "title": "ขั้น 5: บูต Hermes ครั้งแรกแล้วถาม id",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b06": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "init",
+          "label": "/init (s6-overlay)",
+          "zone": "container"
+        },
+        {
+          "id": "wrap",
+          "label": "main-wrapper.sh",
+          "zone": "container"
+        },
+        {
+          "id": "hcli",
+          "label": "hermes (Python CLI)",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "สั่ง run พร้อม --version",
+          "explain": "compose เก็บทุกคำหลัง <code>boot</code> เป็น argument ของ container",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose run --rm boot --version"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "สร้าง container",
+          "explain": "Args = <code>[\"--version\"]</code> ENTRYPOINT เดิม",
+          "payload": {
+            "title": "ค่าที่ส่ง",
+            "body": "Path = \"/opt/hermes/docker/entrypoint-dispatch.sh\"\nArgs = [\"--version\"]"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "init",
+          "label": "dispatch → /init บูตเหมือนกล่อง 5",
+          "explain": "cont-init ทำงานซ้ำแต่ไม่ทับไฟล์เดิม (seed เฉพาะไฟล์ที่ยังไม่มี stage2-hook.sh:415)",
+          "payload": {
+            "title": "log จริง (ต่างจากรอบแรก)",
+            "body": "[stage2] dependency environment: base\n...\nDone: 0 new, 0 updated, 44 unchanged. 44 total bundled.\n(ไม่มีบรรทัด Generated API_SERVER_KEY)"
+          }
+        },
+        {
+          "from": "init",
+          "to": "wrap",
+          "label": "main-wrapper.sh --version",
+          "explain": "argument แรกขึ้นต้นด้วย <code>-</code>",
+          "payload": {
+            "title": "main-wrapper.sh:83-97",
+            "body": "case \"$1\" in\n    -*) ;;                       # ← --version มาทางนี้ ข้ามการหาโปรแกรม\n    *) if command -v \"$1\" ...\nesac\ndrop hermes \"$@\"                 # → s6-setuidgid hermes hermes --version"
+          }
+        },
+        {
+          "from": "wrap",
+          "to": "hcli",
+          "label": "hermes --version (เป็น hermes)",
+          "explain": "โปรแกรม Python ของ Hermes อ่าน install-stamp.json แล้วพิมพ์เวอร์ชัน",
+          "payload": {
+            "title": "output จริง",
+            "body": "Hermes Agent v0.23.6 (2026.9.24) · upstream a6d60eda\nInstall directory: /opt/hermes\nInstall method: docker"
+          }
+        },
+        {
+          "from": "hcli",
+          "to": "cmd",
+          "label": "จบ → container ถูกลบ",
+          "explain": "exit code 0 ของ hermes = exit code ของ container",
+          "payload": {
+            "title": "ผล",
+            "body": "exit 0"
+          }
+        }
+      ],
+      "title": "ขั้น 6: ส่ง option ของ hermes ผ่าน run",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b07": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "init",
+          "label": "/init (s6-overlay)",
+          "zone": "container"
+        },
+        {
+          "id": "s2",
+          "label": "cont-init.d → stage2-hook.sh",
+          "zone": "container"
+        },
+        {
+          "id": "wrap",
+          "label": "main-wrapper.sh",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "run พร้อม --user",
+          "explain": "<code>--user</code> อยู่ก่อนชื่อ service = option ของ compose",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose run --rm --user 1000 boot id"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "สร้าง container ที่ User=1000",
+          "explain": "ทับ <code>Config.User</code> (เดิม root)",
+          "payload": {
+            "title": "ค่าที่ส่ง",
+            "body": "Config.User = \"1000\"\nArgs = [\"id\"]"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "init",
+          "label": "preinit เห็น uid=1000",
+          "explain": "s6-overlay บอกสิทธิ์ที่ได้มา",
+          "payload": {
+            "title": "log จริง",
+            "body": "preinit: info: container permissions: uid=1000 (), euid=0, gid=0 (root), egid=0"
+          }
+        },
+        {
+          "from": "init",
+          "to": "s2",
+          "label": "stage2 ด่านแรกปฏิเสธ",
+          "explain": "<code>cur_uid</code> ไม่ใช่ 0 และไม่ใช่ UID ของ hermes → พิมพ์คำเตือนแล้ว <code>exit 1</code> · cont-init ถัดไปก็ล้มเพราะไม่ใช่ root",
+          "payload": {
+            "title": "stage2-hook.sh:49-50 + log จริง",
+            "body": "cur_uid=\"$(id -u)\"\nif [ \"$cur_uid\" != 0 ] && [ \"$cur_uid\" != \"$(id -u hermes)\" ]; then\n...\n[stage2] ERROR: container started with --user 1000 (an arbitrary, non-hermes UID).\ncont-init: info: /etc/cont-init.d/01-hermes-setup exited 1\ncont-init: info: /etc/cont-init.d/02-reconcile-profiles exited 1"
+          }
+        },
+        {
+          "from": "s2",
+          "to": "wrap",
+          "label": "main-wrapper ด่านสองปฏิเสธ",
+          "explain": "ข้อความที่ผู้ใช้เห็นชัดที่สุด แนะนำ HERMES_UID / PUID แทน",
+          "payload": {
+            "title": "main-wrapper.sh:40-43 + log จริง",
+            "body": "[hermes] ERROR: container started with --user 1000 (an arbitrary, non-hermes UID) — not supported.\n...\n    docker run -e HERMES_UID=$(id -u) -e HERMES_GID=$(id -g) ..."
+          }
+        },
+        {
+          "from": "wrap",
+          "to": "cmd",
+          "label": "exit 1",
+          "explain": "ไม่ได้รัน <code>id</code> เลย",
+          "payload": {
+            "title": "ผล",
+            "body": "echo %ERRORLEVEL%  →  1"
+          }
+        }
+      ],
+      "title": "ขั้น 7: ลอง --user แล้วถูกปฏิเสธ (ตั้งใจให้ error)",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b08": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "disp",
+          "label": "entrypoint-dispatch.sh",
+          "zone": "container"
+        },
+        {
+          "id": "init",
+          "label": "/init (s6-overlay)",
+          "zone": "container"
+        },
+        {
+          "id": "wrap",
+          "label": "main-wrapper.sh",
+          "zone": "container"
+        },
+        {
+          "id": "prog",
+          "label": "โปรแกรม (เป็น hermes)",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "up -d",
+          "explain": "อ่าน compose.yaml v1",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "สร้าง + start",
+          "explain": "ใช้ volume <code>lesson18_data</code> เดิม (ไฟล์จากบูตแรกยังอยู่)",
+          "payload": {
+            "title": "docker inspect lesson18-boot-1 (ผลจริง)",
+            "body": "Path = \"/opt/hermes/docker/entrypoint-dispatch.sh\"\nArgs = [\"sleep\",\"infinity\"]\nConfig.User = \"root\"\nMounts = [{\"Type\":\"volume\",\"Name\":\"lesson18_data\",\"Destination\":\"/opt/data\"}]"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "disp",
+          "label": "PID 1 = dispatch",
+          "explain": "เหมือนกล่อง 5",
+          "payload": {
+            "title": "argv",
+            "body": "/opt/hermes/docker/entrypoint-dispatch.sh sleep infinity"
+          }
+        },
+        {
+          "from": "disp",
+          "to": "init",
+          "label": "exec /init",
+          "explain": "s6 บูต cont-init + service",
+          "payload": {
+            "title": "entrypoint-dispatch.sh:26",
+            "body": "exec /init /opt/hermes/docker/main-wrapper.sh \"$@\""
+          }
+        },
+        {
+          "from": "init",
+          "to": "wrap",
+          "label": "main program",
+          "explain": "<code>main-wrapper.sh sleep infinity</code>",
+          "payload": {
+            "title": "process (ps)",
+            "body": "17  1  root  /bin/sh -e /run/s6/basedir/scripts/rc.init top /opt/hermes/docker/main-wrapper.sh sleep infinity"
+          }
+        },
+        {
+          "from": "wrap",
+          "to": "prog",
+          "label": "sleep infinity เป็น hermes",
+          "explain": "<code>sleep</code> อยู่บน PATH → <code>drop sleep infinity</code> · ไม่จบเอง container จึงอยู่ต่อ",
+          "payload": {
+            "title": "process (ps)",
+            "body": "180  17  hermes  sleep infinity"
+          }
+        }
+      ],
+      "title": "ขั้น 8: เปิด container ค้างไว้",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b09": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "log",
+          "label": "log ของ container",
+          "zone": "vm"
+        },
+        {
+          "id": "tree",
+          "label": "process ทั้งต้นใน container",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "tree",
+          "to": "log",
+          "label": "process พิมพ์ stdout/stderr",
+          "explain": "s6 ส่ง output ของ cont-init และ service ออก stdout ของ PID 1 (ไม่มีจอ terminal จึงไม่เปลี่ยนเป็น S6_LOGGING=2 ดู entrypoint-dispatch.sh:22-25)",
+          "payload": {
+            "title": "ตัวอย่างบรรทัด",
+            "body": "cont-init: info: running /etc/cont-init.d/01-hermes-setup\n[stage2] Setup complete; starting user services"
+          }
+        },
+        {
+          "from": "log",
+          "to": "eng",
+          "label": "Engine เก็บ log",
+          "explain": "Docker เก็บ log ของ container ไว้ใน WSL2 (ดิสก์ vhdx บน C: ไม่ใช่ volume)",
+          "payload": {
+            "title": "ที่เก็บ",
+            "body": "ภายใน Docker Desktop (ไม่ใช่ไฟล์บน D:)"
+          }
+        },
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "logs boot",
+          "explain": "ขอ log ของ service boot",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose logs boot"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "cmd",
+          "label": "ส่ง log กลับมาพิมพ์",
+          "explain": "เติม <code>boot-1  | </code> หน้าทุกบรรทัด",
+          "payload": {
+            "title": "output จริง (ส่วนหนึ่ง)",
+            "body": "cont-init: info: /etc/cont-init.d/01-hermes-setup exited 0\ncont-init: info: running /etc/cont-init.d/015-supervise-perms\n[supervise-perms] static s6-rc services: supervise/ readable/controllable by group hermes\ncont-init: info: /etc/cont-init.d/015-supervise-perms exited 0\ncont-init: info: running /etc/cont-init.d/02-reconcile-profiles\nreconcile: profile=default prior_state=None action=registered\ncont-init: info: /etc/cont-init.d/02-reconcile-profiles exited 0"
+          }
+        }
+      ],
+      "title": "ขั้น 9: อ่าน log การบูต",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b10": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "ps",
+          "label": "ps (root, exec)",
+          "zone": "container"
+        },
+        {
+          "id": "proc",
+          "label": "/proc ของ container",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "exec ps",
+          "explain": "ทุกคำหลัง <code>boot</code> คือคำสั่งที่จะรันใน container",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec boot ps -eo pid,ppid,user,args"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "ขอ exec",
+          "explain": "Engine เปิด process ใหม่ใน container เดิม (ไม่ผ่าน ENTRYPOINT ไม่ผ่าน s6) เป็น root",
+          "payload": {
+            "title": "ค่าที่ส่ง",
+            "body": "User = \"\" (ใช้ Config.User = root)\nCmd = [\"ps\",\"-eo\",\"pid,ppid,user,args\"]"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "ps",
+          "label": "ps เกิดเป็น PPID 0",
+          "explain": "PPID 0 = ไม่ใช่ลูกของ s6 (มาจาก exec ข้างนอก)",
+          "payload": {
+            "title": "บรรทัดของตัวเอง",
+            "body": "184       0 root     ps -eo pid,ppid,user,args"
+          }
+        },
+        {
+          "from": "ps",
+          "to": "proc",
+          "label": "อ่าน /proc/*",
+          "explain": "ข้อมูลของทุก process ใน container",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "    PID    PPID USER     COMMAND\n      1       0 root     /package/admin/s6/command/s6-svscan -d4 -- /run/service\n     17       1 root     /bin/sh -e /run/s6/basedir/scripts/rc.init top /opt/hermes/docker/main-wrapper.sh sleep infinity\n     18       1 root     s6-supervise s6-linux-init-shutdownd\n     19      18 root     /package/admin/s6-linux-init/command/s6-linux-init-shutdownd -d3 -c /run/s6/basedir -g 3000 -C -B\n     28       1 root     s6-supervise main-hermes\n     29       1 root     s6-supervise s6rc-oneshot-runner\n     30       1 root     s6-supervise profile-gateways\n     31       1 root     s6-supervise dashboard\n     32       1 root     s6-supervise s6rc-fdholder\n     38      29 root     /package/admin/s6/command/s6-ipcserverd -1 -- ... s6-rc-oneshot-run -l ../.. --\n    147      28 root     sleep infinity\n    148      30 hermes   s6-svscan /run/hermes-service\n    156     148 hermes   s6-supervise gateway-default\n    157     148 hermes   s6-supervise gateway-default/log\n    158     157 hermes   s6-log 1 n10 s1000000 T /opt/data/logs/gateways/default\n    180      17 hermes   sleep infinity\n    184       0 root     ps -eo pid,ppid,user,args"
+          }
+        }
+      ],
+      "title": "ขั้น 10: ดูต้นไม้ process",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b11": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "sh",
+          "label": "sh ใน container (root)",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "exec sh",
+          "explain": "ขอ shell แบบโต้ตอบ (-it อัตโนมัติ)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec boot sh"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "ต่อ stdin/stdout",
+          "explain": "แป้นที่คุณกดใน CMD ถูกส่งเข้า container ผ่าน Engine",
+          "payload": {
+            "title": "ค่าที่ส่ง",
+            "body": "Cmd = [\"sh\"], Tty = true, AttachStdin = true"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "sh",
+          "label": "sh รันเป็น root ที่ /opt/hermes",
+          "explain": "ไม่ผ่าน s6 ไม่ลดสิทธิ์",
+          "payload": {
+            "title": "prompt",
+            "body": "# "
+          }
+        }
+      ],
+      "title": "ขั้น 11: เข้า shell ใน container",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b12": {
+      "nodes": [
+        {
+          "id": "sh",
+          "label": "sh ใน container (root)",
+          "zone": "container"
+        },
+        {
+          "id": "ci",
+          "label": "/etc/cont-init.d (ใน image)",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "sh",
+          "to": "ci",
+          "label": "อ่านรายชื่อไฟล์",
+          "explain": "ไฟล์เหล่านี้อยู่ใน layer ของ image (บท 17) ไม่ได้อยู่ใน volume",
+          "payload": {
+            "title": "Dockerfile:478-483",
+            "body": "RUN mkdir -p /etc/cont-init.d && \\\n    printf '#!/command/with-contenv sh\\nexec /opt/hermes/docker/stage2-hook.sh\\n' \\\n        > /etc/cont-init.d/01-hermes-setup && ...\nCOPY --chmod=0755 docker/cont-init.d/015-supervise-perms /etc/cont-init.d/015-supervise-perms\nCOPY --chmod=0755 docker/cont-init.d/02-reconcile-profiles /etc/cont-init.d/02-reconcile-profiles"
+          }
+        },
+        {
+          "from": "ci",
+          "to": "sh",
+          "label": "ผล",
+          "explain": "เรียงตามชื่อ = ลำดับที่รัน",
+          "payload": {
+            "title": "output จริง",
+            "body": "01-hermes-setup\n015-supervise-perms\n02-reconcile-profiles"
+          }
+        }
+      ],
+      "title": "ขั้น 12: ดูไฟล์ cont-init",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b13": {
+      "nodes": [
+        {
+          "id": "sh",
+          "label": "sh ใน container (root)",
+          "zone": "container"
+        },
+        {
+          "id": "f",
+          "label": "/etc/cont-init.d/01-hermes-setup",
+          "zone": "container"
+        },
+        {
+          "id": "s2f",
+          "label": "/opt/hermes/docker/stage2-hook.sh",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "sh",
+          "to": "f",
+          "label": "อ่านไฟล์",
+          "explain": "ไฟล์ 2 บรรทัดที่ Dockerfile เขียนด้วย printf",
+          "payload": {
+            "title": "output จริง",
+            "body": "#!/command/with-contenv sh\nexec /opt/hermes/docker/stage2-hook.sh"
+          }
+        },
+        {
+          "from": "f",
+          "to": "s2f",
+          "label": "ตอนบูต: exec ไปที่ stage2",
+          "explain": "งานจริง: กัน --user (:49), remap UID (:104), docker socket (:147), chown (:228), seed (:412), API key (:454), migrate (:630), skills (:775)",
+          "payload": {
+            "title": "stage2-hook.sh:1-4",
+            "body": "# s6-overlay stage2 hook — runs as root after the supervision tree is\n# up but before user services start. Handles UID/GID remap, volume\n# chown, config seeding, and skills sync."
+          }
+        }
+      ],
+      "title": "ขั้น 13: เปิดดู 01-hermes-setup",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b14": {
+      "nodes": [
+        {
+          "id": "sh",
+          "label": "sh ใน container (root)",
+          "zone": "container"
+        },
+        {
+          "id": "rc",
+          "label": "/etc/s6-overlay/s6-rc.d",
+          "zone": "container"
+        },
+        {
+          "id": "run",
+          "label": "/run/service (ตอนรัน)",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "sh",
+          "to": "rc",
+          "label": "อ่าน bundle user",
+          "explain": "สมาชิก = ชื่อไฟล์ว่างใน contents.d",
+          "payload": {
+            "title": "output จริง",
+            "body": "dashboard\nmain-hermes\nprofile-gateways"
+          }
+        },
+        {
+          "from": "rc",
+          "to": "run",
+          "label": "ตอนบูต s6-rc คอมไพล์เป็นโฟลเดอร์ service",
+          "explain": "ทุกตัวได้ <code>s6-supervise</code> หนึ่งตัว (เห็นในกล่อง 10)",
+          "payload": {
+            "title": "ls /run/service (ผลจริง)",
+            "body": "dashboard\nmain-hermes\nprofile-gateways\ns6-linux-init-shutdownd\ns6rc-fdholder\ns6rc-oneshot-runner"
+          }
+        }
+      ],
+      "title": "ขั้น 14: ดูรายชื่อ service ของ s6-rc",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b15": {
+      "nodes": [
+        {
+          "id": "sh",
+          "label": "sh ใน container (root)",
+          "zone": "container"
+        },
+        {
+          "id": "sup",
+          "label": "s6-supervise main-hermes",
+          "zone": "container"
+        },
+        {
+          "id": "p",
+          "label": "sleep infinity (root)",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "sh",
+          "to": "sup",
+          "label": "อ่าน supervise/status",
+          "explain": "015-supervise-perms ทำให้กลุ่ม hermes อ่านได้ด้วย root อ่านได้อยู่แล้ว",
+          "payload": {
+            "title": "path ที่อ่าน",
+            "body": "/run/service/main-hermes/supervise/status"
+          }
+        },
+        {
+          "from": "sup",
+          "to": "p",
+          "label": "ลูกที่เฝ้าอยู่",
+          "explain": "s6-rc.d/main-hermes/run:27",
+          "payload": {
+            "title": "run script",
+            "body": "#!/command/with-contenv sh\n...\nexec sleep infinity"
+          }
+        },
+        {
+          "from": "sup",
+          "to": "sh",
+          "label": "ผล",
+          "explain": "up = มี process ลูก",
+          "payload": {
+            "title": "output จริง",
+            "body": "up (pid 147 pgid 147) 36 seconds"
+          }
+        }
+      ],
+      "title": "ขั้น 15: สถานะ service main-hermes",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b16": {
+      "nodes": [
+        {
+          "id": "sh",
+          "label": "sh ใน container (root)",
+          "zone": "container"
+        },
+        {
+          "id": "sup",
+          "label": "s6-supervise dashboard",
+          "zone": "container"
+        },
+        {
+          "id": "run",
+          "label": "dashboard/run",
+          "zone": "container"
+        },
+        {
+          "id": "fin",
+          "label": "dashboard/finish",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "sup",
+          "to": "run",
+          "label": "ตอนบูต: รัน run script",
+          "explain": "env ไม่มี HERMES_DASHBOARD",
+          "payload": {
+            "title": "dashboard/run:9-19",
+            "body": "case \"${HERMES_DASHBOARD:-}\" in\n    1|true|TRUE|True|yes|YES|Yes) ;;\n    *)\n        exit 0\n        ;;\nesac"
+          }
+        },
+        {
+          "from": "run",
+          "to": "fin",
+          "label": "จบแล้วรัน finish",
+          "explain": "<code>$1</code> = exit code ของ run (0)",
+          "payload": {
+            "title": "dashboard/finish:30-40",
+            "body": "case \"${HERMES_DASHBOARD:-}\" in\n    1|true|...) exit 0 ;;\n    *) exit 125 ;;     # ← 125 = อย่าเริ่มใหม่\nesac"
+          }
+        },
+        {
+          "from": "sh",
+          "to": "sup",
+          "label": "ถามสถานะ",
+          "explain": "ข้อมูลของขั้นนี้: output จริง (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "output จริง",
+            "body": "down (exitcode 0) 36 seconds, normally up, ready 36 seconds"
+          }
+        }
+      ],
+      "title": "ขั้น 16: สถานะ service dashboard",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b17": {
+      "nodes": [
+        {
+          "id": "sh",
+          "label": "sh ใน container (root)",
+          "zone": "container"
+        },
+        {
+          "id": "vol",
+          "label": "volume lesson18_data (/opt/data)",
+          "zone": "volume"
+        },
+        {
+          "id": "img",
+          "label": "/opt/hermes (image อ่านอย่างเดียว)",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "img",
+          "to": "vol",
+          "label": "บูตแรก: seed_one copy ไฟล์ตัวอย่าง",
+          "explain": "copy เฉพาะเมื่อปลายทางยังไม่มี (stage2-hook.sh:415)",
+          "payload": {
+            "title": "stage2-hook.sh:425-427",
+            "body": "(umask 077 && seed_one \".env\" \".env.example\")\nseed_one \"config.yaml\" \"cli-config.yaml.example\"\nseed_one \"SOUL.md\" \"docker/SOUL.md\""
+          }
+        },
+        {
+          "from": "sh",
+          "to": "vol",
+          "label": "ls -la /opt/data",
+          "explain": "volume <code>lesson18_data</code> ถูก mount ที่นี่",
+          "payload": {
+            "title": "output จริง",
+            "body": "/opt/data (ผลจริงจาก cloud หลังบูตครั้งแรก)\n-rw-------  hermes hermes  .env          ← มี API_SERVER_KEY ที่สุ่มให้ (ความลับ ห้ามเปิดแปะ)\n-rw-r--r--  hermes hermes  SOUL.md       ← copy จาก /opt/hermes/docker/SOUL.md\n-rw-r--r--  hermes hermes  config.yaml   ← copy จาก /opt/hermes/cli-config.yaml.example\ndrwxr-xr-x  hermes hermes  backups cron sessions logs hooks memories skills skins plans workspace home pairing platforms\nskills/ = 44 skill ที่ติดมากับ image (tools/skills_sync.py)\nlogs/container-boot.log = บรรทัด reconcile ของการบูตแต่ละครั้ง"
+          }
+        }
+      ],
+      "title": "ขั้น 17: ดูไฟล์ที่ stage2 สร้างใน /opt/data",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b18": {
+      "nodes": [
+        {
+          "id": "sh",
+          "label": "sh ใน container (root)",
+          "zone": "container"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "sh",
+          "to": "eng",
+          "label": "sh จบ",
+          "explain": "Engine ตัดการเชื่อมต่อ stdin/stdout",
+          "payload": {
+            "title": "exit code",
+            "body": "0"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "cmd",
+          "label": "กลับ CMD",
+          "explain": "container lesson18-boot-1 ยัง Up",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-docker\\lab18>"
+          }
+        }
+      ],
+      "title": "ขั้น 18: ออกจาก container",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b19": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "yaml",
+          "label": "lab18\\compose.yaml",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "เปิดไฟล์เดิม",
+          "explain": "ข้อมูลของขั้นนี้: คำสั่ง (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code compose.yaml"
+          }
+        },
+        {
+          "from": "code",
+          "to": "yaml",
+          "label": "บันทึก v2",
+          "explain": "เพิ่ม environment 3 บรรทัด",
+          "payload": {
+            "title": "ส่วนที่เพิ่ม",
+            "body": "    environment:\n      HERMES_DASHBOARD: \"1\"\n      HERMES_DASHBOARD_HOST: \"127.0.0.1\""
+          }
+        }
+      ],
+      "title": "ขั้น 19: แก้ compose.yaml เป็น v2: เปิด dashboard",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b20": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "yaml",
+          "label": "lab18\\compose.yaml",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cli",
+          "to": "yaml",
+          "label": "อ่าน v2",
+          "explain": "ข้อมูลของขั้นนี้: ส่วนที่เปลี่ยน (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "ส่วนที่เปลี่ยน",
+            "body": "    environment:\n      HERMES_DASHBOARD: \"1\"\n      HERMES_DASHBOARD_HOST: \"127.0.0.1\""
+          }
+        },
+        {
+          "from": "cli",
+          "to": "cmd",
+          "label": "พิมพ์ฉบับเต็ม",
+          "explain": "ข้อมูลของขั้นนี้: output จริง (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "output จริง",
+            "body": "name: lesson18\nservices:\n  boot:\n    command:\n      - sleep\n      - infinity\n    environment:\n      HERMES_DASHBOARD: \"1\"\n      HERMES_DASHBOARD_HOST: 127.0.0.1\n    image: nousresearch/hermes-agent:latest\n    networks:\n      default: null\n    pull_policy: never\n    volumes:\n      ...(เหมือนเดิม)"
+          }
+        }
+      ],
+      "title": "ขั้น 20: ตรวจ v2",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b21": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "init",
+          "label": "/init (s6-overlay)",
+          "zone": "container"
+        },
+        {
+          "id": "dsvc",
+          "label": "s6-supervise dashboard",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "up -d",
+          "explain": "เทียบ config ใหม่กับของเดิม",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "Recreate",
+          "explain": "หยุดตัวเก่า (SIGTERM → s6 stage 3) แล้วสร้างใหม่พร้อม env",
+          "payload": {
+            "title": "ค่าที่ส่ง (ส่วนที่เปลี่ยน)",
+            "body": "Config.Env += [\"HERMES_DASHBOARD=1\", \"HERMES_DASHBOARD_HOST=127.0.0.1\"]"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "init",
+          "label": "บูตใหม่",
+          "explain": "dispatch → /init → cont-init (seed ไม่ทับของเดิม)",
+          "payload": {
+            "title": "log",
+            "body": "[stage2] Setup complete; starting user services"
+          }
+        },
+        {
+          "from": "init",
+          "to": "dsvc",
+          "label": "service dashboard เริ่ม",
+          "explain": "รอบนี้ run script ผ่านด่าน HERMES_DASHBOARD",
+          "payload": {
+            "title": "log จริง",
+            "body": "s6-rc: info: service dashboard: starting\ns6-rc: info: service dashboard successfully started"
+          }
+        }
+      ],
+      "title": "ขั้น 21: สร้าง container ใหม่ตาม v2",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b22": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "sup",
+          "label": "s6-supervise dashboard",
+          "zone": "container"
+        },
+        {
+          "id": "dash",
+          "label": "hermes dashboard (เป็น hermes)",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "eng",
+          "label": "exec s6-svstat",
+          "explain": "ข้อมูลของขั้นนี้: คำสั่ง (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec boot /command/s6-svstat /run/service/dashboard"
+          }
+        },
+        {
+          "from": "sup",
+          "to": "dash",
+          "label": "run script รัน dashboard",
+          "explain": "ลดสิทธิ์ด้วย s6-setuidgid",
+          "payload": {
+            "title": "dashboard/run:53-54 + ps จริง",
+            "body": "exec s6-setuidgid hermes hermes dashboard \\\n    --host \"$dash_host\" --port \"$dash_port\" --no-open\n\n149  31  hermes  /opt/hermes/.venv/bin/python ... dashboard --host 127.0.0.1 --port 9119 --no-open"
+          }
+        },
+        {
+          "from": "sup",
+          "to": "cmd",
+          "label": "สถานะ",
+          "explain": "ข้อมูลของขั้นนี้: output จริง (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "output จริง",
+            "body": "up (pid 146 pgid 146) 34 seconds"
+          }
+        }
+      ],
+      "title": "ขั้น 22: ดูว่า dashboard รันแล้ว",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b23": {
+      "nodes": [
+        {
+          "id": "dash",
+          "label": "hermes dashboard",
+          "zone": "container"
+        },
+        {
+          "id": "sup",
+          "label": "s6-supervise dashboard",
+          "zone": "container"
+        },
+        {
+          "id": "log",
+          "label": "log ของ container",
+          "zone": "vm"
+        },
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "dash",
+          "to": "sup",
+          "label": "พิมพ์ stdout",
+          "explain": "ข้อมูลของขั้นนี้: บรรทัดจริง (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "บรรทัดจริง",
+            "body": "HERMES_DASHBOARD_READY port=9119"
+          }
+        },
+        {
+          "from": "sup",
+          "to": "log",
+          "label": "s6 ส่งต่อออก stdout ของ container",
+          "explain": "docs docker.md:132: Dashboard stdout/stderr is forwarded to docker logs",
+          "payload": {
+            "title": "log",
+            "body": "⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix\n→ Using web dist from HERMES_WEB_DIST: /opt/hermes/hermes_cli/web_dist\nHERMES_DASHBOARD_READY port=9119\n  Hermes Web UI → http://127.0.0.1:9119"
+          }
+        },
+        {
+          "from": "log",
+          "to": "cmd",
+          "label": "logs --tail 4",
+          "explain": "ข้อมูลของขั้นนี้: คำสั่ง (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose logs --tail 4 boot"
+          }
+        }
+      ],
+      "title": "ขั้น 23: ดู log ของ dashboard",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b24": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "pk",
+          "label": "pkill (root)",
+          "zone": "container"
+        },
+        {
+          "id": "dash",
+          "label": "hermes dashboard pid 146",
+          "zone": "container"
+        },
+        {
+          "id": "sup",
+          "label": "s6-supervise dashboard",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "eng",
+          "label": "exec pkill",
+          "explain": "ข้อมูลของขั้นนี้: คำสั่ง (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec boot pkill -f \"dashboard --host\""
+          }
+        },
+        {
+          "from": "eng",
+          "to": "pk",
+          "label": "pkill หา process",
+          "explain": "เทียบกับ args เต็ม",
+          "payload": {
+            "title": "process ที่ตรง (ps จริง)",
+            "body": "146  31  hermes  /opt/hermes/.venv/bin/python ... dashboard --host 127.0.0.1 --port 9119 --no-open"
+          }
+        },
+        {
+          "from": "pk",
+          "to": "dash",
+          "label": "ส่ง SIGTERM",
+          "explain": "dashboard จบ",
+          "payload": {
+            "title": "สัญญาณ",
+            "body": "SIGTERM (15)"
+          }
+        },
+        {
+          "from": "dash",
+          "to": "sup",
+          "label": "s6-supervise เห็นลูกตาย",
+          "explain": "รัน finish: HERMES_DASHBOARD=1 → exit 0 (ไม่ใช่ 125) → เริ่ม run ใหม่",
+          "payload": {
+            "title": "dashboard/finish:30-35",
+            "body": "case \"${HERMES_DASHBOARD:-}\" in\n    1|true|TRUE|True|yes|YES|Yes)\n        exit 0      # ← ให้ s6 เริ่มใหม่"
+          }
+        }
+      ],
+      "title": "ขั้น 24: จำลอง dashboard ล่ม",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b25": {
+      "nodes": [
+        {
+          "id": "sup",
+          "label": "s6-supervise dashboard",
+          "zone": "container"
+        },
+        {
+          "id": "dash2",
+          "label": "hermes dashboard pid 253",
+          "zone": "container"
+        },
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "sup",
+          "to": "dash2",
+          "label": "รัน dashboard/run ใหม่",
+          "explain": "ผ่านด่าน env → exec hermes dashboard เป็น hermes",
+          "payload": {
+            "title": "log จริง",
+            "body": "→ Using web dist from HERMES_WEB_DIST: /opt/hermes/hermes_cli/web_dist\nHERMES_DASHBOARD_READY port=9119"
+          }
+        },
+        {
+          "from": "sup",
+          "to": "cmd",
+          "label": "สถานะใหม่",
+          "explain": "ข้อมูลของขั้นนี้: output จริง (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "output จริง",
+            "body": "up (pid 253 pgid 253) 1 seconds"
+          }
+        }
+      ],
+      "title": "ขั้น 25: ดูว่า s6 เริ่ม dashboard ใหม่แล้ว",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b26": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "yaml",
+          "label": "lab18\\compose.yaml",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "code",
+          "to": "yaml",
+          "label": "บันทึก v3",
+          "explain": "เพิ่ม init: true",
+          "payload": {
+            "title": "ส่วนที่เพิ่ม",
+            "body": "    init: true"
+          }
+        }
+      ],
+      "title": "ขั้น 26: แก้ compose.yaml เป็น v3: init: true",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b27": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "dinit",
+          "label": "docker-init (PID 1)",
+          "zone": "container"
+        },
+        {
+          "id": "disp",
+          "label": "entrypoint-dispatch.sh",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "Recreate พร้อม Init=true",
+          "explain": "ข้อมูลของขั้นนี้: ค่าที่ส่ง (ส่วนที่เปลี่ยน) (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "ค่าที่ส่ง (ส่วนที่เปลี่ยน)",
+            "body": "HostConfig.Init = true"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "dinit",
+          "label": "PID 1 = docker-init",
+          "explain": "Docker ใส่ init ของตัวเอง",
+          "payload": {
+            "title": "ps จริง",
+            "body": "1  0  root  /sbin/docker-init -- /opt/hermes/docker/entrypoint-dispatch.sh sleep infinity"
+          }
+        },
+        {
+          "from": "dinit",
+          "to": "disp",
+          "label": "dispatch เป็นลูก",
+          "explain": "$$ ไม่ใช่ 1 แล้ว",
+          "payload": {
+            "title": "entrypoint-dispatch.sh:17",
+            "body": "if [ \"$$\" -eq 1 ]; then     # ← เท็จ ข้ามไป :29"
+          }
+        }
+      ],
+      "title": "ขั้น 27: สร้าง container ใหม่ตาม v3",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b28": {
+      "nodes": [
+        {
+          "id": "disp",
+          "label": "entrypoint-dispatch.sh",
+          "zone": "container"
+        },
+        {
+          "id": "s2",
+          "label": "stage2-hook.sh (เรียกตรงจาก dispatch:32)",
+          "zone": "container"
+        },
+        {
+          "id": "wrap",
+          "label": "main-wrapper.sh",
+          "zone": "container"
+        },
+        {
+          "id": "log",
+          "label": "log ของ container",
+          "zone": "vm"
+        }
+      ],
+      "steps": [
+        {
+          "from": "disp",
+          "to": "log",
+          "label": "พิมพ์คำเตือน",
+          "explain": "ข้อมูลของขั้นนี้: entrypoint-dispatch.sh:29 (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "entrypoint-dispatch.sh:29",
+            "body": "[hermes] WARNING: container entrypoint is not PID 1; skipping s6-overlay /init and falling back to direct bootstrap. Supervised services are unavailable in this runtime, but the requested command will still run."
+          }
+        },
+        {
+          "from": "disp",
+          "to": "s2",
+          "label": "รัน stage2 ตรง ๆ",
+          "explain": "เติม PATH ของ s6 เอง (:31) เพราะ /init ไม่ได้ทำให้",
+          "payload": {
+            "title": "entrypoint-dispatch.sh:31-32",
+            "body": "export PATH=\"/command:/package/admin/s6/command:${PATH}\"\n/opt/hermes/docker/stage2-hook.sh"
+          }
+        },
+        {
+          "from": "s2",
+          "to": "wrap",
+          "label": "exec main-wrapper",
+          "explain": "ไม่มี cont-init 015/02 ไม่มี service",
+          "payload": {
+            "title": "entrypoint-dispatch.sh:33",
+            "body": "exec /opt/hermes/docker/main-wrapper.sh \"$@\""
+          }
+        }
+      ],
+      "title": "ขั้น 28: อ่านคำเตือน fallback",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b29": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "proc",
+          "label": "/proc ของ container",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "eng",
+          "label": "exec ps",
+          "explain": "ข้อมูลของขั้นนี้: คำสั่ง (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec boot ps -eo pid,ppid,user,args"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "proc",
+          "label": "อ่าน process",
+          "explain": "ข้อมูลของขั้นนี้: output จริง (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "output จริง",
+            "body": "    PID    PPID USER     COMMAND\n      1       0 root     /sbin/docker-init -- /opt/hermes/docker/entrypoint-dispatch.sh sleep infinity\n      7       1 hermes   sleep infinity\n     57       0 root     ps -eo pid,ppid,user,args"
+          }
+        }
+      ],
+      "title": "ขั้น 29: ดูต้นไม้ process แบบไม่มี s6",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b30": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "vol",
+          "label": "volume lesson18_data (/opt/data)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "down -v",
+          "explain": "ข้อมูลของขั้นนี้: คำสั่ง (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose down -v"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "หยุด → ลบ container, network",
+          "explain": "ข้อมูลของขั้นนี้: output จริง (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "output จริง",
+            "body": " Container lesson18-boot-1 Removed\n Network lesson18_default Removed"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "vol",
+          "label": "ลบ volume ของ project",
+          "explain": "ไฟล์ .env ที่มี API_SERVER_KEY หายไปด้วย",
+          "payload": {
+            "title": "output จริง",
+            "body": " Volume lesson18_data Removed"
+          }
+        }
+      ],
+      "title": "ขั้น 30: ลบของบทนี้ทั้งหมด",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b31": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs",
+          "label": "D:\\hermes-learn\\hermes-anatomy",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs",
+          "label": "เปลี่ยนโฟลเดอร์",
+          "explain": "ข้อมูลของขั้นนี้: prompt (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-anatomy>"
+          }
+        }
+      ],
+      "title": "ขั้น 31: กลับไปที่ repo บทเรียน",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b32": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fsx",
+          "label": "findstr.exe",
+          "zone": "host"
+        },
+        {
+          "id": "dc",
+          "label": "upstream\\hermes-agent\\docker-compose.yml",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fsx",
+          "label": "findstr",
+          "explain": "ข้อมูลของขั้นนี้: คำสั่ง (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "findstr /n /c:\"/init\" upstream\\hermes-agent\\docker-compose.yml"
+          }
+        },
+        {
+          "from": "fsx",
+          "to": "dc",
+          "label": "อ่านไฟล์ทีละบรรทัด",
+          "explain": "ไฟล์อยู่บน D: ใน submodule ที่ปักหมุด a6d60eda",
+          "payload": {
+            "title": "บรรทัดที่ตรง",
+            "body": "18:#   - If you override entrypoint, keep `/init` as the first command in\n20:#     which is `[\"/init\", \"/opt/hermes/docker/main-wrapper.sh\"]`).\n21:#     `/init` is s6-overlay's PID 1 — it runs the cont-init.d scripts"
+          }
+        },
+        {
+          "from": "dc",
+          "to": "cmd",
+          "label": "เทียบกับ Dockerfile:591",
+          "explain": "ข้อมูลของขั้นนี้: Dockerfile:591-592 (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "Dockerfile:591-592",
+            "body": "ENTRYPOINT [ \"/opt/hermes/docker/entrypoint-dispatch.sh\" ]\nCMD [ ]"
+          }
+        }
+      ],
+      "title": "ขั้น 32: หาคำว่า /init ใน compose ของ upstream",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b33": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code (diff)",
+          "zone": "host"
+        },
+        {
+          "id": "a",
+          "label": "docker-compose.yml",
+          "zone": "host"
+        },
+        {
+          "id": "b",
+          "label": "docker-compose.windows.yml",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "code --diff",
+          "explain": "ข้อมูลของขั้นนี้: คำสั่ง (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code --diff upstream\\hermes-agent\\docker-compose.yml upstream\\hermes-agent\\docker-compose.windows.yml"
+          }
+        },
+        {
+          "from": "code",
+          "to": "a",
+          "label": "อ่านไฟล์หลัก (Linux/macOS)",
+          "explain": "ข้อมูลของขั้นนี้: docker-compose.yml:30-37, :61 (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "docker-compose.yml:30-37, :61",
+            "body": "  gateway:\n    build: .\n    image: hermes-agent\n    container_name: hermes\n    restart: unless-stopped\n    network_mode: host\n    volumes:\n      - ~/.hermes:/opt/data\n    ...\n    command: [\"gateway\", \"run\"]"
+          }
+        },
+        {
+          "from": "code",
+          "to": "b",
+          "label": "อ่านไฟล์ Windows",
+          "explain": "ข้อมูลของขั้นนี้: docker-compose.windows.yml:13-22, :36-38 (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "docker-compose.windows.yml:13-22, :36-38",
+            "body": "  gateway:\n    image: nousresearch/hermes-agent:latest\n    container_name: hermes\n    restart: unless-stopped\n    volumes:\n      - ${USERPROFILE}/.hermes:/opt/data\n    ...\n    ports:\n      - \"127.0.0.1:9119:9119\"\n    command: [\"dashboard\", \"--host\", \"0.0.0.0\", \"--port\", \"9119\", \"--no-open\", \"--insecure\"]"
+          }
+        },
+        {
+          "from": "b",
+          "to": "cmd",
+          "label": "ผลทดสอบ dashboard ของไฟล์ Windows (cloud)",
+          "explain": "<code>docker run --rm ... dashboard --host 0.0.0.0 --port 9119 --no-open --insecure</code>",
+          "payload": {
+            "title": "output จริง",
+            "body": "Refusing to bind dashboard to 0.0.0.0 — the auth gate engages on non-loopback binds (0.0.0.0), but no auth providers are registered.\nConfigure an auth provider before exposing the dashboard:\n  • Password: set dashboard.basic_auth.username + password_hash in config.yaml\n  ...\nThere is no unauthenticated public-dashboard option. For local-only use, bind 127.0.0.1 and leave dashboard.public_url unset; ...\nexit=78"
+          }
+        }
+      ],
+      "title": "ขั้น 33: เทียบ compose สองไฟล์ของ upstream",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b34": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "s2f",
+          "label": "upstream\\hermes-agent\\docker\\stage2-hook.sh",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "เปิดไฟล์",
+          "explain": "ข้อมูลของขั้นนี้: คำสั่ง (คลิกจุดสีส้มดูของจริง)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code upstream\\hermes-agent\\docker\\stage2-hook.sh"
+          }
+        },
+        {
+          "from": "code",
+          "to": "s2f",
+          "label": "อ่าน (ไม่แก้)",
+          "explain": "ไฟล์เดียวกับที่ image copy ไปไว้ที่ /opt/hermes/docker/ (Dockerfile:406 COPY . .)",
+          "payload": {
+            "title": "หัวข้อในไฟล์ (grep '# ---')",
+            "body": "26 Reject --user · 76 Bootstrap HERMES_HOME · 97 UID/GID remap · 118 Docker socket · 174 Fix ownership · 257 Immutable install tree · 331 config.yaml perms · 343 Seed dirs · 366 XDG_RUNTIME_DIR · 391 Install stamp · 411 Seed config · 429 API_SERVER_KEY · 512 Nous routing · 595 Fly socket · 618 Migrate config · 645 Refresh deps · 668 Default plugins · 769 Skills · 780 Chromium"
+          }
+        }
+      ],
+      "title": "ขั้น 34: เปิด stage2-hook.sh อ่านเอง",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b35": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr checkout 44"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ถามว่า PR นี้อยู่ branch ไหน แล้ว fetch commit",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "branch claude/project-thread-qe8trh"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "สร้าง branch ในเครื่องแล้วสลับไป",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "branch claude/project-thread-qe8trh"
+          }
+        }
+      ],
+      "title": "ขั้น 35: ดึง branch ของ PR มาดูบนเครื่อง",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b36": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli2",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "web",
+          "label": "container hermes-anatomy-web-1",
+          "zone": "container"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy (bind mount /repo)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli2",
+          "label": "อ่าน compose.yaml ของ repo",
+          "explain": "project <code>hermes-anatomy</code> service <code>web</code> (บท 09)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli2",
+          "to": "eng",
+          "label": "สร้าง + เริ่ม container",
+          "explain": "image <code>node:22-alpine</code> ที่ล็อก digest · publish <code>127.0.0.1:8080</code>",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-anatomy-web-1 Started"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "web",
+          "label": "รัน node scripts/serve.mjs",
+          "explain": "server อ่านไฟล์เว็บจาก <code>/repo/site</code>",
+          "payload": {
+            "title": "process",
+            "body": "node scripts/serve.mjs  (PORT=8080)"
+          }
+        },
+        {
+          "from": "web",
+          "to": "repo",
+          "label": "อ่านไฟล์บท 18",
+          "explain": "bind mount <code>.:/repo:ro</code> อ่านอย่างเดียว",
+          "payload": {
+            "title": "ไฟล์ที่ถูกอ่าน",
+            "body": "/repo/site/lessons/18-read-entrypoint.html\n/repo/site/flows/18-read-entrypoint.json"
+          }
+        }
+      ],
+      "title": "ขั้น 36: เปิดเว็บบทเรียนดูบท 18",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b37": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git pull"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ขอ commit ใหม่ของ branch",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Fast-forward"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "fast-forward branch ในเครื่อง",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Fast-forward"
+          }
+        }
+      ],
+      "title": "ขั้น 37: ดึง commit ที่แก้ตามผลจริงของคุณ",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b38": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr checks 44"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "อ่านสถานะ check ของ PR",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "build  pass"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "แค่แสดงผล",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "build  pass"
+          }
+        }
+      ],
+      "title": "ขั้น 38: เช็ก build ของ PR",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b39": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr merge 44 --merge"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สร้าง merge commit บน main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Merged #44"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ยังไม่เปลี่ยนจนกว่าจะ pull",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Merged #44"
+          }
+        }
+      ],
+      "title": "ขั้น 39: merge บท 18",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b40": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git switch main"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Switched to branch 'main'"
+          }
+        }
+      ],
+      "title": "ขั้น 40: กลับ main",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b41": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git pull"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ดึง merge commit",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Fast-forward"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "main ในเครื่องตรงกับ GitHub",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Fast-forward"
+          }
+        }
+      ],
+      "title": "ขั้น 41: ดึง main ล่าสุด",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b42": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git submodule update --init"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "upstream/hermes-agent อยู่ที่ a6d60eda",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "(ไม่มี output)"
+          }
+        }
+      ],
+      "title": "ขั้น 42: ให้ submodule ตรงหมุด",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b43": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git log --oneline -5"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "อ่านอย่างเดียว",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "xxxxxxx Merge pull request #44 ..."
+          }
+        }
+      ],
+      "title": "ขั้น 43: เช็กว่า merge ลงเครื่องแล้ว",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b44": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh release create lesson-18 --target main --title \"Lesson 18\" --generate-notes"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สร้าง tag lesson-18 ที่ main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "releases/tag/lesson-18"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ไม่เปลี่ยน",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "releases/tag/lesson-18"
+          }
+        }
+      ],
+      "title": "ขั้น 44: ติด tag lesson-18",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b45": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สั่ง workflow pages บน main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "build /, /v/00/ ... /v/18/"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ไม่เปลี่ยน",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "build /, /v/00/ ... /v/18/"
+          }
+        }
+      ],
+      "title": "ขั้น 45: build เว็บและ /v/18/",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    },
+    "b46": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli2",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "web",
+          "label": "container hermes-anatomy-web-1",
+          "zone": "container"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy (bind mount /repo)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli2",
+          "label": "สั่งปิด project",
+          "explain": "ที่ root ของ repo",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose down"
+          }
+        },
+        {
+          "from": "cli2",
+          "to": "eng",
+          "label": "หยุด + ลบ container และ network",
+          "explain": "ไฟล์ใน repo ไม่หาย (bind mount)",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-anatomy-web-1 Removed\n Network hermes-anatomy_default Removed"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "web",
+          "label": "container หาย",
+          "explain": "เว็บที่ 127.0.0.1:8080 ปิด",
+          "payload": {
+            "title": "สถานะ",
+            "body": "docker compose ps → ว่าง"
+          }
+        }
+      ],
+      "title": "ขั้น 46: ปิดเว็บบทเรียน",
+      "intro": "ผลจริงจาก cloud 2026-12-08 · image v0.23.6"
+    }
+  }
+}
