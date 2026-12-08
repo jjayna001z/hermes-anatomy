@@ -1,0 +1,98 @@
+{
+  "title": "อ่าน Dockerfile: stage → layer → Config → container",
+  "intro": "payload เป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, containerd image store, 2026-12-04) และ image nousresearch/hermes-agent:v0.23.6 ยังไม่ได้ทดสอบบน Windows",
+  "nodes": [
+    {
+      "id": "df",
+      "label": "Dockerfile (CMD/VS Code)",
+      "zone": "host"
+    },
+    {
+      "id": "builder",
+      "label": "stage builder / sqlite_build ...",
+      "zone": "vm"
+    },
+    {
+      "id": "final",
+      "label": "stage สุดท้าย (final / runtime)",
+      "zone": "vm"
+    },
+    {
+      "id": "image",
+      "label": "image: layer + Config",
+      "zone": "vm"
+    },
+    {
+      "id": "ctr",
+      "label": "container",
+      "zone": "container"
+    },
+    {
+      "id": "data",
+      "label": "VOLUME /opt/data → hermes-data",
+      "zone": "volume"
+    }
+  ],
+  "steps": [
+    {
+      "from": "df",
+      "to": "builder",
+      "label": "FROM ... AS builder",
+      "explain": "แต่ละ <code>FROM</code> เริ่ม stage ใหม่ stage ที่ไม่ขึ้นกันรันพร้อมกัน (กล่อง 5, 13)",
+      "payload": {
+        "title": "build log ของ lab + FROM ของ Hermes (ผลจริงจาก cloud)",
+        "body": "#6 [builder 2/3] RUN dd if=/dev/zero of=/build-tools.bin bs=1M count=20\n#7 [final 2/4] RUN adduser -D -u 10000 -h /data app\n\nHermes:\n8:FROM debian:trixie-... AS sqlite_build\n47:FROM debian:trixie-... AS runtime_base\n237:FROM runtime_base AS python_deps\n313:FROM python_deps AS icons\n319:FROM runtime_base AS frontend_build\n349:FROM runtime_base AS webapp_build\n363:FROM python_deps AS runtime"
+      }
+    },
+    {
+      "from": "builder",
+      "to": "final",
+      "label": "COPY --from= หยิบแค่ผลลัพธ์",
+      "explain": "เครื่องมือของ stage สร้างของไม่ติดไป lab ได้ 13MB เท่า alpine ทั้งที่ builder มีไฟล์ 20 MB (กล่อง 6, 14)",
+      "payload": {
+        "title": "ผลจริงจาก cloud",
+        "body": "lesson17-app:latest   edc893f36d95   13MB   3.86MB\n\nHermes:\n107:COPY --from=sqlite_build .../libsqlite3.so.3.53.4 /usr/local/lib/\n365:COPY --from=frontend_build /opt/products/typescript ...\n386:COPY --from=frontend_build /opt/products/tui /opt/hermes/ui-tui\n387:COPY --from=frontend_build /opt/products/web ...\n388:COPY --from=webapp_build .../dist-webapp ..."
+      }
+    },
+    {
+      "from": "final",
+      "to": "image",
+      "label": "RUN/COPY = layer",
+      "explain": "ทุก RUN/COPY ของ stage สุดท้าย (และ stage ฐานของมัน) เป็น layer รวมได้ virtual 3.52GB (กล่อง 9, 20)",
+      "payload": {
+        "title": "docker history ของ Hermes v0.23.6 (ผลจริงจาก cloud, layer ใหญ่)",
+        "body": "1.47GB  RUN |7 ...  (Dockerfile:215 pm.ensure uv chromium npm ffmpeg ripgrep)\n865MB   RUN apt-get ... (:79)\n629MB   RUN |7 ...  (:303 venv)\n204MB   COPY --chmod=a+rX,go-w . . (:406)\n134MB   debian trixie (:47)\n121MB   RUN |7 ...  (:381 npm ci)\n47.4MB  COPY dist-webapp (:388)"
+      }
+    },
+    {
+      "from": "final",
+      "to": "image",
+      "label": "ENV/USER/WORKDIR/... = Config",
+      "explain": "คำสั่งที่ไม่สร้างไฟล์มี SIZE 0B แต่ไปอยู่ใน <code>Config</code> ของ image (กล่อง 10, 21)",
+      "payload": {
+        "title": "docker image inspect --format ... (ผลจริงจาก cloud)",
+        "body": "lab:    user=app wd=/app ep=[\"cat\"] cmd=[\"/app/message.txt\"] vol={\"/data\":{}}\nHermes: user=root wd=/opt/hermes ep=[\"/opt/hermes/docker/entrypoint-dispatch.sh\"] cmd=null vol={\"/opt/data\":{}}\n\nEnv ของ Hermes: PATH=/opt/hermes/bin:..., HERMES_HOME=/opt/data, HERMES_PYTHON=/opt/hermes/.venv/bin/python, ... (13 ตัว)"
+      }
+    },
+    {
+      "from": "image",
+      "to": "ctr",
+      "label": "ENTRYPOINT + CMD ตอน run",
+      "explain": "คำต่อท้ายตอน run แทน CMD <code>--entrypoint</code> แทน ENTRYPOINT (กล่อง 7-8, 22-23)",
+      "payload": {
+        "title": "ผลจริงจาก cloud",
+        "body": "$ docker compose run --rm app\nhello from stage builder\n$ docker compose run --rm app /etc/alpine-release\n3.24.4\n$ docker run --rm --pull never --entrypoint id nousresearch/hermes-agent:latest hermes\nuid=10000(hermes) gid=10000(hermes) groups=10000(hermes)"
+      }
+    },
+    {
+      "from": "ctr",
+      "to": "data",
+      "label": "VOLUME [ \"/opt/data\" ]",
+      "explain": "<code>Dockerfile:557</code> + <code>HERMES_HOME=/opt/data</code> (<code>:503</code>) = ข้อมูลทั้งหมดอยู่ที่เดียว บท 20 bind mount ไป D: (ไม่ mount = anonymous volume บท 16)",
+      "payload": {
+        "title": "install-stamp.json ของ image (ผลจริงจาก cloud)",
+        "body": "{\"schemaVersion\": 2, \"commit\": \"a6d60eda2aa6d0bf59189a79647ca8e35600a141\", \"builtAt\": \"2026-12-02T04:26:29.064616+00:00\", \"baseVersion\": \"0.23.6\", ...}"
+      }
+    }
+  ]
+}
