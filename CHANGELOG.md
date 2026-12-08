@@ -13,7 +13,8 @@ issue #41 · PR #42
 - data-flow `site/flows/17-read-dockerfile.json` ผลจริงจาก cloud
 - อ้างอิง upstream: `Dockerfile:1-4`, `:8`, `:47`, `:79`, `:107`, `:133`, `:141`, `:178`, `:181`, `:215`, `:232`, `:237`, `:296`, `:303`, `:313`, `:319`, `:342`, `:349`, `:363`, `:365`, `:381-383`, `:386-388`, `:406`, `:415`, `:440-455`, `:503`, `:541`, `:556-557`, `:591-592`, `.dockerignore`, docs `docker.md:885`
 - ตาราง data shape, quiz 5 ข้อ · `lessons.json`: บท 17 เป็น done
-- ทุกกล่องของบท 17 ยังไม่ได้ทดสอบบน Windows · PR นี้รวมการเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 16 ออกด้วย
+- ทุกกล่องของบท 17 ยังไม่ได้ทดสอบบน Windows ตอน merge · PR นี้รวมการเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 16 ออกด้วย
+- ผลจริงจาก Windows (หลัง merge, ใน PR ของบท 18): ผู้เรียนรันครบ 23 กล่องผ่านทั้งหมด จึงเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 17 ออก · เพิ่ม error `open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.` (Docker Desktop ยังไม่เปิด → เปิดแล้วรอ Engine running, เช็ก `docker version` ต้องเห็นทั้ง Client และ Server) ใน "ถ้า error" ของกล่อง `docker compose build` (ขั้นที่ 5) ตามที่เจอจริง · snapshot `/v/17/` เป็นเวอร์ชันก่อนแก้ป้าย
 
 ## lesson-16: ดูแลพื้นที่: docker system df และลบของแบบปลอดภัย (2026-12-04)
 

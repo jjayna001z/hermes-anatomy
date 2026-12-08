@@ -7,7 +7,7 @@
 
 `Dockerfile` คือสูตรสร้าง image: อ่านจากบนลงล่าง ทุกบรรทัด `RUN` / `COPY` กลายเป็น layer (ชั้นไฟล์ที่ซ้อนกัน) ส่วน `ENV` / `USER` / `WORKDIR` / `VOLUME` / `ENTRYPOINT` / `CMD` กลายเป็นค่าตั้งต้นของ container (บท 15 เห็นเป็น `Config`) · Dockerfile ของ Hermes ยาว 592 บรรทัดและเป็นแบบ **multi-stage** (หลายช่วง: มี `FROM` 7 ครั้ง) บทนี้เริ่มจาก Dockerfile ย่อ 2 stage ใน `labs\17-multistage` ที่ build บนเครื่องได้ในไม่กี่วินาที แล้วอ่านของจริงด้วย `findstr`, VS Code และ `docker history` ของ image ที่มีอยู่ในเครื่องแล้ว **ไม่ build image ของ Hermes เอง** (comment ที่ `Dockerfile:133` บอกว่าใช้ 15-45 นาที)
 
-> **ยังไม่ได้ทดสอบบน Windows** ทุกขั้น · output ที่แสดงเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, containerd image store, 2026-12-04) และ image `nousresearch/hermes-agent:v0.23.6` ขั้นที่ผลบน Windows น่าจะต่างเขียนไว้ว่า "บน Windows คาดว่า"
+> **ยืนยันบน Windows แล้วทุกขั้น** (ผู้เรียนรายงานว่าผ่าน 2026-12-08 ยังไม่ได้แปะค่าละเอียด จึงคงคำว่า "บน Windows คาดว่า" ไว้) · output ที่แสดงเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux, containerd image store, 2026-12-04) และ image `nousresearch/hermes-agent:v0.23.6` ขั้นที่ผลบน Windows น่าจะต่างเขียนไว้ว่า "บน Windows คาดว่า"
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก **แปะผลของทุก 📋 รวมในข้อความเดียว** หรือพิมพ์ "ผ่าน" · เปิด Docker Desktop ให้ Engine running ก่อน
 > **ปลอดภัยกับของเดิมในเครื่อง:** ของที่บทนี้สร้างชื่อขึ้นต้นด้วย `lesson17` (image `lesson17-app`, network `lesson17_default`, container ชั่วคราว `lesson17-app-run-...` ที่ลบเอง) ลบด้วย `docker compose down --rmi local` ในโฟลเดอร์ `labs\17-multistage` · ขั้นที่ 18-23 ใช้ image `nousresearch/hermes-agent:latest` **ที่มีอยู่ในเครื่องแล้ว** แบบอ่านอย่างเดียว `docker run` ใส่ `--pull never` (ไม่ดาวน์โหลด) และ `--rm` (ลบเองเมื่อจบ) ไม่แตะ container `hermes` เดิม · ไม่มีคำสั่ง prune
 
@@ -110,7 +110,7 @@ upstream (a6d60eda) Hermes รันใน Docker (ความหมาย ก)
 
 ## 5. ขั้นตอนบนเครื่องผู้เรียน
 
-ทุกขั้นยังไม่ได้ทดสอบบน Windows · CMD ธรรมดา (Win+R → `cmd`) · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 4-11 อยู่ที่ `D:\hermes-learn\hermes-anatomy\labs\17-multistage` ขั้นที่ 13-23 อยู่ที่ `D:\hermes-learn\hermes-anatomy` · ถ้าขั้นที่ 18 ไม่เห็น image ของ Hermes ให้ข้ามขั้นที่ 19-23 (**ไม่ต้อง pull**)
+ทุกขั้นยืนยันบน Windows แล้ว · CMD ธรรมดา (Win+R → `cmd`) · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 4-11 อยู่ที่ `D:\hermes-learn\hermes-anatomy\labs\17-multistage` ขั้นที่ 13-23 อยู่ที่ `D:\hermes-learn\hermes-anatomy` · ถ้าขั้นที่ 18 ไม่เห็น image ของ Hermes ให้ข้ามขั้นที่ 19-23 (**ไม่ต้อง pull**)
 
 #### ขั้นที่ 1: ไปที่โฟลเดอร์ repo
 
@@ -182,7 +182,7 @@ upstream (a6d60eda) Hermes รันใน Docker (ความหมาย ก)
     Image lesson17-app Built
    ```
    📋 แปะผลนี้
-6. **ถ้า error:** `alpine:3.24.4: not found` = พิมพ์ผิดหรือไม่มีเน็ต ลอง `docker pull alpine:3.24.4` (บท 10) · undo: `docker compose down --rmi local` (ขั้นที่ 11)
+6. **ถ้า error:** `alpine:3.24.4: not found` = พิมพ์ผิดหรือไม่มีเน็ต ลอง `docker pull alpine:3.24.4` (บท 10) · `open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.` = Docker Desktop ยังไม่เปิด (CMD คุยกับ Docker Engine ผ่านท่อชื่อนี้ ไม่มีท่อ = ไม่มี Engine) เปิด Docker Desktop จากเมนู Start รอจนขึ้น **Engine running** แล้วเช็ก `docker version` ต้องเห็นทั้ง `Client:` และ `Server: Docker Desktop ...` (มีแค่ Client = ยังไม่พร้อม) แล้วรันขั้นนี้ใหม่ (พบจริงบนเครื่องผู้เรียน) · undo: `docker compose down --rmi local` (ขั้นที่ 11)
 
 #### ขั้นที่ 6: ขนาด image ที่ได้ 📋
 
@@ -551,5 +551,5 @@ upstream (a6d60eda) Hermes รันใน Docker (ความหมาย ก)
 
 ## 9. คำถามค้าง
 
-- ผลบน Windows ของ: digest ของ `nousresearch/hermes-agent:latest` ในเครื่อง (ตรงกับ v0.23.6 ไหม), หน้าจอ build ของ Docker Desktop, `install-stamp.json`
+- ผู้เรียนรันผ่านทุกขั้นแล้ว ยังไม่ได้แปะค่าละเอียดของ: digest ของ `nousresearch/hermes-agent:latest` ในเครื่อง (ตรงกับ v0.23.6 ไหม), หน้าจอ build ของ Docker Desktop, `install-stamp.json`
 - บท 18: อ่าน `docker/entrypoint-dispatch.sh`, s6-overlay, `stage2-hook.sh` และไฟล์ compose ของ upstream ต่อจาก `ENTRYPOINT` ในบทนี้
