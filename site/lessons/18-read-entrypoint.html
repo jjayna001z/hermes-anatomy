@@ -942,6 +942,42 @@ Fast-forward</code></pre></details>
       <ol><li>เปิดได้ที่ 127.0.0.1:9119</li><li>ถูกปฏิเสธ bind 0.0.0.0 เพราะไม่มี auth provider (exit 78) <code>--insecure</code> ไม่มีผลแล้ว</li><li>ขอรหัสผ่านตอนเปิด</li><li>ใช้ network_mode host</li></ol>
       <p class="why">ผลจริงจาก cloud + <code>web_server.py:1039-1047</code> · แก้ในบท 25</p>
     </div>
+
+    <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+    <h2 id="glossary">10. คำศัพท์ที่ควรรู้</h2>
+    <p class="meta">คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · ดูคำศัพท์ทุกบทได้ที่ <a href="../glossary.html">หน้ารวมคำศัพท์</a></p>
+    <dl class="glossary">
+      <div class="g-item" id="g-entrypoint-script">
+        <dt>entrypoint script (<code>entrypoint-dispatch.sh</code>)</dt>
+        <dd><p class="g-simple">โปรแกรมแรกที่ Docker รันใน container ของ Hermes เป็นสคริปต์สั้น ๆ ที่ดูว่าตัวเองเป็น PID 1 ไหม แล้วส่งต่อให้ s6-overlay <code>/init</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนพนักงานรับสายที่ฟังแล้วโอนสายไปแผนกที่ถูกต้อง ไม่ได้ทำงานเอง</p></dd>
+      </div>
+      <div class="g-item" id="g-s6-overlay">
+        <dt>s6-overlay / init system</dt>
+        <dd><p class="g-simple">ระบบดูแล process ที่รันเป็น PID 1 (<code>/init</code>) เตรียมเครื่องก่อน เริ่ม service หลายตัว ดูแลให้เริ่มใหม่เมื่อดับ และปิดทุกอย่างอย่างเป็นระเบียบ</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนผู้จัดการร้านที่มาเปิดร้านก่อน เตรียมของ เรียกพนักงานเข้ากะ และตามคนแทนเมื่อมีคนลาป่วย</p></dd>
+      </div>
+      <div class="g-item" id="g-cont-init">
+        <dt>cont-init (stage 2a)</dt>
+        <dd><p class="g-simple">สคริปต์เตรียมเครื่องที่ s6 รันทีละตัวตามลำดับชื่อก่อนเริ่ม service เช่น <code>01-hermes-setup</code> (<code>stage2-hook.sh</code>), <code>02-reconcile-profiles</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนเช็กลิสต์เปิดร้านตอนเช้า เปิดไฟ เช็กตู้เย็น ตั้งโต๊ะ ทำตามลำดับก่อนรับลูกค้า</p></dd>
+      </div>
+      <div class="g-item" id="g-longrun">
+        <dt>longrun service / supervisor</dt>
+        <dd><p class="g-simple">service ที่ต้องรันตลอด เช่น gateway, dashboard แต่ละตัวมี <code>s6-supervise</code> เฝ้า ถ้าดับจะเริ่มใหม่ให้เอง ดูสถานะด้วย <code>s6-svstat</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนยามเฝ้าเตาไฟ ไฟดับเมื่อไหร่ก็จุดใหม่ทันที</p></dd>
+      </div>
+      <div class="g-item" id="g-main-wrapper">
+        <dt><code>main-wrapper.sh</code> (main program)</dt>
+        <dd><p class="g-simple">สคริปต์ที่ s6 รันเป็นโปรแกรมหลักของ container แยกทาง argument (ไม่มี = <code>hermes</code>, ขึ้นต้น <code>-</code> = <code>hermes &lt;args&gt;</code>) และสลับเป็นผู้ใช้ <code>hermes</code> ก่อนรัน</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนหัวหน้ากะที่อ่านใบสั่งงานแล้วแจกงานให้คนที่ถูกตำแหน่ง</p></dd>
+      </div>
+      <div class="g-item" id="g-drop-privileges">
+        <dt>drop privileges (<code>s6-setuidgid</code>)</dt>
+        <dd><p class="g-simple">เปลี่ยนจาก root เป็นผู้ใช้ที่สิทธิ์น้อยกว่า (<code>hermes</code>, UID 10000) ก่อนรันงานจริง ถ้าโปรแกรมถูกหลอก ความเสียหายก็จำกัด</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนช่างที่ได้กุญแจบ้านแค่ห้องที่ต้องซ่อม ไม่ใช่กุญแจทั้งบ้าน</p></dd>
+      </div>
+      <div class="g-item" id="g-process-tree">
+        <dt>ต้นไม้ process (<code>ps</code>)</dt>
+        <dd><p class="g-simple">รายการ process ที่บอกว่าใครเป็นแม่ใคร เช่น <code>s6-svscan</code> (PID 1) → <code>s6-supervise</code> → gateway ใช้ดูว่าอะไรรันอยู่จริงใน container</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนผังองค์กร ดูว่าใครอยู่ใต้ใคร</p></dd>
+      </div>
+    </dl>
+    <p class="g-seealso"><b>คำที่เคยอธิบายแล้วและใช้ในบทนี้:</b> <a href="15-exec-inspect.html#g-process-pid">process / PID 1</a> (บท 15) · <a href="17-read-dockerfile.html#g-entrypoint-cmd"><code>ENTRYPOINT</code> กับ <code>CMD</code></a> (บท 17) · <a href="15-exec-inspect.html#g-root-uid">root / user / UID</a> (บท 15) · <a href="11-compose-basics.html#g-signal">signal (SIGTERM)</a> (บท 11)</p>
+    <!-- glossary:end -->
   </main>
 </body>
 </html>

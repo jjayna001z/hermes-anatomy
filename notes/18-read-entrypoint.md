@@ -1288,3 +1288,21 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 - ผู้เรียนรันผ่านทุกขั้นบน Windows แล้ว (2026-12-08) ยังไม่ได้แปะค่าละเอียดของ: บรรทัด `hermes --version`, ลำดับ log การบูต, ต้นไม้ process, เวลาบูตบน Docker Desktop
 - docs `docker.md:78` (main program ของ `gateway run` เป็น heartbeat) ยังไม่ยืนยัน ต้องรัน gateway จริง (บท 21/60)
 - บท 20: เขียน `D:\hermes-learn\hermes-docker\compose.yaml` + `.env` จริง โดยใช้ข้อสรุปจากตารางเทียบ compose ในหัวข้อ 2 (bind mount `hermes-data`, ไม่ใช้ `network_mode: host`, ไม่ใช้ `--insecure`)
+
+<!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+## 11. คำศัพท์ที่ควรรู้
+
+คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · หน้ารวมคำศัพท์ทุกบท: `site/glossary.html`
+
+| คำ | ความหมายแบบง่าย | นึกภาพ |
+|---|---|---|
+| entrypoint script (`entrypoint-dispatch.sh`) | โปรแกรมแรกที่ Docker รันใน container ของ Hermes เป็นสคริปต์สั้น ๆ ที่ดูว่าตัวเองเป็น PID 1 ไหม แล้วส่งต่อให้ s6-overlay `/init` | เหมือนพนักงานรับสายที่ฟังแล้วโอนสายไปแผนกที่ถูกต้อง ไม่ได้ทำงานเอง |
+| s6-overlay / init system | ระบบดูแล process ที่รันเป็น PID 1 (`/init`) เตรียมเครื่องก่อน เริ่ม service หลายตัว ดูแลให้เริ่มใหม่เมื่อดับ และปิดทุกอย่างอย่างเป็นระเบียบ | เหมือนผู้จัดการร้านที่มาเปิดร้านก่อน เตรียมของ เรียกพนักงานเข้ากะ และตามคนแทนเมื่อมีคนลาป่วย |
+| cont-init (stage 2a) | สคริปต์เตรียมเครื่องที่ s6 รันทีละตัวตามลำดับชื่อก่อนเริ่ม service เช่น `01-hermes-setup` (`stage2-hook.sh`), `02-reconcile-profiles` | เหมือนเช็กลิสต์เปิดร้านตอนเช้า เปิดไฟ เช็กตู้เย็น ตั้งโต๊ะ ทำตามลำดับก่อนรับลูกค้า |
+| longrun service / supervisor | service ที่ต้องรันตลอด เช่น gateway, dashboard แต่ละตัวมี `s6-supervise` เฝ้า ถ้าดับจะเริ่มใหม่ให้เอง ดูสถานะด้วย `s6-svstat` | เหมือนยามเฝ้าเตาไฟ ไฟดับเมื่อไหร่ก็จุดใหม่ทันที |
+| `main-wrapper.sh` (main program) | สคริปต์ที่ s6 รันเป็นโปรแกรมหลักของ container แยกทาง argument (ไม่มี = `hermes`, ขึ้นต้น `-` = `hermes <args>`) และสลับเป็นผู้ใช้ `hermes` ก่อนรัน | เหมือนหัวหน้ากะที่อ่านใบสั่งงานแล้วแจกงานให้คนที่ถูกตำแหน่ง |
+| drop privileges (`s6-setuidgid`) | เปลี่ยนจาก root เป็นผู้ใช้ที่สิทธิ์น้อยกว่า (`hermes`, UID 10000) ก่อนรันงานจริง ถ้าโปรแกรมถูกหลอก ความเสียหายก็จำกัด | เหมือนช่างที่ได้กุญแจบ้านแค่ห้องที่ต้องซ่อม ไม่ใช่กุญแจทั้งบ้าน |
+| ต้นไม้ process (`ps`) | รายการ process ที่บอกว่าใครเป็นแม่ใคร เช่น `s6-svscan` (PID 1) → `s6-supervise` → gateway ใช้ดูว่าอะไรรันอยู่จริงใน container | เหมือนผังองค์กร ดูว่าใครอยู่ใต้ใคร |
+
+**คำที่เคยอธิบายแล้วและใช้ในบทนี้:** [process / PID 1](15-exec-inspect.md) (บท 15) · [ENTRYPOINT กับ CMD](17-read-dockerfile.md) (บท 17) · [root / user / UID](15-exec-inspect.md) (บท 15) · [signal (SIGTERM)](11-compose-basics.md) (บท 11)
+<!-- glossary:end -->

@@ -24,8 +24,17 @@
 |---|---|
 | `site/` | ตัวเว็บ (Timeline, หน้าบท, แผนที่ anatomy, flows, data) |
 | `notes/` | โน้ตบทเรียนแบบ Markdown หนึ่งไฟล์ต่อบท |
-| `scripts/` | dev server, ตัวตรวจ, build |
+| `scripts/` | dev server, ตัวตรวจ, build, ตัวสร้างหัวข้อคำศัพท์ (`glossary.mjs`) |
 | `.github/` | workflow GitHub Pages, issue/PR template |
+
+## คำศัพท์ที่ควรรู้ (ทุกบท)
+
+ท้ายทุกบทมีหัวข้อ "คำศัพท์ที่ควรรู้" และมีหน้ารวม `site/glossary.html` ทั้งหมดสร้างจาก `site/data/glossary.json` ไฟล์เดียว
+
+1. เพิ่มคำของบทใหม่ใน `site/data/glossary.json` ใต้ `lessons."NN".terms`: `id` (ตัวเล็ก-ขีด), `term`, `simple` (ภาษาง่าย), `analogy` (ภาพเปรียบเทียบในชีวิตประจำวัน) · เลือกเฉพาะคำที่ใหม่หรือสำคัญในบทนั้น
+2. คำที่บทก่อนอธิบายแล้วอย่าเขียนซ้ำ ใส่ `id` ไว้ใน `lessons."NN".seeAlso` เพื่อลิงก์กลับบทเดิม
+3. รัน `docker compose run --rm glossary` เพื่อใส่หัวข้อท้ายหน้าเว็บและ notes ของบท และอัปเดตหน้ารวม (อย่าแก้บล็อก `glossary:start`/`glossary:end` ด้วยมือ)
+4. `docker compose run --rm check` บังคับว่าบท 22 ขึ้นไปต้องมีอย่างน้อย 3 คำ และไฟล์ทุกไฟล์ต้องตรงกับ `glossary.json`
 
 ## ขั้นตอนปล่อยบท (release)
 
