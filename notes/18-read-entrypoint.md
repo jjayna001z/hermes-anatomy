@@ -4,10 +4,10 @@
 - issue #43 · PR #44 · หน้าเว็บ `site/lessons/18-read-entrypoint.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`)
 
-> **ยังไม่ได้ทดสอบบน Windows** ทุกขั้น · output ที่แสดงเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3 บน Linux, 2026-12-08) กับ image `nousresearch/hermes-agent:v0.23.6` (digest `0baca7f8`)
+> **ยืนยันบน Windows แล้วทุกขั้น** (ผู้เรียนรายงานว่าผ่าน 2026-12-08) · output ที่แสดงเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3 บน Linux, 2026-12-08) กับ image `nousresearch/hermes-agent:v0.23.6` (digest `0baca7f8`)
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก **แปะผลของทุก 📋 รวมในข้อความเดียว** หรือพิมพ์ "ผ่าน" · เปิด Docker Desktop ให้ Engine running ก่อน
 > **ปลอดภัยกับของเดิมในเครื่อง:** ของที่สร้างชื่อขึ้นต้น `lesson18` (container `lesson18-boot-1`, volume `lesson18_data`, network `lesson18_default`) ลบด้วย `docker compose down -v` ใน `lab18` · ใช้ image ที่มีอยู่แล้ว (`pull_policy: never`) · ไม่แตะ container `hermes` เดิม · ไม่ใส่ API key · ไม่เปิด port · ไม่ mount docker socket · lab ใช้ named volume ไม่ใช่ `hermes-data` (stage2 สุ่ม `API_SERVER_KEY` ลง `.env`)
-> **วิธีสอนแบบลงมือวางโค้ดเอง:** ขั้นที่ 3, 19, 26 ให้สร้าง/แก้ `compose.yaml` เองใน VS Code มีโค้ดตัวเต็ม + ส่วนที่เพิ่ม + คำอธิบายความต่าง และขั้นตรวจ (`docker compose config`) · ทุกขั้นมี diagram ข้อมูลวิ่งในหน้าเว็บ (บรรทัด "ข้อมูลวิ่ง" ใน notes นี้คือสายของ diagram)
+> **วิธีสอนแบบลงมือวางโค้ดเอง:** ขั้นที่ 3, 19, 26 ให้สร้าง/แก้ `compose.yaml` เองใน VS Code มีโค้ดตัวเต็ม + ส่วนที่เพิ่ม + คำอธิบายความต่าง และขั้นตรวจ (`docker compose config`) · ทุกขั้นมี diagram การทำงานของโปรแกรมในหน้าเว็บ (ข้อ 7 ของทุกขั้นใน notes นี้คือขั้นย่อยของ diagram: ใครเรียกใคร ทำอะไร และคำเปรียบเทียบ ร้านอาหาร = Docker, ไปรษณีย์ = GitHub)
 
 ## 1. เป้าหมาย
 
@@ -78,9 +78,9 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 **Docker สองความหมาย:** บทนี้คือ (ก) Hermes รันอยู่ใน Docker · `stage2-hook.sh:118-172` มีโค้ดของ (ข) ด้วย: ถ้ามีคน mount `/var/run/docker.sock` เข้ามา stage2 จะเพิ่มผู้ใช้ hermes เข้ากลุ่มของ socket เพื่อให้ Hermes สั่ง Docker ของเครื่องได้ (ใช้ Docker เป็น terminal backend) · **ความเสี่ยง:** ใครสั่ง docker.sock ได้ = สั่ง Docker Engine ได้ทั้งหมด สร้าง container ที่ mount ดิสก์ทั้งเครื่องได้ เทียบเท่า root ของเครื่อง · บทนี้และบท 20 **ไม่ mount** socket · อธิบายเต็มในบท 44
 
 
-## 3. ข้อมูลวิ่งยังไง
+## 3. โปรแกรมทำงานต่อกันยังไง
 
-ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/18-read-entrypoint.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b46`)
+ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/18-read-entrypoint.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b46`) · แต่ละ node มี `role` (บทบาทในคำเปรียบเทียบ) แต่ละขั้นย่อยมี `label` (ทำอะไร), `simple` (ภาษาง่าย), `analogy` (คำเปรียบเทียบ), `explain` (รายละเอียดเทคนิค ถ้ามี) และ `payload` (ของจริงที่ส่งต่อ)
 
 ## 4. รูปแบบข้อมูล
 
@@ -116,7 +116,7 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 
 ## 6. ขั้นตอนบนเครื่องผู้เรียน
 
-ทุกขั้นยังไม่ได้ทดสอบบน Windows · CMD ธรรมดา (Win+R → `cmd`) · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 3-30 อยู่ที่ `D:\hermes-learn\hermes-docker\lab18` · ขั้นที่ 12-18 เป็น [Container] · ขั้นที่ 31 ย้ายไป `D:\hermes-learn\hermes-anatomy` แล้วขั้นที่ 32-46 อยู่ที่นั่น
+ทุกขั้นยืนยันบน Windows แล้ว · CMD ธรรมดา (Win+R → `cmd`) · เปิด Docker Desktop ให้ Engine running ก่อน · ขั้นที่ 3-30 อยู่ที่ `D:\hermes-learn\hermes-docker\lab18` · ขั้นที่ 12-18 เป็น [Container] · ขั้นที่ 31 ย้ายไป `D:\hermes-learn\hermes-anatomy` แล้วขั้นที่ 32-46 อยู่ที่นั่น
 
 #### ขั้นที่ 1: สร้างโฟลเดอร์ทดลอง
 
@@ -129,7 +129,9 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 4. **อธิบาย:** `mkdir` = make directory (สร้างโฟลเดอร์) · `D:\hermes-learn\hermes-docker` สร้างไว้แล้วในบท 02 · `lab18` = โฟลเดอร์ย่อยใหม่ · **ไม่สร้างใน repo** เพราะไฟล์นี้คุณพิมพ์เอง ถ้าอยู่ใน repo `git status` จะฟ้องว่ามีไฟล์แปลก · เปลี่ยนอะไร: มีโฟลเดอร์ว่างใหม่ 1 อัน
 5. **ผลที่ควรเห็น:** ไม่มี output (CMD เงียบ = สำเร็จ) · เช็กด้วย `dir D:\hermes-learn\hermes-docker` ต้องเห็นบรรทัด `<DIR>          lab18`
 6. **ถ้า error:** `A subdirectory or file D:\hermes-learn\hermes-docker\lab18 already exists.` = มีอยู่แล้ว ใช้ต่อได้เลย · `The system cannot find the path specified.` = ยังไม่มี `D:\hermes-learn\hermes-docker` ย้อนบท 02 · undo: `rmdir D:\hermes-learn\hermes-docker\lab18` (ลบได้เฉพาะตอนโฟลเดอร์ว่าง)
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → D:\hermes-learn\hermes-docker
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → D:\hermes-learn\hermes-docker
+   - ① **CMD (cmd.exe)** (CMD อ่านคำสั่ง): CMD อ่านบรรทัดที่คุณพิมพ์ แยกว่าเป็นคำสั่ง mkdir กับ path ปลายทาง · *เปรียบเทียบ:* พนักงานที่เคาน์เตอร์ฟังออร์เดอร์ แล้วจดว่า "ขอลิ้นชักใหม่ชื่อ lab18"
+   - ② **CMD (cmd.exe) → D:\hermes-learn\hermes-docker** (Windows สร้างโฟลเดอร์บน D:): CMD ขอให้ Windows สร้างโฟลเดอร์ว่างบนไดรฟ์ D: (ยังไม่เกี่ยวกับ Docker) · *เปรียบเทียบ:* ช่างทำลิ้นชักใหม่ใส่ตู้เอกสารบนโต๊ะคุณ
 
 #### ขั้นที่ 2: เข้าโฟลเดอร์ทดลอง
 
@@ -142,7 +144,8 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 4. **อธิบาย:** `cd` = เปลี่ยนโฟลเดอร์ · `/d` = เปลี่ยนไดรฟ์ด้วย (ถ้าตอนนี้อยู่ C:) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่าง CMD นี้
 5. **ผลที่ควรเห็น:** prompt เป็น `D:\hermes-learn\hermes-docker\lab18>`
 6. **ถ้า error:** `The system cannot find the path specified.` = ยังไม่ได้ทำกล่อง 1
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → D:\hermes-learn\hermes-docker\lab18
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → D:\hermes-learn\hermes-docker\lab18
+   - ① **CMD (cmd.exe) → D:\hermes-learn\hermes-docker\lab18** (CMD จำโฟลเดอร์ปัจจุบัน): CMD จำว่าตอนนี้อยู่โฟลเดอร์ lab18 คำสั่งต่อ ๆ ไปในหน้าต่างนี้จะเริ่มที่นี่ (compose จะหา compose.yaml ที่นี่) · *เปรียบเทียบ:* เหมือนเดินไปยืนหน้าลิ้นชัก lab18 ใครถามหาเอกสารก็หยิบจากลิ้นชักนี้ก่อน
 
 #### ขั้นที่ 3: สร้าง compose.yaml (v1) ด้วย VS Code
 
@@ -185,7 +188,9 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 4. **อธิบาย:** `code <ชื่อไฟล์>` = เปิดไฟล์ใน VS Code (บท 03) ไฟล์ยังไม่มี VS Code จะเปิดแท็บว่างชื่อ `compose.yaml` · **วางเนื้อไฟล์ด้านล่างทั้งหมด** (กดปุ่ม copy ทั้งไฟล์ หรือเลือกเองแล้ว Ctrl+C) แล้ว **Ctrl+S** เพื่อบันทึก · YAML ใช้ช่องว่างเยื้อง ห้ามใช้ Tab (VS Code ใส่ช่องว่างให้เอง) · ตารางใต้ไฟล์อธิบายทีละบรรทัด · เปลี่ยนอะไร: มีไฟล์ `D:\hermes-learn\hermes-docker\lab18\compose.yaml`
 5. **ผลที่ควรเห็น:** VS Code เปิดแท็บ `compose.yaml` · หลัง Ctrl+S จุดกลมบนแท็บหายไป · ขั้นถัดไปตรวจว่าวางถูก
 6. **ถ้า error:** `'code' is not recognized` = เปิดหน้าต่าง CMD ใหม่ หรือย้อนบท 03 · VS Code ถาม Trust this folder? = กด Yes (โฟลเดอร์ของคุณเอง) · เผลอบันทึกเป็น `compose.yaml.txt` = `dir` จะเห็นชื่อผิด ใช้ `ren compose.yaml.txt compose.yaml` · undo: `del compose.yaml`
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → lab18\compose.yaml
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → lab18\compose.yaml
+   - ① **CMD (cmd.exe) → VS Code** (เปิด VS Code): CMD เรียกโปรแกรม VS Code พร้อมบอกชื่อไฟล์ compose.yaml ที่จะเปิด · *เปรียบเทียบ:* เหมือนบอกเลขาว่า "เปิดกระดาษเปล่าแผ่นชื่อ compose.yaml ให้หน่อย"
+   - ② **VS Code → lab18\compose.yaml** (วางโค้ดแล้ว Ctrl+S): คุณวางโค้ดแล้วกด Ctrl+S VS Code เขียนไฟล์ลงดิสก์ D: · *เปรียบเทียบ:* เขียนใบสั่งงานเสร็จแล้วเก็บลงลิ้นชัก
 
 #### ขั้นที่ 4: ตรวจว่าวางถูก
 
@@ -221,7 +226,10 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
        name: lesson18_data
    ```
 6. **ถ้า error:** `yaml: line N: ...` = เยื้องผิดที่บรรทัด N เทียบกับไฟล์ในกล่อง 3 (ต้องเว้น 2 ช่องต่อชั้น) · `no configuration file provided: not found` = อยู่ผิดโฟลเดอร์ หรือไฟล์ชื่อไม่ใช่ `compose.yaml` (ใช้ `dir` ดู) · `services.boot additional properties 'xxx' not allowed` = พิมพ์ชื่อหัวข้อผิด เช่น `comand`
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → lab18\compose.yaml
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → lab18\compose.yaml
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (เรียก docker compose): CMD เรียก docker.exe ซึ่งส่งงานต่อให้ส่วนเสริม compose · *เปรียบเทียบ:* ลูกค้าถามที่เคาน์เตอร์ว่า "ใบสั่งงานผมเขียนถูกไหม" แล้วเคาน์เตอร์ส่งต่อให้ผู้จัดการ
+   - ② **docker compose (CLI) → lab18\compose.yaml** (อ่าน compose.yaml): compose เปิด compose.yaml ในโฟลเดอร์ปัจจุบัน แปลง YAML เป็นโครงข้อมูล และเติมค่า default · *เปรียบเทียบ:* ผู้จัดการอ่านใบสั่งงานทีละบรรทัด เติมช่องที่ลูกค้าไม่ได้กรอกด้วยค่ามาตรฐาน
+   - ③ **docker compose (CLI) → CMD (cmd.exe)** (พิมพ์ฉบับเต็ม): compose พิมพ์ฉบับเต็มกลับมาที่ CMD โดยไม่คุยกับ Engine เลย (ไม่สร้างอะไร) · *เปรียบเทียบ:* ผู้จัดการคืนใบสั่งงานฉบับเรียบร้อยให้ดู ยังไม่ส่งเข้าครัว
 
 #### ขั้นที่ 5: บูต Hermes ครั้งแรกแล้วถาม id 📋
 
@@ -274,7 +282,17 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** `pull access denied` หรือ `No such image: nousresearch/hermes-agent:latest` = เครื่องไม่มี image นี้ (`pull_policy: never` ห้ามดาวน์โหลด) เช็ก `docker images nousresearch/hermes-agent` (บท 17 กล่อง 18) **อย่า pull เอง** (1.16 GB) บอก Claude ก่อน · `open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.` = Docker Desktop ยังไม่เปิด รอ Engine running แล้วเช็ก `docker version` ต้องเห็นทั้ง Client และ Server · ค้างเกิน 2 นาที = กด Ctrl+C แล้วแปะ 20 บรรทัดสุดท้าย · undo: `docker compose down -v` (ลบ volume `lesson18_data` และ network ของบทนี้เท่านั้น)
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → entrypoint-dispatch.sh → /init (s6-overlay) → cont-init.d → stage2-hook.sh → volume lesson18_data (/opt/data) → s6-rc services → main-wrapper.sh → โปรแกรม (เป็น hermes)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → entrypoint-dispatch.sh → /init (s6-overlay) → cont-init.d → stage2-hook.sh → volume lesson18_data (/opt/data) → s6-rc services → main-wrapper.sh → โปรแกรม (เป็น hermes)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (สั่ง run): CMD ส่งคำสั่งที่คุณพิมพ์ให้ docker compose ซึ่งเปิดอ่าน compose.yaml ว่าต้องใช้ image และ volume ไหน · *เปรียบเทียบ:* เหมือนลูกค้าสั่งที่เคาน์เตอร์ แล้วผู้จัดการเปิดใบสั่งงานดูว่าต้องเตรียมอะไร
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (ขอสร้าง container): docker compose ส่งคำขอ "สร้าง container" ข้ามจาก Windows ไปหา Docker Engine ที่อยู่ใน WSL2 · *เปรียบเทียบ:* ผู้จัดการส่งใบออร์เดอร์เข้าครัวกลางที่อยู่อีกตึก
+   - ③ **Docker Engine (WSL2) → entrypoint-dispatch.sh** (เริ่ม process แรก = PID 1): Engine เตรียม container เสร็จ แล้วปลุกโปรแกรมตัวแรก entrypoint-dispatch.sh ขึ้นมาเป็น PID 1 · *เปรียบเทียบ:* ครัวเปิดไฟร้าน แล้วเรียกพนักงานเปิดร้านคนแรกเข้างาน
+   - ④ **entrypoint-dispatch.sh → /init (s6-overlay)** (exec /init): dispatch เห็นว่าตัวเองเป็น PID 1 จึงยกตำแหน่งให้ /init ของ s6-overlay (exec = กลายร่าง ไม่ได้สร้างโปรแกรมใหม่) · *เปรียบเทียบ:* พนักงานเปิดร้านส่งกุญแจให้หัวหน้ากะ แล้วหัวหน้ากะยืนที่เดิมแทนเลย
+   - ⑤ **/init (s6-overlay) → cont-init.d → stage2-hook.sh** (รัน /etc/cont-init.d/* ตามลำดับชื่อ): /init รันสคริปต์เตรียมระบบใน /etc/cont-init.d ทีละไฟล์ตามลำดับชื่อ ตัวหลักคือ stage2-hook.sh (สิทธิ์ root) · *เปรียบเทียบ:* หัวหน้ากะเปิดแฟ้มขั้นตอนเตรียมร้าน แล้วให้ทีมจัดร้านทำทีละข้อ
+   - ⑥ **cont-init.d → stage2-hook.sh → volume lesson18_data (/opt/data)** (เขียนไฟล์ตั้งต้นลง /opt/data): stage2 สร้างโฟลเดอร์และไฟล์ตั้งต้นใน /opt/data (config, SOUL.md, .env, skills) เฉพาะที่ยังไม่มี · *เปรียบเทียบ:* ทีมจัดร้านขนของเข้าโกดังครั้งแรก ถ้ามีของอยู่แล้วก็ไม่ทับ
+   - ⑦ **cont-init.d → stage2-hook.sh → s6-rc services** (เริ่ม service ของ s6-rc): เตรียมเสร็จ /init ให้ s6-rc เปิด service ประจำทั้งหมด (gateway, main-hermes, dashboard) · *เปรียบเทียบ:* หัวหน้ากะติดป้ายตำแหน่งงานแล้วให้พนักงานประจำแต่ละจุดเข้าประจำที่
+   - ⑧ **s6-rc services → main-wrapper.sh** (exec main program): s6 เรียก main-wrapper.sh พร้อมคำสั่งที่คุณพิมพ์ (ที่นี่คือ id) ในฐานะ "งานหลัก" ของ container · *เปรียบเทียบ:* หัวหน้ากะยื่นออร์เดอร์ของคุณให้พนักงานคัดแยก
+   - ⑨ **main-wrapper.sh → โปรแกรม (เป็น hermes)** (แยกทาง: id เป็นโปรแกรม → ลดสิทธิ์): main-wrapper ดูว่า id เป็นโปรแกรมทั่วไป จึงลดสิทธิ์จาก root เป็นผู้ใช้ hermes แล้วรันมัน · *เปรียบเทียบ:* พนักงานคัดแยกถอดชุดผู้จัดการออก ใส่ป้ายชื่อพนักงานธรรมดา hermes ก่อนลงมือทำ
+   - ⑩ **โปรแกรม (เป็น hermes) → CMD (cmd.exe)** (ผลกลับ แล้ว container จบ): โปรแกรมพิมพ์ผลกลับมาที่ CMD พอโปรแกรมหลักจบ s6 ปิดทุก service และ --rm ลบ container ทิ้ง (volume ยังอยู่) · *เปรียบเทียบ:* ส่งอาหารให้ลูกค้าแล้วปิดร้าน รื้อร้านทิ้ง แต่ของในโกดังยังอยู่ครบ
 
 #### ขั้นที่ 6: ส่ง option ของ hermes ผ่าน run 📋
 
@@ -297,7 +315,13 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** เห็นเวอร์ชันอื่น (ไม่ใช่ v0.23.6) = `latest` ในเครื่องเป็นคนละรุ่นกับที่ปักหมุด ทำต่อได้ แต่แปะบรรทัดนี้กลับมาให้ Claude · `unknown flag: --version` = พิมพ์ `--version` ไว้ก่อน `boot` (compose แย่งไป) ต้องอยู่หลังชื่อ service
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → /init (s6-overlay) → main-wrapper.sh → hermes (Python CLI)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → /init (s6-overlay) → main-wrapper.sh → hermes (Python CLI)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (สั่ง run พร้อม --version): CMD ส่งคำสั่ง run ให้ compose ซึ่งเก็บ --version (คำหลังชื่อ service) ไว้เป็น argument ของ container · *เปรียบเทียบ:* ลูกค้าสั่งเมนูพร้อมโน้ตแนบ "ขอดูเลขรุ่นของพ่อครัว"
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (สร้าง container): compose ขอ Engine สร้าง container ใหม่ ENTRYPOINT เดิม แต่ argument เป็น --version · *เปรียบเทียบ:* ผู้จัดการส่งออร์เดอร์เข้าครัวพร้อมโน้ตแนบเดิม
+   - ③ **Docker Engine (WSL2) → /init (s6-overlay)** (dispatch → /init บูตเหมือนกล่อง 5): container บูตแบบเดียวกับขั้น 5: dispatch → /init → เตรียมร้าน (รอบนี้ไม่ทับไฟล์เดิม) · *เปรียบเทียบ:* ร้านเปิดตามขั้นตอนเดิม ของในโกดังมีแล้วจึงไม่ขนซ้ำ
+   - ④ **/init (s6-overlay) → main-wrapper.sh** (main-wrapper.sh --version): s6 ส่ง --version ให้ main-wrapper ซึ่งเห็นว่าขึ้นต้นด้วย - จึงรู้ว่าเป็น option ของ hermes · *เปรียบเทียบ:* พนักงานคัดแยกอ่านโน้ตแล้วรู้ว่าเป็นคำถามถึงพ่อครัว Hermes
+   - ⑤ **main-wrapper.sh → hermes (Python CLI)** (hermes --version (เป็น hermes)): main-wrapper ลดสิทธิ์เป็น hermes แล้วรัน hermes --version ซึ่งอ่าน install-stamp.json แล้วพิมพ์เวอร์ชัน · *เปรียบเทียบ:* พ่อครัว Hermes ดูใบรับรองติดผนังแล้วตอบเลขรุ่น
+   - ⑥ **hermes (Python CLI) → CMD (cmd.exe)** (จบ → container ถูกลบ): hermes จบด้วย exit 0 = container จบ, s6 ปิดร้าน, --rm ลบ container และ CMD ได้คำตอบ · *เปรียบเทียบ:* ได้คำตอบแล้วปิดร้านทันที
 
 #### ขั้นที่ 7: ลอง --user แล้วถูกปฏิเสธ (ตั้งใจให้ error) 📋
 
@@ -330,7 +354,13 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** ได้ `uid=1000` แทน error = image ไม่ใช่รุ่น s6 (ไม่ใช่ v0.23.6) แปะผลกลับมา
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → /init (s6-overlay) → cont-init.d → stage2-hook.sh → main-wrapper.sh
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → /init (s6-overlay) → cont-init.d → stage2-hook.sh → main-wrapper.sh
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (run พร้อม --user): CMD ส่งคำสั่งที่มี --user 1000 ให้ compose (อยู่ก่อนชื่อ service จึงเป็น option ของ compose) · *เปรียบเทียบ:* ลูกค้าขอว่า "ให้พนักงานบัตรเลข 1000 เปิดร้านแทนผู้จัดการ"
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (สร้าง container ที่ User=1000): compose ขอ Engine สร้าง container ที่เริ่มด้วยผู้ใช้ 1000 แทน root · *เปรียบเทียบ:* ครัวกลางส่งพนักงานบัตร 1000 ไปเปิดร้าน ไม่ให้กุญแจผู้จัดการ
+   - ③ **Docker Engine (WSL2) → /init (s6-overlay)** (preinit เห็น uid=1000): /init ของ s6 บูตขึ้นมาแล้วรายงานว่าได้สิทธิ์ uid=1000 · *เปรียบเทียบ:* หัวหน้ากะเช็กบัตรแล้วจดว่า "วันนี้คนเปิดร้านถือบัตร 1000"
+   - ④ **/init (s6-overlay) → cont-init.d → stage2-hook.sh** (stage2 ด่านแรกปฏิเสธ): stage2 ตรวจแล้วปฏิเสธ: ไม่ใช่ root และไม่ใช่ hermes จึงเตรียมร้านไม่ได้ (exit 1) · *เปรียบเทียบ:* ทีมจัดร้านบอกว่า "บัตรนี้เปิดโกดังไม่ได้" แล้ววางมือ
+   - ⑤ **cont-init.d → stage2-hook.sh → main-wrapper.sh** (main-wrapper ด่านสองปฏิเสธ): main-wrapper ปฏิเสธซ้ำ พร้อมข้อความแนะนำให้ใช้ HERMES_UID / PUID แทน · *เปรียบเทียบ:* พนักงานคัดแยกก็ไม่รับออร์เดอร์ แล้วบอกวิธีที่ถูก
+   - ⑥ **main-wrapper.sh → CMD (cmd.exe)** (exit 1): container จบด้วย exit 1 โดยไม่ได้รัน id เลย CMD เห็นข้อความ error · *เปรียบเทียบ:* ร้านไม่ได้เปิด ลูกค้าได้ใบแจ้งเหตุผลกลับไป
 
 #### ขั้นที่ 8: เปิด container ค้างไว้
 
@@ -349,7 +379,13 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
     Container lesson18-boot-1 Started
    ```
 6. **ถ้า error:** `Error ... port is already allocated` ไม่ควรเกิด (ไฟล์นี้ไม่มี `ports:`) · undo: `docker compose down` (กล่อง 30 ใช้ `-v` เพื่อลบ volume ด้วย)
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → entrypoint-dispatch.sh → /init (s6-overlay) → main-wrapper.sh → โปรแกรม (เป็น hermes)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → entrypoint-dispatch.sh → /init (s6-overlay) → main-wrapper.sh → โปรแกรม (เป็น hermes)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (up -d): CMD ส่ง up -d ให้ compose ซึ่งอ่าน compose.yaml v1 · *เปรียบเทียบ:* ลูกค้าสั่งว่า "เปิดร้านทิ้งไว้เลย"
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (สร้าง + start): compose ขอ Engine สร้างและเริ่ม container โดยต่อ volume lesson18_data เดิม · *เปรียบเทียบ:* ครัวกลางเปิดร้านใหม่ แล้วต่อประตูเข้าโกดังเดิมที่มีของอยู่แล้ว
+   - ③ **Docker Engine (WSL2) → entrypoint-dispatch.sh** (PID 1 = dispatch): Engine ปลุก entrypoint-dispatch.sh เป็น PID 1 เหมือนขั้น 5 · *เปรียบเทียบ:* พนักงานเปิดร้านคนแรกเข้างาน
+   - ④ **entrypoint-dispatch.sh → /init (s6-overlay)** (exec /init): dispatch exec ไปเป็น /init ซึ่งเตรียมร้านและเปิด service ประจำ · *เปรียบเทียบ:* ส่งกุญแจให้หัวหน้ากะ หัวหน้ากะจัดร้านและเรียกพนักงานประจำจุด
+   - ⑤ **/init (s6-overlay) → main-wrapper.sh** (main program): s6 ส่ง sleep infinity (command ในไฟล์) ให้ main-wrapper เป็นงานหลัก · *เปรียบเทียบ:* หัวหน้ากะยื่นงานหลักว่า "นั่งรอไปเรื่อย ๆ"
+   - ⑥ **main-wrapper.sh → โปรแกรม (เป็น hermes)** (sleep infinity เป็น hermes): main-wrapper ลดสิทธิ์เป็น hermes แล้วรัน sleep infinity ซึ่งไม่จบ container จึงอยู่ต่อ · *เปรียบเทียบ:* มีพนักงานนั่งเฝ้าร้านตลอด ร้านจึงไม่ปิด เราเข้าไปส่องได้
 
 #### ขั้นที่ 9: อ่าน log การบูต 📋
 
@@ -392,7 +428,11 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** ไม่มี log = container ไม่ได้รัน ดู `docker compose ps` · มีบรรทัด `Warning: default plugins not settled` = ปกติ (ไม่มี catalog ออนไลน์ให้ติดตั้ง) ไม่ใช่ error
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** process ทั้งต้นใน container → log ของ container → Docker Engine (WSL2) → CMD (cmd.exe) → docker compose (CLI)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** process ทั้งต้นใน container → log ของ container → Docker Engine (WSL2) → CMD (cmd.exe) → docker compose (CLI)
+   - ① **process ทั้งต้นใน container → log ของ container** (process พิมพ์ stdout/stderr): ทุก process ใน container พิมพ์ข้อความออก stdout ของ PID 1 (s6 รวบให้) · *เปรียบเทียบ:* พนักงานทุกคนเขียนรายงานใส่สมุดเล่มเดียวกัน
+   - ② **log ของ container → Docker Engine (WSL2)** (Engine เก็บ log): Docker Engine เก็บข้อความเหล่านั้นไว้เป็น log ของ container (อยู่ในดิสก์ของ WSL2 ไม่ใช่ volume) · *เปรียบเทียบ:* ครัวกลางเก็บสมุดบันทึกของร้านไว้ที่สำนักงานใหญ่
+   - ③ **CMD (cmd.exe) → docker compose (CLI)** (logs boot): CMD ส่ง logs boot ให้ compose เพื่อขอ log ของ service boot · *เปรียบเทียบ:* คุณขอที่เคาน์เตอร์ว่า "ขอดูสมุดบันทึกของร้าน boot"
+   - ④ **Docker Engine (WSL2) → CMD (cmd.exe)** (ส่ง log กลับมาพิมพ์): Engine ส่ง log กลับมา compose เติม boot-1 | หน้าทุกบรรทัดแล้วพิมพ์ใน CMD · *เปรียบเทียบ:* สำนักงานใหญ่ถ่ายเอกสารสมุดส่งมา ประทับชื่อร้านทุกหน้า
 
 #### ขั้นที่ 10: ดูต้นไม้ process 📋
 
@@ -426,7 +466,11 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** `service "boot" is not running` = ยังไม่ได้ทำกล่อง 8 · `ps: not found` ไม่ควรเกิดกับ image นี้ (มี `/usr/bin/ps`) แปะกลับมา
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → ps (root, exec) → /proc ของ container
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → ps (root, exec) → /proc ของ container
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (exec ps): CMD ส่ง exec boot ps ... ให้ compose (คำหลัง boot คือคำสั่งที่จะรันใน container) · *เปรียบเทียบ:* คุณขอส่งผู้ตรวจไปนับพนักงานในร้านที่เปิดอยู่
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (ขอ exec): compose ขอ Engine เปิด process ใหม่ใน container เดิม เป็น root ไม่ผ่าน ENTRYPOINT และ s6 · *เปรียบเทียบ:* ผู้ตรวจเข้าทางประตูหลัง ไม่ผ่านหัวหน้ากะ
+   - ③ **Docker Engine (WSL2) → ps (root, exec)** (ps เกิดเป็น PPID 0): ps เกิดขึ้นใน container โดยมี PPID 0 (ไม่ใช่ลูกของ s6) · *เปรียบเทียบ:* ผู้ตรวจไม่อยู่ในผังพนักงาน เพราะมาจากข้างนอก
+   - ④ **ps (root, exec) → /proc ของ container** (อ่าน /proc/*): ps อ่าน /proc เพื่อรู้ว่ามี process อะไรบ้าง ใครเป็นลูกใคร แล้วพิมพ์ต้นไม้กลับ CMD · *เปรียบเทียบ:* ผู้ตรวจอ่านบอร์ดรายชื่อหลังร้าน แล้วส่งผังว่าใครดูแลใครกลับมา
 
 #### ขั้นที่ 11: เข้า shell ใน container
 
@@ -439,7 +483,10 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 4. **อธิบาย:** `sh` = shell ของ Linux · **เข้าแล้ว** prompt เปลี่ยนเป็น `# ` (`#` = root) และคำสั่งต่อจากนี้รันข้างใน container ป้ายกล่องเป็น [Container] · โฟลเดอร์เริ่มต้น = `/opt/hermes` (WORKDIR `Dockerfile:181`) · **ออก** ด้วย `exit` (กล่อง 18) หรือ Ctrl+D · ใน [Container] ใช้ `ls` ไม่ใช่ `dir`, path ใช้ `/` ไม่ใช่ `\` · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** prompt เป็น `# ` (ไม่มีชื่อโฟลเดอร์ เพราะ sh ของ Debian เป็นแบบเรียบ)
 6. **ถ้า error:** `service "boot" is not running` = ทำกล่อง 8 ก่อน · เผลอปิดหน้าต่าง = ไม่เป็นไร container ยังรัน เปิด CMD ใหม่แล้วทำกล่อง 2 + 11
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → sh ใน container (root)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → sh ใน container (root)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (exec sh): CMD ส่ง exec boot sh ให้ compose เพื่อขอ shell แบบโต้ตอบ (-it อัตโนมัติ) · *เปรียบเทียบ:* คุณขอกุญแจประตูหลังเพื่อเดินเข้าครัวเอง
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (ต่อ stdin/stdout): Engine ต่อท่อแป้นพิมพ์และหน้าจอของ CMD เข้ากับ container · *เปรียบเทียบ:* ครัวกลางต่อสายโทรศัพท์จากเคาน์เตอร์เข้าห้องครัวโดยตรง
+   - ③ **Docker Engine (WSL2) → sh ใน container (root)** (sh รันเป็น root ที่ /opt/hermes): sh เริ่มทำงานใน container เป็น root ที่ /opt/hermes พร้อมรับคำสั่ง (prompt #) · *เปรียบเทียบ:* คุณยืนอยู่ในครัวแล้ว สั่งอะไรก็ทำทันที
 
 #### ขั้นที่ 12: ดูไฟล์ cont-init
 
@@ -457,7 +504,9 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    02-reconcile-profiles
    ```
 6. **ถ้า error:** `ls: not found` = ยังอยู่ใน CMD (prompt ไม่ใช่ `#`) ทำกล่อง 11 ก่อน
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** sh ใน container (root) → /etc/cont-init.d (ใน image)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** sh ใน container (root) → /etc/cont-init.d (ใน image)
+   - ① **sh ใน container (root) → /etc/cont-init.d (ใน image)** (อ่านรายชื่อไฟล์): sh รัน ls อ่านรายชื่อไฟล์ใน /etc/cont-init.d ซึ่งมากับ image (ไม่ได้อยู่ใน volume) · *เปรียบเทียบ:* เปิดแฟ้มขั้นตอนเตรียมร้านดูสารบัญ
+   - ② **/etc/cont-init.d (ใน image) → sh ใน container (root)** (ผล): ได้รายชื่อเรียงตามชื่อ ซึ่งก็คือลำดับที่ /init จะรันตอนบูต · *เปรียบเทียบ:* สารบัญเรียงข้อ 01, 015, 02 = ลำดับงานก่อนเปิดร้าน
 
 #### ขั้นที่ 13: เปิดดู 01-hermes-setup
 
@@ -474,7 +523,9 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    exec /opt/hermes/docker/stage2-hook.sh
    ```
 6. **ถ้า error:** `No such file or directory` = พิมพ์ path ผิด (ตัวพิมพ์เล็ก-ใหญ่มีผลใน Linux)
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** sh ใน container (root) → /etc/cont-init.d/01-hermes-setup → /opt/hermes/docker/stage2-hook.sh
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** sh ใน container (root) → /etc/cont-init.d/01-hermes-setup → /opt/hermes/docker/stage2-hook.sh
+   - ① **sh ใน container (root) → /etc/cont-init.d/01-hermes-setup** (อ่านไฟล์): sh รัน cat อ่านไฟล์ 01-hermes-setup ที่มีแค่ 2 บรรทัด · *เปรียบเทียบ:* เปิดใบปะหน้าแฟ้ม เห็นแค่ประโยคเดียว
+   - ② **/etc/cont-init.d/01-hermes-setup → /opt/hermes/docker/stage2-hook.sh** (ตอนบูต: exec ไปที่ stage2): ไฟล์นั้น exec ไป stage2-hook.sh ซึ่งเป็นที่อยู่ของงานเตรียมระบบจริงทั้งหมด · *เปรียบเทียบ:* ใบปะหน้าเขียนว่า "ไปทำตามคู่มือเล่มใหญ่" งานจริงอยู่ในคู่มือ
 
 #### ขั้นที่ 14: ดูรายชื่อ service ของ s6-rc
 
@@ -492,7 +543,9 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    profile-gateways
    ```
 6. **ถ้า error:** ไม่มี error ที่คาด
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** sh ใน container (root) → /etc/s6-overlay/s6-rc.d → /run/service (ตอนรัน)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** sh ใน container (root) → /etc/s6-overlay/s6-rc.d → /run/service (ตอนรัน)
+   - ① **sh ใน container (root) → /etc/s6-overlay/s6-rc.d** (อ่าน bundle user): sh รัน ls อ่าน contents.d ของ bundle user ใน /etc/s6-overlay/s6-rc.d (ชื่อไฟล์ว่าง = รายชื่อ service) · *เปรียบเทียบ:* เปิดผังตำแหน่งงานดูว่ามีตำแหน่งอะไรบ้าง
+   - ② **/etc/s6-overlay/s6-rc.d → /run/service (ตอนรัน)** (ตอนบูต s6-rc คอมไพล์เป็นโฟลเดอร์ service): ตอนบูต s6-rc แปลงผังนี้เป็นโฟลเดอร์ service ใน /run/service แต่ละตัวมี s6-supervise คอยเฝ้า · *เปรียบเทียบ:* ผังบนกระดาษกลายเป็นป้ายตำแหน่งจริง แต่ละตำแหน่งมีพี่เลี้ยงหนึ่งคน
 
 #### ขั้นที่ 15: สถานะ service main-hermes
 
@@ -508,7 +561,10 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    up (pid 147 pgid 147) 36 seconds
    ```
 6. **ถ้า error:** `s6-svstat: not found` = ลืม `/command/` ข้างหน้า
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** sh ใน container (root) → s6-supervise main-hermes → sleep infinity (root)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** sh ใน container (root) → s6-supervise main-hermes → sleep infinity (root)
+   - ① **sh ใน container (root) → s6-supervise main-hermes** (อ่าน supervise/status): sh รัน s6-svstat อ่านไฟล์สถานะของ s6-supervise ที่เฝ้า main-hermes · *เปรียบเทียบ:* ถามพี่เลี้ยงตำแหน่งหลักว่า "ลูกน้องเป็นยังไงบ้าง"
+   - ② **s6-supervise main-hermes → sleep infinity (root)** (ลูกที่เฝ้าอยู่): s6-supervise ดูแลลูกที่ชื่อ sleep infinity อยู่ · *เปรียบเทียบ:* พี่เลี้ยงชี้ไปที่พนักงานที่นั่งเฝ้าร้าน
+   - ③ **s6-supervise main-hermes → sh ใน container (root)** (ผล): ได้คำตอบ up พร้อม pid และเวลาที่ทำงานมา · *เปรียบเทียบ:* พี่เลี้ยงตอบว่า "ยังทำงานอยู่ มาได้ 36 วินาทีแล้ว"
 
 #### ขั้นที่ 16: สถานะ service dashboard 📋
 
@@ -525,7 +581,10 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** ได้ `up` = มีคนตั้ง `HERMES_DASHBOARD` ไว้แล้ว เช็กไฟล์กับกล่อง 3
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** s6-supervise dashboard → dashboard/run → dashboard/finish → sh ใน container (root)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** s6-supervise dashboard → dashboard/run → dashboard/finish → sh ใน container (root)
+   - ① **s6-supervise dashboard → dashboard/run** (ตอนบูต: รัน run script): ตอนบูต s6-supervise รันสคริปต์ dashboard/run ซึ่งเห็นว่าไม่มี HERMES_DASHBOARD จึงจบทันที (exit 0) · *เปรียบเทียบ:* พี่เลี้ยงเรียกพนักงานหน้าร้าน แต่ใบงานเขียนว่า "วันนี้ไม่เปิดหน้าร้าน" เลยกลับบ้าน
+   - ② **dashboard/run → dashboard/finish** (จบแล้วรัน finish): พอ run จบ s6 รัน dashboard/finish ซึ่งตอบ 125 = อย่าเริ่มใหม่ · *เปรียบเทียบ:* ใบรายงานหลังเลิกงานเขียนว่า "ไม่ต้องเรียกกลับมา"
+   - ③ **sh ใน container (root) → s6-supervise dashboard** (ถามสถานะ): sh ถามสถานะด้วย s6-svstat ได้คำตอบ down (exitcode 0) · *เปรียบเทียบ:* ถามพี่เลี้ยงหน้าร้าน ได้คำตอบว่า "วันนี้ไม่มีคนประจำ ตั้งใจแบบนั้น"
 
 #### ขั้นที่ 17: ดูไฟล์ที่ stage2 สร้างใน /opt/data 📋
 
@@ -553,7 +612,9 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** เห็นแค่ไม่กี่ไฟล์ = ดูผิดที่ (`/opt/hermes` แทน `/opt/data`)
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** /opt/hermes (image อ่านอย่างเดียว) → volume lesson18_data (/opt/data) → sh ใน container (root)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** /opt/hermes (image อ่านอย่างเดียว) → volume lesson18_data (/opt/data) → sh ใน container (root)
+   - ① **/opt/hermes (image อ่านอย่างเดียว) → volume lesson18_data (/opt/data)** (บูตแรก: seed_one copy ไฟล์ตัวอย่าง): ตอนบูตแรก stage2 copy ไฟล์ตัวอย่างจาก /opt/hermes ใน image ไปไว้ใน volume (/opt/data) เฉพาะที่ยังไม่มี · *เปรียบเทียบ:* ทีมจัดร้านหยิบของตัวอย่างจากชุดแฟรนไชส์ไปวางในโกดังของเรา
+   - ② **sh ใน container (root) → volume lesson18_data (/opt/data)** (ls -la /opt/data): sh รัน ls -la /opt/data ดูไฟล์ทั้งหมด สิทธิ์ และเจ้าของ · *เปรียบเทียบ:* คุณเปิดโกดังนับของ ดูว่าอะไรล็อกไว้ใครเป็นเจ้าของ
 
 #### ขั้นที่ 18: ออกจาก container
 
@@ -566,7 +627,9 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 4. **อธิบาย:** `exit` = จบ shell `sh` ที่เปิดในกล่อง 11 · container **ยังรันอยู่** (เราแค่ปิด process `sh` ที่ exec เข้าไป ไม่ใช่ PID 1) · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** prompt กลับเป็น `D:\hermes-learn\hermes-docker\lab18>`
 6. **ถ้า error:** หน้าต่างปิดไปเลย = พิมพ์ exit สองครั้ง (ครั้งที่สองปิด CMD) เปิดใหม่แล้วทำกล่อง 2
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** sh ใน container (root) → Docker Engine (WSL2) → CMD (cmd.exe)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** sh ใน container (root) → Docker Engine (WSL2) → CMD (cmd.exe)
+   - ① **sh ใน container (root) → Docker Engine (WSL2)** (sh จบ): คุณพิมพ์ exit sh จบ แล้ว Engine ตัดท่อที่ต่อกับ CMD · *เปรียบเทียบ:* เดินออกจากครัวทางประตูหลัง วางสายโทรศัพท์
+   - ② **Docker Engine (WSL2) → CMD (cmd.exe)** (กลับ CMD): CMD กลับมาเป็น prompt ของ Windows container ยังทำงานต่อ · *เปรียบเทียบ:* คุณกลับมายืนที่เคาน์เตอร์ ร้านยังเปิดอยู่
 
 #### ขั้นที่ 19: แก้ compose.yaml เป็น v2: เปิด dashboard
 
@@ -612,7 +675,9 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 4. **อธิบาย:** เปิดไฟล์เดิม **ลบเนื้อเดิมทั้งหมด (Ctrl+A) แล้ววางโค้ดตัวเต็มด้านล่างทับ** แล้ว Ctrl+S · หรือพิมพ์เพิ่มเฉพาะ 3 บรรทัดสีเขียวในบล็อก diff ให้ตรงตำแหน่ง · เปลี่ยนอะไร: ไฟล์ `compose.yaml` (container ยังเป็นค่าเก่าจนกว่าจะ `up -d` ในกล่อง 21)
 5. **ผลที่ควรเห็น:** แท็บไม่มีจุดกลม (บันทึกแล้ว) · ตรวจในกล่องถัดไป
 6. **ถ้า error:** วางทับแล้วเหลือของเดิมค้าง = ลืม Ctrl+A ก่อนวาง · undo: วางโค้ด v1 จากกล่อง 3 กลับ
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → lab18\compose.yaml
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → lab18\compose.yaml
+   - ① **CMD (cmd.exe) → VS Code** (เปิดไฟล์เดิม): CMD เรียก VS Code เปิด compose.yaml ไฟล์เดิม · *เปรียบเทียบ:* หยิบใบสั่งงานเดิมขึ้นมาแก้
+   - ② **VS Code → lab18\compose.yaml** (บันทึก v2): คุณเพิ่ม environment 3 บรรทัดแล้ว Ctrl+S VS Code เขียนทับไฟล์บน D: · *เปรียบเทียบ:* เติมข้อความในใบสั่งงานว่า "วันนี้เปิดหน้าร้านด้วย" แล้วเก็บลงลิ้นชัก
 
 #### ขั้นที่ 20: ตรวจ v2
 
@@ -642,7 +707,9 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
          ...(เหมือนเดิม)
    ```
 6. **ถ้า error:** `environment must be a mapping` หรือ `yaml: line 11` = เยื้อง `HERMES_...` ไม่ลึกกว่า `environment:` (ต้อง 6 ช่อง)
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** docker compose (CLI) → lab18\compose.yaml → CMD (cmd.exe)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** docker compose (CLI) → lab18\compose.yaml → CMD (cmd.exe)
+   - ① **docker compose (CLI) → lab18\compose.yaml** (อ่าน v2): compose อ่าน compose.yaml v2 แล้วรวม environment ใหม่เข้าโครงข้อมูล · *เปรียบเทียบ:* ผู้จัดการอ่านใบสั่งงานฉบับแก้
+   - ② **docker compose (CLI) → CMD (cmd.exe)** (พิมพ์ฉบับเต็ม): compose พิมพ์ฉบับเต็มกลับ CMD (ยังไม่แตะ container) · *เปรียบเทียบ:* ผู้จัดการคืนใบสั่งงานฉบับเรียบร้อยให้ตรวจ ยังไม่ส่งเข้าครัว
 
 #### ขั้นที่ 21: สร้าง container ใหม่ตาม v2
 
@@ -661,7 +728,11 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
     Container lesson18-boot-1 Started
    ```
 6. **ถ้า error:** `Running` แทน `Recreate` = ยังไม่ได้บันทึกไฟล์ (Ctrl+S) ย้อนกล่อง 19
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → /init (s6-overlay) → s6-supervise dashboard
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → /init (s6-overlay) → s6-supervise dashboard
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (up -d): CMD ส่ง up -d ให้ compose ซึ่งเทียบ config ใหม่กับ container ที่รันอยู่ แล้วเจอว่าต่างกัน · *เปรียบเทียบ:* ผู้จัดการเทียบใบสั่งงานใหม่กับร้านที่เปิดอยู่ แล้วเห็นว่าต้องจัดร้านใหม่
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (Recreate): compose ขอ Engine หยุดตัวเก่า (s6 ปิดทุก service) แล้วสร้างตัวใหม่พร้อม env ใหม่ · *เปรียบเทียบ:* ปิดร้านเดิมอย่างเรียบร้อย แล้วเปิดร้านใหม่ตามใบสั่งงานล่าสุด
+   - ③ **Docker Engine (WSL2) → /init (s6-overlay)** (บูตใหม่): container ใหม่บูต dispatch → /init → เตรียมร้าน (ไม่ทับไฟล์ใน volume) · *เปรียบเทียบ:* ร้านใหม่เปิดตามขั้นตอนเดิม ของในโกดังยังเหมือนเดิม
+   - ④ **/init (s6-overlay) → s6-supervise dashboard** (service dashboard เริ่ม): s6 เริ่ม service dashboard รอบนี้ run script ผ่านเงื่อนไข HERMES_DASHBOARD · *เปรียบเทียบ:* พี่เลี้ยงหน้าร้านเห็นใบงาน "วันนี้เปิดหน้าร้าน" จึงเรียกพนักงานเข้าประจำ
 
 #### ขั้นที่ 22: ดูว่า dashboard รันแล้ว 📋
 
@@ -678,7 +749,10 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** `down (exitcode 78)` = dashboard ปฏิเสธ bind (ลืมบรรทัด `HERMES_DASHBOARD_HOST`) ดูกล่อง 19 · `down (exitcode 0)` = `HERMES_DASHBOARD` ไม่ใช่ `"1"` เช็กกล่อง 20
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → Docker Engine (WSL2) → s6-supervise dashboard → hermes dashboard (เป็น hermes)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Docker Engine (WSL2) → s6-supervise dashboard → hermes dashboard (เป็น hermes)
+   - ① **CMD (cmd.exe) → Docker Engine (WSL2)** (exec s6-svstat): CMD ใช้ compose exec ส่งคำสั่ง s6-svstat เข้าไปรันใน container ผ่าน Engine · *เปรียบเทียบ:* คุณโทรเข้าร้านถามพี่เลี้ยงหน้าร้าน
+   - ② **s6-supervise dashboard → hermes dashboard (เป็น hermes)** (run script รัน dashboard): s6-supervise รัน dashboard/run ซึ่งลดสิทธิ์เป็น hermes แล้ว exec hermes dashboard · *เปรียบเทียบ:* พี่เลี้ยงส่งพนักงานติดป้าย hermes ไปยืนหน้าร้าน
+   - ③ **s6-supervise dashboard → CMD (cmd.exe)** (สถานะ): ได้สถานะ up พร้อม pid ของ dashboard กลับมาที่ CMD · *เปรียบเทียบ:* พี่เลี้ยงตอบว่า "พนักงานบัตรเลข 146 ยืนหน้าร้านอยู่"
 
 #### ขั้นที่ 23: ดู log ของ dashboard
 
@@ -697,7 +771,10 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
      Hermes Web UI → http://127.0.0.1:9119
    ```
 6. **ถ้า error:** ไม่เห็น `HERMES_DASHBOARD_READY` = รออีก 30 วินาทีแล้วรันใหม่
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** hermes dashboard → s6-supervise dashboard → log ของ container → CMD (cmd.exe)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** hermes dashboard → s6-supervise dashboard → log ของ container → CMD (cmd.exe)
+   - ① **hermes dashboard → s6-supervise dashboard** (พิมพ์ stdout): hermes dashboard พิมพ์ข้อความออก stdout ของตัวเอง · *เปรียบเทียบ:* พนักงานหน้าร้านเขียนรายงานว่าพร้อมรับลูกค้าที่ port 9119
+   - ② **s6-supervise dashboard → log ของ container** (s6 ส่งต่อออก stdout ของ container): s6 ส่งต่อข้อความนั้นออก stdout ของ container จึงกลายเป็น log ของ Docker · *เปรียบเทียบ:* พี่เลี้ยงเอารายงานไปเขียนต่อในสมุดบันทึกของร้าน
+   - ③ **log ของ container → CMD (cmd.exe)** (logs --tail 4): logs --tail 4 ดึงเฉพาะ 4 บรรทัดท้ายมาพิมพ์ใน CMD · *เปรียบเทียบ:* คุณขอดูแค่ 4 บรรทัดสุดท้ายของสมุด
 
 #### ขั้นที่ 24: จำลอง dashboard ล่ม
 
@@ -710,7 +787,11 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 4. **อธิบาย:** `pkill` = ส่งสัญญาณหยุด (SIGTERM) ให้ process ที่ชื่อตรง · `-f` = เทียบกับคำสั่งเต็ม (ชื่อจริงของ process คือ `python ...` ต้องดูทั้งบรรทัด) · `"dashboard --host"` = ข้อความที่มีเฉพาะใน process dashboard (ใส่เครื่องหมายคำพูดเพราะมีช่องว่าง) · ไม่ฆ่า PID 1 container จึงไม่ดับ · เปลี่ยนอะไร: dashboard ตัวเดิมหาย
 5. **ผลที่ควรเห็น:** ไม่มี output (`pkill` เงียบเมื่อสำเร็จ)
 6. **ถ้า error:** ไม่มีผลอะไร และกล่องถัดไปเห็น pid เดิม = ไม่เจอ process (พิมพ์ผิด) ลองใหม่ · เผลอพิมพ์ `pkill -f dashboard` (ไม่มี `--host`) = อาจโดน `s6-supervise dashboard` ด้วย ถ้าแปลก ๆ ให้ `docker compose restart boot`
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → Docker Engine (WSL2) → pkill (root) → hermes dashboard pid 146 → s6-supervise dashboard
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Docker Engine (WSL2) → pkill (root) → hermes dashboard pid 146 → s6-supervise dashboard
+   - ① **CMD (cmd.exe) → Docker Engine (WSL2)** (exec pkill): CMD ใช้ compose exec ส่ง pkill เข้าไปรันใน container เป็น root · *เปรียบเทียบ:* คุณส่งคนเข้าไปในร้าน
+   - ② **Docker Engine (WSL2) → pkill (root)** (pkill หา process): pkill ไล่ดูทุก process หาตัวที่บรรทัดคำสั่งตรงกับ hermes dashboard · *เปรียบเทียบ:* คนนั้นเดินหาพนักงานที่ติดป้าย "หน้าร้าน"
+   - ③ **pkill (root) → hermes dashboard pid 146** (ส่ง SIGTERM): pkill ส่งสัญญาณ SIGTERM ให้ dashboard จบการทำงาน · *เปรียบเทียบ:* สะกิดบอกให้เลิกงานเดี๋ยวนี้
+   - ④ **hermes dashboard pid 146 → s6-supervise dashboard** (s6-supervise เห็นลูกตาย): s6-supervise เห็นลูกตาย รัน finish ซึ่งตอบ 0 (ไม่ใช่ 125) จึงเตรียมเริ่ม run ใหม่ · *เปรียบเทียบ:* พี่เลี้ยงเห็นตำแหน่งว่าง ดูใบรายงานแล้ว "ยังต้องมีคนประจำ" จึงเรียกคนใหม่
 
 #### ขั้นที่ 25: ดูว่า s6 เริ่ม dashboard ใหม่แล้ว 📋
 
@@ -727,7 +808,9 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** `down` นาน ๆ = ดู `docker compose logs --tail 20 boot` แล้วแปะ
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** s6-supervise dashboard → hermes dashboard pid 253 → CMD (cmd.exe)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** s6-supervise dashboard → hermes dashboard pid 253 → CMD (cmd.exe)
+   - ① **s6-supervise dashboard → hermes dashboard pid 253** (รัน dashboard/run ใหม่): s6-supervise รัน dashboard/run อีกรอบ ได้ dashboard ตัวใหม่ pid ใหม่ (เป็น hermes) · *เปรียบเทียบ:* พนักงานหน้าร้านคนใหม่ (บัตรเลข 253) มายืนแทนโดยไม่มีใครต้องสั่ง
+   - ② **s6-supervise dashboard → CMD (cmd.exe)** (สถานะใหม่): s6-svstat ตอบสถานะ up พร้อม pid ใหม่และเวลาที่เพิ่งเริ่ม · *เปรียบเทียบ:* พี่เลี้ยงรายงานว่า "มีคนประจำแล้ว เพิ่งเข้างานไม่กี่วินาที"
 
 #### ขั้นที่ 26: แก้ compose.yaml เป็น v3: init: true
 
@@ -772,7 +855,8 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 4. **อธิบาย:** Ctrl+A แล้ววางโค้ดตัวเต็มด้านล่างทับ แล้ว Ctrl+S (หรือพิมพ์เพิ่มบรรทัดสีเขียวบรรทัดเดียว) · ตรวจด้วย `docker compose config` ได้แบบกล่อง 20 (ต้องเห็น `init: true`) · เปลี่ยนอะไร: ไฟล์ `compose.yaml`
 5. **ผลที่ควรเห็น:** แท็บไม่มีจุดกลม
 6. **ถ้า error:** undo: วางโค้ด v2 จากกล่อง 19 กลับ
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** VS Code → lab18\compose.yaml
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** VS Code → lab18\compose.yaml
+   - ① **VS Code → lab18\compose.yaml** (บันทึก v3): คุณเพิ่ม init: true ใน compose.yaml แล้วบันทึก · *เปรียบเทียบ:* แก้ใบสั่งงานว่า "ให้ครัวกลางส่งยามของตัวเองมายืนหน้าประตูด้วย"
 
 #### ขั้นที่ 27: สร้าง container ใหม่ตาม v3
 
@@ -791,7 +875,10 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
     Container lesson18-boot-1 Started
    ```
 6. **ถ้า error:** `Running` = ยังไม่บันทึกไฟล์
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** docker compose (CLI) → Docker Engine (WSL2) → docker-init (PID 1) → entrypoint-dispatch.sh
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** docker compose (CLI) → Docker Engine (WSL2) → docker-init (PID 1) → entrypoint-dispatch.sh
+   - ① **docker compose (CLI) → Docker Engine (WSL2)** (Recreate พร้อม Init=true): compose เห็น config เปลี่ยน ขอ Engine สร้าง container ใหม่ที่เปิด Init=true · *เปรียบเทียบ:* ผู้จัดการปิดร้านเดิมแล้วสั่งเปิดร้านใหม่ตามใบสั่งงานที่มีเรื่องยาม
+   - ② **Docker Engine (WSL2) → docker-init (PID 1)** (PID 1 = docker-init): Engine ใส่ docker-init ของตัวเองเป็น PID 1 · *เปรียบเทียบ:* ยามของครัวกลางยืนประจำประตูเป็นคนแรก
+   - ③ **docker-init (PID 1) → entrypoint-dispatch.sh** (dispatch เป็นลูก): docker-init รัน entrypoint-dispatch.sh เป็นลูก dispatch จึงไม่ใช่ PID 1 อีกต่อไป · *เปรียบเทียบ:* พนักงานเปิดร้านเข้ามาทีหลังยาม เลยไม่ได้เป็นคนแรกของร้าน
 
 #### ขั้นที่ 28: อ่านคำเตือน fallback 📋
 
@@ -812,7 +899,10 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** ยังเห็น `s6-rc:` = log ปนของ container เก่า? ไม่ควร (Recreate = container ใหม่) แปะกลับมา
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** entrypoint-dispatch.sh → log ของ container → stage2-hook.sh (เรียกตรงจาก dispatch:32) → main-wrapper.sh
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** entrypoint-dispatch.sh → log ของ container → stage2-hook.sh (เรียกตรงจาก dispatch:32) → main-wrapper.sh
+   - ① **entrypoint-dispatch.sh → log ของ container** (พิมพ์คำเตือน): dispatch เห็นว่าตัวเองไม่ใช่ PID 1 จึงพิมพ์คำเตือนลง log · *เปรียบเทียบ:* พนักงานเปิดร้านเขียนโน้ตว่า "วันนี้ไม่มีหัวหน้ากะ ทำแบบฉุกเฉิน"
+   - ② **entrypoint-dispatch.sh → stage2-hook.sh (เรียกตรงจาก dispatch:32)** (รัน stage2 ตรง ๆ): dispatch ข้าม /init แล้วรัน stage2-hook.sh ตรง ๆ เอง · *เปรียบเทียบ:* พนักงานเปิดร้านจัดร้านเองตามคู่มือ ไม่ผ่านหัวหน้ากะ
+   - ③ **stage2-hook.sh (เรียกตรงจาก dispatch:32) → main-wrapper.sh** (exec main-wrapper): stage2 เสร็จแล้ว exec ไป main-wrapper โดยไม่มี cont-init ข้ออื่นและไม่มี service ประจำ · *เปรียบเทียบ:* ร้านเปิดได้ แต่ไม่มีพี่เลี้ยงประจำตำแหน่งใดเลย ล้มแล้วไม่มีใครปลุก
 
 #### ขั้นที่ 29: ดูต้นไม้ process แบบไม่มี s6 📋
 
@@ -832,7 +922,9 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** ไม่มี error ที่คาด
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → Docker Engine (WSL2) → /proc ของ container
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Docker Engine (WSL2) → /proc ของ container
+   - ① **CMD (cmd.exe) → Docker Engine (WSL2)** (exec ps): CMD ใช้ compose exec ส่ง ps เข้าไปรันใน container · *เปรียบเทียบ:* ส่งผู้ตรวจเข้าไปนับพนักงานอีกรอบ
+   - ② **Docker Engine (WSL2) → /proc ของ container** (อ่าน process): ps อ่าน /proc แล้วพิมพ์ต้นไม้ที่ไม่มี s6 เลย PID 1 คือ docker-init · *เปรียบเทียบ:* ผู้ตรวจรายงานว่า "มียามกับพนักงานไม่กี่คน ไม่มีหัวหน้ากะ"
 
 #### ขั้นที่ 30: ลบของบทนี้ทั้งหมด
 
@@ -855,7 +947,10 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
     Network lesson18_default Removed
    ```
 6. **ถ้า error:** `no configuration file provided` = อยู่ผิดโฟลเดอร์ (ต้องเป็น `lab18`) · `volume is in use` = ยังมี container จาก `run` ค้าง ดู `docker ps -a --filter name=lesson18` แล้วแปะ
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → volume lesson18_data (/opt/data)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → volume lesson18_data (/opt/data)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (down -v): CMD ส่ง down -v ให้ compose · *เปรียบเทียบ:* สั่งปิดร้านและเคลียร์โกดังของบทนี้ทิ้ง
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (หยุด → ลบ container, network): compose ขอ Engine หยุดและลบ container กับ network ของ project lesson18 · *เปรียบเทียบ:* ครัวกลางรื้อร้านและทางเดินของร้านนี้ออก
+   - ③ **Docker Engine (WSL2) → volume lesson18_data (/opt/data)** (ลบ volume ของ project): -v ทำให้ลบ volume lesson18_data ด้วย ไฟล์ทั้งหมด (รวม .env) หายไป · *เปรียบเทียบ:* เทของในโกดังทิ้งหมด เริ่มใหม่ได้สะอาด
 
 #### ขั้นที่ 31: กลับไปที่ repo บทเรียน
 
@@ -868,7 +963,8 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 4. **อธิบาย:** `/d` เผื่ออยู่คนละไดรฟ์ (ที่นี่ D: เหมือนกัน ใส่ไว้ไม่เสียหาย) · เปลี่ยนอะไร: แค่ตำแหน่ง
 5. **ผลที่ควรเห็น:** prompt เป็น `D:\hermes-learn\hermes-anatomy>`
 6. **ถ้า error:** `The system cannot find the path specified.` = ยังไม่ได้ clone (บท 08)
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy
+   - ① **CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy** (เปลี่ยนโฟลเดอร์): CMD ย้ายโฟลเดอร์ปัจจุบันไปที่ repo บทเรียน · *เปรียบเทียบ:* เดินจากลิ้นชัก lab18 ไปยืนหน้าตู้เอกสารบทเรียน
 
 #### ขั้นที่ 32: หาคำว่า /init ใน compose ของ upstream 📋
 
@@ -887,7 +983,10 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    ```
    📋 แปะผลนี้
 6. **ถ้า error:** `FINDSTR: Cannot open ...` = submodule ยังไม่มา `git submodule update --init` (บท 08)
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → findstr.exe → upstream\hermes-agent\docker-compose.yml
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → findstr.exe → upstream\hermes-agent\docker-compose.yml
+   - ① **CMD (cmd.exe) → findstr.exe** (findstr): CMD เรียก findstr พร้อมคำที่จะหาและชื่อไฟล์ · *เปรียบเทียบ:* ยื่นเอกสารให้คนช่วยหา พร้อมบอกคำที่ต้องการ
+   - ② **findstr.exe → upstream\hermes-agent\docker-compose.yml** (อ่านไฟล์ทีละบรรทัด): findstr อ่านไฟล์ compose ของ upstream (บน D: ใน submodule) ทีละบรรทัด · *เปรียบเทียบ:* คนช่วยหาไล่อ่านใบสั่งงานต้นตำรับทีละบรรทัด
+   - ③ **upstream\hermes-agent\docker-compose.yml → CMD (cmd.exe)** (เทียบกับ Dockerfile:591): พิมพ์บรรทัดที่เจอพร้อมเลขบรรทัดกลับ CMD ให้เทียบกับ Dockerfile:591 · *เปรียบเทียบ:* ส่งบรรทัดที่ไฮไลต์กลับมา ให้คุณเทียบกับคู่มือฉบับจริง
 
 #### ขั้นที่ 33: เทียบ compose สองไฟล์ของ upstream 📋
 
@@ -900,7 +999,11 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 4. **อธิบาย:** `--diff <ซ้าย> <ขวา>` = VS Code เปิดหน้าเทียบสองไฟล์ แดง = มีแค่ซ้าย เขียว = มีแค่ขวา · จุดที่ต้องดู (ตารางหัวข้อ 2): `build: .`/`image: hermes-agent` ↔ `image: nousresearch/hermes-agent:latest` · `network_mode: host` หายไป (Docker Desktop ไม่รองรับ) · `~/.hermes` ↔ `${USERPROFILE}/.hermes` · dashboard ฝั่ง Windows มี `ports: 127.0.0.1:9119:9119` + `--host 0.0.0.0 --insecure` ซึ่ง**ใช้ไม่ได้แล้ว** (`--insecure` ไม่มีผล ทดสอบจริงได้ exit 78) · **อย่าแก้ไฟล์ใน upstream** · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** VS Code เปิดแท็บ `docker-compose.yml ↔ docker-compose.windows.yml` 📋 พิมพ์มา 1 บรรทัดว่าเห็นเส้น `network_mode: host` เป็นสีแดงไหม · 📋 แปะผลนี้
 6. **ถ้า error:** `'code' is not recognized` = เปิด CMD ใหม่ หรือบท 03 · เผลอแก้: ปิดโดยไม่ save หรือ `git -C upstream\hermes-agent checkout -- .`
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → VS Code (diff) → docker-compose.yml → docker-compose.windows.yml
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code (diff) → docker-compose.yml → docker-compose.windows.yml
+   - ① **CMD (cmd.exe) → VS Code (diff)** (code --diff): CMD เรียก VS Code แบบ --diff พร้อมไฟล์สองไฟล์ · *เปรียบเทียบ:* ขอให้เลขาวางกระดาษสองแผ่นเทียบกันบนโต๊ะ
+   - ② **VS Code (diff) → docker-compose.yml** (อ่านไฟล์หลัก (Linux/macOS)): VS Code อ่านไฟล์หลัก (Linux/macOS) วางด้านซ้าย · *เปรียบเทียบ:* วางใบสั่งงานต้นตำรับฉบับหลักไว้ซ้าย
+   - ③ **VS Code (diff) → docker-compose.windows.yml** (อ่านไฟล์ Windows): VS Code อ่านไฟล์ฉบับ Windows วางด้านขวา แล้วไฮไลต์บรรทัดที่ต่าง · *เปรียบเทียบ:* วางฉบับ Windows ไว้ขวา ระบายสีจุดที่ต่างกัน
+   - ④ **docker-compose.windows.yml → CMD (cmd.exe)** (ผลทดสอบ dashboard ของไฟล์ Windows (cloud)): ผลที่ทดสอบใน cloud: dashboard ตามไฟล์ Windows ถูกปฏิเสธ (exit 78) เพราะ --insecure ไม่มีผลแล้ว · *เปรียบเทียบ:* ลองทำตามใบฉบับ Windows แล้วร้านไม่ยอมเปิดหน้าร้าน เพราะใบสั่งงานเก่าเกินไป
 
 #### ขั้นที่ 34: เปิด stage2-hook.sh อ่านเอง
 
@@ -913,7 +1016,9 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 4. **อธิบาย:** กด **Ctrl+G** แล้วพิมพ์เลขบรรทัดเพื่อกระโดด: `49` (กัน --user), `104` (HERMES_UID/PUID), `147` (docker socket = ความหมาย ข ของบท 44), `228` (chown เฉพาะโฟลเดอร์ของ hermes), `350` (สร้างโฟลเดอร์), `425` (seed ไฟล์), `454` (API_SERVER_KEY), `630` (migrate config), `775` (skills), `799` (จบ) · **อย่าแก้** · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** VS Code เปิดไฟล์ 799 บรรทัด
 6. **ถ้า error:** เผลอแก้: `git -C upstream\hermes-agent checkout -- docker/stage2-hook.sh`
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → upstream\hermes-agent\docker\stage2-hook.sh
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → upstream\hermes-agent\docker\stage2-hook.sh
+   - ① **CMD (cmd.exe) → VS Code** (เปิดไฟล์): CMD เรียก VS Code เปิด stage2-hook.sh · *เปรียบเทียบ:* หยิบคู่มือเตรียมร้านเล่มจริงขึ้นมาอ่าน
+   - ② **VS Code → upstream\hermes-agent\docker\stage2-hook.sh** (อ่าน (ไม่แก้)): VS Code อ่านไฟล์จาก submodule บน D: (ไฟล์เดียวกับที่อยู่ใน image) เปิดดูอย่างเดียว ไม่แก้ · *เปรียบเทียบ:* อ่านสำเนาคู่มือบนโต๊ะคุณ ฉบับเดียวกับที่ร้านใช้ แต่ไม่ขีดเขียน
 
 ## 7. ขั้นตอน GitHub ท้ายบท
 
@@ -933,7 +1038,10 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    Switched to a new branch 'claude/project-thread-qe8trh'
    ```
 6. **ถ้า error:** `Your local changes ... would be overwritten` = แปะ `git status` · undo: `git switch main`
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+   - ① **CMD (cmd.exe) → gh (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม gh ทำงาน · *เปรียบเทียบ:* เหมือนยื่นจดหมายให้บุรุษไปรษณีย์
+   - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): gh ต่อเน็ตไปคุยกับ GitHub: ถามว่า PR นี้อยู่ branch ไหน แล้วดาวน์โหลด commit · *เปรียบเทียบ:* บุรุษไปรษณีย์วิ่งไปที่ทำการไปรษณีย์กลาง
+   - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ผลกลับมาที่ repo บนเครื่อง: สร้าง branch ในเครื่องแล้วสลับไป · *เปรียบเทียบ:* บุรุษไปรษณีย์กลับมาพร้อมของ แล้วจัดลงตู้เอกสารบนโต๊ะคุณ
 
 #### ขั้นที่ 36: เปิดเว็บบทเรียนดูบท 18
 
@@ -949,7 +1057,11 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
     Container hermes-anatomy-web-1 Started
    ```
 6. **ถ้า error:** port ชน: `set WEB_PORT=8081` แล้วรันใหม่ (บท 09) · undo: `docker compose down`
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (อ่าน compose.yaml ของ repo): CMD ส่ง up -d ให้ compose ซึ่งอ่าน compose.yaml ของ repo (project hermes-anatomy, service web) · *เปรียบเทียบ:* สั่งผู้จัดการเปิดอีกร้านหนึ่ง คือร้านเว็บบทเรียน
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (สร้าง + เริ่ม container): compose ขอ Engine สร้างและเริ่ม container จาก image node ที่ล็อกไว้ เปิด port 127.0.0.1:8080 · *เปรียบเทียบ:* ครัวกลางเปิดร้านเว็บ แล้วเปิดหน้าต่างหน้าร้านให้เฉพาะเครื่องคุณ
+   - ③ **Docker Engine (WSL2) → container hermes-anatomy-web-1** (รัน node scripts/serve.mjs): Engine รัน node scripts/serve.mjs ใน container เป็นเว็บเซิร์ฟเวอร์ · *เปรียบเทียบ:* พนักงานร้านเว็บเข้าประจำ รอคนมาขอหน้าเว็บ
+   - ④ **container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)** (อ่านไฟล์บท 18): เซิร์ฟเวอร์อ่านไฟล์เว็บจาก repo บน D: ผ่าน bind mount แบบอ่านอย่างเดียว · *เปรียบเทียบ:* พนักงานมองตู้เอกสารบนโต๊ะคุณผ่านกระจก หยิบอ่านได้แต่แก้ไม่ได้
 
 #### ขั้นที่ 37: ดึง commit ที่แก้ตามผลจริงของคุณ
 
@@ -966,7 +1078,10 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    Fast-forward
    ```
 6. **ถ้า error:** `There is no tracking information` = รัน `gh pr checkout 44` อีกครั้ง
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+   - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม git ทำงาน · *เปรียบเทียบ:* เหมือนยื่นจดหมายให้บุรุษไปรษณีย์
+   - ② **git (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): git ต่อเน็ตไปคุยกับ GitHub: ขอ commit ใหม่ของ branch นี้ · *เปรียบเทียบ:* บุรุษไปรษณีย์วิ่งไปที่ทำการไปรษณีย์กลาง
+   - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ผลกลับมาที่ repo บนเครื่อง: fast-forward branch ในเครื่องให้ทัน GitHub · *เปรียบเทียบ:* บุรุษไปรษณีย์กลับมาพร้อมของ แล้วจัดลงตู้เอกสารบนโต๊ะคุณ
 
 #### ขั้นที่ 38: เช็ก build ของ PR
 
@@ -979,7 +1094,10 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 4. **อธิบาย:** สถานะงานอัตโนมัติ (`pages / build` รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** บรรทัดที่มี `build` และ `pass`
 6. **ถ้า error:** `fail` = ห้าม merge แปะบรรทัด `ผิด:` กลับมา · `pending` = รอแล้วรันใหม่
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+   - ① **CMD (cmd.exe) → gh (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม gh ทำงาน · *เปรียบเทียบ:* เหมือนยื่นจดหมายให้บุรุษไปรษณีย์
+   - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): gh ต่อเน็ตไปคุยกับ GitHub: อ่านสถานะ check ของ PR · *เปรียบเทียบ:* บุรุษไปรษณีย์วิ่งไปที่ทำการไปรษณีย์กลาง
+   - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ผลกลับมาที่ repo บนเครื่อง: แค่แสดงผล ไฟล์ในเครื่องไม่เปลี่ยน · *เปรียบเทียบ:* บุรุษไปรษณีย์กลับมาพร้อมของ แล้วจัดลงตู้เอกสารบนโต๊ะคุณ
 
 #### ขั้นที่ 39: merge บท 18
 
@@ -995,7 +1113,10 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    ✓ Merged pull request jjayna001z/hermes-anatomy#44 (...)
    ```
 6. **ถ้า error:** not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude · undo: ปุ่ม **Revert** ในหน้า PR
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+   - ① **CMD (cmd.exe) → gh (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม gh ทำงาน · *เปรียบเทียบ:* เหมือนยื่นจดหมายให้บุรุษไปรษณีย์
+   - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): gh ต่อเน็ตไปคุยกับ GitHub: สร้าง merge commit บน main ของ GitHub · *เปรียบเทียบ:* บุรุษไปรษณีย์วิ่งไปที่ทำการไปรษณีย์กลาง
+   - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ผลกลับมาที่ repo บนเครื่อง: ยังไม่เปลี่ยนจนกว่าจะ git pull · *เปรียบเทียบ:* บุรุษไปรษณีย์กลับมาพร้อมของ แล้วจัดลงตู้เอกสารบนโต๊ะคุณ
 
 #### ขั้นที่ 40: กลับ main
 
@@ -1011,7 +1132,9 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    Switched to branch 'main'
    ```
 6. **ถ้า error:** `Your local changes ...` = แปะ `git status`
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)
+   - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม git ทำงาน · *เปรียบเทียบ:* เหมือนยื่นงานให้เลขาที่ดูแลตู้เอกสาร
+   - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): git อ่าน/เขียนข้อมูลในโฟลเดอร์ .git บนเครื่องอย่างเดียว ไม่ต่อเน็ต: เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main · *เปรียบเทียบ:* เลขาจัดตู้เอกสารบนโต๊ะคุณ ไม่ต้องออกไปไหน
 
 #### ขั้นที่ 41: ดึง main ล่าสุด
 
@@ -1028,7 +1151,10 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    Fast-forward
    ```
 6. **ถ้า error:** `Your local changes ... would be overwritten` = แปะ `git status`
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+   - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม git ทำงาน · *เปรียบเทียบ:* เหมือนยื่นจดหมายให้บุรุษไปรษณีย์
+   - ② **git (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): git ต่อเน็ตไปคุยกับ GitHub: ดาวน์โหลด merge commit ของ main · *เปรียบเทียบ:* บุรุษไปรษณีย์วิ่งไปที่ทำการไปรษณีย์กลาง
+   - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ผลกลับมาที่ repo บนเครื่อง: main ในเครื่องตรงกับ GitHub · *เปรียบเทียบ:* บุรุษไปรษณีย์กลับมาพร้อมของ แล้วจัดลงตู้เอกสารบนโต๊ะคุณ
 
 #### ขั้นที่ 42: ให้ submodule ตรงหมุด
 
@@ -1041,7 +1167,9 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 4. **อธิบาย:** หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ไม่มี output
 6. **ถ้า error:** `fatal: ...` = แปะกลับมา
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)
+   - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม git ทำงาน · *เปรียบเทียบ:* เหมือนยื่นงานให้เลขาที่ดูแลตู้เอกสาร
+   - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): git อ่าน/เขียนข้อมูลในโฟลเดอร์ .git บนเครื่องอย่างเดียว ไม่ต่อเน็ต: upstream/hermes-agent อยู่ที่ commit a6d60eda ตามหมุด · *เปรียบเทียบ:* เลขาจัดตู้เอกสารบนโต๊ะคุณ ไม่ต้องออกไปไหน
 
 #### ขั้นที่ 43: เช็กว่า merge ลงเครื่องแล้ว
 
@@ -1054,7 +1182,9 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 4. **อธิบาย:** `--oneline` = commit ละบรรทัด, `-5` = 5 อันล่าสุด (ตามด้วย `git status` ต้องขึ้น `nothing to commit, working tree clean`) · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** บรรทัดบนสุดเป็น `Merge pull request #44 ...`
 6. **ถ้า error:** ไม่เห็น #44 = ยังไม่ได้ `git pull`
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)
+   - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม git ทำงาน · *เปรียบเทียบ:* เหมือนยื่นงานให้เลขาที่ดูแลตู้เอกสาร
+   - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): git อ่าน/เขียนข้อมูลในโฟลเดอร์ .git บนเครื่องอย่างเดียว ไม่ต่อเน็ต: อ่านอย่างเดียว แสดง 5 commit ล่าสุด · *เปรียบเทียบ:* เลขาจัดตู้เอกสารบนโต๊ะคุณ ไม่ต้องออกไปไหน
 
 #### ขั้นที่ 44: ติด tag lesson-18
 
@@ -1070,7 +1200,10 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-18
    ```
 6. **ถ้า error:** `tag already exists` = ติดไปแล้ว ข้ามได้ · undo: `gh release delete lesson-18 --cleanup-tag`
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+   - ① **CMD (cmd.exe) → gh (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม gh ทำงาน · *เปรียบเทียบ:* เหมือนยื่นจดหมายให้บุรุษไปรษณีย์
+   - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): gh ต่อเน็ตไปคุยกับ GitHub: สร้าง tag lesson-18 ที่ main · *เปรียบเทียบ:* บุรุษไปรษณีย์วิ่งไปที่ทำการไปรษณีย์กลาง
+   - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ผลกลับมาที่ repo บนเครื่อง: ไฟล์ในเครื่องไม่เปลี่ยน · *เปรียบเทียบ:* บุรุษไปรษณีย์กลับมาพร้อมของ แล้วจัดลงตู้เอกสารบนโต๊ะคุณ
 
 #### ขั้นที่ 45: build เว็บและ /v/18/
 
@@ -1086,7 +1219,10 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
    ✓ Created workflow_dispatch event for pages.yml at main
    ```
 6. **ถ้า error:** `HTTP 403` = token ไม่มี scope `workflow` (บท 05)
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+   - ① **CMD (cmd.exe) → gh (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม gh ทำงาน · *เปรียบเทียบ:* เหมือนยื่นจดหมายให้บุรุษไปรษณีย์
+   - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): gh ต่อเน็ตไปคุยกับ GitHub: สั่ง workflow pages ให้ build เว็บบน main · *เปรียบเทียบ:* บุรุษไปรษณีย์วิ่งไปที่ทำการไปรษณีย์กลาง
+   - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ผลกลับมาที่ repo บนเครื่อง: ไฟล์ในเครื่องไม่เปลี่ยน · *เปรียบเทียบ:* บุรุษไปรษณีย์กลับมาพร้อมของ แล้วจัดลงตู้เอกสารบนโต๊ะคุณ
 
 #### ขั้นที่ 46: ปิดเว็บบทเรียน
 
@@ -1103,7 +1239,10 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
     Network hermes-anatomy_default Removed
    ```
 6. **ถ้า error:** `error during connect` = Docker Desktop ปิดอยู่
-7. **ข้อมูลวิ่ง (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (สั่งปิด project): CMD ส่ง down ให้ compose ที่ root ของ repo · *เปรียบเทียบ:* สั่งปิดร้านเว็บบทเรียน
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (หยุด + ลบ container และ network): compose ขอ Engine หยุดและลบ container กับ network ของ hermes-anatomy (ไฟล์ใน repo ไม่หาย) · *เปรียบเทียบ:* ครัวกลางรื้อร้านเว็บ แต่ตู้เอกสารบนโต๊ะคุณยังอยู่ครบ
+   - ③ **Docker Engine (WSL2) → container hermes-anatomy-web-1** (container หาย): container หายไป เว็บที่ 127.0.0.1:8080 ปิด · *เปรียบเทียบ:* หน้าต่างหน้าร้านปิด เปิดเบราว์เซอร์ไปก็ไม่เจอแล้ว
 
 ## 8. Quiz
 
@@ -1146,6 +1285,6 @@ main program จบ → stage 3 ปิด service ทั้งหมด → cont
 
 ## 10. คำถามค้าง
 
-- ผลบน Windows ของทุก 📋 โดยเฉพาะ: บรรทัด `hermes --version` (image ในเครื่องเป็น v0.23.6 ไหม), ลำดับ log การบูต, ต้นไม้ process, เวลาบูตบน Docker Desktop
+- ผู้เรียนรันผ่านทุกขั้นบน Windows แล้ว (2026-12-08) ยังไม่ได้แปะค่าละเอียดของ: บรรทัด `hermes --version`, ลำดับ log การบูต, ต้นไม้ process, เวลาบูตบน Docker Desktop
 - docs `docker.md:78` (main program ของ `gateway run` เป็น heartbeat) ยังไม่ยืนยัน ต้องรัน gateway จริง (บท 21/60)
 - บท 20: เขียน `D:\hermes-learn\hermes-docker\compose.yaml` + `.env` จริง โดยใช้ข้อสรุปจากตารางเทียบ compose ในหัวข้อ 2 (bind mount `hermes-data`, ไม่ใช้ `network_mode: host`, ไม่ใช้ `--insecure`)

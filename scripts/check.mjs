@@ -2,7 +2,8 @@
 // - lessons.json / anatomy.json / flows/*.json ถูกรูปแบบ
 // - ลิงก์โค้ด (a.code-ref) ชี้ไฟล์และบรรทัดที่มีจริงใน upstream/hermes-agent ที่ปักหมุด
 // - กล่องคำสั่ง (.cmd) มีครบ 6 ส่วนตามรูปแบบการเขียนคำสั่ง
-// - หน้าที่มี <main data-step-flows> (บท 18 ขึ้นไป): ทุกกล่องคำสั่งมี diagram รายขั้นวางติดกัน
+// - หน้าที่มี <main data-step-flows> (บท 18 ขึ้นไป): ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมวางติดกัน
+//   แบบ static (section.step-flow-wrap ไม่มี <details>) ทุก node มี role และทุกขั้นย่อยมี simple + analogy
 // - กล่องไฟล์ (.file) มี path และเนื้อไฟล์
 // - ลิงก์ภายในเว็บไม่เสีย
 // - ไม่มี secret หลุดในไฟล์ของ repo
@@ -131,6 +132,7 @@ export function runChecks({ root = process.cwd(), requireUpstream = false } = {}
     }
 
     // data-flow
+    const stepPage = /<main\b[^>]*data-step-flows/.test(html);
     for (const m of html.matchAll(/<div\b[^>]*class="flow(?: step-flow)?"[^>]*>/g)) {
       const a = attrs(m[0]), at = `${R}:${lineOf(html, m.index)}`;
       const fp = path.join(site, a["data-src"] || "");
@@ -142,23 +144,32 @@ export function runChecks({ root = process.cwd(), requireUpstream = false } = {}
         if (!F) { errors.push(`${at}: ไม่พบ flow "${a["data-key"]}" ใน ${a["data-src"]}`); continue; }
         if (!F.nodes || !F.steps || !F.steps.length) { errors.push(`${name}: ต้องมี nodes และ steps`); continue; }
         const ids = new Set(F.nodes.map((n) => n.id));
+        if (stepPage) F.nodes.forEach((n) => { if (!n.role) errors.push(`${name} node ${n.id}: ต้องมี role (บทบาทในคำเปรียบเทียบ)`); });
         F.steps.forEach((s, i) => {
           if (!ids.has(s.from) || !ids.has(s.to)) errors.push(`${name} ขั้น ${i + 1}: from/to ไม่มีใน nodes`);
-          if (!s.label || !s.explain) errors.push(`${name} ขั้น ${i + 1}: ต้องมี label และ explain`);
+          if (stepPage) {
+            // diagram การทำงานของโปรแกรม: label = ทำอะไร, simple = ภาษาง่าย, analogy = คำเปรียบเทียบ (explain ไม่บังคับ)
+            if (!s.label || !s.simple || !s.analogy) errors.push(`${name} ขั้น ${i + 1}: ต้องมี label, simple (คำอธิบายภาษาง่าย) และ analogy (คำเปรียบเทียบ)`);
+          } else if (!s.label || !s.explain) errors.push(`${name} ขั้น ${i + 1}: ต้องมี label และ explain`);
           if (a["data-key"] && !s.payload) errors.push(`${name} ขั้น ${i + 1}: diagram รายขั้นต้องมี payload (ข้อมูลจริงที่ส่ง)`);
         });
       } catch (e) { errors.push(`${a["data-src"]}: ${e.message}`); }
     }
 
-    // diagram รายขั้น: ทุกกล่องคำสั่งต้องตามด้วย details.step-flow-wrap ที่มี .flow ทันที
-    if (/<main\b[^>]*data-step-flows/.test(html)) {
+    // diagram รายขั้น: ทุกกล่องคำสั่งต้องตามด้วย section.step-flow-wrap ที่มี .flow ทันที แสดงแบบ static (ห้ามพับเก็บ)
+    if (stepPage) {
       for (const m of html.matchAll(/<div\b[^>]*class="cmd"[^>]*>/g)) {
         const body = elementAt(html, m.index, "div");
         const after = html.slice(m.index + body.length).replace(/^\s+/, "");
-        if (!after.startsWith("<details class=\"step-flow-wrap\"") || !/^<details[^>]*>[\s\S]*?class="flow step-flow"/.test(after.slice(0, 600))) {
-          errors.push(`${R}:${lineOf(html, m.index)}: กล่องคำสั่งต้องมี diagram การไหลของข้อมูลของขั้นนั้นวางติดกัน (details.step-flow-wrap)`);
+        if (!after.startsWith("<section class=\"step-flow-wrap\"") || !/^<section[^>]*>[\s\S]*?class="flow step-flow"/.test(after.slice(0, 900))) {
+          errors.push(`${R}:${lineOf(html, m.index)}: กล่องคำสั่งต้องมี diagram การทำงานของโปรแกรมของขั้นนั้นวางติดกัน (section.step-flow-wrap)`);
         }
       }
+      for (const m of html.matchAll(/<section class="step-flow-wrap"/g)) {
+        const body = elementAt(html, m.index, "section");
+        if (/<details\b/.test(body)) errors.push(`${R}:${lineOf(html, m.index)}: diagram การทำงานของโปรแกรมต้องเปิดไว้ตลอด ห้ามใช้ <details>`);
+      }
+      if (/<details class="step-flow-wrap"/.test(html)) errors.push(`${R}: ยังมี details.step-flow-wrap แบบพับเก็บ ให้เปลี่ยนเป็น section.step-flow-wrap`);
     }
 
     // กล่องไฟล์

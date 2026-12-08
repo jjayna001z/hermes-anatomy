@@ -1,56 +1,66 @@
 {
   "title": "บูต Hermes หนึ่งรอบ: CMD → Engine → dispatch → /init → stage2 → s6 → main-wrapper → hermes",
-  "intro": "payload เป็นผลจริงจาก cloud (Docker Engine 29.9.3 บน Linux, 2026-12-08) กับ image nousresearch/hermes-agent:v0.23.6 ยังไม่ได้ทดสอบบน Windows",
+  "intro": "payload เป็นผลจริงจาก cloud (Docker Engine 29.9.3 บน Linux, 2026-12-08) กับ image nousresearch/hermes-agent:v0.23.6 ผู้เรียนรันทุกกล่องบน Windows ผ่านแล้ว (2026-12-08) · ทุกขั้นย่อยมีคำอธิบายภาษาง่าย (simple) และคำเปรียบเทียบ (analogy): ร้านอาหาร = Docker, ไปรษณีย์ = GitHub",
   "nodes": [
     {
       "id": "cmd",
       "label": "CMD (cmd.exe)",
-      "zone": "host"
+      "zone": "host",
+      "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
     },
     {
       "id": "cli",
       "label": "docker compose (CLI)",
-      "zone": "host"
+      "zone": "host",
+      "role": "ผู้จัดการร้าน อ่านใบสั่งงานแล้วสั่งครัว"
     },
     {
       "id": "eng",
       "label": "Docker Engine (WSL2)",
-      "zone": "vm"
+      "zone": "vm",
+      "role": "ครัวกลาง ที่สร้างและดูแล container จริง"
     },
     {
       "id": "disp",
       "label": "entrypoint-dispatch.sh",
-      "zone": "container"
+      "zone": "container",
+      "role": "พนักงานเปิดร้านคนแรก ดูว่าจะเปิดร้านแบบไหน"
     },
     {
       "id": "init",
       "label": "/init (s6-overlay)",
-      "zone": "container"
+      "zone": "container",
+      "role": "หัวหน้ากะ ดูแลพนักงานทุกคนในร้าน"
     },
     {
       "id": "s2",
       "label": "cont-init.d → stage2-hook.sh",
-      "zone": "container"
+      "zone": "container",
+      "role": "ทีมจัดร้านก่อนเปิด (เตรียมของ ตั้งโต๊ะ)"
     },
     {
       "id": "vol",
       "label": "volume lesson18_data (/opt/data)",
-      "zone": "volume"
+      "zone": "volume",
+      "role": "โกดังเก็บของ ปิดร้านแล้วของยังอยู่"
     },
     {
       "id": "svc",
       "label": "s6-rc services",
-      "zone": "container"
+      "zone": "container",
+      "role": "ผังตำแหน่งงานประจำร้าน"
     },
     {
       "id": "wrap",
       "label": "main-wrapper.sh",
-      "zone": "container"
+      "zone": "container",
+      "role": "พนักงานคัดแยกออร์เดอร์ แล้วถอดสิทธิ์ผู้จัดการก่อนส่งต่อ"
     },
     {
       "id": "prog",
       "label": "โปรแกรม (เป็น hermes)",
-      "zone": "container"
+      "zone": "container",
+      "role": "พนักงานที่ลงมือทำงานจริง ติดป้ายชื่อ hermes"
     }
   ],
   "steps": [
@@ -58,6 +68,8 @@
       "from": "cmd",
       "to": "cli",
       "label": "สั่ง run",
+      "simple": "CMD ส่งคำสั่งที่คุณพิมพ์ให้ docker compose ซึ่งเปิดอ่าน compose.yaml ว่าต้องใช้ image และ volume ไหน",
+      "analogy": "เหมือนลูกค้าสั่งที่เคาน์เตอร์ แล้วผู้จัดการเปิดใบสั่งงานดูว่าต้องเตรียมอะไร",
       "explain": "compose อ่าน <code>compose.yaml</code> แล้วรู้ว่าต้องใช้ image ไหน volume ไหน",
       "payload": {
         "title": "คำสั่ง",
@@ -68,6 +80,8 @@
       "from": "cli",
       "to": "eng",
       "label": "ขอสร้าง container",
+      "simple": "docker compose ส่งคำขอ \"สร้าง container\" ข้ามจาก Windows ไปหา Docker Engine ที่อยู่ใน WSL2",
+      "analogy": "ผู้จัดการส่งใบออร์เดอร์เข้าครัวกลางที่อยู่อีกตึก",
       "explain": "CLI ส่ง request ผ่านท่อ <code>dockerDesktopLinuxEngine</code> ไปหา Engine ใน WSL2 (สร้าง volume + network ก่อนถ้ายังไม่มี)",
       "payload": {
         "title": "ค่าที่ container ได้ (docker inspect)",
@@ -78,6 +92,8 @@
       "from": "eng",
       "to": "disp",
       "label": "เริ่ม process แรก = PID 1",
+      "simple": "Engine เตรียม container เสร็จ แล้วปลุกโปรแกรมตัวแรก entrypoint-dispatch.sh ขึ้นมาเป็น PID 1",
+      "analogy": "ครัวเปิดไฟร้าน แล้วเรียกพนักงานเปิดร้านคนแรกเข้างาน",
       "explain": "Engine รัน ENTRYPOINT + argument → <code>entrypoint-dispatch.sh id</code> เป็น process หมายเลข 1",
       "payload": {
         "title": "entrypoint-dispatch.sh:17 และ :26",
@@ -88,6 +104,8 @@
       "from": "disp",
       "to": "init",
       "label": "exec /init",
+      "simple": "dispatch เห็นว่าตัวเองเป็น PID 1 จึงยกตำแหน่งให้ /init ของ s6-overlay (exec = กลายร่าง ไม่ได้สร้างโปรแกรมใหม่)",
+      "analogy": "พนักงานเปิดร้านส่งกุญแจให้หัวหน้ากะ แล้วหัวหน้ากะยืนที่เดิมแทนเลย",
       "explain": "<code>exec</code> = แทนที่ตัวเองด้วย <code>/init</code> ของ s6-overlay (ยังเป็น PID 1) ส่ง <code>main-wrapper.sh id</code> ไปเป็น \"main program\"",
       "payload": {
         "title": "log จริง",
@@ -98,6 +116,8 @@
       "from": "init",
       "to": "s2",
       "label": "รัน /etc/cont-init.d/* ตามลำดับชื่อ",
+      "simple": "/init รันสคริปต์เตรียมระบบใน /etc/cont-init.d ทีละไฟล์ตามลำดับชื่อ ตัวหลักคือ stage2-hook.sh (สิทธิ์ root)",
+      "analogy": "หัวหน้ากะเปิดแฟ้มขั้นตอนเตรียมร้าน แล้วให้ทีมจัดร้านทำทีละข้อ",
       "explain": "<code>01-hermes-setup</code> (= stage2-hook.sh, Dockerfile:478-481) → <code>015-supervise-perms</code> → <code>02-reconcile-profiles</code> ทั้งหมดรันเป็น root",
       "payload": {
         "title": "log จริงของ stage2",
@@ -108,6 +128,8 @@
       "from": "s2",
       "to": "vol",
       "label": "เขียนไฟล์ตั้งต้นลง /opt/data",
+      "simple": "stage2 สร้างโฟลเดอร์และไฟล์ตั้งต้นใน /opt/data (config, SOUL.md, .env, skills) เฉพาะที่ยังไม่มี",
+      "analogy": "ทีมจัดร้านขนของเข้าโกดังครั้งแรก ถ้ามีของอยู่แล้วก็ไม่ทับ",
       "explain": "บูตครั้งแรก volume ว่าง: <code>seed_one</code> copy ไฟล์ตัวอย่าง (stage2-hook.sh:425-427), สร้างโฟลเดอร์ (:350-364), สุ่ม API_SERVER_KEY ลง .env (:478-510), sync skill 44 ตัว (:775-778)",
       "payload": {
         "title": "ไฟล์ที่ถูกเขียน",
@@ -118,6 +140,8 @@
       "from": "s2",
       "to": "svc",
       "label": "เริ่ม service ของ s6-rc",
+      "simple": "เตรียมเสร็จ /init ให้ s6-rc เปิด service ประจำทั้งหมด (gateway, main-hermes, dashboard)",
+      "analogy": "หัวหน้ากะติดป้ายตำแหน่งงานแล้วให้พนักงานประจำแต่ละจุดเข้าประจำที่",
       "explain": "อ่านจาก <code>/etc/s6-overlay/s6-rc.d/</code> (Dockerfile:468): profile-gateways, main-hermes, dashboard",
       "payload": {
         "title": "log จริง",
@@ -128,6 +152,8 @@
       "from": "svc",
       "to": "wrap",
       "label": "exec main program",
+      "simple": "s6 เรียก main-wrapper.sh พร้อมคำสั่งที่คุณพิมพ์ (ที่นี่คือ id) ในฐานะ \"งานหลัก\" ของ container",
+      "analogy": "หัวหน้ากะยื่นออร์เดอร์ของคุณให้พนักงานคัดแยก",
       "explain": "s6 รัน <code>main-wrapper.sh id</code> ผ่าน <code>rc.init</code> ด้วย stdin/stdout ของ container",
       "payload": {
         "title": "main-wrapper.sh:23-28 (ดึง env กลับด้วย with-contenv)",
@@ -138,6 +164,8 @@
       "from": "wrap",
       "to": "prog",
       "label": "แยกทาง: id เป็นโปรแกรม → ลดสิทธิ์",
+      "simple": "main-wrapper ดูว่า id เป็นโปรแกรมทั่วไป จึงลดสิทธิ์จาก root เป็นผู้ใช้ hermes แล้วรันมัน",
+      "analogy": "พนักงานคัดแยกถอดชุดผู้จัดการออก ใส่ป้ายชื่อพนักงานธรรมดา hermes ก่อนลงมือทำ",
       "explain": "<code>command -v id</code> เจอ <code>/usr/bin/id</code> → <code>drop id</code> → <code>s6-setuidgid hermes id</code>",
       "payload": {
         "title": "main-wrapper.sh:31 และ :89-91",
@@ -148,6 +176,8 @@
       "from": "prog",
       "to": "cmd",
       "label": "ผลกลับ แล้ว container จบ",
+      "simple": "โปรแกรมพิมพ์ผลกลับมาที่ CMD พอโปรแกรมหลักจบ s6 ปิดทุก service และ --rm ลบ container ทิ้ง (volume ยังอยู่)",
+      "analogy": "ส่งอาหารให้ลูกค้าแล้วปิดร้าน รื้อร้านทิ้ง แต่ของในโกดังยังอยู่ครบ",
       "explain": "โปรแกรมหลักจบ → s6 ปิด service ทั้งหมด (stage 3) → <code>--rm</code> ลบ container · volume ยังอยู่",
       "payload": {
         "title": "output",
@@ -161,12 +191,14 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "fs",
           "label": "D:\\hermes-learn\\hermes-docker",
-          "zone": "host"
+          "zone": "host",
+          "role": "ตู้เอกสารบนโต๊ะคุณ"
         }
       ],
       "steps": [
@@ -174,6 +206,8 @@
           "from": "cmd",
           "to": "cmd",
           "label": "CMD อ่านคำสั่ง",
+          "simple": "CMD อ่านบรรทัดที่คุณพิมพ์ แยกว่าเป็นคำสั่ง mkdir กับ path ปลายทาง",
+          "analogy": "พนักงานที่เคาน์เตอร์ฟังออร์เดอร์ แล้วจดว่า \"ขอลิ้นชักใหม่ชื่อ lab18\"",
           "explain": "ขั้นนี้ยังไม่เกี่ยวกับ Docker เลย ทำงานบน Windows ล้วน",
           "payload": {
             "title": "คำสั่ง",
@@ -184,6 +218,8 @@
           "from": "cmd",
           "to": "fs",
           "label": "Windows สร้างโฟลเดอร์บน D:",
+          "simple": "CMD ขอให้ Windows สร้างโฟลเดอร์ว่างบนไดรฟ์ D: (ยังไม่เกี่ยวกับ Docker)",
+          "analogy": "ช่างทำลิ้นชักใหม่ใส่ตู้เอกสารบนโต๊ะคุณ",
           "explain": "ระบบไฟล์ NTFS ของ Windows สร้างโฟลเดอร์ว่าง",
           "payload": {
             "title": "ผล (dir D:\\hermes-learn\\hermes-docker)",
@@ -199,12 +235,14 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "fs",
           "label": "D:\\hermes-learn\\hermes-docker\\lab18",
-          "zone": "host"
+          "zone": "host",
+          "role": "ลิ้นชักใหม่สำหรับบทนี้"
         }
       ],
       "steps": [
@@ -212,6 +250,8 @@
           "from": "cmd",
           "to": "fs",
           "label": "CMD จำโฟลเดอร์ปัจจุบัน",
+          "simple": "CMD จำว่าตอนนี้อยู่โฟลเดอร์ lab18 คำสั่งต่อ ๆ ไปในหน้าต่างนี้จะเริ่มที่นี่ (compose จะหา compose.yaml ที่นี่)",
+          "analogy": "เหมือนเดินไปยืนหน้าลิ้นชัก lab18 ใครถามหาเอกสารก็หยิบจากลิ้นชักนี้ก่อน",
           "explain": "ทุกคำสั่งต่อจากนี้ในหน้าต่างนี้เริ่มที่โฟลเดอร์นี้ compose จะหา <code>compose.yaml</code> ที่นี่",
           "payload": {
             "title": "prompt",
@@ -227,17 +267,20 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "code",
           "label": "VS Code",
-          "zone": "host"
+          "zone": "host",
+          "role": "โต๊ะเขียนหนังสือ"
         },
         {
           "id": "yaml",
           "label": "lab18\\compose.yaml",
-          "zone": "host"
+          "zone": "host",
+          "role": "ใบสั่งงาน (สูตรว่าร้านต้องมีอะไร)"
         }
       ],
       "steps": [
@@ -245,6 +288,8 @@
           "from": "cmd",
           "to": "code",
           "label": "เปิด VS Code",
+          "simple": "CMD เรียกโปรแกรม VS Code พร้อมบอกชื่อไฟล์ compose.yaml ที่จะเปิด",
+          "analogy": "เหมือนบอกเลขาว่า \"เปิดกระดาษเปล่าแผ่นชื่อ compose.yaml ให้หน่อย\"",
           "explain": "CMD เรียก <code>code.cmd</code> ที่ติดตั้งในบท 03 ส่งชื่อไฟล์ไปด้วย",
           "payload": {
             "title": "คำสั่ง",
@@ -255,6 +300,8 @@
           "from": "code",
           "to": "yaml",
           "label": "วางโค้ดแล้ว Ctrl+S",
+          "simple": "คุณวางโค้ดแล้วกด Ctrl+S VS Code เขียนไฟล์ลงดิสก์ D:",
+          "analogy": "เขียนใบสั่งงานเสร็จแล้วเก็บลงลิ้นชัก",
           "explain": "VS Code เขียนไฟล์ UTF-8 ลง D: (ยังไม่มี Docker เกี่ยว)",
           "payload": {
             "title": "เนื้อไฟล์ที่ถูกเขียน",
@@ -270,17 +317,20 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "cli",
           "label": "docker compose (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ผู้จัดการร้าน อ่านใบสั่งงานแล้วสั่งครัว"
         },
         {
           "id": "yaml",
           "label": "lab18\\compose.yaml",
-          "zone": "host"
+          "zone": "host",
+          "role": "ใบสั่งงาน (สูตรว่าร้านต้องมีอะไร)"
         }
       ],
       "steps": [
@@ -288,6 +338,8 @@
           "from": "cmd",
           "to": "cli",
           "label": "เรียก docker compose",
+          "simple": "CMD เรียก docker.exe ซึ่งส่งงานต่อให้ส่วนเสริม compose",
+          "analogy": "ลูกค้าถามที่เคาน์เตอร์ว่า \"ใบสั่งงานผมเขียนถูกไหม\" แล้วเคาน์เตอร์ส่งต่อให้ผู้จัดการ",
           "explain": "<code>docker.exe</code> บน Windows ส่งงานให้ plugin <code>compose</code>",
           "payload": {
             "title": "คำสั่ง",
@@ -298,6 +350,8 @@
           "from": "cli",
           "to": "yaml",
           "label": "อ่าน compose.yaml",
+          "simple": "compose เปิด compose.yaml ในโฟลเดอร์ปัจจุบัน แปลง YAML เป็นโครงข้อมูล และเติมค่า default",
+          "analogy": "ผู้จัดการอ่านใบสั่งงานทีละบรรทัด เติมช่องที่ลูกค้าไม่ได้กรอกด้วยค่ามาตรฐาน",
           "explain": "compose หาไฟล์ชื่อ <code>compose.yaml</code> ในโฟลเดอร์ปัจจุบัน แล้วแปลง YAML เป็นโครงข้อมูล",
           "payload": {
             "title": "ไฟล์ที่ถูกอ่าน",
@@ -308,6 +362,8 @@
           "from": "cli",
           "to": "cmd",
           "label": "พิมพ์ฉบับเต็ม",
+          "simple": "compose พิมพ์ฉบับเต็มกลับมาที่ CMD โดยไม่คุยกับ Engine เลย (ไม่สร้างอะไร)",
+          "analogy": "ผู้จัดการคืนใบสั่งงานฉบับเรียบร้อยให้ดู ยังไม่ส่งเข้าครัว",
           "explain": "ขั้นนี้<b>ไม่คุยกับ Docker Engine</b> (ไม่สร้าง container) แค่ตรวจไฟล์",
           "payload": {
             "title": "output (ผลจริงจาก cloud)",
@@ -323,52 +379,62 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "cli",
           "label": "docker compose (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ผู้จัดการร้าน อ่านใบสั่งงานแล้วสั่งครัว"
         },
         {
           "id": "eng",
           "label": "Docker Engine (WSL2)",
-          "zone": "vm"
+          "zone": "vm",
+          "role": "ครัวกลาง ที่สร้างและดูแล container จริง"
         },
         {
           "id": "disp",
           "label": "entrypoint-dispatch.sh",
-          "zone": "container"
+          "zone": "container",
+          "role": "พนักงานเปิดร้านคนแรก ดูว่าจะเปิดร้านแบบไหน"
         },
         {
           "id": "init",
           "label": "/init (s6-overlay)",
-          "zone": "container"
+          "zone": "container",
+          "role": "หัวหน้ากะ ดูแลพนักงานทุกคนในร้าน"
         },
         {
           "id": "s2",
           "label": "cont-init.d → stage2-hook.sh",
-          "zone": "container"
+          "zone": "container",
+          "role": "ทีมจัดร้านก่อนเปิด (เตรียมของ ตั้งโต๊ะ)"
         },
         {
           "id": "vol",
           "label": "volume lesson18_data (/opt/data)",
-          "zone": "volume"
+          "zone": "volume",
+          "role": "โกดังเก็บของ ปิดร้านแล้วของยังอยู่"
         },
         {
           "id": "svc",
           "label": "s6-rc services",
-          "zone": "container"
+          "zone": "container",
+          "role": "ผังตำแหน่งงานประจำร้าน"
         },
         {
           "id": "wrap",
           "label": "main-wrapper.sh",
-          "zone": "container"
+          "zone": "container",
+          "role": "พนักงานคัดแยกออร์เดอร์ แล้วถอดสิทธิ์ผู้จัดการก่อนส่งต่อ"
         },
         {
           "id": "prog",
           "label": "โปรแกรม (เป็น hermes)",
-          "zone": "container"
+          "zone": "container",
+          "role": "พนักงานที่ลงมือทำงานจริง ติดป้ายชื่อ hermes"
         }
       ],
       "steps": [
@@ -376,6 +442,8 @@
           "from": "cmd",
           "to": "cli",
           "label": "สั่ง run",
+          "simple": "CMD ส่งคำสั่งที่คุณพิมพ์ให้ docker compose ซึ่งเปิดอ่าน compose.yaml ว่าต้องใช้ image และ volume ไหน",
+          "analogy": "เหมือนลูกค้าสั่งที่เคาน์เตอร์ แล้วผู้จัดการเปิดใบสั่งงานดูว่าต้องเตรียมอะไร",
           "explain": "compose อ่าน <code>compose.yaml</code> แล้วรู้ว่าต้องใช้ image ไหน volume ไหน",
           "payload": {
             "title": "คำสั่ง",
@@ -386,6 +454,8 @@
           "from": "cli",
           "to": "eng",
           "label": "ขอสร้าง container",
+          "simple": "docker compose ส่งคำขอ \"สร้าง container\" ข้ามจาก Windows ไปหา Docker Engine ที่อยู่ใน WSL2",
+          "analogy": "ผู้จัดการส่งใบออร์เดอร์เข้าครัวกลางที่อยู่อีกตึก",
           "explain": "CLI ส่ง request ผ่านท่อ <code>dockerDesktopLinuxEngine</code> ไปหา Engine ใน WSL2 (สร้าง volume + network ก่อนถ้ายังไม่มี)",
           "payload": {
             "title": "ค่าที่ container ได้ (docker inspect)",
@@ -396,6 +466,8 @@
           "from": "eng",
           "to": "disp",
           "label": "เริ่ม process แรก = PID 1",
+          "simple": "Engine เตรียม container เสร็จ แล้วปลุกโปรแกรมตัวแรก entrypoint-dispatch.sh ขึ้นมาเป็น PID 1",
+          "analogy": "ครัวเปิดไฟร้าน แล้วเรียกพนักงานเปิดร้านคนแรกเข้างาน",
           "explain": "Engine รัน ENTRYPOINT + argument → <code>entrypoint-dispatch.sh id</code> เป็น process หมายเลข 1",
           "payload": {
             "title": "entrypoint-dispatch.sh:17 และ :26",
@@ -406,6 +478,8 @@
           "from": "disp",
           "to": "init",
           "label": "exec /init",
+          "simple": "dispatch เห็นว่าตัวเองเป็น PID 1 จึงยกตำแหน่งให้ /init ของ s6-overlay (exec = กลายร่าง ไม่ได้สร้างโปรแกรมใหม่)",
+          "analogy": "พนักงานเปิดร้านส่งกุญแจให้หัวหน้ากะ แล้วหัวหน้ากะยืนที่เดิมแทนเลย",
           "explain": "<code>exec</code> = แทนที่ตัวเองด้วย <code>/init</code> ของ s6-overlay (ยังเป็น PID 1) ส่ง <code>main-wrapper.sh id</code> ไปเป็น \"main program\"",
           "payload": {
             "title": "log จริง",
@@ -416,6 +490,8 @@
           "from": "init",
           "to": "s2",
           "label": "รัน /etc/cont-init.d/* ตามลำดับชื่อ",
+          "simple": "/init รันสคริปต์เตรียมระบบใน /etc/cont-init.d ทีละไฟล์ตามลำดับชื่อ ตัวหลักคือ stage2-hook.sh (สิทธิ์ root)",
+          "analogy": "หัวหน้ากะเปิดแฟ้มขั้นตอนเตรียมร้าน แล้วให้ทีมจัดร้านทำทีละข้อ",
           "explain": "<code>01-hermes-setup</code> (= stage2-hook.sh, Dockerfile:478-481) → <code>015-supervise-perms</code> → <code>02-reconcile-profiles</code> ทั้งหมดรันเป็น root",
           "payload": {
             "title": "log จริงของ stage2",
@@ -426,6 +502,8 @@
           "from": "s2",
           "to": "vol",
           "label": "เขียนไฟล์ตั้งต้นลง /opt/data",
+          "simple": "stage2 สร้างโฟลเดอร์และไฟล์ตั้งต้นใน /opt/data (config, SOUL.md, .env, skills) เฉพาะที่ยังไม่มี",
+          "analogy": "ทีมจัดร้านขนของเข้าโกดังครั้งแรก ถ้ามีของอยู่แล้วก็ไม่ทับ",
           "explain": "บูตครั้งแรก volume ว่าง: <code>seed_one</code> copy ไฟล์ตัวอย่าง (stage2-hook.sh:425-427), สร้างโฟลเดอร์ (:350-364), สุ่ม API_SERVER_KEY ลง .env (:478-510), sync skill 44 ตัว (:775-778)",
           "payload": {
             "title": "ไฟล์ที่ถูกเขียน",
@@ -436,6 +514,8 @@
           "from": "s2",
           "to": "svc",
           "label": "เริ่ม service ของ s6-rc",
+          "simple": "เตรียมเสร็จ /init ให้ s6-rc เปิด service ประจำทั้งหมด (gateway, main-hermes, dashboard)",
+          "analogy": "หัวหน้ากะติดป้ายตำแหน่งงานแล้วให้พนักงานประจำแต่ละจุดเข้าประจำที่",
           "explain": "อ่านจาก <code>/etc/s6-overlay/s6-rc.d/</code> (Dockerfile:468): profile-gateways, main-hermes, dashboard",
           "payload": {
             "title": "log จริง",
@@ -446,6 +526,8 @@
           "from": "svc",
           "to": "wrap",
           "label": "exec main program",
+          "simple": "s6 เรียก main-wrapper.sh พร้อมคำสั่งที่คุณพิมพ์ (ที่นี่คือ id) ในฐานะ \"งานหลัก\" ของ container",
+          "analogy": "หัวหน้ากะยื่นออร์เดอร์ของคุณให้พนักงานคัดแยก",
           "explain": "s6 รัน <code>main-wrapper.sh id</code> ผ่าน <code>rc.init</code> ด้วย stdin/stdout ของ container",
           "payload": {
             "title": "main-wrapper.sh:23-28 (ดึง env กลับด้วย with-contenv)",
@@ -456,6 +538,8 @@
           "from": "wrap",
           "to": "prog",
           "label": "แยกทาง: id เป็นโปรแกรม → ลดสิทธิ์",
+          "simple": "main-wrapper ดูว่า id เป็นโปรแกรมทั่วไป จึงลดสิทธิ์จาก root เป็นผู้ใช้ hermes แล้วรันมัน",
+          "analogy": "พนักงานคัดแยกถอดชุดผู้จัดการออก ใส่ป้ายชื่อพนักงานธรรมดา hermes ก่อนลงมือทำ",
           "explain": "<code>command -v id</code> เจอ <code>/usr/bin/id</code> → <code>drop id</code> → <code>s6-setuidgid hermes id</code>",
           "payload": {
             "title": "main-wrapper.sh:31 และ :89-91",
@@ -466,6 +550,8 @@
           "from": "prog",
           "to": "cmd",
           "label": "ผลกลับ แล้ว container จบ",
+          "simple": "โปรแกรมพิมพ์ผลกลับมาที่ CMD พอโปรแกรมหลักจบ s6 ปิดทุก service และ --rm ลบ container ทิ้ง (volume ยังอยู่)",
+          "analogy": "ส่งอาหารให้ลูกค้าแล้วปิดร้าน รื้อร้านทิ้ง แต่ของในโกดังยังอยู่ครบ",
           "explain": "โปรแกรมหลักจบ → s6 ปิด service ทั้งหมด (stage 3) → <code>--rm</code> ลบ container · volume ยังอยู่",
           "payload": {
             "title": "output",
@@ -481,32 +567,38 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "cli",
           "label": "docker compose (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ผู้จัดการร้าน อ่านใบสั่งงานแล้วสั่งครัว"
         },
         {
           "id": "eng",
           "label": "Docker Engine (WSL2)",
-          "zone": "vm"
+          "zone": "vm",
+          "role": "ครัวกลาง ที่สร้างและดูแล container จริง"
         },
         {
           "id": "init",
           "label": "/init (s6-overlay)",
-          "zone": "container"
+          "zone": "container",
+          "role": "หัวหน้ากะ ดูแลพนักงานทุกคนในร้าน"
         },
         {
           "id": "wrap",
           "label": "main-wrapper.sh",
-          "zone": "container"
+          "zone": "container",
+          "role": "พนักงานคัดแยกออร์เดอร์ แล้วถอดสิทธิ์ผู้จัดการก่อนส่งต่อ"
         },
         {
           "id": "hcli",
           "label": "hermes (Python CLI)",
-          "zone": "container"
+          "zone": "container",
+          "role": "พ่อครัว Hermes ตัวจริง"
         }
       ],
       "steps": [
@@ -514,6 +606,8 @@
           "from": "cmd",
           "to": "cli",
           "label": "สั่ง run พร้อม --version",
+          "simple": "CMD ส่งคำสั่ง run ให้ compose ซึ่งเก็บ --version (คำหลังชื่อ service) ไว้เป็น argument ของ container",
+          "analogy": "ลูกค้าสั่งเมนูพร้อมโน้ตแนบ \"ขอดูเลขรุ่นของพ่อครัว\"",
           "explain": "compose เก็บทุกคำหลัง <code>boot</code> เป็น argument ของ container",
           "payload": {
             "title": "คำสั่ง",
@@ -524,6 +618,8 @@
           "from": "cli",
           "to": "eng",
           "label": "สร้าง container",
+          "simple": "compose ขอ Engine สร้าง container ใหม่ ENTRYPOINT เดิม แต่ argument เป็น --version",
+          "analogy": "ผู้จัดการส่งออร์เดอร์เข้าครัวพร้อมโน้ตแนบเดิม",
           "explain": "Args = <code>[\"--version\"]</code> ENTRYPOINT เดิม",
           "payload": {
             "title": "ค่าที่ส่ง",
@@ -534,6 +630,8 @@
           "from": "eng",
           "to": "init",
           "label": "dispatch → /init บูตเหมือนกล่อง 5",
+          "simple": "container บูตแบบเดียวกับขั้น 5: dispatch → /init → เตรียมร้าน (รอบนี้ไม่ทับไฟล์เดิม)",
+          "analogy": "ร้านเปิดตามขั้นตอนเดิม ของในโกดังมีแล้วจึงไม่ขนซ้ำ",
           "explain": "cont-init ทำงานซ้ำแต่ไม่ทับไฟล์เดิม (seed เฉพาะไฟล์ที่ยังไม่มี stage2-hook.sh:415)",
           "payload": {
             "title": "log จริง (ต่างจากรอบแรก)",
@@ -544,6 +642,8 @@
           "from": "init",
           "to": "wrap",
           "label": "main-wrapper.sh --version",
+          "simple": "s6 ส่ง --version ให้ main-wrapper ซึ่งเห็นว่าขึ้นต้นด้วย - จึงรู้ว่าเป็น option ของ hermes",
+          "analogy": "พนักงานคัดแยกอ่านโน้ตแล้วรู้ว่าเป็นคำถามถึงพ่อครัว Hermes",
           "explain": "argument แรกขึ้นต้นด้วย <code>-</code>",
           "payload": {
             "title": "main-wrapper.sh:83-97",
@@ -554,6 +654,8 @@
           "from": "wrap",
           "to": "hcli",
           "label": "hermes --version (เป็น hermes)",
+          "simple": "main-wrapper ลดสิทธิ์เป็น hermes แล้วรัน hermes --version ซึ่งอ่าน install-stamp.json แล้วพิมพ์เวอร์ชัน",
+          "analogy": "พ่อครัว Hermes ดูใบรับรองติดผนังแล้วตอบเลขรุ่น",
           "explain": "โปรแกรม Python ของ Hermes อ่าน install-stamp.json แล้วพิมพ์เวอร์ชัน",
           "payload": {
             "title": "output จริง",
@@ -564,6 +666,8 @@
           "from": "hcli",
           "to": "cmd",
           "label": "จบ → container ถูกลบ",
+          "simple": "hermes จบด้วย exit 0 = container จบ, s6 ปิดร้าน, --rm ลบ container และ CMD ได้คำตอบ",
+          "analogy": "ได้คำตอบแล้วปิดร้านทันที",
           "explain": "exit code 0 ของ hermes = exit code ของ container",
           "payload": {
             "title": "ผล",
@@ -579,32 +683,38 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "cli",
           "label": "docker compose (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ผู้จัดการร้าน อ่านใบสั่งงานแล้วสั่งครัว"
         },
         {
           "id": "eng",
           "label": "Docker Engine (WSL2)",
-          "zone": "vm"
+          "zone": "vm",
+          "role": "ครัวกลาง ที่สร้างและดูแล container จริง"
         },
         {
           "id": "init",
           "label": "/init (s6-overlay)",
-          "zone": "container"
+          "zone": "container",
+          "role": "หัวหน้ากะ ดูแลพนักงานทุกคนในร้าน"
         },
         {
           "id": "s2",
           "label": "cont-init.d → stage2-hook.sh",
-          "zone": "container"
+          "zone": "container",
+          "role": "ทีมจัดร้านก่อนเปิด (เตรียมของ ตั้งโต๊ะ)"
         },
         {
           "id": "wrap",
           "label": "main-wrapper.sh",
-          "zone": "container"
+          "zone": "container",
+          "role": "พนักงานคัดแยกออร์เดอร์ แล้วถอดสิทธิ์ผู้จัดการก่อนส่งต่อ"
         }
       ],
       "steps": [
@@ -612,6 +722,8 @@
           "from": "cmd",
           "to": "cli",
           "label": "run พร้อม --user",
+          "simple": "CMD ส่งคำสั่งที่มี --user 1000 ให้ compose (อยู่ก่อนชื่อ service จึงเป็น option ของ compose)",
+          "analogy": "ลูกค้าขอว่า \"ให้พนักงานบัตรเลข 1000 เปิดร้านแทนผู้จัดการ\"",
           "explain": "<code>--user</code> อยู่ก่อนชื่อ service = option ของ compose",
           "payload": {
             "title": "คำสั่ง",
@@ -622,6 +734,8 @@
           "from": "cli",
           "to": "eng",
           "label": "สร้าง container ที่ User=1000",
+          "simple": "compose ขอ Engine สร้าง container ที่เริ่มด้วยผู้ใช้ 1000 แทน root",
+          "analogy": "ครัวกลางส่งพนักงานบัตร 1000 ไปเปิดร้าน ไม่ให้กุญแจผู้จัดการ",
           "explain": "ทับ <code>Config.User</code> (เดิม root)",
           "payload": {
             "title": "ค่าที่ส่ง",
@@ -632,6 +746,8 @@
           "from": "eng",
           "to": "init",
           "label": "preinit เห็น uid=1000",
+          "simple": "/init ของ s6 บูตขึ้นมาแล้วรายงานว่าได้สิทธิ์ uid=1000",
+          "analogy": "หัวหน้ากะเช็กบัตรแล้วจดว่า \"วันนี้คนเปิดร้านถือบัตร 1000\"",
           "explain": "s6-overlay บอกสิทธิ์ที่ได้มา",
           "payload": {
             "title": "log จริง",
@@ -642,6 +758,8 @@
           "from": "init",
           "to": "s2",
           "label": "stage2 ด่านแรกปฏิเสธ",
+          "simple": "stage2 ตรวจแล้วปฏิเสธ: ไม่ใช่ root และไม่ใช่ hermes จึงเตรียมร้านไม่ได้ (exit 1)",
+          "analogy": "ทีมจัดร้านบอกว่า \"บัตรนี้เปิดโกดังไม่ได้\" แล้ววางมือ",
           "explain": "<code>cur_uid</code> ไม่ใช่ 0 และไม่ใช่ UID ของ hermes → พิมพ์คำเตือนแล้ว <code>exit 1</code> · cont-init ถัดไปก็ล้มเพราะไม่ใช่ root",
           "payload": {
             "title": "stage2-hook.sh:49-50 + log จริง",
@@ -652,6 +770,8 @@
           "from": "s2",
           "to": "wrap",
           "label": "main-wrapper ด่านสองปฏิเสธ",
+          "simple": "main-wrapper ปฏิเสธซ้ำ พร้อมข้อความแนะนำให้ใช้ HERMES_UID / PUID แทน",
+          "analogy": "พนักงานคัดแยกก็ไม่รับออร์เดอร์ แล้วบอกวิธีที่ถูก",
           "explain": "ข้อความที่ผู้ใช้เห็นชัดที่สุด แนะนำ HERMES_UID / PUID แทน",
           "payload": {
             "title": "main-wrapper.sh:40-43 + log จริง",
@@ -662,6 +782,8 @@
           "from": "wrap",
           "to": "cmd",
           "label": "exit 1",
+          "simple": "container จบด้วย exit 1 โดยไม่ได้รัน id เลย CMD เห็นข้อความ error",
+          "analogy": "ร้านไม่ได้เปิด ลูกค้าได้ใบแจ้งเหตุผลกลับไป",
           "explain": "ไม่ได้รัน <code>id</code> เลย",
           "payload": {
             "title": "ผล",
@@ -677,37 +799,44 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "cli",
           "label": "docker compose (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ผู้จัดการร้าน อ่านใบสั่งงานแล้วสั่งครัว"
         },
         {
           "id": "eng",
           "label": "Docker Engine (WSL2)",
-          "zone": "vm"
+          "zone": "vm",
+          "role": "ครัวกลาง ที่สร้างและดูแล container จริง"
         },
         {
           "id": "disp",
           "label": "entrypoint-dispatch.sh",
-          "zone": "container"
+          "zone": "container",
+          "role": "พนักงานเปิดร้านคนแรก ดูว่าจะเปิดร้านแบบไหน"
         },
         {
           "id": "init",
           "label": "/init (s6-overlay)",
-          "zone": "container"
+          "zone": "container",
+          "role": "หัวหน้ากะ ดูแลพนักงานทุกคนในร้าน"
         },
         {
           "id": "wrap",
           "label": "main-wrapper.sh",
-          "zone": "container"
+          "zone": "container",
+          "role": "พนักงานคัดแยกออร์เดอร์ แล้วถอดสิทธิ์ผู้จัดการก่อนส่งต่อ"
         },
         {
           "id": "prog",
           "label": "โปรแกรม (เป็น hermes)",
-          "zone": "container"
+          "zone": "container",
+          "role": "พนักงานที่ลงมือทำงานจริง ติดป้ายชื่อ hermes"
         }
       ],
       "steps": [
@@ -715,6 +844,8 @@
           "from": "cmd",
           "to": "cli",
           "label": "up -d",
+          "simple": "CMD ส่ง up -d ให้ compose ซึ่งอ่าน compose.yaml v1",
+          "analogy": "ลูกค้าสั่งว่า \"เปิดร้านทิ้งไว้เลย\"",
           "explain": "อ่าน compose.yaml v1",
           "payload": {
             "title": "คำสั่ง",
@@ -725,6 +856,8 @@
           "from": "cli",
           "to": "eng",
           "label": "สร้าง + start",
+          "simple": "compose ขอ Engine สร้างและเริ่ม container โดยต่อ volume lesson18_data เดิม",
+          "analogy": "ครัวกลางเปิดร้านใหม่ แล้วต่อประตูเข้าโกดังเดิมที่มีของอยู่แล้ว",
           "explain": "ใช้ volume <code>lesson18_data</code> เดิม (ไฟล์จากบูตแรกยังอยู่)",
           "payload": {
             "title": "docker inspect lesson18-boot-1 (ผลจริง)",
@@ -735,6 +868,8 @@
           "from": "eng",
           "to": "disp",
           "label": "PID 1 = dispatch",
+          "simple": "Engine ปลุก entrypoint-dispatch.sh เป็น PID 1 เหมือนขั้น 5",
+          "analogy": "พนักงานเปิดร้านคนแรกเข้างาน",
           "explain": "เหมือนกล่อง 5",
           "payload": {
             "title": "argv",
@@ -745,6 +880,8 @@
           "from": "disp",
           "to": "init",
           "label": "exec /init",
+          "simple": "dispatch exec ไปเป็น /init ซึ่งเตรียมร้านและเปิด service ประจำ",
+          "analogy": "ส่งกุญแจให้หัวหน้ากะ หัวหน้ากะจัดร้านและเรียกพนักงานประจำจุด",
           "explain": "s6 บูต cont-init + service",
           "payload": {
             "title": "entrypoint-dispatch.sh:26",
@@ -755,6 +892,8 @@
           "from": "init",
           "to": "wrap",
           "label": "main program",
+          "simple": "s6 ส่ง sleep infinity (command ในไฟล์) ให้ main-wrapper เป็นงานหลัก",
+          "analogy": "หัวหน้ากะยื่นงานหลักว่า \"นั่งรอไปเรื่อย ๆ\"",
           "explain": "<code>main-wrapper.sh sleep infinity</code>",
           "payload": {
             "title": "process (ps)",
@@ -765,6 +904,8 @@
           "from": "wrap",
           "to": "prog",
           "label": "sleep infinity เป็น hermes",
+          "simple": "main-wrapper ลดสิทธิ์เป็น hermes แล้วรัน sleep infinity ซึ่งไม่จบ container จึงอยู่ต่อ",
+          "analogy": "มีพนักงานนั่งเฝ้าร้านตลอด ร้านจึงไม่ปิด เราเข้าไปส่องได้",
           "explain": "<code>sleep</code> อยู่บน PATH → <code>drop sleep infinity</code> · ไม่จบเอง container จึงอยู่ต่อ",
           "payload": {
             "title": "process (ps)",
@@ -780,27 +921,32 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "cli",
           "label": "docker compose (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ผู้จัดการร้าน อ่านใบสั่งงานแล้วสั่งครัว"
         },
         {
           "id": "eng",
           "label": "Docker Engine (WSL2)",
-          "zone": "vm"
+          "zone": "vm",
+          "role": "ครัวกลาง ที่สร้างและดูแล container จริง"
         },
         {
           "id": "log",
           "label": "log ของ container",
-          "zone": "vm"
+          "zone": "vm",
+          "role": "สมุดบันทึกประจำวันของร้าน"
         },
         {
           "id": "tree",
           "label": "process ทั้งต้นใน container",
-          "zone": "container"
+          "zone": "container",
+          "role": "พนักงานทุกคนในร้าน"
         }
       ],
       "steps": [
@@ -808,6 +954,8 @@
           "from": "tree",
           "to": "log",
           "label": "process พิมพ์ stdout/stderr",
+          "simple": "ทุก process ใน container พิมพ์ข้อความออก stdout ของ PID 1 (s6 รวบให้)",
+          "analogy": "พนักงานทุกคนเขียนรายงานใส่สมุดเล่มเดียวกัน",
           "explain": "s6 ส่ง output ของ cont-init และ service ออก stdout ของ PID 1 (ไม่มีจอ terminal จึงไม่เปลี่ยนเป็น S6_LOGGING=2 ดู entrypoint-dispatch.sh:22-25)",
           "payload": {
             "title": "ตัวอย่างบรรทัด",
@@ -818,6 +966,8 @@
           "from": "log",
           "to": "eng",
           "label": "Engine เก็บ log",
+          "simple": "Docker Engine เก็บข้อความเหล่านั้นไว้เป็น log ของ container (อยู่ในดิสก์ของ WSL2 ไม่ใช่ volume)",
+          "analogy": "ครัวกลางเก็บสมุดบันทึกของร้านไว้ที่สำนักงานใหญ่",
           "explain": "Docker เก็บ log ของ container ไว้ใน WSL2 (ดิสก์ vhdx บน C: ไม่ใช่ volume)",
           "payload": {
             "title": "ที่เก็บ",
@@ -828,6 +978,8 @@
           "from": "cmd",
           "to": "cli",
           "label": "logs boot",
+          "simple": "CMD ส่ง logs boot ให้ compose เพื่อขอ log ของ service boot",
+          "analogy": "คุณขอที่เคาน์เตอร์ว่า \"ขอดูสมุดบันทึกของร้าน boot\"",
           "explain": "ขอ log ของ service boot",
           "payload": {
             "title": "คำสั่ง",
@@ -838,6 +990,8 @@
           "from": "eng",
           "to": "cmd",
           "label": "ส่ง log กลับมาพิมพ์",
+          "simple": "Engine ส่ง log กลับมา compose เติม boot-1 | หน้าทุกบรรทัดแล้วพิมพ์ใน CMD",
+          "analogy": "สำนักงานใหญ่ถ่ายเอกสารสมุดส่งมา ประทับชื่อร้านทุกหน้า",
           "explain": "เติม <code>boot-1  | </code> หน้าทุกบรรทัด",
           "payload": {
             "title": "output จริง (ส่วนหนึ่ง)",
@@ -853,27 +1007,32 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "cli",
           "label": "docker compose (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ผู้จัดการร้าน อ่านใบสั่งงานแล้วสั่งครัว"
         },
         {
           "id": "eng",
           "label": "Docker Engine (WSL2)",
-          "zone": "vm"
+          "zone": "vm",
+          "role": "ครัวกลาง ที่สร้างและดูแล container จริง"
         },
         {
           "id": "ps",
           "label": "ps (root, exec)",
-          "zone": "container"
+          "zone": "container",
+          "role": "ผู้ตรวจนับพนักงาน ที่เดินเข้ามาทางประตูหลัง"
         },
         {
           "id": "proc",
           "label": "/proc ของ container",
-          "zone": "container"
+          "zone": "container",
+          "role": "บอร์ดรายชื่อพนักงานหลังร้าน"
         }
       ],
       "steps": [
@@ -881,6 +1040,8 @@
           "from": "cmd",
           "to": "cli",
           "label": "exec ps",
+          "simple": "CMD ส่ง exec boot ps ... ให้ compose (คำหลัง boot คือคำสั่งที่จะรันใน container)",
+          "analogy": "คุณขอส่งผู้ตรวจไปนับพนักงานในร้านที่เปิดอยู่",
           "explain": "ทุกคำหลัง <code>boot</code> คือคำสั่งที่จะรันใน container",
           "payload": {
             "title": "คำสั่ง",
@@ -891,6 +1052,8 @@
           "from": "cli",
           "to": "eng",
           "label": "ขอ exec",
+          "simple": "compose ขอ Engine เปิด process ใหม่ใน container เดิม เป็น root ไม่ผ่าน ENTRYPOINT และ s6",
+          "analogy": "ผู้ตรวจเข้าทางประตูหลัง ไม่ผ่านหัวหน้ากะ",
           "explain": "Engine เปิด process ใหม่ใน container เดิม (ไม่ผ่าน ENTRYPOINT ไม่ผ่าน s6) เป็น root",
           "payload": {
             "title": "ค่าที่ส่ง",
@@ -901,6 +1064,8 @@
           "from": "eng",
           "to": "ps",
           "label": "ps เกิดเป็น PPID 0",
+          "simple": "ps เกิดขึ้นใน container โดยมี PPID 0 (ไม่ใช่ลูกของ s6)",
+          "analogy": "ผู้ตรวจไม่อยู่ในผังพนักงาน เพราะมาจากข้างนอก",
           "explain": "PPID 0 = ไม่ใช่ลูกของ s6 (มาจาก exec ข้างนอก)",
           "payload": {
             "title": "บรรทัดของตัวเอง",
@@ -911,6 +1076,8 @@
           "from": "ps",
           "to": "proc",
           "label": "อ่าน /proc/*",
+          "simple": "ps อ่าน /proc เพื่อรู้ว่ามี process อะไรบ้าง ใครเป็นลูกใคร แล้วพิมพ์ต้นไม้กลับ CMD",
+          "analogy": "ผู้ตรวจอ่านบอร์ดรายชื่อหลังร้าน แล้วส่งผังว่าใครดูแลใครกลับมา",
           "explain": "ข้อมูลของทุก process ใน container",
           "payload": {
             "title": "ผลจริง",
@@ -926,22 +1093,26 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "cli",
           "label": "docker compose (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ผู้จัดการร้าน อ่านใบสั่งงานแล้วสั่งครัว"
         },
         {
           "id": "eng",
           "label": "Docker Engine (WSL2)",
-          "zone": "vm"
+          "zone": "vm",
+          "role": "ครัวกลาง ที่สร้างและดูแล container จริง"
         },
         {
           "id": "sh",
           "label": "sh ใน container (root)",
-          "zone": "container"
+          "zone": "container",
+          "role": "คุณเดินเข้าครัวเองทางประตูหลัง"
         }
       ],
       "steps": [
@@ -949,6 +1120,8 @@
           "from": "cmd",
           "to": "cli",
           "label": "exec sh",
+          "simple": "CMD ส่ง exec boot sh ให้ compose เพื่อขอ shell แบบโต้ตอบ (-it อัตโนมัติ)",
+          "analogy": "คุณขอกุญแจประตูหลังเพื่อเดินเข้าครัวเอง",
           "explain": "ขอ shell แบบโต้ตอบ (-it อัตโนมัติ)",
           "payload": {
             "title": "คำสั่ง",
@@ -959,6 +1132,8 @@
           "from": "cli",
           "to": "eng",
           "label": "ต่อ stdin/stdout",
+          "simple": "Engine ต่อท่อแป้นพิมพ์และหน้าจอของ CMD เข้ากับ container",
+          "analogy": "ครัวกลางต่อสายโทรศัพท์จากเคาน์เตอร์เข้าห้องครัวโดยตรง",
           "explain": "แป้นที่คุณกดใน CMD ถูกส่งเข้า container ผ่าน Engine",
           "payload": {
             "title": "ค่าที่ส่ง",
@@ -969,6 +1144,8 @@
           "from": "eng",
           "to": "sh",
           "label": "sh รันเป็น root ที่ /opt/hermes",
+          "simple": "sh เริ่มทำงานใน container เป็น root ที่ /opt/hermes พร้อมรับคำสั่ง (prompt #)",
+          "analogy": "คุณยืนอยู่ในครัวแล้ว สั่งอะไรก็ทำทันที",
           "explain": "ไม่ผ่าน s6 ไม่ลดสิทธิ์",
           "payload": {
             "title": "prompt",
@@ -984,12 +1161,14 @@
         {
           "id": "sh",
           "label": "sh ใน container (root)",
-          "zone": "container"
+          "zone": "container",
+          "role": "คุณเดินเข้าครัวเองทางประตูหลัง"
         },
         {
           "id": "ci",
           "label": "/etc/cont-init.d (ใน image)",
-          "zone": "container"
+          "zone": "container",
+          "role": "แฟ้มขั้นตอนเตรียมร้าน"
         }
       ],
       "steps": [
@@ -997,6 +1176,8 @@
           "from": "sh",
           "to": "ci",
           "label": "อ่านรายชื่อไฟล์",
+          "simple": "sh รัน ls อ่านรายชื่อไฟล์ใน /etc/cont-init.d ซึ่งมากับ image (ไม่ได้อยู่ใน volume)",
+          "analogy": "เปิดแฟ้มขั้นตอนเตรียมร้านดูสารบัญ",
           "explain": "ไฟล์เหล่านี้อยู่ใน layer ของ image (บท 17) ไม่ได้อยู่ใน volume",
           "payload": {
             "title": "Dockerfile:478-483",
@@ -1007,6 +1188,8 @@
           "from": "ci",
           "to": "sh",
           "label": "ผล",
+          "simple": "ได้รายชื่อเรียงตามชื่อ ซึ่งก็คือลำดับที่ /init จะรันตอนบูต",
+          "analogy": "สารบัญเรียงข้อ 01, 015, 02 = ลำดับงานก่อนเปิดร้าน",
           "explain": "เรียงตามชื่อ = ลำดับที่รัน",
           "payload": {
             "title": "output จริง",
@@ -1022,17 +1205,20 @@
         {
           "id": "sh",
           "label": "sh ใน container (root)",
-          "zone": "container"
+          "zone": "container",
+          "role": "คุณเดินเข้าครัวเองทางประตูหลัง"
         },
         {
           "id": "f",
           "label": "/etc/cont-init.d/01-hermes-setup",
-          "zone": "container"
+          "zone": "container",
+          "role": "ใบปะหน้าแฟ้ม เขียนว่า \"ไปทำตามคู่มือเล่มนี้\""
         },
         {
           "id": "s2f",
           "label": "/opt/hermes/docker/stage2-hook.sh",
-          "zone": "container"
+          "zone": "container",
+          "role": "คู่มือเตรียมร้านเล่มจริง"
         }
       ],
       "steps": [
@@ -1040,6 +1226,8 @@
           "from": "sh",
           "to": "f",
           "label": "อ่านไฟล์",
+          "simple": "sh รัน cat อ่านไฟล์ 01-hermes-setup ที่มีแค่ 2 บรรทัด",
+          "analogy": "เปิดใบปะหน้าแฟ้ม เห็นแค่ประโยคเดียว",
           "explain": "ไฟล์ 2 บรรทัดที่ Dockerfile เขียนด้วย printf",
           "payload": {
             "title": "output จริง",
@@ -1050,6 +1238,8 @@
           "from": "f",
           "to": "s2f",
           "label": "ตอนบูต: exec ไปที่ stage2",
+          "simple": "ไฟล์นั้น exec ไป stage2-hook.sh ซึ่งเป็นที่อยู่ของงานเตรียมระบบจริงทั้งหมด",
+          "analogy": "ใบปะหน้าเขียนว่า \"ไปทำตามคู่มือเล่มใหญ่\" งานจริงอยู่ในคู่มือ",
           "explain": "งานจริง: กัน --user (:49), remap UID (:104), docker socket (:147), chown (:228), seed (:412), API key (:454), migrate (:630), skills (:775)",
           "payload": {
             "title": "stage2-hook.sh:1-4",
@@ -1065,17 +1255,20 @@
         {
           "id": "sh",
           "label": "sh ใน container (root)",
-          "zone": "container"
+          "zone": "container",
+          "role": "คุณเดินเข้าครัวเองทางประตูหลัง"
         },
         {
           "id": "rc",
           "label": "/etc/s6-overlay/s6-rc.d",
-          "zone": "container"
+          "zone": "container",
+          "role": "ผังตำแหน่งงาน (ฉบับเขียนไว้ล่วงหน้า)"
         },
         {
           "id": "run",
           "label": "/run/service (ตอนรัน)",
-          "zone": "container"
+          "zone": "container",
+          "role": "ป้ายตำแหน่งที่ติดจริงในร้านวันนี้"
         }
       ],
       "steps": [
@@ -1083,6 +1276,8 @@
           "from": "sh",
           "to": "rc",
           "label": "อ่าน bundle user",
+          "simple": "sh รัน ls อ่าน contents.d ของ bundle user ใน /etc/s6-overlay/s6-rc.d (ชื่อไฟล์ว่าง = รายชื่อ service)",
+          "analogy": "เปิดผังตำแหน่งงานดูว่ามีตำแหน่งอะไรบ้าง",
           "explain": "สมาชิก = ชื่อไฟล์ว่างใน contents.d",
           "payload": {
             "title": "output จริง",
@@ -1093,6 +1288,8 @@
           "from": "rc",
           "to": "run",
           "label": "ตอนบูต s6-rc คอมไพล์เป็นโฟลเดอร์ service",
+          "simple": "ตอนบูต s6-rc แปลงผังนี้เป็นโฟลเดอร์ service ใน /run/service แต่ละตัวมี s6-supervise คอยเฝ้า",
+          "analogy": "ผังบนกระดาษกลายเป็นป้ายตำแหน่งจริง แต่ละตำแหน่งมีพี่เลี้ยงหนึ่งคน",
           "explain": "ทุกตัวได้ <code>s6-supervise</code> หนึ่งตัว (เห็นในกล่อง 10)",
           "payload": {
             "title": "ls /run/service (ผลจริง)",
@@ -1108,17 +1305,20 @@
         {
           "id": "sh",
           "label": "sh ใน container (root)",
-          "zone": "container"
+          "zone": "container",
+          "role": "คุณเดินเข้าครัวเองทางประตูหลัง"
         },
         {
           "id": "sup",
           "label": "s6-supervise main-hermes",
-          "zone": "container"
+          "zone": "container",
+          "role": "พี่เลี้ยงประจำตำแหน่งหลัก"
         },
         {
           "id": "p",
           "label": "sleep infinity (root)",
-          "zone": "container"
+          "zone": "container",
+          "role": "พนักงานที่นั่งรอเฉย ๆ ให้ร้านเปิดค้างไว้"
         }
       ],
       "steps": [
@@ -1126,6 +1326,8 @@
           "from": "sh",
           "to": "sup",
           "label": "อ่าน supervise/status",
+          "simple": "sh รัน s6-svstat อ่านไฟล์สถานะของ s6-supervise ที่เฝ้า main-hermes",
+          "analogy": "ถามพี่เลี้ยงตำแหน่งหลักว่า \"ลูกน้องเป็นยังไงบ้าง\"",
           "explain": "015-supervise-perms ทำให้กลุ่ม hermes อ่านได้ด้วย root อ่านได้อยู่แล้ว",
           "payload": {
             "title": "path ที่อ่าน",
@@ -1136,6 +1338,8 @@
           "from": "sup",
           "to": "p",
           "label": "ลูกที่เฝ้าอยู่",
+          "simple": "s6-supervise ดูแลลูกที่ชื่อ sleep infinity อยู่",
+          "analogy": "พี่เลี้ยงชี้ไปที่พนักงานที่นั่งเฝ้าร้าน",
           "explain": "s6-rc.d/main-hermes/run:27",
           "payload": {
             "title": "run script",
@@ -1146,6 +1350,8 @@
           "from": "sup",
           "to": "sh",
           "label": "ผล",
+          "simple": "ได้คำตอบ up พร้อม pid และเวลาที่ทำงานมา",
+          "analogy": "พี่เลี้ยงตอบว่า \"ยังทำงานอยู่ มาได้ 36 วินาทีแล้ว\"",
           "explain": "up = มี process ลูก",
           "payload": {
             "title": "output จริง",
@@ -1161,22 +1367,26 @@
         {
           "id": "sh",
           "label": "sh ใน container (root)",
-          "zone": "container"
+          "zone": "container",
+          "role": "คุณเดินเข้าครัวเองทางประตูหลัง"
         },
         {
           "id": "sup",
           "label": "s6-supervise dashboard",
-          "zone": "container"
+          "zone": "container",
+          "role": "พี่เลี้ยงประจำตำแหน่ง dashboard (ล้มแล้วปลุกใหม่)"
         },
         {
           "id": "run",
           "label": "dashboard/run",
-          "zone": "container"
+          "zone": "container",
+          "role": "ใบงานของตำแหน่ง dashboard"
         },
         {
           "id": "fin",
           "label": "dashboard/finish",
-          "zone": "container"
+          "zone": "container",
+          "role": "ใบรายงานหลังเลิกงาน (บอกว่าจะให้กลับมาทำอีกไหม)"
         }
       ],
       "steps": [
@@ -1184,6 +1394,8 @@
           "from": "sup",
           "to": "run",
           "label": "ตอนบูต: รัน run script",
+          "simple": "ตอนบูต s6-supervise รันสคริปต์ dashboard/run ซึ่งเห็นว่าไม่มี HERMES_DASHBOARD จึงจบทันที (exit 0)",
+          "analogy": "พี่เลี้ยงเรียกพนักงานหน้าร้าน แต่ใบงานเขียนว่า \"วันนี้ไม่เปิดหน้าร้าน\" เลยกลับบ้าน",
           "explain": "env ไม่มี HERMES_DASHBOARD",
           "payload": {
             "title": "dashboard/run:9-19",
@@ -1194,6 +1406,8 @@
           "from": "run",
           "to": "fin",
           "label": "จบแล้วรัน finish",
+          "simple": "พอ run จบ s6 รัน dashboard/finish ซึ่งตอบ 125 = อย่าเริ่มใหม่",
+          "analogy": "ใบรายงานหลังเลิกงานเขียนว่า \"ไม่ต้องเรียกกลับมา\"",
           "explain": "<code>$1</code> = exit code ของ run (0)",
           "payload": {
             "title": "dashboard/finish:30-40",
@@ -1204,7 +1418,8 @@
           "from": "sh",
           "to": "sup",
           "label": "ถามสถานะ",
-          "explain": "ข้อมูลของขั้นนี้: output จริง (คลิกจุดสีส้มดูของจริง)",
+          "simple": "sh ถามสถานะด้วย s6-svstat ได้คำตอบ down (exitcode 0)",
+          "analogy": "ถามพี่เลี้ยงหน้าร้าน ได้คำตอบว่า \"วันนี้ไม่มีคนประจำ ตั้งใจแบบนั้น\"",
           "payload": {
             "title": "output จริง",
             "body": "down (exitcode 0) 36 seconds, normally up, ready 36 seconds"
@@ -1219,17 +1434,20 @@
         {
           "id": "sh",
           "label": "sh ใน container (root)",
-          "zone": "container"
+          "zone": "container",
+          "role": "คุณเดินเข้าครัวเองทางประตูหลัง"
         },
         {
           "id": "vol",
           "label": "volume lesson18_data (/opt/data)",
-          "zone": "volume"
+          "zone": "volume",
+          "role": "โกดังเก็บของ ปิดร้านแล้วของยังอยู่"
         },
         {
           "id": "img",
           "label": "/opt/hermes (image อ่านอย่างเดียว)",
-          "zone": "container"
+          "zone": "container",
+          "role": "ของตกแต่งที่มากับแฟรนไชส์ แก้ไม่ได้"
         }
       ],
       "steps": [
@@ -1237,6 +1455,8 @@
           "from": "img",
           "to": "vol",
           "label": "บูตแรก: seed_one copy ไฟล์ตัวอย่าง",
+          "simple": "ตอนบูตแรก stage2 copy ไฟล์ตัวอย่างจาก /opt/hermes ใน image ไปไว้ใน volume (/opt/data) เฉพาะที่ยังไม่มี",
+          "analogy": "ทีมจัดร้านหยิบของตัวอย่างจากชุดแฟรนไชส์ไปวางในโกดังของเรา",
           "explain": "copy เฉพาะเมื่อปลายทางยังไม่มี (stage2-hook.sh:415)",
           "payload": {
             "title": "stage2-hook.sh:425-427",
@@ -1247,6 +1467,8 @@
           "from": "sh",
           "to": "vol",
           "label": "ls -la /opt/data",
+          "simple": "sh รัน ls -la /opt/data ดูไฟล์ทั้งหมด สิทธิ์ และเจ้าของ",
+          "analogy": "คุณเปิดโกดังนับของ ดูว่าอะไรล็อกไว้ใครเป็นเจ้าของ",
           "explain": "volume <code>lesson18_data</code> ถูก mount ที่นี่",
           "payload": {
             "title": "output จริง",
@@ -1262,17 +1484,20 @@
         {
           "id": "sh",
           "label": "sh ใน container (root)",
-          "zone": "container"
+          "zone": "container",
+          "role": "คุณเดินเข้าครัวเองทางประตูหลัง"
         },
         {
           "id": "eng",
           "label": "Docker Engine (WSL2)",
-          "zone": "vm"
+          "zone": "vm",
+          "role": "ครัวกลาง ที่สร้างและดูแล container จริง"
         },
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         }
       ],
       "steps": [
@@ -1280,6 +1505,8 @@
           "from": "sh",
           "to": "eng",
           "label": "sh จบ",
+          "simple": "คุณพิมพ์ exit sh จบ แล้ว Engine ตัดท่อที่ต่อกับ CMD",
+          "analogy": "เดินออกจากครัวทางประตูหลัง วางสายโทรศัพท์",
           "explain": "Engine ตัดการเชื่อมต่อ stdin/stdout",
           "payload": {
             "title": "exit code",
@@ -1290,6 +1517,8 @@
           "from": "eng",
           "to": "cmd",
           "label": "กลับ CMD",
+          "simple": "CMD กลับมาเป็น prompt ของ Windows container ยังทำงานต่อ",
+          "analogy": "คุณกลับมายืนที่เคาน์เตอร์ ร้านยังเปิดอยู่",
           "explain": "container lesson18-boot-1 ยัง Up",
           "payload": {
             "title": "prompt",
@@ -1305,17 +1534,20 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "code",
           "label": "VS Code",
-          "zone": "host"
+          "zone": "host",
+          "role": "โต๊ะเขียนหนังสือ"
         },
         {
           "id": "yaml",
           "label": "lab18\\compose.yaml",
-          "zone": "host"
+          "zone": "host",
+          "role": "ใบสั่งงาน (สูตรว่าร้านต้องมีอะไร)"
         }
       ],
       "steps": [
@@ -1323,7 +1555,8 @@
           "from": "cmd",
           "to": "code",
           "label": "เปิดไฟล์เดิม",
-          "explain": "ข้อมูลของขั้นนี้: คำสั่ง (คลิกจุดสีส้มดูของจริง)",
+          "simple": "CMD เรียก VS Code เปิด compose.yaml ไฟล์เดิม",
+          "analogy": "หยิบใบสั่งงานเดิมขึ้นมาแก้",
           "payload": {
             "title": "คำสั่ง",
             "body": "code compose.yaml"
@@ -1333,6 +1566,8 @@
           "from": "code",
           "to": "yaml",
           "label": "บันทึก v2",
+          "simple": "คุณเพิ่ม environment 3 บรรทัดแล้ว Ctrl+S VS Code เขียนทับไฟล์บน D:",
+          "analogy": "เติมข้อความในใบสั่งงานว่า \"วันนี้เปิดหน้าร้านด้วย\" แล้วเก็บลงลิ้นชัก",
           "explain": "เพิ่ม environment 3 บรรทัด",
           "payload": {
             "title": "ส่วนที่เพิ่ม",
@@ -1348,17 +1583,20 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "cli",
           "label": "docker compose (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ผู้จัดการร้าน อ่านใบสั่งงานแล้วสั่งครัว"
         },
         {
           "id": "yaml",
           "label": "lab18\\compose.yaml",
-          "zone": "host"
+          "zone": "host",
+          "role": "ใบสั่งงาน (สูตรว่าร้านต้องมีอะไร)"
         }
       ],
       "steps": [
@@ -1366,7 +1604,8 @@
           "from": "cli",
           "to": "yaml",
           "label": "อ่าน v2",
-          "explain": "ข้อมูลของขั้นนี้: ส่วนที่เปลี่ยน (คลิกจุดสีส้มดูของจริง)",
+          "simple": "compose อ่าน compose.yaml v2 แล้วรวม environment ใหม่เข้าโครงข้อมูล",
+          "analogy": "ผู้จัดการอ่านใบสั่งงานฉบับแก้",
           "payload": {
             "title": "ส่วนที่เปลี่ยน",
             "body": "    environment:\n      HERMES_DASHBOARD: \"1\"\n      HERMES_DASHBOARD_HOST: \"127.0.0.1\""
@@ -1376,7 +1615,8 @@
           "from": "cli",
           "to": "cmd",
           "label": "พิมพ์ฉบับเต็ม",
-          "explain": "ข้อมูลของขั้นนี้: output จริง (คลิกจุดสีส้มดูของจริง)",
+          "simple": "compose พิมพ์ฉบับเต็มกลับ CMD (ยังไม่แตะ container)",
+          "analogy": "ผู้จัดการคืนใบสั่งงานฉบับเรียบร้อยให้ตรวจ ยังไม่ส่งเข้าครัว",
           "payload": {
             "title": "output จริง",
             "body": "name: lesson18\nservices:\n  boot:\n    command:\n      - sleep\n      - infinity\n    environment:\n      HERMES_DASHBOARD: \"1\"\n      HERMES_DASHBOARD_HOST: 127.0.0.1\n    image: nousresearch/hermes-agent:latest\n    networks:\n      default: null\n    pull_policy: never\n    volumes:\n      ...(เหมือนเดิม)"
@@ -1391,27 +1631,32 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "cli",
           "label": "docker compose (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ผู้จัดการร้าน อ่านใบสั่งงานแล้วสั่งครัว"
         },
         {
           "id": "eng",
           "label": "Docker Engine (WSL2)",
-          "zone": "vm"
+          "zone": "vm",
+          "role": "ครัวกลาง ที่สร้างและดูแล container จริง"
         },
         {
           "id": "init",
           "label": "/init (s6-overlay)",
-          "zone": "container"
+          "zone": "container",
+          "role": "หัวหน้ากะ ดูแลพนักงานทุกคนในร้าน"
         },
         {
           "id": "dsvc",
           "label": "s6-supervise dashboard",
-          "zone": "container"
+          "zone": "container",
+          "role": "พี่เลี้ยงประจำตำแหน่ง dashboard (ล้มแล้วปลุกใหม่)"
         }
       ],
       "steps": [
@@ -1419,6 +1664,8 @@
           "from": "cmd",
           "to": "cli",
           "label": "up -d",
+          "simple": "CMD ส่ง up -d ให้ compose ซึ่งเทียบ config ใหม่กับ container ที่รันอยู่ แล้วเจอว่าต่างกัน",
+          "analogy": "ผู้จัดการเทียบใบสั่งงานใหม่กับร้านที่เปิดอยู่ แล้วเห็นว่าต้องจัดร้านใหม่",
           "explain": "เทียบ config ใหม่กับของเดิม",
           "payload": {
             "title": "คำสั่ง",
@@ -1429,6 +1676,8 @@
           "from": "cli",
           "to": "eng",
           "label": "Recreate",
+          "simple": "compose ขอ Engine หยุดตัวเก่า (s6 ปิดทุก service) แล้วสร้างตัวใหม่พร้อม env ใหม่",
+          "analogy": "ปิดร้านเดิมอย่างเรียบร้อย แล้วเปิดร้านใหม่ตามใบสั่งงานล่าสุด",
           "explain": "หยุดตัวเก่า (SIGTERM → s6 stage 3) แล้วสร้างใหม่พร้อม env",
           "payload": {
             "title": "ค่าที่ส่ง (ส่วนที่เปลี่ยน)",
@@ -1439,6 +1688,8 @@
           "from": "eng",
           "to": "init",
           "label": "บูตใหม่",
+          "simple": "container ใหม่บูต dispatch → /init → เตรียมร้าน (ไม่ทับไฟล์ใน volume)",
+          "analogy": "ร้านใหม่เปิดตามขั้นตอนเดิม ของในโกดังยังเหมือนเดิม",
           "explain": "dispatch → /init → cont-init (seed ไม่ทับของเดิม)",
           "payload": {
             "title": "log",
@@ -1449,6 +1700,8 @@
           "from": "init",
           "to": "dsvc",
           "label": "service dashboard เริ่ม",
+          "simple": "s6 เริ่ม service dashboard รอบนี้ run script ผ่านเงื่อนไข HERMES_DASHBOARD",
+          "analogy": "พี่เลี้ยงหน้าร้านเห็นใบงาน \"วันนี้เปิดหน้าร้าน\" จึงเรียกพนักงานเข้าประจำ",
           "explain": "รอบนี้ run script ผ่านด่าน HERMES_DASHBOARD",
           "payload": {
             "title": "log จริง",
@@ -1464,27 +1717,32 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "cli",
           "label": "docker compose (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ผู้จัดการร้าน อ่านใบสั่งงานแล้วสั่งครัว"
         },
         {
           "id": "eng",
           "label": "Docker Engine (WSL2)",
-          "zone": "vm"
+          "zone": "vm",
+          "role": "ครัวกลาง ที่สร้างและดูแล container จริง"
         },
         {
           "id": "sup",
           "label": "s6-supervise dashboard",
-          "zone": "container"
+          "zone": "container",
+          "role": "พี่เลี้ยงประจำตำแหน่ง dashboard (ล้มแล้วปลุกใหม่)"
         },
         {
           "id": "dash",
           "label": "hermes dashboard (เป็น hermes)",
-          "zone": "container"
+          "zone": "container",
+          "role": "พนักงานหน้าร้าน ติดป้ายชื่อ hermes"
         }
       ],
       "steps": [
@@ -1492,7 +1750,8 @@
           "from": "cmd",
           "to": "eng",
           "label": "exec s6-svstat",
-          "explain": "ข้อมูลของขั้นนี้: คำสั่ง (คลิกจุดสีส้มดูของจริง)",
+          "simple": "CMD ใช้ compose exec ส่งคำสั่ง s6-svstat เข้าไปรันใน container ผ่าน Engine",
+          "analogy": "คุณโทรเข้าร้านถามพี่เลี้ยงหน้าร้าน",
           "payload": {
             "title": "คำสั่ง",
             "body": "docker compose exec boot /command/s6-svstat /run/service/dashboard"
@@ -1502,6 +1761,8 @@
           "from": "sup",
           "to": "dash",
           "label": "run script รัน dashboard",
+          "simple": "s6-supervise รัน dashboard/run ซึ่งลดสิทธิ์เป็น hermes แล้ว exec hermes dashboard",
+          "analogy": "พี่เลี้ยงส่งพนักงานติดป้าย hermes ไปยืนหน้าร้าน",
           "explain": "ลดสิทธิ์ด้วย s6-setuidgid",
           "payload": {
             "title": "dashboard/run:53-54 + ps จริง",
@@ -1512,7 +1773,8 @@
           "from": "sup",
           "to": "cmd",
           "label": "สถานะ",
-          "explain": "ข้อมูลของขั้นนี้: output จริง (คลิกจุดสีส้มดูของจริง)",
+          "simple": "ได้สถานะ up พร้อม pid ของ dashboard กลับมาที่ CMD",
+          "analogy": "พี่เลี้ยงตอบว่า \"พนักงานบัตรเลข 146 ยืนหน้าร้านอยู่\"",
           "payload": {
             "title": "output จริง",
             "body": "up (pid 146 pgid 146) 34 seconds"
@@ -1527,22 +1789,26 @@
         {
           "id": "dash",
           "label": "hermes dashboard",
-          "zone": "container"
+          "zone": "container",
+          "role": "พนักงานหน้าร้าน (หน้าจอ dashboard)"
         },
         {
           "id": "sup",
           "label": "s6-supervise dashboard",
-          "zone": "container"
+          "zone": "container",
+          "role": "พี่เลี้ยงประจำตำแหน่ง dashboard (ล้มแล้วปลุกใหม่)"
         },
         {
           "id": "log",
           "label": "log ของ container",
-          "zone": "vm"
+          "zone": "vm",
+          "role": "สมุดบันทึกประจำวันของร้าน"
         },
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         }
       ],
       "steps": [
@@ -1550,7 +1816,8 @@
           "from": "dash",
           "to": "sup",
           "label": "พิมพ์ stdout",
-          "explain": "ข้อมูลของขั้นนี้: บรรทัดจริง (คลิกจุดสีส้มดูของจริง)",
+          "simple": "hermes dashboard พิมพ์ข้อความออก stdout ของตัวเอง",
+          "analogy": "พนักงานหน้าร้านเขียนรายงานว่าพร้อมรับลูกค้าที่ port 9119",
           "payload": {
             "title": "บรรทัดจริง",
             "body": "HERMES_DASHBOARD_READY port=9119"
@@ -1560,6 +1827,8 @@
           "from": "sup",
           "to": "log",
           "label": "s6 ส่งต่อออก stdout ของ container",
+          "simple": "s6 ส่งต่อข้อความนั้นออก stdout ของ container จึงกลายเป็น log ของ Docker",
+          "analogy": "พี่เลี้ยงเอารายงานไปเขียนต่อในสมุดบันทึกของร้าน",
           "explain": "docs docker.md:132: Dashboard stdout/stderr is forwarded to docker logs",
           "payload": {
             "title": "log",
@@ -1570,7 +1839,8 @@
           "from": "log",
           "to": "cmd",
           "label": "logs --tail 4",
-          "explain": "ข้อมูลของขั้นนี้: คำสั่ง (คลิกจุดสีส้มดูของจริง)",
+          "simple": "logs --tail 4 ดึงเฉพาะ 4 บรรทัดท้ายมาพิมพ์ใน CMD",
+          "analogy": "คุณขอดูแค่ 4 บรรทัดสุดท้ายของสมุด",
           "payload": {
             "title": "คำสั่ง",
             "body": "docker compose logs --tail 4 boot"
@@ -1585,27 +1855,32 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "eng",
           "label": "Docker Engine (WSL2)",
-          "zone": "vm"
+          "zone": "vm",
+          "role": "ครัวกลาง ที่สร้างและดูแล container จริง"
         },
         {
           "id": "pk",
           "label": "pkill (root)",
-          "zone": "container"
+          "zone": "container",
+          "role": "คนที่ไปสะกิดให้พนักงานเลิกงาน"
         },
         {
           "id": "dash",
           "label": "hermes dashboard pid 146",
-          "zone": "container"
+          "zone": "container",
+          "role": "พนักงานหน้าร้านคนเดิม (บัตรเลข 146)"
         },
         {
           "id": "sup",
           "label": "s6-supervise dashboard",
-          "zone": "container"
+          "zone": "container",
+          "role": "พี่เลี้ยงประจำตำแหน่ง dashboard (ล้มแล้วปลุกใหม่)"
         }
       ],
       "steps": [
@@ -1613,7 +1888,8 @@
           "from": "cmd",
           "to": "eng",
           "label": "exec pkill",
-          "explain": "ข้อมูลของขั้นนี้: คำสั่ง (คลิกจุดสีส้มดูของจริง)",
+          "simple": "CMD ใช้ compose exec ส่ง pkill เข้าไปรันใน container เป็น root",
+          "analogy": "คุณส่งคนเข้าไปในร้าน",
           "payload": {
             "title": "คำสั่ง",
             "body": "docker compose exec boot pkill -f \"dashboard --host\""
@@ -1623,6 +1899,8 @@
           "from": "eng",
           "to": "pk",
           "label": "pkill หา process",
+          "simple": "pkill ไล่ดูทุก process หาตัวที่บรรทัดคำสั่งตรงกับ hermes dashboard",
+          "analogy": "คนนั้นเดินหาพนักงานที่ติดป้าย \"หน้าร้าน\"",
           "explain": "เทียบกับ args เต็ม",
           "payload": {
             "title": "process ที่ตรง (ps จริง)",
@@ -1633,6 +1911,8 @@
           "from": "pk",
           "to": "dash",
           "label": "ส่ง SIGTERM",
+          "simple": "pkill ส่งสัญญาณ SIGTERM ให้ dashboard จบการทำงาน",
+          "analogy": "สะกิดบอกให้เลิกงานเดี๋ยวนี้",
           "explain": "dashboard จบ",
           "payload": {
             "title": "สัญญาณ",
@@ -1643,6 +1923,8 @@
           "from": "dash",
           "to": "sup",
           "label": "s6-supervise เห็นลูกตาย",
+          "simple": "s6-supervise เห็นลูกตาย รัน finish ซึ่งตอบ 0 (ไม่ใช่ 125) จึงเตรียมเริ่ม run ใหม่",
+          "analogy": "พี่เลี้ยงเห็นตำแหน่งว่าง ดูใบรายงานแล้ว \"ยังต้องมีคนประจำ\" จึงเรียกคนใหม่",
           "explain": "รัน finish: HERMES_DASHBOARD=1 → exit 0 (ไม่ใช่ 125) → เริ่ม run ใหม่",
           "payload": {
             "title": "dashboard/finish:30-35",
@@ -1658,17 +1940,20 @@
         {
           "id": "sup",
           "label": "s6-supervise dashboard",
-          "zone": "container"
+          "zone": "container",
+          "role": "พี่เลี้ยงประจำตำแหน่ง dashboard (ล้มแล้วปลุกใหม่)"
         },
         {
           "id": "dash2",
           "label": "hermes dashboard pid 253",
-          "zone": "container"
+          "zone": "container",
+          "role": "พนักงานหน้าร้านคนใหม่ (บัตรเลข 253)"
         },
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         }
       ],
       "steps": [
@@ -1676,6 +1961,8 @@
           "from": "sup",
           "to": "dash2",
           "label": "รัน dashboard/run ใหม่",
+          "simple": "s6-supervise รัน dashboard/run อีกรอบ ได้ dashboard ตัวใหม่ pid ใหม่ (เป็น hermes)",
+          "analogy": "พนักงานหน้าร้านคนใหม่ (บัตรเลข 253) มายืนแทนโดยไม่มีใครต้องสั่ง",
           "explain": "ผ่านด่าน env → exec hermes dashboard เป็น hermes",
           "payload": {
             "title": "log จริง",
@@ -1686,7 +1973,8 @@
           "from": "sup",
           "to": "cmd",
           "label": "สถานะใหม่",
-          "explain": "ข้อมูลของขั้นนี้: output จริง (คลิกจุดสีส้มดูของจริง)",
+          "simple": "s6-svstat ตอบสถานะ up พร้อม pid ใหม่และเวลาที่เพิ่งเริ่ม",
+          "analogy": "พี่เลี้ยงรายงานว่า \"มีคนประจำแล้ว เพิ่งเข้างานไม่กี่วินาที\"",
           "payload": {
             "title": "output จริง",
             "body": "up (pid 253 pgid 253) 1 seconds"
@@ -1701,17 +1989,20 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "code",
           "label": "VS Code",
-          "zone": "host"
+          "zone": "host",
+          "role": "โต๊ะเขียนหนังสือ"
         },
         {
           "id": "yaml",
           "label": "lab18\\compose.yaml",
-          "zone": "host"
+          "zone": "host",
+          "role": "ใบสั่งงาน (สูตรว่าร้านต้องมีอะไร)"
         }
       ],
       "steps": [
@@ -1719,6 +2010,8 @@
           "from": "code",
           "to": "yaml",
           "label": "บันทึก v3",
+          "simple": "คุณเพิ่ม init: true ใน compose.yaml แล้วบันทึก",
+          "analogy": "แก้ใบสั่งงานว่า \"ให้ครัวกลางส่งยามของตัวเองมายืนหน้าประตูด้วย\"",
           "explain": "เพิ่ม init: true",
           "payload": {
             "title": "ส่วนที่เพิ่ม",
@@ -1734,27 +2027,32 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "cli",
           "label": "docker compose (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ผู้จัดการร้าน อ่านใบสั่งงานแล้วสั่งครัว"
         },
         {
           "id": "eng",
           "label": "Docker Engine (WSL2)",
-          "zone": "vm"
+          "zone": "vm",
+          "role": "ครัวกลาง ที่สร้างและดูแล container จริง"
         },
         {
           "id": "dinit",
           "label": "docker-init (PID 1)",
-          "zone": "container"
+          "zone": "container",
+          "role": "ยามที่ครัวกลางส่งมายืนหน้าประตูแทน"
         },
         {
           "id": "disp",
           "label": "entrypoint-dispatch.sh",
-          "zone": "container"
+          "zone": "container",
+          "role": "พนักงานเปิดร้านคนแรก ดูว่าจะเปิดร้านแบบไหน"
         }
       ],
       "steps": [
@@ -1762,7 +2060,8 @@
           "from": "cli",
           "to": "eng",
           "label": "Recreate พร้อม Init=true",
-          "explain": "ข้อมูลของขั้นนี้: ค่าที่ส่ง (ส่วนที่เปลี่ยน) (คลิกจุดสีส้มดูของจริง)",
+          "simple": "compose เห็น config เปลี่ยน ขอ Engine สร้าง container ใหม่ที่เปิด Init=true",
+          "analogy": "ผู้จัดการปิดร้านเดิมแล้วสั่งเปิดร้านใหม่ตามใบสั่งงานที่มีเรื่องยาม",
           "payload": {
             "title": "ค่าที่ส่ง (ส่วนที่เปลี่ยน)",
             "body": "HostConfig.Init = true"
@@ -1772,6 +2071,8 @@
           "from": "eng",
           "to": "dinit",
           "label": "PID 1 = docker-init",
+          "simple": "Engine ใส่ docker-init ของตัวเองเป็น PID 1",
+          "analogy": "ยามของครัวกลางยืนประจำประตูเป็นคนแรก",
           "explain": "Docker ใส่ init ของตัวเอง",
           "payload": {
             "title": "ps จริง",
@@ -1782,6 +2083,8 @@
           "from": "dinit",
           "to": "disp",
           "label": "dispatch เป็นลูก",
+          "simple": "docker-init รัน entrypoint-dispatch.sh เป็นลูก dispatch จึงไม่ใช่ PID 1 อีกต่อไป",
+          "analogy": "พนักงานเปิดร้านเข้ามาทีหลังยาม เลยไม่ได้เป็นคนแรกของร้าน",
           "explain": "$$ ไม่ใช่ 1 แล้ว",
           "payload": {
             "title": "entrypoint-dispatch.sh:17",
@@ -1797,22 +2100,26 @@
         {
           "id": "disp",
           "label": "entrypoint-dispatch.sh",
-          "zone": "container"
+          "zone": "container",
+          "role": "พนักงานเปิดร้านคนแรก ดูว่าจะเปิดร้านแบบไหน"
         },
         {
           "id": "s2",
           "label": "stage2-hook.sh (เรียกตรงจาก dispatch:32)",
-          "zone": "container"
+          "zone": "container",
+          "role": "ทีมจัดร้านก่อนเปิด (เรียกตรง ไม่ผ่านหัวหน้ากะ)"
         },
         {
           "id": "wrap",
           "label": "main-wrapper.sh",
-          "zone": "container"
+          "zone": "container",
+          "role": "พนักงานคัดแยกออร์เดอร์ แล้วถอดสิทธิ์ผู้จัดการก่อนส่งต่อ"
         },
         {
           "id": "log",
           "label": "log ของ container",
-          "zone": "vm"
+          "zone": "vm",
+          "role": "สมุดบันทึกประจำวันของร้าน"
         }
       ],
       "steps": [
@@ -1820,7 +2127,8 @@
           "from": "disp",
           "to": "log",
           "label": "พิมพ์คำเตือน",
-          "explain": "ข้อมูลของขั้นนี้: entrypoint-dispatch.sh:29 (คลิกจุดสีส้มดูของจริง)",
+          "simple": "dispatch เห็นว่าตัวเองไม่ใช่ PID 1 จึงพิมพ์คำเตือนลง log",
+          "analogy": "พนักงานเปิดร้านเขียนโน้ตว่า \"วันนี้ไม่มีหัวหน้ากะ ทำแบบฉุกเฉิน\"",
           "payload": {
             "title": "entrypoint-dispatch.sh:29",
             "body": "[hermes] WARNING: container entrypoint is not PID 1; skipping s6-overlay /init and falling back to direct bootstrap. Supervised services are unavailable in this runtime, but the requested command will still run."
@@ -1830,6 +2138,8 @@
           "from": "disp",
           "to": "s2",
           "label": "รัน stage2 ตรง ๆ",
+          "simple": "dispatch ข้าม /init แล้วรัน stage2-hook.sh ตรง ๆ เอง",
+          "analogy": "พนักงานเปิดร้านจัดร้านเองตามคู่มือ ไม่ผ่านหัวหน้ากะ",
           "explain": "เติม PATH ของ s6 เอง (:31) เพราะ /init ไม่ได้ทำให้",
           "payload": {
             "title": "entrypoint-dispatch.sh:31-32",
@@ -1840,6 +2150,8 @@
           "from": "s2",
           "to": "wrap",
           "label": "exec main-wrapper",
+          "simple": "stage2 เสร็จแล้ว exec ไป main-wrapper โดยไม่มี cont-init ข้ออื่นและไม่มี service ประจำ",
+          "analogy": "ร้านเปิดได้ แต่ไม่มีพี่เลี้ยงประจำตำแหน่งใดเลย ล้มแล้วไม่มีใครปลุก",
           "explain": "ไม่มี cont-init 015/02 ไม่มี service",
           "payload": {
             "title": "entrypoint-dispatch.sh:33",
@@ -1855,17 +2167,20 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "eng",
           "label": "Docker Engine (WSL2)",
-          "zone": "vm"
+          "zone": "vm",
+          "role": "ครัวกลาง ที่สร้างและดูแล container จริง"
         },
         {
           "id": "proc",
           "label": "/proc ของ container",
-          "zone": "container"
+          "zone": "container",
+          "role": "บอร์ดรายชื่อพนักงานหลังร้าน"
         }
       ],
       "steps": [
@@ -1873,7 +2188,8 @@
           "from": "cmd",
           "to": "eng",
           "label": "exec ps",
-          "explain": "ข้อมูลของขั้นนี้: คำสั่ง (คลิกจุดสีส้มดูของจริง)",
+          "simple": "CMD ใช้ compose exec ส่ง ps เข้าไปรันใน container",
+          "analogy": "ส่งผู้ตรวจเข้าไปนับพนักงานอีกรอบ",
           "payload": {
             "title": "คำสั่ง",
             "body": "docker compose exec boot ps -eo pid,ppid,user,args"
@@ -1883,7 +2199,8 @@
           "from": "eng",
           "to": "proc",
           "label": "อ่าน process",
-          "explain": "ข้อมูลของขั้นนี้: output จริง (คลิกจุดสีส้มดูของจริง)",
+          "simple": "ps อ่าน /proc แล้วพิมพ์ต้นไม้ที่ไม่มี s6 เลย PID 1 คือ docker-init",
+          "analogy": "ผู้ตรวจรายงานว่า \"มียามกับพนักงานไม่กี่คน ไม่มีหัวหน้ากะ\"",
           "payload": {
             "title": "output จริง",
             "body": "    PID    PPID USER     COMMAND\n      1       0 root     /sbin/docker-init -- /opt/hermes/docker/entrypoint-dispatch.sh sleep infinity\n      7       1 hermes   sleep infinity\n     57       0 root     ps -eo pid,ppid,user,args"
@@ -1898,22 +2215,26 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "cli",
           "label": "docker compose (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ผู้จัดการร้าน อ่านใบสั่งงานแล้วสั่งครัว"
         },
         {
           "id": "eng",
           "label": "Docker Engine (WSL2)",
-          "zone": "vm"
+          "zone": "vm",
+          "role": "ครัวกลาง ที่สร้างและดูแล container จริง"
         },
         {
           "id": "vol",
           "label": "volume lesson18_data (/opt/data)",
-          "zone": "volume"
+          "zone": "volume",
+          "role": "โกดังเก็บของ ปิดร้านแล้วของยังอยู่"
         }
       ],
       "steps": [
@@ -1921,7 +2242,8 @@
           "from": "cmd",
           "to": "cli",
           "label": "down -v",
-          "explain": "ข้อมูลของขั้นนี้: คำสั่ง (คลิกจุดสีส้มดูของจริง)",
+          "simple": "CMD ส่ง down -v ให้ compose",
+          "analogy": "สั่งปิดร้านและเคลียร์โกดังของบทนี้ทิ้ง",
           "payload": {
             "title": "คำสั่ง",
             "body": "docker compose down -v"
@@ -1931,7 +2253,8 @@
           "from": "cli",
           "to": "eng",
           "label": "หยุด → ลบ container, network",
-          "explain": "ข้อมูลของขั้นนี้: output จริง (คลิกจุดสีส้มดูของจริง)",
+          "simple": "compose ขอ Engine หยุดและลบ container กับ network ของ project lesson18",
+          "analogy": "ครัวกลางรื้อร้านและทางเดินของร้านนี้ออก",
           "payload": {
             "title": "output จริง",
             "body": " Container lesson18-boot-1 Removed\n Network lesson18_default Removed"
@@ -1941,6 +2264,8 @@
           "from": "eng",
           "to": "vol",
           "label": "ลบ volume ของ project",
+          "simple": "-v ทำให้ลบ volume lesson18_data ด้วย ไฟล์ทั้งหมด (รวม .env) หายไป",
+          "analogy": "เทของในโกดังทิ้งหมด เริ่มใหม่ได้สะอาด",
           "explain": "ไฟล์ .env ที่มี API_SERVER_KEY หายไปด้วย",
           "payload": {
             "title": "output จริง",
@@ -1956,12 +2281,14 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "fs",
           "label": "D:\\hermes-learn\\hermes-anatomy",
-          "zone": "host"
+          "zone": "host",
+          "role": "ตู้เอกสารบนโต๊ะคุณ (repo บทเรียน)"
         }
       ],
       "steps": [
@@ -1969,7 +2296,8 @@
           "from": "cmd",
           "to": "fs",
           "label": "เปลี่ยนโฟลเดอร์",
-          "explain": "ข้อมูลของขั้นนี้: prompt (คลิกจุดสีส้มดูของจริง)",
+          "simple": "CMD ย้ายโฟลเดอร์ปัจจุบันไปที่ repo บทเรียน",
+          "analogy": "เดินจากลิ้นชัก lab18 ไปยืนหน้าตู้เอกสารบทเรียน",
           "payload": {
             "title": "prompt",
             "body": "D:\\hermes-learn\\hermes-anatomy>"
@@ -1984,17 +2312,20 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "fsx",
           "label": "findstr.exe",
-          "zone": "host"
+          "zone": "host",
+          "role": "คนช่วยไล่หาคำในเอกสาร"
         },
         {
           "id": "dc",
           "label": "upstream\\hermes-agent\\docker-compose.yml",
-          "zone": "host"
+          "zone": "host",
+          "role": "ใบสั่งงานต้นตำรับของ Hermes"
         }
       ],
       "steps": [
@@ -2002,7 +2333,8 @@
           "from": "cmd",
           "to": "fsx",
           "label": "findstr",
-          "explain": "ข้อมูลของขั้นนี้: คำสั่ง (คลิกจุดสีส้มดูของจริง)",
+          "simple": "CMD เรียก findstr พร้อมคำที่จะหาและชื่อไฟล์",
+          "analogy": "ยื่นเอกสารให้คนช่วยหา พร้อมบอกคำที่ต้องการ",
           "payload": {
             "title": "คำสั่ง",
             "body": "findstr /n /c:\"/init\" upstream\\hermes-agent\\docker-compose.yml"
@@ -2012,6 +2344,8 @@
           "from": "fsx",
           "to": "dc",
           "label": "อ่านไฟล์ทีละบรรทัด",
+          "simple": "findstr อ่านไฟล์ compose ของ upstream (บน D: ใน submodule) ทีละบรรทัด",
+          "analogy": "คนช่วยหาไล่อ่านใบสั่งงานต้นตำรับทีละบรรทัด",
           "explain": "ไฟล์อยู่บน D: ใน submodule ที่ปักหมุด a6d60eda",
           "payload": {
             "title": "บรรทัดที่ตรง",
@@ -2022,7 +2356,8 @@
           "from": "dc",
           "to": "cmd",
           "label": "เทียบกับ Dockerfile:591",
-          "explain": "ข้อมูลของขั้นนี้: Dockerfile:591-592 (คลิกจุดสีส้มดูของจริง)",
+          "simple": "พิมพ์บรรทัดที่เจอพร้อมเลขบรรทัดกลับ CMD ให้เทียบกับ Dockerfile:591",
+          "analogy": "ส่งบรรทัดที่ไฮไลต์กลับมา ให้คุณเทียบกับคู่มือฉบับจริง",
           "payload": {
             "title": "Dockerfile:591-592",
             "body": "ENTRYPOINT [ \"/opt/hermes/docker/entrypoint-dispatch.sh\" ]\nCMD [ ]"
@@ -2037,22 +2372,26 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "code",
           "label": "VS Code (diff)",
-          "zone": "host"
+          "zone": "host",
+          "role": "โต๊ะที่วางกระดาษสองแผ่นเทียบกัน"
         },
         {
           "id": "a",
           "label": "docker-compose.yml",
-          "zone": "host"
+          "zone": "host",
+          "role": "ใบสั่งงานต้นตำรับ (Linux/macOS)"
         },
         {
           "id": "b",
           "label": "docker-compose.windows.yml",
-          "zone": "host"
+          "zone": "host",
+          "role": "ใบสั่งงานต้นตำรับ (ฉบับ Windows)"
         }
       ],
       "steps": [
@@ -2060,7 +2399,8 @@
           "from": "cmd",
           "to": "code",
           "label": "code --diff",
-          "explain": "ข้อมูลของขั้นนี้: คำสั่ง (คลิกจุดสีส้มดูของจริง)",
+          "simple": "CMD เรียก VS Code แบบ --diff พร้อมไฟล์สองไฟล์",
+          "analogy": "ขอให้เลขาวางกระดาษสองแผ่นเทียบกันบนโต๊ะ",
           "payload": {
             "title": "คำสั่ง",
             "body": "code --diff upstream\\hermes-agent\\docker-compose.yml upstream\\hermes-agent\\docker-compose.windows.yml"
@@ -2070,7 +2410,8 @@
           "from": "code",
           "to": "a",
           "label": "อ่านไฟล์หลัก (Linux/macOS)",
-          "explain": "ข้อมูลของขั้นนี้: docker-compose.yml:30-37, :61 (คลิกจุดสีส้มดูของจริง)",
+          "simple": "VS Code อ่านไฟล์หลัก (Linux/macOS) วางด้านซ้าย",
+          "analogy": "วางใบสั่งงานต้นตำรับฉบับหลักไว้ซ้าย",
           "payload": {
             "title": "docker-compose.yml:30-37, :61",
             "body": "  gateway:\n    build: .\n    image: hermes-agent\n    container_name: hermes\n    restart: unless-stopped\n    network_mode: host\n    volumes:\n      - ~/.hermes:/opt/data\n    ...\n    command: [\"gateway\", \"run\"]"
@@ -2080,7 +2421,8 @@
           "from": "code",
           "to": "b",
           "label": "อ่านไฟล์ Windows",
-          "explain": "ข้อมูลของขั้นนี้: docker-compose.windows.yml:13-22, :36-38 (คลิกจุดสีส้มดูของจริง)",
+          "simple": "VS Code อ่านไฟล์ฉบับ Windows วางด้านขวา แล้วไฮไลต์บรรทัดที่ต่าง",
+          "analogy": "วางฉบับ Windows ไว้ขวา ระบายสีจุดที่ต่างกัน",
           "payload": {
             "title": "docker-compose.windows.yml:13-22, :36-38",
             "body": "  gateway:\n    image: nousresearch/hermes-agent:latest\n    container_name: hermes\n    restart: unless-stopped\n    volumes:\n      - ${USERPROFILE}/.hermes:/opt/data\n    ...\n    ports:\n      - \"127.0.0.1:9119:9119\"\n    command: [\"dashboard\", \"--host\", \"0.0.0.0\", \"--port\", \"9119\", \"--no-open\", \"--insecure\"]"
@@ -2090,6 +2432,8 @@
           "from": "b",
           "to": "cmd",
           "label": "ผลทดสอบ dashboard ของไฟล์ Windows (cloud)",
+          "simple": "ผลที่ทดสอบใน cloud: dashboard ตามไฟล์ Windows ถูกปฏิเสธ (exit 78) เพราะ --insecure ไม่มีผลแล้ว",
+          "analogy": "ลองทำตามใบฉบับ Windows แล้วร้านไม่ยอมเปิดหน้าร้าน เพราะใบสั่งงานเก่าเกินไป",
           "explain": "<code>docker run --rm ... dashboard --host 0.0.0.0 --port 9119 --no-open --insecure</code>",
           "payload": {
             "title": "output จริง",
@@ -2105,17 +2449,20 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "code",
           "label": "VS Code",
-          "zone": "host"
+          "zone": "host",
+          "role": "โต๊ะเขียนหนังสือ"
         },
         {
           "id": "s2f",
           "label": "upstream\\hermes-agent\\docker\\stage2-hook.sh",
-          "zone": "host"
+          "zone": "host",
+          "role": "คู่มือเตรียมร้านเล่มจริง (สำเนาบน D:)"
         }
       ],
       "steps": [
@@ -2123,7 +2470,8 @@
           "from": "cmd",
           "to": "code",
           "label": "เปิดไฟล์",
-          "explain": "ข้อมูลของขั้นนี้: คำสั่ง (คลิกจุดสีส้มดูของจริง)",
+          "simple": "CMD เรียก VS Code เปิด stage2-hook.sh",
+          "analogy": "หยิบคู่มือเตรียมร้านเล่มจริงขึ้นมาอ่าน",
           "payload": {
             "title": "คำสั่ง",
             "body": "code upstream\\hermes-agent\\docker\\stage2-hook.sh"
@@ -2133,6 +2481,8 @@
           "from": "code",
           "to": "s2f",
           "label": "อ่าน (ไม่แก้)",
+          "simple": "VS Code อ่านไฟล์จาก submodule บน D: (ไฟล์เดียวกับที่อยู่ใน image) เปิดดูอย่างเดียว ไม่แก้",
+          "analogy": "อ่านสำเนาคู่มือบนโต๊ะคุณ ฉบับเดียวกับที่ร้านใช้ แต่ไม่ขีดเขียน",
           "explain": "ไฟล์เดียวกับที่ image copy ไปไว้ที่ /opt/hermes/docker/ (Dockerfile:406 COPY . .)",
           "payload": {
             "title": "หัวข้อในไฟล์ (grep '# ---')",
@@ -2148,22 +2498,26 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "tool",
           "label": "gh (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "บุรุษไปรษณีย์ที่วิ่งไปคุยกับ GitHub"
         },
         {
           "id": "repo",
           "label": "hermes-anatomy บนเครื่อง (.git)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ตู้เอกสารบนโต๊ะคุณ"
         },
         {
           "id": "gh",
           "label": "GitHub (jjayna001z/hermes-anatomy)",
-          "zone": "external"
+          "zone": "external",
+          "role": "ที่ทำการไปรษณีย์กลาง (เก็บต้นฉบับออนไลน์)"
         }
       ],
       "steps": [
@@ -2171,6 +2525,8 @@
           "from": "cmd",
           "to": "tool",
           "label": "พิมพ์คำสั่ง",
+          "simple": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม gh ทำงาน",
+          "analogy": "เหมือนยื่นจดหมายให้บุรุษไปรษณีย์",
           "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
           "payload": {
             "title": "คำสั่ง",
@@ -2181,6 +2537,8 @@
           "from": "tool",
           "to": "gh",
           "label": "คุยกับ GitHub",
+          "simple": "gh ต่อเน็ตไปคุยกับ GitHub: ถามว่า PR นี้อยู่ branch ไหน แล้วดาวน์โหลด commit",
+          "analogy": "บุรุษไปรษณีย์วิ่งไปที่ทำการไปรษณีย์กลาง",
           "explain": "ถามว่า PR นี้อยู่ branch ไหน แล้ว fetch commit",
           "payload": {
             "title": "สิ่งที่ส่ง/ได้กลับ",
@@ -2191,6 +2549,8 @@
           "from": "gh",
           "to": "repo",
           "label": "ผลกลับมาที่เครื่อง",
+          "simple": "ผลกลับมาที่ repo บนเครื่อง: สร้าง branch ในเครื่องแล้วสลับไป",
+          "analogy": "บุรุษไปรษณีย์กลับมาพร้อมของ แล้วจัดลงตู้เอกสารบนโต๊ะคุณ",
           "explain": "สร้าง branch ในเครื่องแล้วสลับไป",
           "payload": {
             "title": "ผลบนเครื่อง",
@@ -2206,27 +2566,32 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "cli2",
           "label": "docker compose (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ผู้จัดการร้าน อ่านใบสั่งงานแล้วสั่งครัว"
         },
         {
           "id": "eng",
           "label": "Docker Engine (WSL2)",
-          "zone": "vm"
+          "zone": "vm",
+          "role": "ครัวกลาง ที่สร้างและดูแล container จริง"
         },
         {
           "id": "web",
           "label": "container hermes-anatomy-web-1",
-          "zone": "container"
+          "zone": "container",
+          "role": "ร้านเว็บบทเรียน (อีกร้านหนึ่ง)"
         },
         {
           "id": "repo",
           "label": "hermes-anatomy (bind mount /repo)",
-          "zone": "volume"
+          "zone": "volume",
+          "role": "ตู้เอกสารบนโต๊ะคุณ (ร้านเว็บมองเห็นผ่านกระจก)"
         }
       ],
       "steps": [
@@ -2234,6 +2599,8 @@
           "from": "cmd",
           "to": "cli2",
           "label": "อ่าน compose.yaml ของ repo",
+          "simple": "CMD ส่ง up -d ให้ compose ซึ่งอ่าน compose.yaml ของ repo (project hermes-anatomy, service web)",
+          "analogy": "สั่งผู้จัดการเปิดอีกร้านหนึ่ง คือร้านเว็บบทเรียน",
           "explain": "project <code>hermes-anatomy</code> service <code>web</code> (บท 09)",
           "payload": {
             "title": "คำสั่ง",
@@ -2244,6 +2611,8 @@
           "from": "cli2",
           "to": "eng",
           "label": "สร้าง + เริ่ม container",
+          "simple": "compose ขอ Engine สร้างและเริ่ม container จาก image node ที่ล็อกไว้ เปิด port 127.0.0.1:8080",
+          "analogy": "ครัวกลางเปิดร้านเว็บ แล้วเปิดหน้าต่างหน้าร้านให้เฉพาะเครื่องคุณ",
           "explain": "image <code>node:22-alpine</code> ที่ล็อก digest · publish <code>127.0.0.1:8080</code>",
           "payload": {
             "title": "ผลจริง",
@@ -2254,6 +2623,8 @@
           "from": "eng",
           "to": "web",
           "label": "รัน node scripts/serve.mjs",
+          "simple": "Engine รัน node scripts/serve.mjs ใน container เป็นเว็บเซิร์ฟเวอร์",
+          "analogy": "พนักงานร้านเว็บเข้าประจำ รอคนมาขอหน้าเว็บ",
           "explain": "server อ่านไฟล์เว็บจาก <code>/repo/site</code>",
           "payload": {
             "title": "process",
@@ -2264,6 +2635,8 @@
           "from": "web",
           "to": "repo",
           "label": "อ่านไฟล์บท 18",
+          "simple": "เซิร์ฟเวอร์อ่านไฟล์เว็บจาก repo บน D: ผ่าน bind mount แบบอ่านอย่างเดียว",
+          "analogy": "พนักงานมองตู้เอกสารบนโต๊ะคุณผ่านกระจก หยิบอ่านได้แต่แก้ไม่ได้",
           "explain": "bind mount <code>.:/repo:ro</code> อ่านอย่างเดียว",
           "payload": {
             "title": "ไฟล์ที่ถูกอ่าน",
@@ -2279,22 +2652,26 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "tool",
           "label": "git (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "บุรุษไปรษณีย์ (ดูแลตู้เอกสารในเครื่อง)"
         },
         {
           "id": "repo",
           "label": "hermes-anatomy บนเครื่อง (.git)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ตู้เอกสารบนโต๊ะคุณ"
         },
         {
           "id": "gh",
           "label": "GitHub (jjayna001z/hermes-anatomy)",
-          "zone": "external"
+          "zone": "external",
+          "role": "ที่ทำการไปรษณีย์กลาง (เก็บต้นฉบับออนไลน์)"
         }
       ],
       "steps": [
@@ -2302,6 +2679,8 @@
           "from": "cmd",
           "to": "tool",
           "label": "พิมพ์คำสั่ง",
+          "simple": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม git ทำงาน",
+          "analogy": "เหมือนยื่นจดหมายให้บุรุษไปรษณีย์",
           "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
           "payload": {
             "title": "คำสั่ง",
@@ -2312,6 +2691,8 @@
           "from": "tool",
           "to": "gh",
           "label": "คุยกับ GitHub",
+          "simple": "git ต่อเน็ตไปคุยกับ GitHub: ขอ commit ใหม่ของ branch นี้",
+          "analogy": "บุรุษไปรษณีย์วิ่งไปที่ทำการไปรษณีย์กลาง",
           "explain": "ขอ commit ใหม่ของ branch",
           "payload": {
             "title": "สิ่งที่ส่ง/ได้กลับ",
@@ -2322,6 +2703,8 @@
           "from": "gh",
           "to": "repo",
           "label": "ผลกลับมาที่เครื่อง",
+          "simple": "ผลกลับมาที่ repo บนเครื่อง: fast-forward branch ในเครื่องให้ทัน GitHub",
+          "analogy": "บุรุษไปรษณีย์กลับมาพร้อมของ แล้วจัดลงตู้เอกสารบนโต๊ะคุณ",
           "explain": "fast-forward branch ในเครื่อง",
           "payload": {
             "title": "ผลบนเครื่อง",
@@ -2337,22 +2720,26 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "tool",
           "label": "gh (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "บุรุษไปรษณีย์ที่วิ่งไปคุยกับ GitHub"
         },
         {
           "id": "repo",
           "label": "hermes-anatomy บนเครื่อง (.git)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ตู้เอกสารบนโต๊ะคุณ"
         },
         {
           "id": "gh",
           "label": "GitHub (jjayna001z/hermes-anatomy)",
-          "zone": "external"
+          "zone": "external",
+          "role": "ที่ทำการไปรษณีย์กลาง (เก็บต้นฉบับออนไลน์)"
         }
       ],
       "steps": [
@@ -2360,6 +2747,8 @@
           "from": "cmd",
           "to": "tool",
           "label": "พิมพ์คำสั่ง",
+          "simple": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม gh ทำงาน",
+          "analogy": "เหมือนยื่นจดหมายให้บุรุษไปรษณีย์",
           "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
           "payload": {
             "title": "คำสั่ง",
@@ -2370,6 +2759,8 @@
           "from": "tool",
           "to": "gh",
           "label": "คุยกับ GitHub",
+          "simple": "gh ต่อเน็ตไปคุยกับ GitHub: อ่านสถานะ check ของ PR",
+          "analogy": "บุรุษไปรษณีย์วิ่งไปที่ทำการไปรษณีย์กลาง",
           "explain": "อ่านสถานะ check ของ PR",
           "payload": {
             "title": "สิ่งที่ส่ง/ได้กลับ",
@@ -2380,6 +2771,8 @@
           "from": "gh",
           "to": "repo",
           "label": "ผลกลับมาที่เครื่อง",
+          "simple": "ผลกลับมาที่ repo บนเครื่อง: แค่แสดงผล ไฟล์ในเครื่องไม่เปลี่ยน",
+          "analogy": "บุรุษไปรษณีย์กลับมาพร้อมของ แล้วจัดลงตู้เอกสารบนโต๊ะคุณ",
           "explain": "แค่แสดงผล",
           "payload": {
             "title": "ผลบนเครื่อง",
@@ -2395,22 +2788,26 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "tool",
           "label": "gh (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "บุรุษไปรษณีย์ที่วิ่งไปคุยกับ GitHub"
         },
         {
           "id": "repo",
           "label": "hermes-anatomy บนเครื่อง (.git)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ตู้เอกสารบนโต๊ะคุณ"
         },
         {
           "id": "gh",
           "label": "GitHub (jjayna001z/hermes-anatomy)",
-          "zone": "external"
+          "zone": "external",
+          "role": "ที่ทำการไปรษณีย์กลาง (เก็บต้นฉบับออนไลน์)"
         }
       ],
       "steps": [
@@ -2418,6 +2815,8 @@
           "from": "cmd",
           "to": "tool",
           "label": "พิมพ์คำสั่ง",
+          "simple": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม gh ทำงาน",
+          "analogy": "เหมือนยื่นจดหมายให้บุรุษไปรษณีย์",
           "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
           "payload": {
             "title": "คำสั่ง",
@@ -2428,6 +2827,8 @@
           "from": "tool",
           "to": "gh",
           "label": "คุยกับ GitHub",
+          "simple": "gh ต่อเน็ตไปคุยกับ GitHub: สร้าง merge commit บน main ของ GitHub",
+          "analogy": "บุรุษไปรษณีย์วิ่งไปที่ทำการไปรษณีย์กลาง",
           "explain": "สร้าง merge commit บน main",
           "payload": {
             "title": "สิ่งที่ส่ง/ได้กลับ",
@@ -2438,6 +2839,8 @@
           "from": "gh",
           "to": "repo",
           "label": "ผลกลับมาที่เครื่อง",
+          "simple": "ผลกลับมาที่ repo บนเครื่อง: ยังไม่เปลี่ยนจนกว่าจะ git pull",
+          "analogy": "บุรุษไปรษณีย์กลับมาพร้อมของ แล้วจัดลงตู้เอกสารบนโต๊ะคุณ",
           "explain": "ยังไม่เปลี่ยนจนกว่าจะ pull",
           "payload": {
             "title": "ผลบนเครื่อง",
@@ -2453,17 +2856,20 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "tool",
           "label": "git (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "บุรุษไปรษณีย์ (ดูแลตู้เอกสารในเครื่อง)"
         },
         {
           "id": "repo",
           "label": "hermes-anatomy บนเครื่อง (.git)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ตู้เอกสารบนโต๊ะคุณ"
         }
       ],
       "steps": [
@@ -2471,6 +2877,8 @@
           "from": "cmd",
           "to": "tool",
           "label": "พิมพ์คำสั่ง",
+          "simple": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม git ทำงาน",
+          "analogy": "เหมือนยื่นงานให้เลขาที่ดูแลตู้เอกสาร",
           "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
           "payload": {
             "title": "คำสั่ง",
@@ -2481,6 +2889,8 @@
           "from": "tool",
           "to": "repo",
           "label": "อ่าน/เขียน .git ในเครื่อง",
+          "simple": "git อ่าน/เขียนข้อมูลในโฟลเดอร์ .git บนเครื่องอย่างเดียว ไม่ต่อเน็ต: เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main",
+          "analogy": "เลขาจัดตู้เอกสารบนโต๊ะคุณ ไม่ต้องออกไปไหน",
           "explain": "เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main",
           "payload": {
             "title": "ผลบนเครื่อง",
@@ -2496,22 +2906,26 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "tool",
           "label": "git (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "บุรุษไปรษณีย์ (ดูแลตู้เอกสารในเครื่อง)"
         },
         {
           "id": "repo",
           "label": "hermes-anatomy บนเครื่อง (.git)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ตู้เอกสารบนโต๊ะคุณ"
         },
         {
           "id": "gh",
           "label": "GitHub (jjayna001z/hermes-anatomy)",
-          "zone": "external"
+          "zone": "external",
+          "role": "ที่ทำการไปรษณีย์กลาง (เก็บต้นฉบับออนไลน์)"
         }
       ],
       "steps": [
@@ -2519,6 +2933,8 @@
           "from": "cmd",
           "to": "tool",
           "label": "พิมพ์คำสั่ง",
+          "simple": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม git ทำงาน",
+          "analogy": "เหมือนยื่นจดหมายให้บุรุษไปรษณีย์",
           "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
           "payload": {
             "title": "คำสั่ง",
@@ -2529,6 +2945,8 @@
           "from": "tool",
           "to": "gh",
           "label": "คุยกับ GitHub",
+          "simple": "git ต่อเน็ตไปคุยกับ GitHub: ดาวน์โหลด merge commit ของ main",
+          "analogy": "บุรุษไปรษณีย์วิ่งไปที่ทำการไปรษณีย์กลาง",
           "explain": "ดึง merge commit",
           "payload": {
             "title": "สิ่งที่ส่ง/ได้กลับ",
@@ -2539,6 +2957,8 @@
           "from": "gh",
           "to": "repo",
           "label": "ผลกลับมาที่เครื่อง",
+          "simple": "ผลกลับมาที่ repo บนเครื่อง: main ในเครื่องตรงกับ GitHub",
+          "analogy": "บุรุษไปรษณีย์กลับมาพร้อมของ แล้วจัดลงตู้เอกสารบนโต๊ะคุณ",
           "explain": "main ในเครื่องตรงกับ GitHub",
           "payload": {
             "title": "ผลบนเครื่อง",
@@ -2554,17 +2974,20 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "tool",
           "label": "git (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "บุรุษไปรษณีย์ (ดูแลตู้เอกสารในเครื่อง)"
         },
         {
           "id": "repo",
           "label": "hermes-anatomy บนเครื่อง (.git)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ตู้เอกสารบนโต๊ะคุณ"
         }
       ],
       "steps": [
@@ -2572,6 +2995,8 @@
           "from": "cmd",
           "to": "tool",
           "label": "พิมพ์คำสั่ง",
+          "simple": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม git ทำงาน",
+          "analogy": "เหมือนยื่นงานให้เลขาที่ดูแลตู้เอกสาร",
           "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
           "payload": {
             "title": "คำสั่ง",
@@ -2582,6 +3007,8 @@
           "from": "tool",
           "to": "repo",
           "label": "อ่าน/เขียน .git ในเครื่อง",
+          "simple": "git อ่าน/เขียนข้อมูลในโฟลเดอร์ .git บนเครื่องอย่างเดียว ไม่ต่อเน็ต: upstream/hermes-agent อยู่ที่ commit a6d60eda ตามหมุด",
+          "analogy": "เลขาจัดตู้เอกสารบนโต๊ะคุณ ไม่ต้องออกไปไหน",
           "explain": "upstream/hermes-agent อยู่ที่ a6d60eda",
           "payload": {
             "title": "ผลบนเครื่อง",
@@ -2597,17 +3024,20 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "tool",
           "label": "git (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "บุรุษไปรษณีย์ (ดูแลตู้เอกสารในเครื่อง)"
         },
         {
           "id": "repo",
           "label": "hermes-anatomy บนเครื่อง (.git)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ตู้เอกสารบนโต๊ะคุณ"
         }
       ],
       "steps": [
@@ -2615,6 +3045,8 @@
           "from": "cmd",
           "to": "tool",
           "label": "พิมพ์คำสั่ง",
+          "simple": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม git ทำงาน",
+          "analogy": "เหมือนยื่นงานให้เลขาที่ดูแลตู้เอกสาร",
           "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
           "payload": {
             "title": "คำสั่ง",
@@ -2625,6 +3057,8 @@
           "from": "tool",
           "to": "repo",
           "label": "อ่าน/เขียน .git ในเครื่อง",
+          "simple": "git อ่าน/เขียนข้อมูลในโฟลเดอร์ .git บนเครื่องอย่างเดียว ไม่ต่อเน็ต: อ่านอย่างเดียว แสดง 5 commit ล่าสุด",
+          "analogy": "เลขาจัดตู้เอกสารบนโต๊ะคุณ ไม่ต้องออกไปไหน",
           "explain": "อ่านอย่างเดียว",
           "payload": {
             "title": "ผลบนเครื่อง",
@@ -2640,22 +3074,26 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "tool",
           "label": "gh (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "บุรุษไปรษณีย์ที่วิ่งไปคุยกับ GitHub"
         },
         {
           "id": "repo",
           "label": "hermes-anatomy บนเครื่อง (.git)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ตู้เอกสารบนโต๊ะคุณ"
         },
         {
           "id": "gh",
           "label": "GitHub (jjayna001z/hermes-anatomy)",
-          "zone": "external"
+          "zone": "external",
+          "role": "ที่ทำการไปรษณีย์กลาง (เก็บต้นฉบับออนไลน์)"
         }
       ],
       "steps": [
@@ -2663,6 +3101,8 @@
           "from": "cmd",
           "to": "tool",
           "label": "พิมพ์คำสั่ง",
+          "simple": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม gh ทำงาน",
+          "analogy": "เหมือนยื่นจดหมายให้บุรุษไปรษณีย์",
           "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
           "payload": {
             "title": "คำสั่ง",
@@ -2673,6 +3113,8 @@
           "from": "tool",
           "to": "gh",
           "label": "คุยกับ GitHub",
+          "simple": "gh ต่อเน็ตไปคุยกับ GitHub: สร้าง tag lesson-18 ที่ main",
+          "analogy": "บุรุษไปรษณีย์วิ่งไปที่ทำการไปรษณีย์กลาง",
           "explain": "สร้าง tag lesson-18 ที่ main",
           "payload": {
             "title": "สิ่งที่ส่ง/ได้กลับ",
@@ -2683,6 +3125,8 @@
           "from": "gh",
           "to": "repo",
           "label": "ผลกลับมาที่เครื่อง",
+          "simple": "ผลกลับมาที่ repo บนเครื่อง: ไฟล์ในเครื่องไม่เปลี่ยน",
+          "analogy": "บุรุษไปรษณีย์กลับมาพร้อมของ แล้วจัดลงตู้เอกสารบนโต๊ะคุณ",
           "explain": "ไม่เปลี่ยน",
           "payload": {
             "title": "ผลบนเครื่อง",
@@ -2698,22 +3142,26 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "tool",
           "label": "gh (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "บุรุษไปรษณีย์ที่วิ่งไปคุยกับ GitHub"
         },
         {
           "id": "repo",
           "label": "hermes-anatomy บนเครื่อง (.git)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ตู้เอกสารบนโต๊ะคุณ"
         },
         {
           "id": "gh",
           "label": "GitHub (jjayna001z/hermes-anatomy)",
-          "zone": "external"
+          "zone": "external",
+          "role": "ที่ทำการไปรษณีย์กลาง (เก็บต้นฉบับออนไลน์)"
         }
       ],
       "steps": [
@@ -2721,6 +3169,8 @@
           "from": "cmd",
           "to": "tool",
           "label": "พิมพ์คำสั่ง",
+          "simple": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม gh ทำงาน",
+          "analogy": "เหมือนยื่นจดหมายให้บุรุษไปรษณีย์",
           "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
           "payload": {
             "title": "คำสั่ง",
@@ -2731,6 +3181,8 @@
           "from": "tool",
           "to": "gh",
           "label": "คุยกับ GitHub",
+          "simple": "gh ต่อเน็ตไปคุยกับ GitHub: สั่ง workflow pages ให้ build เว็บบน main",
+          "analogy": "บุรุษไปรษณีย์วิ่งไปที่ทำการไปรษณีย์กลาง",
           "explain": "สั่ง workflow pages บน main",
           "payload": {
             "title": "สิ่งที่ส่ง/ได้กลับ",
@@ -2741,6 +3193,8 @@
           "from": "gh",
           "to": "repo",
           "label": "ผลกลับมาที่เครื่อง",
+          "simple": "ผลกลับมาที่ repo บนเครื่อง: ไฟล์ในเครื่องไม่เปลี่ยน",
+          "analogy": "บุรุษไปรษณีย์กลับมาพร้อมของ แล้วจัดลงตู้เอกสารบนโต๊ะคุณ",
           "explain": "ไม่เปลี่ยน",
           "payload": {
             "title": "ผลบนเครื่อง",
@@ -2756,27 +3210,32 @@
         {
           "id": "cmd",
           "label": "CMD (cmd.exe)",
-          "zone": "host"
+          "zone": "host",
+          "role": "เคาน์เตอร์รับออร์เดอร์ (คุณพิมพ์สั่งที่นี่)"
         },
         {
           "id": "cli2",
           "label": "docker compose (CLI)",
-          "zone": "host"
+          "zone": "host",
+          "role": "ผู้จัดการร้าน อ่านใบสั่งงานแล้วสั่งครัว"
         },
         {
           "id": "eng",
           "label": "Docker Engine (WSL2)",
-          "zone": "vm"
+          "zone": "vm",
+          "role": "ครัวกลาง ที่สร้างและดูแล container จริง"
         },
         {
           "id": "web",
           "label": "container hermes-anatomy-web-1",
-          "zone": "container"
+          "zone": "container",
+          "role": "ร้านเว็บบทเรียน (อีกร้านหนึ่ง)"
         },
         {
           "id": "repo",
           "label": "hermes-anatomy (bind mount /repo)",
-          "zone": "volume"
+          "zone": "volume",
+          "role": "ตู้เอกสารบนโต๊ะคุณ (ร้านเว็บมองเห็นผ่านกระจก)"
         }
       ],
       "steps": [
@@ -2784,6 +3243,8 @@
           "from": "cmd",
           "to": "cli2",
           "label": "สั่งปิด project",
+          "simple": "CMD ส่ง down ให้ compose ที่ root ของ repo",
+          "analogy": "สั่งปิดร้านเว็บบทเรียน",
           "explain": "ที่ root ของ repo",
           "payload": {
             "title": "คำสั่ง",
@@ -2794,6 +3255,8 @@
           "from": "cli2",
           "to": "eng",
           "label": "หยุด + ลบ container และ network",
+          "simple": "compose ขอ Engine หยุดและลบ container กับ network ของ hermes-anatomy (ไฟล์ใน repo ไม่หาย)",
+          "analogy": "ครัวกลางรื้อร้านเว็บ แต่ตู้เอกสารบนโต๊ะคุณยังอยู่ครบ",
           "explain": "ไฟล์ใน repo ไม่หาย (bind mount)",
           "payload": {
             "title": "ผลจริง",
@@ -2804,6 +3267,8 @@
           "from": "eng",
           "to": "web",
           "label": "container หาย",
+          "simple": "container หายไป เว็บที่ 127.0.0.1:8080 ปิด",
+          "analogy": "หน้าต่างหน้าร้านปิด เปิดเบราว์เซอร์ไปก็ไม่เจอแล้ว",
           "explain": "เว็บที่ 127.0.0.1:8080 ปิด",
           "payload": {
             "title": "สถานะ",

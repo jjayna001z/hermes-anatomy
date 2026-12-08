@@ -233,6 +233,207 @@
     }).catch(function (e) { el.textContent = "โหลด data-flow ไม่ได้: " + e.message; });
   }
 
+  // ---------- diagram การไหลของการทำงานของโปรแกรม (หน้าที่มี <main data-step-flows>, บท 18 ขึ้นไป) ----------
+  // ส่วนบน: แผนที่ component แบบเดิม (ก้อนข้อมูลวิ่ง + ปุ่ม เริ่มใหม่/ย้อน/เล่น/ถัดไป) พร้อมกล่อง "ขั้นนี้" และ
+  // "payload จริงของขั้นนี้" ที่เปิดไว้ตลอด · ส่วนล่าง: ตัวละคร (โปรแกรม + บทบาทในคำเปรียบเทียบ), sequence diagram
+  // (ใครเรียกใคร) และทุกขั้นย่อยพร้อมคำอธิบายภาษาง่าย คำเปรียบเทียบ รายละเอียด และ payload จริง
+  // ทั้งหมดแสดงแบบ static ไม่มี dropdown · ปุ่มแค่ไฮไลต์ทีละขั้น และไม่ขยับเมื่อ prefers-reduced-motion
+  var ZONE = { host: "Windows host", vm: "Docker Desktop (WSL2)", container: "container", volume: "volume / bind mount", external: "อินเทอร์เน็ต" };
+  var NUM = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳";
+  // ตัดข้อความเป็นบรรทัดไม่เกิน max ตัวอักษร: ตัดที่ช่องว่างก่อน ถ้าคำยาวเกิน (เช่น path) ตัดหลัง \ หรือ /
+  function wrapText(s, max, maxLines) {
+    var tokens = [];
+    String(s).split(" ").forEach(function (w) {
+      while (w.length > max) {
+        var cut = Math.max(w.lastIndexOf("\\", max - 1), w.lastIndexOf("/", max - 1));
+        cut = cut > 0 ? cut + 1 : max;
+        tokens.push(w.slice(0, cut)); w = w.slice(cut);
+      }
+      tokens.push(w);
+    });
+    var lines = [""];
+    tokens.forEach(function (w) {
+      var cur = lines[lines.length - 1], glue = cur && !/[\\\/]$/.test(cur) ? " " : "";
+      if (cur && (cur + glue + w).length > max) lines.push(w); else lines[lines.length - 1] = cur + glue + w;
+    });
+    if (lines.length > maxLines) { lines = lines.slice(0, maxLines); lines[maxLines - 1] = lines[maxLines - 1].slice(0, max - 1) + "…"; }
+    return lines;
+  }
+  // ความกว้างโดยประมาณของข้อความ (px) ที่ font 12px: ตัวอักษรไทยที่เป็นสระบน/ล่างไม่กินที่
+  function textW(s) { return String(s).replace(/[ัิ-ฺ็-๎]/g, "").length * 6.8; }
+  function svgLines(lines, x, yMid, lh, cls) {
+    var y0 = yMid - (lines.length - 1) * lh / 2;
+    return lines.map(function (ln, j) {
+      return "<text" + (cls ? " class=\"" + cls + "\"" : "") + " x=\"" + x + "\" y=\"" + (y0 + j * lh) + "\">" + esc(ln) + "</text>";
+    }).join("");
+  }
+  function payloadHtml(p) {
+    return esc(typeof p.body === "string" ? p.body : JSON.stringify(p.body, null, 2));
+  }
+
+  function seqFlow(el) {
+    getJSON(el.dataset.src).then(function (D) {
+      var F = el.dataset.key ? (D.flows || {})[el.dataset.key] : D;
+      if (!F) throw new Error("ไม่พบ flow " + el.dataset.key + " ใน " + el.dataset.src);
+      el.classList.add("seq");
+      var uid = esc(el.dataset.key || "main");
+      var lane = {}, byId = {};
+      F.nodes.forEach(function (nd, i) { lane[nd.id] = i; byId[nd.id] = nd; });
+      var n = F.nodes.length;
+
+      // ===== 1) แผนที่ component (แบบเดิม): กล่องเรียงแบบงูเลื้อย + ก้อนข้อมูลวิ่ง =====
+      var cols = Math.min(n, 4), rows = Math.ceil(n / cols);
+      var GW = 1000, NW = 210, NH = 64, GAPY = 70, GH = rows * NH + (rows - 1) * GAPY + 40, pos = {};
+      F.nodes.forEach(function (nd, i) {
+        var r = Math.floor(i / cols), c = i % cols;
+        if (r % 2 === 1) c = cols - 1 - c;
+        var slot = GW / 4, off = (GW - slot * cols) / 2; // กล่องกว้างเท่ากันทุก flow ไม่ขยายตามจำนวน
+        pos[nd.id] = { x: off + slot * c + (slot - NW) / 2, y: 20 + r * (NH + GAPY) };
+      });
+      var g = "<svg class=\"gridmap\" viewBox=\"0 0 " + GW + " " + GH + "\" role=\"img\" aria-label=\"" + esc(F.title) + ": แผนที่โปรแกรมที่เกี่ยวข้อง\">";
+      F.steps.forEach(function (st) {
+        var a = pos[st.from], b = pos[st.to];
+        if (st.from === st.to) return;
+        g += "<line class=\"flink\" x1=\"" + (a.x + NW / 2) + "\" y1=\"" + (a.y + NH / 2) + "\" x2=\"" + (b.x + NW / 2) + "\" y2=\"" + (b.y + NH / 2) + "\"/>";
+      });
+      F.nodes.forEach(function (nd) {
+        var p = pos[nd.id], lines = wrapText(nd.label, 26, 2);
+        g += "<g class=\"fnode z-" + esc(nd.zone || "") + "\" data-id=\"" + esc(nd.id) + "\"><rect x=\"" + p.x + "\" y=\"" + p.y + "\" width=\"" + NW + "\" height=\"" + NH + "\"/>" +
+          svgLines(lines, p.x + NW / 2, p.y + (lines.length > 1 ? 24 : 28), 15) +
+          "<text class=\"zone-tag\" x=\"" + (p.x + NW / 2) + "\" y=\"" + (p.y + NH - 9) + "\">" + esc(ZONE[nd.zone] || nd.zone || "") + "</text></g>";
+      });
+      g += "<circle class=\"packet\" r=\"11\" cx=\"-50\" cy=\"-50\"/></svg>";
+
+      // ===== 2) sequence diagram: ใครเรียกใคร (ขนาดจริง ไม่ขยาย ล้นแล้วเลื่อนแนวนอน) =====
+      var LW = 150, HEAD = 66, ROW = 44, W = n * LW;
+      function cx(id) { return lane[id] * LW + LW / 2; }
+      var msgs = F.steps.map(function (s, i) {
+        var lab = (NUM[i] || (i + 1) + ".") + " " + s.label, a = cx(s.from), b = cx(s.to);
+        var x = s.from === s.to ? a + 42 : Math.min(a, b) + 8;
+        W = Math.max(W, Math.ceil(x + textW(lab) + 12));
+        return { lab: lab, a: a, b: b, x: x };
+      });
+      var H = HEAD + F.steps.length * ROW + 16;
+      var mk = "url(#sq-arr-" + uid + ")";
+      var svg = "<svg class=\"seqmap\" width=\"" + W + "\" height=\"" + H + "\" style=\"width:" + W + "px;height:" + H + "px\" viewBox=\"0 0 " + W + " " + H + "\" role=\"img\" aria-label=\"" +
+        esc(F.title) + ": ลำดับว่าโปรแกรมไหนเรียกโปรแกรมไหน\"><defs><marker id=\"sq-arr-" + uid +
+        "\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"7\" markerHeight=\"7\" orient=\"auto-start-reverse\"><path d=\"M0,0 L10,5 L0,10 z\" fill=\"currentColor\"/></marker></defs>";
+      F.nodes.forEach(function (nd) {
+        var x = cx(nd.id);
+        svg += "<g class=\"lane z-" + esc(nd.zone || "") + "\"><line x1=\"" + x + "\" y1=\"" + (HEAD - 6) + "\" x2=\"" + x + "\" y2=\"" + (H - 6) + "\"/>" +
+          "<rect x=\"" + (x - LW / 2 + 6) + "\" y=\"4\" width=\"" + (LW - 12) + "\" height=\"" + (HEAD - 14) + "\" rx=\"8\"/>" +
+          svgLines(wrapText(nd.label, 18, 3), x, 4 + (HEAD - 14) / 2 + 4, 13) + "</g>";
+      });
+      F.steps.forEach(function (s, i) {
+        var m = msgs[i], y = HEAD + i * ROW + ROW / 2 + 4;
+        svg += "<g class=\"msg\" data-i=\"" + i + "\" tabindex=\"0\"><title>" + esc(m.lab) + "</title>";
+        if (s.from === s.to) {
+          svg += "<path d=\"M" + m.a + "," + (y - 8) + " h34 v16 h-34\" marker-end=\"" + mk + "\"/>" +
+            "<text class=\"mlabel\" x=\"" + m.x + "\" y=\"" + (y + 4) + "\">" + esc(m.lab) + "</text>";
+        } else {
+          svg += "<line x1=\"" + m.a + "\" y1=\"" + y + "\" x2=\"" + (m.b + (m.b > m.a ? -6 : 6)) + "\" y2=\"" + y + "\" marker-end=\"" + mk + "\"/>" +
+            "<text class=\"mlabel\" x=\"" + m.x + "\" y=\"" + (y - 7) + "\">" + esc(m.lab) + "</text>";
+        }
+        svg += "</g>";
+      });
+      svg += "<circle class=\"packet\" r=\"7\" cx=\"-50\" cy=\"-50\"/></svg>";
+
+      var cast = "<ul class=\"cast\">" + F.nodes.map(function (nd) {
+        return "<li class=\"z-" + esc(nd.zone || "") + "\"><b>" + esc(nd.label) + "</b><span class=\"zone-tag\">" + esc(ZONE[nd.zone] || nd.zone || "") + "</span>" +
+          (nd.role ? "<span class=\"role\">เปรียบเหมือน " + esc(nd.role) + "</span>" : "") + "</li>";
+      }).join("") + "</ul>";
+
+      var steps = "<ol class=\"seq-steps\">" + F.steps.map(function (s, i) {
+        var fr = byId[s.from], to = byId[s.to];
+        var who = s.from === s.to ? "<span class=\"chip z-" + esc(fr.zone) + "\">" + esc(fr.label) + "</span> ทำเอง"
+          : "<span class=\"chip z-" + esc(fr.zone) + "\">" + esc(fr.label) + "</span> <span class=\"arr\">→</span> <span class=\"chip z-" + esc(to.zone) + "\">" + esc(to.label) + "</span>";
+        var pl = s.payload ? "<div class=\"ss-payload\"><div class=\"pl-title\">payload จริงของขั้นนี้: <b>" + esc(s.payload.title || "") + "</b></div><pre><code>" +
+          payloadHtml(s.payload) + "</code></pre></div>" : "";
+        return "<li class=\"seq-step\" data-i=\"" + i + "\"><div class=\"ss-head\"><span class=\"ss-num\">" + (i + 1) + "</span>" + who +
+          "<span class=\"ss-label\">" + esc(s.label) + "</span></div>" +
+          (s.simple ? "<p class=\"ss-simple\">" + esc(s.simple) + "</p>" : "") +
+          (s.analogy ? "<p class=\"ss-analogy\"><b>เปรียบเทียบ:</b> " + esc(s.analogy) + "</p>" : "") +
+          (s.explain ? "<p class=\"ss-tech\"><b>รายละเอียด:</b> " + s.explain + "</p>" : "") + pl + "</li>";
+      }).join("") + "</ol>";
+
+      el.innerHTML = "<h3>" + esc(F.title) + "</h3>" + (F.intro ? "<p class=\"meta\">" + esc(F.intro) + "</p>" : "") +
+        "<p class=\"seq-cap\">แผนที่: ข้อมูลวิ่งผ่านโปรแกรมไหนบ้าง (กดเล่นเพื่อดูก้อนข้อมูลวิ่ง)</p>" + g +
+        "<div class=\"controls\"><button data-a=\"reset\" aria-label=\"เริ่มใหม่\">⏮ เริ่มใหม่</button>" +
+        "<button data-a=\"prev\" aria-label=\"ย้อนหนึ่งขั้น\">◀ ย้อน</button>" +
+        "<button data-a=\"play\" aria-label=\"เล่นหรือหยุด\">▶ เล่น</button>" +
+        "<button data-a=\"next\" aria-label=\"ไปหนึ่งขั้น\">ถัดไป ▶</button><span class=\"counter\"></span></div>" +
+        "<div class=\"step-text\" aria-live=\"polite\"></div>" +
+        "<div class=\"payload-now\"><div class=\"pl-title\"></div><pre><code></code></pre></div>" +
+        "<p class=\"seq-cap\">ตัวละครในขั้นนี้</p>" + cast +
+        "<p class=\"seq-cap\">ใครเรียกใคร (อ่านจากบนลงล่าง)</p><div class=\"seq-svg\">" + svg + "</div>" +
+        "<p class=\"seq-cap\">ทุกขั้นย่อย (" + F.steps.length + " ขั้น)</p>" + steps;
+
+      var gPacket = el.querySelector(".gridmap .packet"), sPacket = el.querySelector(".seqmap .packet");
+      var counter = el.querySelector(".counter"), text = el.querySelector(".step-text"), playBtn = el.querySelector("[data-a=play]");
+      var plTitle = el.querySelector(".payload-now .pl-title"), plCode = el.querySelector(".payload-now code"), plPre = el.querySelector(".payload-now pre");
+      var idx = -1, timer = null, anim = null;
+      function gpt(id) { var p = pos[id]; return { x: p.x + NW / 2, y: p.y }; }
+      function setP(c, x, y) { c.setAttribute("cx", x); c.setAttribute("cy", y); }
+      function render(i, animate) {
+        var prev = idx;
+        idx = i;
+        el.querySelectorAll(".fnode").forEach(function (x) { x.classList.remove("active"); });
+        el.querySelectorAll(".msg").forEach(function (x) { x.classList.toggle("on", +x.dataset.i === i); });
+        el.querySelectorAll(".seq-step").forEach(function (x) { x.classList.toggle("on", +x.dataset.i === i); });
+        if (anim) cancelAnimationFrame(anim);
+        if (i < 0) {
+          setP(gPacket, -50, -50); setP(sPacket, -50, -50);
+          counter.textContent = "0 / " + F.steps.length;
+          text.innerHTML = "กด <b>▶ เล่น</b> หรือ <b>ถัดไป ▶</b> เพื่อดูข้อมูลวิ่งทีละขั้น · ทุกขั้นย่อยแสดงอยู่ด้านล่างแล้ว";
+          plTitle.innerHTML = "payload จริงของขั้นนี้: <span class=\"meta\">เลือกขั้นก่อน</span>";
+          plPre.hidden = true;
+          return;
+        }
+        var s = F.steps[i], ga = gpt(s.from), gb = gpt(s.to);
+        var y = HEAD + i * ROW + ROW / 2 + 4, sa = cx(s.from), sb = cx(s.to);
+        el.querySelector(".fnode[data-id=\"" + s.to + "\"]").classList.add("active");
+        counter.textContent = (i + 1) + " / " + F.steps.length;
+        text.innerHTML = "<b>ขั้น " + (i + 1) + ": " + esc(s.label) + "</b><br>" + esc(s.simple || "") +
+          (s.analogy ? "<br><span class=\"an\">เปรียบเทียบ: " + esc(s.analogy) + "</span>" : "");
+        if (s.payload) {
+          plTitle.innerHTML = "payload จริงของขั้นนี้: <b>" + esc(s.payload.title || "") + "</b>";
+          plCode.innerHTML = payloadHtml(s.payload); plPre.hidden = false;
+        } else { plTitle.textContent = "ขั้นนี้ไม่มี payload"; plPre.hidden = true; }
+        if (!animate || REDUCED || prev !== i - 1) { setP(gPacket, gb.x, gb.y); setP(sPacket, sb, y); return; }
+        var t0 = null;
+        setP(gPacket, ga.x, ga.y); setP(sPacket, sa, y);
+        anim = requestAnimationFrame(function f(ts) {
+          if (!t0) t0 = ts;
+          var k = Math.min(1, (ts - t0) / 900), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+          setP(gPacket, ga.x + (gb.x - ga.x) * e, ga.y + (gb.y - ga.y) * e);
+          setP(sPacket, sa + (sb - sa) * e, y);
+          if (k < 1) anim = requestAnimationFrame(f);
+        });
+      }
+      function stop() { clearInterval(timer); timer = null; playBtn.textContent = "▶ เล่น"; }
+      function play() {
+        if (timer) return stop();
+        if (idx >= F.steps.length - 1) render(-1);
+        playBtn.textContent = "⏸ หยุด";
+        render(idx + 1, true);
+        timer = setInterval(function () { if (idx >= F.steps.length - 1) return stop(); render(idx + 1, true); }, REDUCED ? 3500 : 2600);
+      }
+      el.querySelector(".controls").addEventListener("click", function (ev) {
+        var a = ev.target.getAttribute("data-a");
+        if (a === "play") play();
+        if (a === "next") { stop(); if (idx < F.steps.length - 1) render(idx + 1, true); }
+        if (a === "prev") { stop(); if (idx > -1) render(idx - 1, false); }
+        if (a === "reset") { stop(); render(-1); }
+      });
+      el.querySelectorAll(".msg, .seq-step").forEach(function (x) {
+        function pick() { stop(); render(+x.dataset.i, false); }
+        x.addEventListener("click", pick);
+        x.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(); } });
+      });
+      render(-1);
+    }).catch(function (e) { el.textContent = "โหลด diagram ไม่ได้: " + e.message; });
+  }
+
   // ---------- กล่องคำสั่ง ----------
   var SHELLS = { cmd: "CMD", powershell: "PowerShell", container: "Container", ui: "Docker Desktop UI", browser: "เบราว์เซอร์" };
   function cmdBox(el) {
@@ -383,7 +584,9 @@
     document.querySelectorAll("a.code-ref").forEach(codeRef);
     document.querySelectorAll("ul.checklist").forEach(checklist);
     document.querySelectorAll(".quiz").forEach(quiz);
-    document.querySelectorAll(".flow[data-src]").forEach(flow);
+    // หน้าที่มี <main data-step-flows> ใช้ diagram การทำงานของโปรแกรมแบบ static ทุกอัน บทก่อนหน้ายังใช้ data-flow แบบเดิม
+    var seq = !!document.querySelector("main[data-step-flows]");
+    document.querySelectorAll(".flow[data-src]").forEach(seq ? seqFlow : flow);
     var tl = document.getElementById("timeline");
     if (tl) timeline(tl);
     document.querySelectorAll(".anatomy:not([data-from-next])").forEach(anatomyMap);
