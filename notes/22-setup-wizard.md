@@ -4,7 +4,7 @@
 - issue #51 · PR #52 · หน้าเว็บ `site/lessons/22-setup-wizard.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows ทุกขั้น** · ผลในทุกขั้นเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4, 2026-12-09) ด้วย **key ปลอม** (wizard ไม่ตรวจ key จึงยังไม่ได้เรียก Anthropic จริง)
+> **ยังไม่ได้ทดสอบบน Windows ทุกขั้น** · ผลในทุกขั้นเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4, 2026-12-09) ด้วย **key ปลอม** 4 แบบ (Anthropic, OpenRouter, OpenAI API, Google AI Studio) · **บอก Claude ด้วยว่าเลือก provider ไหน** (wizard ไม่ตรวจ key จึงยังไม่ได้เรียก Anthropic จริง)
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก **แปะผลของทุก 📋 รวมในข้อความเดียว** · **ห้ามแปะ API key และเนื้อ `hermes-data\.env`** · เปิด Docker Desktop ให้ Engine running ก่อน
 > **ปลอดภัยกับของเดิมในเครื่อง:** ใช้ container `hermes-learn-hermes-1` เดิม (start/restart/stop) · wizard แก้แค่ `hermes-data\.env` (+2 บรรทัด) และ `config.yaml` (สำรองไว้ก่อน) · ไม่แตะ `compose.yaml` / `hermes-docker\.env` · ไม่ดาวน์โหลดใหม่ · ไม่เปิด port · ไม่ mount docker socket
 > **บทนี้ไม่มีไฟล์ให้สร้าง:** ไฟล์ที่เปลี่ยนให้ wizard เขียน อย่าแก้ `.env` ด้วยมือ
@@ -12,7 +12,8 @@
 
 ## 1. เป้าหมาย
 
-- ใส่ API key ของ Anthropic ด้วย `hermes setup model` และเลือก model ตั้งต้น
+- ใส่ API key ของ provider ที่เลือก (Anthropic / OpenRouter / OpenAI / Google / เจ้าอื่นที่ใช้ API key) ด้วย `hermes setup model` และเลือก model ตั้งต้น
+- รู้ว่าแต่ละ provider เขียนตัวแปรอะไรลง `.env` และค่าอะไรลง `config.yaml`
 - อธิบายได้ว่า `.env` สองไฟล์ (`hermes-docker\.env` ของ compose กับ `hermes-data\.env` ของ Hermes) ใครอ่าน และอะไรเข้า container
 - รู้ว่า wizard เขียนอะไรลง `.env` และ `config.yaml` และย้อนกลับจากสำเนาไหน
 - รู้ลำดับความสำคัญ: `hermes-data\.env` ชนะ `-e`/`environment:` (docs ขัดกับโค้ด)
@@ -24,14 +25,14 @@
 
 
 ## 2. ใครเก็บอะไร: .env สองไฟล์ + config.yaml
-บท 21 Hermes บูตแล้วแต่ยังไม่มี provider (ผู้ให้บริการ model) บทนี้ใส่ API key ของ Anthropic ด้วย **setup wizard** (โปรแกรมถามตอบทีละข้อ) ของ Hermes เอง
+บท 21 Hermes บูตแล้วแต่ยังไม่มี provider (ผู้ให้บริการ model) บทนี้ใส่ API key ของ provider ที่คุณเลือกด้วย **setup wizard** (โปรแกรมถามตอบทีละข้อ) ของ Hermes เอง
   แล้วตามดูว่า wizard เขียนอะไรลงไฟล์ไหน · หัวใจของบทคือแยกให้ออกว่า **ไฟล์สามไฟล์นี้ใครอ่าน**:
 
 | ไฟล์บน Windows | ใครอ่าน | เก็บอะไร | ลับไหม | เข้า container ไหม |
 |---|---|---|---|---|
 | `D:\hermes-learn\hermes-docker\.env` (ไฟล์ที่ 1) | **docker compose** บน Windows | `HERMES_IMAGE`, `HERMES_DATA` ไว้แทน `${...}` ใน compose.yaml | ไม่ลับ แปะได้ | **ไม่เข้า** (กล่อง 8-9 พิสูจน์) |
 | `compose.yaml` → `environment:` | Docker Engine ส่งเข้า container | `HERMES_TIMEZONE` | ไม่ลับ | เข้า (กล่อง 10) |
-| `D:\hermes-learn\hermes-data\.env` (ไฟล์ที่ 2) = `/opt/data/.env` | **Hermes** ทุกโปรแกรม (`load_hermes_dotenv()`) | `API_SERVER_KEY` (บท 21) + **`ANTHROPIC_API_KEY`** (บทนี้) | **ลับ ห้ามแปะ** | อยู่ใน bind mount อยู่แล้ว |
+| `D:\hermes-learn\hermes-data\.env` (ไฟล์ที่ 2) = `/opt/data/.env` | **Hermes** ทุกโปรแกรม (`load_hermes_dotenv()`) | `API_SERVER_KEY` (บท 21) + **API key ของ provider** เช่น `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY` (บทนี้) | **ลับ ห้ามแปะ** | อยู่ใน bind mount อยู่แล้ว |
 | `D:\hermes-learn\hermes-data\config.yaml` | Hermes | `model.provider`, `model.default` (เลือกใช้อะไร) | ไม่ลับ | อยู่ใน bind mount |
 ```text
 docker compose exec hermes hermes setup model          (CMD มี TTY)
@@ -48,6 +49,73 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
                             │         → /opt/data/.env  +ANTHROPIC_API_KEY  +ANTHROPIC_TOKEN=
                             └─ เลือก model → _finish_model() → config.yaml model.provider / model.default
 ```
+<h3 id="providers">2.1 เลือก provider: 4 แบบที่ทดสอบจริง + ทุกแบบที่ใช้ API key</h3>
+wizard ใช้โค้ดชุดเดียวกับ `hermes model` (`select_provider_and_model()` `main.py:1774`) แล้วแยกไปตาม provider (`_PROVIDER_MODEL_FLOWS` `main.py:1665`):
+  บางเจ้ามี flow เฉพาะ (Anthropic, OpenRouter) ที่เหลือที่ใช้ API key ใช้ flow กลาง `_model_flow_api_key_provider()` (`model_setup_flows.py:744`) ซึ่งอ่านชื่อตัวแปรและ URL จากตาราง provider (`hermes_cli/auth.py:175` `_REGISTRY_ROWS`)
+  · **เลือกเจ้าเดียวพอ** ทุกแบบเก็บ key ใน `hermes-data\.env` เหมือนกัน ต่างกันแค่ชื่อตัวแปรและค่าที่เขียนลง `config.yaml` · ทั้ง 4 แบบข้างล่างรันจริงใน cloud ด้วย key ปลอม
+
+|  | A. Anthropic (โดยตรง) | B. OpenRouter | C. OpenAI (API) | D. Google AI Studio (แบบ API key ทั่วไป) |
+|---|---|---|---|---|
+| เหมาะกับ | ใช้ Claude อย่างเดียว | key เดียวเรียกได้หลายบริษัท (Claude, GPT, Gemini ...) | ใช้ GPT อย่างเดียว | ใช้ Gemini · เป็นตัวอย่างของเจ้าอื่นที่ใช้ flow กลาง |
+| เมนู (เครื่องที่ยังไม่ตั้ง) | ลง 6 → `Anthropic` → พิมพ์ `2` | ลง 2 → `OpenRouter` | ลง 7 → `OpenAI ▸` → ลง 1 `OpenAI API` | ลง 14 → `Google AI Studio` |
+| flow ในโค้ด | `_model_flow_anthropic()` `model_setup_flows.py:846` | `_model_flow_openrouter()` `:54` | flow กลาง `:744` (กลุ่ม OpenAI `models_catalog_static.py:510`) | flow กลาง `:744` |
+| บรรทัดที่เพิ่มใน `.env` | `ANTHROPIC_API_KEY=` + `ANTHROPIC_TOKEN=` (ว่าง) | `OPENROUTER_API_KEY=` | `OPENAI_API_KEY=` | `GOOGLE_API_KEY=` |
+| ถามเพิ่ม | วิธี auth 1/2/3 | - | `Base URL [https://api.openai.com/v1]` กด Enter | ตรวจ tier (cloud: `could not verify`) + `Base URL [...]` กด Enter |
+| `model.provider` | `anthropic` | `openrouter` | `openai-api` | `gemini` |
+| `model.base_url` | ลบทิ้ง | `https://openrouter.ai/api/v1` | `https://api.openai.com/v1` | `https://generativelanguage.googleapis.com/v1beta` |
+| model ตัวอย่าง (ตัวแรกในรายการ) | `claude-fable-5-2` (บทนี้เลือก `claude-sonnet-5-5`) | `anthropic/claude-fable-5.2` (มี `/` ค้นหา เช่น `sonnet-5.5`) | `gpt-6.2-sol` (รายการ 24 ตัว) | `gemini-3.8-flash` (รายการ 10 ตัว) |
+| `hermes status` | `Provider: Anthropic` | `Provider: custom` · `Providers: openrouter` (กล่อง 22) | `Provider: OpenAI API` | `Provider: Google AI Studio` |
+| `hermes auth list` | `anthropic` · `env:ANTHROPIC_API_KEY` | `openrouter` · `env:OPENROUTER_API_KEY` | `openai-api` · `env:OPENAI_API_KEY` | `gemini` · `env:GOOGLE_API_KEY` |
+**หน้าจอจริงของ B / C / D** (A อยู่ในกล่อง 15):
+```text
+B. OpenRouter
+Get one at: https://openrouter.ai/keys
+No OpenRouter API key configured.
+OPENROUTER_API_KEY (or Enter to cancel): ****************************
+API key saved.
+Select default model:  ↑↓ navigate  ENTER/SPACE select  / search  ESC cancel  ← previous
+→ (●) anthropic/claude-fable-5.2   (○) anthropic/claude-fable-5.1   ...   (○) openai/gpt-6.2-sol ...
+Default model set to: anthropic/claude-fable-5.2 (via OpenRouter)
+Reasoning effort set to: medium
+✓ Model & Provider configuration complete!
+
+C. OpenAI
+Select OpenAI provider:  ↑↓ navigate  ENTER/SPACE select  ESC cancel  ← previous
+ (●) ChatGPT or Codex Subscription
+→ (○) OpenAI API                                  ← เลือกอันนี้ (อันบนคือ login แบบ subscription ไม่ใช้ key)
+No OpenAI API API key configured.
+OPENAI_API_KEY (or Enter to cancel): ****************************
+API key saved.
+Base URL [https://api.openai.com/v1]:              ← กด Enter เฉย ๆ
+Showing 24 curated models — use "Enter custom model name" for others.
+Select default model: → (●) gpt-6.2-sol  (○) gpt-6.2-astra ... (○) gpt-5.4-mini ... (○) gpt-4o-mini
+Default model set to: gpt-6.2-sol (via OpenAI API)
+
+D. Google AI Studio (provider อื่นที่ใช้ API key หน้าตาแบบนี้)
+No Google AI Studio API key configured.
+GOOGLE_API_KEY (or Enter to cancel): ****************************
+API key saved.
+Checking Gemini API tier...
+Tier check: could not verify (proceeding anyway).
+Base URL [https://generativelanguage.googleapis.com/v1beta]:   ← กด Enter เฉย ๆ
+Showing 10 curated models — use "Enter custom model name" for others.
+Default model set to: gemini-3.8-flash (via Google AI Studio)
+```
+**provider อื่นที่ใช้ API key** (ทำแบบ D: เลือกชื่อ → วาง key → Enter ที่ Base URL → เลือก model) ชื่อตัวแปรที่จะถูกเพิ่มใน `.env` (จาก `_REGISTRY_ROWS` `hermes_cli/auth.py:175` และ `_model_flow_openrouter()`):
+
+| ชื่อในเมนู | ตัวแปรใน .env | ชื่อในเมนู | ตัวแปรใน .env |
+|---|---|---|---|
+| Fireworks AI | `FIREWORKS_API_KEY` | DeepSeek | `DEEPSEEK_API_KEY` |
+| NovitaAI | `NOVITA_API_KEY` | Z.AI / GLM | `GLM_API_KEY` |
+| xAI Grok ▸ (Direct API) | `XAI_API_KEY` | Kimi / Moonshot ▸ | `KIMI_API_KEY` |
+| Qwen ▸ (Qwen Cloud / DashScope) | `DASHSCOPE_API_KEY` | MiniMax ▸ (Global) | `MINIMAX_API_KEY` |
+| Xiaomi MiMo | `XIAOMI_API_KEY` | Ollama Cloud | `OLLAMA_API_KEY` |
+| NVIDIA NIM | `NVIDIA_API_KEY` | Arcee AI | `ARCEEAI_API_KEY` |
+| Hugging Face Inference Providers | `HF_TOKEN` | Vercel AI Gateway | `AI_GATEWAY_API_KEY` |
+| DeepInfra | `DEEPINFRA_API_KEY` | Nebius Token Factory | `NEBIUS_API_KEY` |
+| Kilo Code | `KILOCODE_API_KEY` | Upstage (Solar API) | `UPSTAGE_API_KEY` |
+**แบบที่ไม่ใช้ API key (ไม่สอนในบทนี้):** Nous Portal (login ผ่านเบราว์เซอร์, `hermes setup --portal`), Anthropic ตัวเลือก 1 Claude Pro/Max (OAuth), OpenAI ChatGPT/Codex Subscription, xAI/Qwen/MiniMax แบบ OAuth, AWS Bedrock, Google Vertex AI และ model ในเครื่อง (LM Studio, Local models, Custom endpoint) · พวกนี้ไม่ได้เก็บแค่ key บรรทัดเดียวใน `.env` จึงแยกไว้บทหลัง ถ้าอยากใช้แบบไหนบอก Claude
+**เปลี่ยน provider ทีหลัง:** รัน `hermes setup model` ใหม่ได้เลย key เก่า**ไม่ถูกลบ**จาก `.env` (ทดลองใน cloud: ตั้ง Google แล้วเปลี่ยนเป็น DeepSeek `auth list` เห็นทั้งสอง) ตัวที่ใช้จริงคือ `model.provider` ใน `config.yaml` · ลำดับในเมนูเปลี่ยนเมื่อเคยตั้ง provider แล้ว จึงต้องดูชื่อ ไม่ใช่นับจำนวนครั้งที่กดลง · key ที่ไม่ใช้แล้วลบด้วย `hermes config unset <ชื่อตัวแปร>` (ยังไม่ได้ทดสอบ)
 ### ลำดับความสำคัญของ environment variable ใน Hermes
 `load_hermes_dotenv()` (`hermes_cli/env_loader.py:986`) โหลด `/opt/data/.env` แบบ **override** (`:1063`, `_load_user_dotenv()` `:966`) ค่าใน `hermes-data\.env` จึง**ชนะ**ค่าที่ส่งมาทาง `docker compose exec -e` หรือ `environment:` ใน compose.yaml (กล่อง 23 ทดลองจริง)
   · **docs ขัดกับโค้ด:** `website/docs/user-guide/docker.md:553` เขียนว่า "Direct `-e` flags override values from `.env`" แต่โค้ดที่ปักหมุดและผลทดลองใน cloud เป็นตรงข้าม บทเรียนถือโค้ดเป็นหลัก
@@ -64,7 +132,7 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
 
 ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/22-setup-wizard.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b40`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
 
-1. **เบราว์เซอร์ → Anthropic Console (platform.claude.com)** (สร้าง API key): API key คือรหัสที่บอก Anthropic ว่าใครเรียกใช้และเก็บเงินบัญชีไหน ใครถือก็ใช้เงินคุณได้ · *เปรียบเทียบ:* เหมือนบัตรเติมน้ำมันของบริษัท
+1. **เบราว์เซอร์ → Anthropic Console (platform.claude.com)** (สร้าง API key): API key คือรหัสที่บอก provider ว่าใครเรียกใช้และเก็บเงินบัญชีไหน ใครถือก็ใช้เงินคุณได้ · *เปรียบเทียบ:* เหมือนบัตรเติมน้ำมันของบริษัท
 2. **CMD (cmd.exe) → docker compose (CLI)** (docker compose exec hermes hermes setup model): TTY เปิดให้อัตโนมัติจาก CMD
 3. **docker compose (CLI) → hermes-docker\.env (ของ compose)** (.env ไฟล์ที่ 1 (ของ compose)): compose ใช้ไฟล์นี้กรอกช่องว่างใน compose.yaml แล้วจบ ตัวไฟล์ไม่ได้ถูกส่งเข้า container · *เปรียบเทียบ:* เลขาใช้สมุดโน้ตของตัวเองกรอกใบสั่งงาน ช่างไม่เคยเห็นสมุด
 4. **docker compose (CLI) → hermes shim (/opt/hermes/bin/hermes)** (exec เข้า container): เป็น root แล้ว shim สลับเป็น hermes (`hermes-exec-shim.sh:71`)
@@ -80,10 +148,11 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
 | field | type | ความหมาย | ไฟล์ที่สร้าง | ไฟล์ที่อ่าน | path ใน container | path บน D: |
 |---|---|---|---|---|---|---|
 | `ANTHROPIC_API_KEY` | string `sk-ant-api03-…` | API key แบบจ่ายตามใช้ของ Anthropic | wizard → `save_anthropic_api_key()` `config.py:2629` | `load_hermes_dotenv()` → credential pool | `/opt/data/.env` | `hermes-data\.env` (บรรทัด ~544) |
+| `OPENROUTER_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_API_KEY` / ... | string `sk-or-…` / `sk-proj-…` / `AIza…` | API key ของ provider อื่น (ตาราง 2.1) หนึ่งบรรทัดต่อ provider | wizard → `save_env_value()` `config.py:2551` | `load_hermes_dotenv()` → credential pool | `/opt/data/.env` | `hermes-data\.env` |
 | `ANTHROPIC_TOKEN` | string (ว่าง) | ช่องของ OAuth (Claude Pro/Max) ถูกล้างเมื่อใช้ API key | `_write_anthropic_slots()` `config.py:2611` | Hermes (ถ้ามีค่า) | `/opt/data/.env` | `hermes-data\.env` |
-| `model.provider` | string | `auto` → `anthropic` | wizard `_finish_model()` | Hermes ตอนเลือก provider | `/opt/data/config.yaml` | `hermes-data\config.yaml` |
+| `model.provider` | string | `auto` → `anthropic` / `openrouter` / `openai-api` / `gemini` ... | wizard `_finish_model()` | Hermes ตอนเลือก provider | `/opt/data/config.yaml` | `hermes-data\config.yaml` |
 | `model.default` | string | ชื่อ model ตั้งต้น `claude-sonnet-5-5` | wizard | agent, gateway (`Model context warmed`) | `/opt/data/config.yaml` | `hermes-data\config.yaml` |
-| `model.base_url` | URL | ถูกลบ (ค่า OpenRouter เดิม) Anthropic ใช้ URL ในโค้ด | wizard `drop_base_url=True` `model_setup_flows.py:898` | - | - | - |
+| `model.base_url` | URL | Anthropic: ถูกลบ (ใช้ URL ในโค้ด) · OpenRouter / OpenAI / Google: ตั้งเป็น URL ของเจ้านั้น (2.1) | wizard `drop_base_url=True` `model_setup_flows.py:898` | - | - | - |
 | `config.yaml.pre-setup.<เวลา>` | สำเนา YAML | config ก่อน wizard แก้ ใช้ย้อนกลับ | `backup_config()` `config_backups.py:44` | คุณ (copy กลับ) | `/opt/data/backups/config/` | `hermes-data\backups\config\` |
 | credential pool (`auth list`) | รายการต่อ provider: ชื่อ, ชนิด, `id`, priority, ที่มา | credential ที่ Hermes รวมได้ `id` คำนวณจาก key ไม่โชว์ key | Hermes ตอนโหลด | `hermes auth list` | ในหน่วยความจำ | - |
 | `HERMES_IMAGE` / `HERMES_DATA` | string | ค่าของ compose (ไฟล์ที่ 1) | คุณ (บท 20) | `docker compose` บน Windows เท่านั้น | ไม่มี (printenv ได้ exit 1) | `hermes-docker\.env` |
@@ -94,8 +163,8 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
 ## 5. ไฟล์ที่ต้องอ่าน (upstream a6d60eda)
 
 - `hermes_cli/subcommands/setup.py:17` · `hermes_cli/setup.py:79` (`is_interactive_stdin()`), `:379` (`setup_model_provider()`), `:602` (`run_setup_wizard()`), `:612` (`_run_setup_section()`), `:627`, `:683`, `:695`
-- `hermes_cli/main.py:1676`, `:1774` (`select_provider_and_model()`)
-- `hermes_cli/model_setup_flows.py:820` (`_anthropic_authenticate()`), `:832`, `:839`, `:846` (`_model_flow_anthropic()`), `:882`, `:898`
+- `hermes_cli/main.py:1665` (`_PROVIDER_MODEL_FLOWS`), `:1676`, `:1774` (`select_provider_and_model()`) · `hermes_cli/auth.py:175` (`_REGISTRY_ROWS`) · `hermes_cli/status.py:82-91` · `hermes_cli/models_catalog_static.py:510`
+- `hermes_cli/model_setup_flows.py:820` (`_anthropic_authenticate()`), `:832`, `:839`, `:846` (`_model_flow_anthropic()`), `:882`, `:898`, `:35` (`_prompt_base_url_override()`), `:54` (`_model_flow_openrouter()`), `:744` (`_model_flow_api_key_provider()`)
 - `hermes_cli/config.py:467` (`get_env_path()`), `:2254` (`save_config()`), `:2424` (`_write_env_lines()`), `:2551` (`save_env_value()`), `:2611`, `:2629` (`save_anthropic_api_key()`), `:3142` (`set_config_value()`)
 - `hermes_cli/env_loader.py:966` (`_load_user_dotenv()`), `:986` (`load_hermes_dotenv()`), `:1063` · `agent/credential_pool.py:2589` (`get_env_prefer_dotenv()`)
 - `gateway/run.py:982`, `:1443`, `:1446` · `gateway/run_platform_reconcile.py:5`, `:210`, `:663`
@@ -348,15 +417,15 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (find.exe): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → hermes-data\.env ↔ /opt/data/.env** (นับบรรทัด): อ่านทั้งไฟล์แต่พิมพ์แค่ตัวเลข
 
-#### ขั้นที่ 13: เช็กว่ามี ANTHROPIC_API_KEY หรือยัง (ก่อน) 📋
+#### ขั้นที่ 13: เช็กว่ามี API key ของ provider ไหนหรือยัง (ก่อน) 📋
 
 1. **ทำไปเพื่ออะไร:** ตอบแค่ใช่/ไม่ใช่ โดยค่า key ไม่ขึ้นจอ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   findstr /b /c:"ANTHROPIC_API_KEY=" D:\hermes-learn\hermes-data\.env > nul && echo HAS KEY || echo NO KEY
+   findstr /r /b /c:"[A-Z_]*_API_KEY=" D:\hermes-learn\hermes-data\.env > nul && echo HAS KEY || echo NO KEY
    ```
-4. **อธิบาย:** `findstr /b /c:"..."` = หาบรรทัดที่**ขึ้นต้น**ด้วยข้อความนี้ทั้งก้อน · `> nul` = ทิ้งบรรทัดที่เจอ (ซึ่งมี key) ไม่ให้ขึ้นจอ · `&&` = ทำต่อเมื่อคำสั่งก่อนหน้าสำเร็จ (เจอ) · `||` = ทำต่อเมื่อคำสั่งก่อนหน้าล้มเหลว (ไม่เจอ) · ใช้ `&&`/`||` ต่อกันตรงนี้โดยตั้งใจเพื่อได้คำตอบบรรทัดเดียว · `.env.example` ของ v0.23.6 ไม่มีบรรทัด ANTHROPIC เลย · เปลี่ยนอะไร: ไม่เปลี่ยน
+4. **อธิบาย:** `findstr /r` = ใช้รูปแบบ (regular expression) · `/b` = ต้องอยู่ต้นบรรทัด · `/c:"[A-Z_]*_API_KEY="` = ชื่อตัวแปรตัวพิมพ์ใหญ่อะไรก็ได้ที่ลงท้ายด้วย `_API_KEY=` เช่น `ANTHROPIC_API_KEY=`, `OPENROUTER_API_KEY=`, `OPENAI_API_KEY=`, `GOOGLE_API_KEY=` (`API_SERVER_KEY` ของบท 21 ไม่เข้าเพราะไม่ได้ลงท้ายแบบนี้) · `> nul` = ทิ้งบรรทัดที่เจอ (ซึ่งมี key) ไม่ให้ขึ้นจอ · `&&` = ทำต่อเมื่อเจอ · `||` = ทำต่อเมื่อไม่เจอ · ใช้ `&&`/`||` ต่อกันตรงนี้โดยตั้งใจเพื่อได้คำตอบบรรทัดเดียว · `.env.example` ของ v0.23.6 มีแต่บรรทัดที่ขึ้นต้นด้วย `#` จึงไม่นับ · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** 
    ```text
    NO KEY
@@ -367,22 +436,25 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (findstr): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → hermes-data\.env ↔ /opt/data/.env** (หาบรรทัด): ไม่เจอ → รหัส 1 → ทำฝั่ง `||`
 
-#### ขั้นที่ 14: สร้าง API key ที่ Anthropic Console
+#### ขั้นที่ 14: สร้าง API key ที่เว็บของ provider ที่เลือก
 
-1. **ทำไปเพื่ออะไร:** ได้ key สำหรับให้ Hermes เรียก Claude (คิดเงินตามการใช้)
-2. **เปิดที่ไหน:** [เบราว์เซอร์] อยู่ที่: `https://platform.claude.com/settings/keys` · ยังไม่ได้ทดสอบบน Windows
+1. **ทำไปเพื่ออะไร:** ได้ key สำหรับให้ Hermes เรียก model (คิดเงินตามการใช้) เลือก provider ได้หนึ่งเจ้า
+2. **เปิดที่ไหน:** [เบราว์เซอร์] อยู่ที่: `เว็บของ provider (ตามตารางข้างล่าง)` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```text
-   https://platform.claude.com/settings/keys
+   Anthropic:        https://platform.claude.com/settings/keys
+OpenRouter:       https://openrouter.ai/keys
+OpenAI:           https://platform.openai.com/api-keys
+Google AI Studio: https://aistudio.google.com/app/apikey
    ```
-4. **อธิบาย:** นี่คือ URL ที่ wizard บอกเอง (`hermes_cli/model_setup_flows.py:832`) · ล็อกอินบัญชี Anthropic → ปุ่มสร้าง key → ตั้งชื่อ เช่น `hermes-learn` → **คัดลอกทันที** (หน้านี้แสดง key เต็มครั้งเดียว) · ยังไม่ต้องวางที่ไหน **อย่าวางลง Notepad, แชต, issue หรือ PR** · แนะนำตั้งวงเงินใช้จ่าย (spend limit) ในหน้า Billing/Limits ก่อนใช้งาน · ชื่อปุ่ม/เมนูในหน้าเว็บ**ยังไม่ยืนยัน** (Claude เปิดหน้านี้ไม่ได้) · เปลี่ยนอะไร: บนบัญชี Anthropic มี key ใหม่ · บนเครื่อง: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ได้ข้อความยาวที่ขึ้นต้นด้วย `sk-ant-` อยู่ใน clipboard · **ไม่ต้องแปะอะไรจากขั้นนี้**
+4. **อธิบาย:** เปิดเฉพาะเว็บของ provider ที่คุณจะใช้ (เลือกเจ้าเดียวพอ ดูข้อเปรียบเทียบในหัวข้อ 2.1) · URL มาจากโค้ด: Anthropic `hermes_cli/model_setup_flows.py:832`, OpenRouter `:62`, Google `hermes_cli/config_defaults.py:2685`, OpenAI `hermes_cli/tools_config.py:156` · ล็อกอิน → ปุ่มสร้าง key → ตั้งชื่อ เช่น `hermes-learn` → **คัดลอกทันที** (ส่วนใหญ่แสดง key เต็มครั้งเดียว) · **อย่าวางลง Notepad, แชต, issue หรือ PR** · แนะนำตั้งวงเงินใช้จ่าย (spend limit / credit limit) ก่อนใช้งาน · ชื่อปุ่ม/เมนูในหน้าเว็บ**ยังไม่ยืนยัน** (Claude เปิดหน้าเหล่านี้ไม่ได้) · หน้าตา key: Anthropic `sk-ant-...`, OpenRouter `sk-or-...`, OpenAI `sk-...` (มักเป็น `sk-proj-...`), Google `AIza...` · เปลี่ยนอะไร: บนบัญชีของ provider มี key ใหม่ · บนเครื่อง: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ได้ key อยู่ใน clipboard · **ไม่ต้องแปะอะไรจากขั้นนี้** · บอก Claude แค่ว่าเลือก provider ไหน
 6. **ถ้า error:** ต้องเติมเงิน/ผูกบัตรก่อนสร้าง key = ทำตามที่หน้าเว็บบอก · เผลอแปะ key ที่ไหน = กลับมาหน้านี้ลบ key ตัวนั้น (revoke) แล้วสร้างใหม่ ห้ามใช้ต่อ · undo: ลบ key ในหน้าเดียวกัน
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** เบราว์เซอร์ → Anthropic Console (platform.claude.com)
-   - ① **เบราว์เซอร์ → Anthropic Console (platform.claude.com)** (เปิดหน้า API keys): ล็อกอินบัญชีของคุณ
-   - ② **Anthropic Console (platform.claude.com) → เบราว์เซอร์** (สร้าง key): API key คือรหัสยาว ๆ ที่บอก Anthropic ว่าใครเป็นคนเรียกใช้และจะเก็บเงินกับบัญชีไหน ใครถือรหัสนี้ก็ใช้เงินในบัญชีคุณได้ จึงต้องเก็บเป็นความลับ · *เปรียบเทียบ:* เหมือนบัตรเติมน้ำมันของบริษัท ใครถือบัตรก็เติมได้และบิลมาที่บริษัท
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** เบราว์เซอร์ → เว็บของ provider (Console / Dashboard)
+   - ① **เบราว์เซอร์ → เว็บของ provider (Console / Dashboard)** (เปิดหน้า API keys): ล็อกอินบัญชีของคุณที่ provider ที่เลือก
+   - ② **เว็บของ provider (Console / Dashboard) → เบราว์เซอร์** (สร้าง key): API key คือรหัสยาว ๆ ที่บอก provider ว่าใครเป็นคนเรียกใช้และจะเก็บเงินกับบัญชีไหน ใครถือรหัสนี้ก็ใช้เงินในบัญชีคุณได้ จึงต้องเก็บเป็นความลับ · *เปรียบเทียบ:* เหมือนบัตรเติมน้ำมันของบริษัท ใครถือบัตรก็เติมได้และบิลมาที่บริษัท
 
-#### ขั้นที่ 15: รัน setup wizard ส่วน model 📋
+#### ขั้นที่ 15: รัน setup wizard ส่วน model (เลือก provider ของคุณ) 📋
 
 1. **ทำไปเพื่ออะไร:** ให้ Hermes ถามทีละข้อ แล้วเขียน key ลง `.env` และ provider/model ลง `config.yaml` ให้เอง
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -390,8 +462,8 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
    ```cmd
    docker compose exec hermes hermes setup model
    ```
-4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `docker compose exec` เปิด **TTY** (หน้าจอโต้ตอบ) ให้อัตโนมัติเมื่อรันจาก CMD จึงใช้ลูกศรเลือกเมนูได้ (wizard เช็ก `is_interactive_stdin()` `hermes_cli/setup.py:79`, ไม่มี TTY = ขึ้น `Non-interactive mode` แล้วจบ `:695`) · `setup model` = รันเฉพาะส่วน Model & Provider (`hermes_cli/subcommands/setup.py:17`, `_run_setup_section()` `setup.py:612`) ไม่ต้องผ่านส่วน terminal/gateway/tools ที่ยังไม่เรียน · ทำตามนี้: (1) ลูกศรลง **6** ครั้งถึง `Anthropic` แล้ว Enter (2) พิมพ์ `2` Enter (API key) (3) **คลิกขวา**ในหน้าต่าง CMD เพื่อวาง key (จอขึ้นเป็น `*` ไม่ใช่ตัวจริง) แล้ว Enter (4) ลูกศรลง **5** ครั้งถึง `claude-sonnet-5-5` แล้ว Enter (เลือกตัวอื่นได้ แต่บทต่อไปใช้ตัวนี้เป็นตัวอย่าง) (5) Enter ที่ `medium` · เปลี่ยนอะไร: `hermes-data\.env` (+2 บรรทัด), `config.yaml` (provider/model), สำเนา `backups\config\config.yaml.pre-setup.*`
-5. **ผลที่ควรเห็น:** หน้าจอจริงจาก cloud (ใช้ key ปลอม key จึงไม่ถูกตรวจ) · ลูกศร `←` คือคำอธิบายของบทเรียน ไม่ได้ขึ้นจริง · แปะได้ทั้งหน้าจอ (key ขึ้นเป็น `*`) หรือแค่ 3 บรรทัดที่ขึ้นต้นด้วย `✓` / `Default model set to:`
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `docker compose exec` เปิด **TTY** (หน้าจอโต้ตอบ) ให้อัตโนมัติเมื่อรันจาก CMD จึงใช้ลูกศรเลือกเมนูได้ (wizard เช็ก `is_interactive_stdin()` `hermes_cli/setup.py:79`, ไม่มี TTY = ขึ้น `Non-interactive mode` แล้วจบ `:695`) · `setup model` = รันเฉพาะส่วน Model & Provider (`hermes_cli/subcommands/setup.py:17`, `_run_setup_section()` `setup.py:612`) ไม่ต้องผ่านส่วน terminal/gateway/tools ที่ยังไม่เรียน · **ทำตามแบบของ provider ที่เลือก (หน้าจอจริงของทุกแบบอยู่ในหัวข้อ 2.1):** เลื่อนลูกศรลงจนลูกศร `→` ชี้ชื่อ provider แล้ว Enter (เครื่องที่ยังไม่เคยตั้ง: OpenRouter = ลง 2, Anthropic = ลง 6, OpenAI = ลง 7, Google AI Studio = ลง 14 **ถ้าเคยตั้ง provider แล้ว ลำดับเมนูจะเปลี่ยน ให้ดูชื่อเป็นหลัก**) → (Anthropic: พิมพ์ `2` Enter · OpenAI: เลือก `OpenAI API` ไม่ใช่ ChatGPT Subscription) → **คลิกขวา**ในหน้าต่าง CMD เพื่อวาง key (จอขึ้นเป็น `*`) แล้ว Enter → (OpenAI / Google ถาม `Base URL [...]` ให้กด Enter เฉย ๆ) → เลือก model ด้วยลูกศร (กด `/` เพื่อพิมพ์ค้นหาได้) → Enter ที่ `medium` · ตัวอย่างข้างล่างคือ Anthropic เลือก `claude-sonnet-5-5` · เปลี่ยนอะไร: `hermes-data\.env` (+1 บรรทัด หรือ +2 สำหรับ Anthropic), `config.yaml` (provider/model/base_url), สำเนา `backups\config\config.yaml.pre-setup.*`
+5. **ผลที่ควรเห็น:** หน้าจอจริงจาก cloud ของทางเลือก A (Anthropic) ด้วย key ปลอม (wizard ไม่ตรวจ key) · ทางเลือก B-D ดูหัวข้อ 2.1 · ลูกศร `←` คือคำอธิบายของบทเรียน ไม่ได้ขึ้นจริง · แปะได้ทั้งหน้าจอ (key ขึ้นเป็น `*`) หรือแค่บรรทัดที่ขึ้นต้นด้วย `✓` / `API key saved` / `Default model set to:`
    ```text
    ┌─────────────────────────────────────────────────────────┐
    │     ☤ Hermes Setup — Model & Provider                   │
@@ -452,7 +524,7 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
    ✓ Model & Provider configuration complete!
    ```
    📋 แปะผลนี้
-6. **ถ้า error:** `Non-interactive mode` = ไม่มี TTY: ห้ามใส่ `-T` และอย่ารันผ่าน pipe ให้รันใน CMD ตรง ๆ · กดลูกศรแล้วขึ้น `^[[B` = terminal ไม่รองรับ ใช้ CMD หรือ Windows Terminal ธรรมดา · วาง key แล้วไม่ขึ้น `*` = ลองคลิกขวาอีกครั้ง (Ctrl+V ใช้ไม่ได้ใน CMD บางเครื่อง) · เลือกผิด = กด Esc เพื่อยกเลิก แล้วรันใหม่ (ค่าที่บันทึกไปแล้ว wizard จะถามว่าใช้ต่อหรือใส่ใหม่) · undo: `copy` ไฟล์ `config.yaml.pre-setup.*` กลับ (ขั้นที่ 21) และลบบรรทัด `ANTHROPIC_API_KEY` ด้วย `docker compose exec hermes hermes config unset ANTHROPIC_API_KEY` (บรรทัด `ANTHROPIC_TOKEN=` ว่างเหลือไว้ได้ ไม่มีผล) (ยังไม่ได้ทดสอบ)
+6. **ถ้า error:** `Non-interactive mode` = ไม่มี TTY: ห้ามใส่ `-T` และอย่ารันผ่าน pipe ให้รันใน CMD ตรง ๆ · กดลูกศรแล้วขึ้น `^[[B` = terminal ไม่รองรับ ใช้ CMD หรือ Windows Terminal ธรรมดา · `WARNING: your terminal doesn't support cursor position requests (CPR).` ตอนถาม Base URL = ไม่เป็นไร กด Enter ต่อ · วาง key แล้วไม่ขึ้น `*` = ลองคลิกขวาอีกครั้ง (Ctrl+V ใช้ไม่ได้ใน CMD บางเครื่อง) · เผลอพิมพ์ URL ในช่อง Base URL = wizard เก็บลง `.env` เป็น `..._BASE_URL` รัน wizard ใหม่แล้วกด Enter ช่องนั้น หรือบอก Claude · เลือกผิด = กด Esc เพื่อยกเลิก แล้วรันใหม่ (ค่าที่บันทึกไปแล้ว wizard จะถามว่าใช้ต่อหรือใส่ใหม่) · undo: `copy` ไฟล์ `config.yaml.pre-setup.*` กลับ (ขั้นที่ 21) และลบบรรทัด key ด้วย `docker compose exec hermes hermes config unset <ชื่อตัวแปร>` เช่น `ANTHROPIC_API_KEY` (บรรทัด `ANTHROPIC_TOKEN=` ว่างเหลือไว้ได้) (ยังไม่ได้ทดสอบ)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes setup model (wizard) → backups\config\config.yaml.pre-setup.* → hermes-data\.env ↔ /opt/data/.env → hermes-data\config.yaml
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): TTY คือ "หน้าจอพิมพ์โต้ตอบ" ที่โปรแกรมรู้ว่ามีคนนั่งอยู่ กดลูกศรและเห็นเมนูได้ ถ้าไม่มี TTY (เช่นสั่งจากสคริปต์) wizard จะไม่ถามอะไรเลย · *เปรียบเทียบ:* เหมือนคุยโทรศัพท์สดกับพนักงาน เทียบกับส่งจดหมาย พนักงานถามกลับได้เฉพาะตอนคุยสด
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec แบบมี TTY): เทียบเท่า `docker exec -it`
@@ -473,8 +545,8 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
    ```cmd
    find /c /v "" D:\hermes-learn\hermes-data\.env
    ```
-4. **อธิบาย:** คำสั่งเดียวกับขั้นที่ 12 · เพิ่ม 2 บรรทัด: `ANTHROPIC_API_KEY=...` และ `ANTHROPIC_TOKEN=` (ว่าง) `save_anthropic_api_key()` เขียนทั้งสองช่องเสมอ: ใส่ key ช่องหนึ่ง ล้างอีกช่อง (`hermes_cli/config.py:2611` `_write_anthropic_slots()`) เพื่อไม่ให้ token OAuth เก่าแย่งที่ · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** มากกว่าขั้นที่ 12 อยู่ 2
+4. **อธิบาย:** คำสั่งเดียวกับขั้นที่ 12 · **Anthropic เพิ่ม 2 บรรทัด:** `ANTHROPIC_API_KEY=...` และ `ANTHROPIC_TOKEN=` (ว่าง) `save_anthropic_api_key()` เขียนทั้งสองช่องเสมอ: ใส่ key ช่องหนึ่ง ล้างอีกช่อง (`hermes_cli/config.py:2611` `_write_anthropic_slots()`) เพื่อไม่ให้ token OAuth เก่าแย่งที่ · **provider อื่นเพิ่ม 1 บรรทัด** (เช่น `OPENROUTER_API_KEY=`, `OPENAI_API_KEY=`, `GOOGLE_API_KEY=`) ผ่าน `save_env_value()` (`config.py:2551`) · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** Anthropic = มากกว่าขั้นที่ 12 อยู่ 2 (545) · provider อื่น = มากกว่า 1 (544)
    ```text
    ---------- D:\HERMES-LEARN\HERMES-DATA\.ENV: 545
    ```
@@ -484,16 +556,16 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (find.exe): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → hermes-data\.env ↔ /opt/data/.env** (นับบรรทัด): Windows (dir / type / findstr) อ่านไฟล์ผ่าน bind mount (ไฟล์เดียวกับใน `/opt/data`)
 
-#### ขั้นที่ 17: ดูชื่อตัวแปรที่เพิ่ม (ไม่ดูค่า) 📋
+#### ขั้นที่ 17: ดูชื่อตัวแปร key ที่เพิ่ม (ไม่ดูค่า) 📋
 
 1. **ทำไปเพื่ออะไร:** รู้ว่าเพิ่มบรรทัดไหน ชื่ออะไร โดยตัดค่าทิ้งก่อนขึ้นจอ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   docker compose exec hermes sh -c "grep -n ^ANTHROPIC /opt/data/.env | cut -d= -f1"
+   docker compose exec hermes sh -c "grep -n -E '^[A-Z_]+_(API_KEY|TOKEN)=' /opt/data/.env | cut -d= -f1"
    ```
-4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันข้อความในเครื่องหมายคำพูดทั้งก้อน (ต้องมี sh เพราะมี `|`) · `grep -n ^ANTHROPIC` = หาบรรทัดที่ขึ้นต้นด้วย ANTHROPIC พร้อมเลขบรรทัด (`^` = ต้นบรรทัด ใน CMD อยู่ในเครื่องหมายคำพูดจึงไม่ถูกตีความ) · `| cut -d= -f1` = ตัดที่ `=` เอาเฉพาะท่อนแรก **ค่า key ถูกตัดทิ้งก่อนออกจาก container** · คำสั่งนี้รันเป็น root (ไม่ผ่าน shim) อ่านไฟล์ 600 ได้ · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** เลขบรรทัดอาจต่างถ้าไฟล์คุณไม่ใช่ 543 บรรทัด
+4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันข้อความในเครื่องหมายคำพูดคู่ทั้งก้อน (ต้องมี sh เพราะมี `|`) · ข้างในใช้เครื่องหมายคำพูดเดี่ยว `'...'` ครอบรูปแบบของ grep (CMD ไม่ยุ่งกับของในเครื่องหมายคำพูดคู่ `^` `|` `(` จึงถึง sh ครบ) · `grep -n -E '^[A-Z_]+_(API_KEY|TOKEN)='` = หาบรรทัดที่ขึ้นต้นด้วยชื่อตัวพิมพ์ใหญ่ลงท้าย `_API_KEY=` หรือ `_TOKEN=` พร้อมเลขบรรทัด (`-E` = รูปแบบแบบขยาย ใช้ `+` `(|)` ได้) · `| cut -d= -f1` = ตัดที่ `=` เอาเฉพาะท่อนแรก **ค่า key ถูกตัดทิ้งก่อนออกจาก container** · คำสั่งนี้รันเป็น root (ไม่ผ่าน shim) อ่านไฟล์ 600 ได้ · ใช้ได้ทุก provider · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลของ Anthropic ด้านล่าง · OpenRouter: 544:OPENROUTER_API_KEY · OpenAI: 544:OPENAI_API_KEY · Google AI Studio: 544:GOOGLE_API_KEY · เลขบรรทัดอาจต่างถ้าไฟล์คุณไม่ใช่ 543 บรรทัด
    ```text
    544:ANTHROPIC_API_KEY
    545:ANTHROPIC_TOKEN
@@ -515,7 +587,7 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
    docker compose exec hermes hermes auth list
    ```
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `auth list` = รายการ credential ที่ Hermes รวบรวมได้ (credential pool) แยกตาม provider · `env:ANTHROPIC_API_KEY` = มาจากตัวแปรชื่อนี้ (โหลดจาก `.env`) · `id=` = รหัสย่อที่คำนวณจาก key ใช้อ้างถึง โดยไม่โชว์ key · `←` = ตัวที่จะใช้ก่อน · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** id ของคุณจะต่างจากนี้ (คนละ key)
+5. **ผลที่ควรเห็น:** id ของคุณจะต่างจากนี้ (คนละ key) · provider อื่นขึ้นชื่ออื่น เช่น `openrouter (1 credentials): #1 OPENROUTER_API_KEY ...`, `openai-api (1 credentials): #1 OPENAI_API_KEY ...`, `gemini (1 credentials): #1 GOOGLE_API_KEY ...`
    ```text
    anthropic (1 credentials):
      #1  ANTHROPIC_API_KEY    api_key id=25e682 priority=0 env:ANTHROPIC_API_KEY ←
@@ -539,7 +611,7 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
    docker compose exec hermes hermes config get model.provider
    ```
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `config get <key>` = อ่านค่าเดียวจาก `config.yaml` แบบจุดคั่น (`model.provider` = หัวข้อ `model:` → `provider:`) · แบ่งหน้าที่: **config.yaml** = เลือกอะไร (provider, model) ไม่ลับ · **.env** = รหัสลับ · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** 
+5. **ผลที่ควรเห็น:** ค่าตาม provider: `anthropic` / `openrouter` / `openai-api` / `gemini`
    ```text
    anthropic
    ```
@@ -560,8 +632,8 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
    ```cmd
    docker compose exec hermes hermes config get model.default
    ```
-4. **อธิบาย:** เหมือนขั้นที่ก่อน · ชื่อแบบ Anthropic ใช้ขีด (`claude-sonnet-5-5`) ส่วนแบบ OpenRouter เดิมขึ้นต้นด้วยชื่อบริษัทและใช้จุด (`anthropic/claude-opus-4.6`) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ชื่อที่คุณเลือกในขั้นที่ 15
+4. **อธิบาย:** เหมือนขั้นที่ก่อน · ชื่อ model เขียนตามแบบของ provider: Anthropic ใช้ขีด (`claude-sonnet-5-5`) ส่วน OpenRouter ขึ้นต้นด้วยชื่อบริษัทและใช้จุด (`anthropic/claude-opus-4.6` คือค่าตั้งต้นเดิม) · OpenRouter / OpenAI / Google ยังเก็บ `model.base_url` ด้วย (ดูได้ด้วย `config get model.base_url`) ส่วน Anthropic ลบทิ้ง · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ชื่อที่คุณเลือกในขั้นที่ 15 · รูปแบบชื่อต่างกันตาม provider: Anthropic `claude-sonnet-5-5`, OpenRouter `anthropic/claude-sonnet-5.5` (มีชื่อบริษัทนำหน้า), OpenAI `gpt-...`, Google `gemini-...`
    ```text
    claude-sonnet-5-5
    ```
@@ -610,7 +682,7 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
    docker compose exec hermes hermes status
    ```
 4. **อธิบาย:** `Provider: Anthropic` และ `Providers: anthropic` = Hermes เห็น credential แล้ว · `Model` เปลี่ยนตามที่เลือก · **ยังไม่ได้เรียก Anthropic จริง** key ถูกต้องไหมรู้ในบท 23 ตอนคุยครั้งแรก (wizard ไม่ตรวจ key) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** 
+5. **ผลที่ควรเห็น:** `Provider:` ตาม provider: `Anthropic` / `OpenAI API` / `Google AI Studio` · **OpenRouter ขึ้น `Provider: custom`** แต่ `Providers: openrouter` ซึ่งไม่ผิด: `hermes status` เรียกว่า custom เมื่อ config มี `model.base_url` (`hermes_cli/status.py:82-91` `_effective_provider_label()`) ทั้งที่ `model.provider` ยังเป็น `openrouter`
    ```text
      Model:        claude-sonnet-5-5
      Provider:     Anthropic
@@ -637,7 +709,7 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
    ```cmd
    docker compose exec -e ANTHROPIC_API_KEY=from-docker-e hermes hermes auth list
    ```
-4. **อธิบาย:** `-e ชื่อ=ค่า` = ส่ง environment variable เพิ่มให้คำสั่ง exec นี้ครั้งเดียว (ใส่ก่อนชื่อ service) · เราส่ง key ปลอม `from-docker-e` เข้าไป แต่ผลคือ `id=` **เท่าเดิม**กับขั้นที่ 18 เพราะ `.env` ชนะสองชั้น: (1) ทุกโปรแกรม hermes โหลด `/opt/data/.env` แบบ **override** ทับ os.environ (`hermes_cli/env_loader.py:1063` `_load_user_dotenv(..., override=True)` `:966`) (2) credential pool ที่ `auth list` ใช้ อ่านไฟล์ `.env` ก่อน os.environ อยู่แล้ว (`agent/credential_pool.py:2589` `get_env_prefer_dotenv()`) กล่องนี้จึงยืนยันผลรวม (`.env` ชนะ) ไม่ได้แยกพิสูจน์ชั้น (1) · **docs ขัดกับโค้ด:** docs `docker.md:553` เขียนว่า `-e` ทับ `.env` แต่โค้ดและผลจริงเป็นตรงข้าม (ถือโค้ดเป็นหลัก) · ใช้ต่อ: ถ้าจะเปลี่ยน key ให้แก้ที่ `hermes-data\.env` (หรือรัน wizard) ไม่ใช่ใส่ใน `compose.yaml` · เปลี่ยนอะไร: ไม่เปลี่ยน (ค่า -e อยู่แค่ใน process นี้)
+4. **อธิบาย:** **ใช้ provider อื่น: เปลี่ยน `ANTHROPIC_API_KEY` ในคำสั่งเป็นชื่อตัวแปรของคุณ** (เช่น `OPENROUTER_API_KEY`) · `-e ชื่อ=ค่า` = ส่ง environment variable เพิ่มให้คำสั่ง exec นี้ครั้งเดียว (ใส่ก่อนชื่อ service) · เราส่ง key ปลอม `from-docker-e` เข้าไป แต่ผลคือ `id=` **เท่าเดิม**กับขั้นที่ 18 เพราะ `.env` ชนะสองชั้น: (1) ทุกโปรแกรม hermes โหลด `/opt/data/.env` แบบ **override** ทับ os.environ (`hermes_cli/env_loader.py:1063` `_load_user_dotenv(..., override=True)` `:966`) (2) credential pool ที่ `auth list` ใช้ อ่านไฟล์ `.env` ก่อน os.environ อยู่แล้ว (`agent/credential_pool.py:2589` `get_env_prefer_dotenv()`) กล่องนี้จึงยืนยันผลรวม (`.env` ชนะ) ไม่ได้แยกพิสูจน์ชั้น (1) · **docs ขัดกับโค้ด:** docs `docker.md:553` เขียนว่า `-e` ทับ `.env` แต่โค้ดและผลจริงเป็นตรงข้าม (ถือโค้ดเป็นหลัก) · ใช้ต่อ: ถ้าจะเปลี่ยน key ให้แก้ที่ `hermes-data\.env` (หรือรัน wizard) ไม่ใช่ใส่ใน `compose.yaml` · เปลี่ยนอะไร: ไม่เปลี่ยน (ค่า -e อยู่แค่ใน process นี้)
 5. **ผลที่ควรเห็น:** `id=` ตรงกับขั้นที่ 18
    ```text
    anthropic (1 credentials):
@@ -1026,7 +1098,7 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
 
 ## 10. คำถามค้าง
 
-- ทุกขั้นยังไม่ได้ทดสอบบน Windows · ชื่อปุ่ม/เมนูในหน้า Anthropic Console (ขั้นที่ 14) ยังไม่ยืนยัน
+- ทุกขั้นยังไม่ได้ทดสอบบน Windows · ชื่อปุ่ม/เมนูในหน้าเว็บของ provider (ขั้นที่ 14) ยังไม่ยืนยัน · ทดสอบใน cloud แล้ว 4 แบบ (Anthropic, OpenRouter, OpenAI API, Google AI Studio) ส่วนเจ้าอื่นในตาราง 2.1 อ่านจากโค้ด ยังไม่ได้รัน
 - key จริงใช้ได้ไหม (wizard ไม่ตรวจ) จะรู้ในบท 23 ตอนคุยครั้งแรก
 - docs `docker.md:553` เขียนว่า `-e` ทับ `.env` แต่โค้ด (`env_loader.py:1063`) และผลจริงใน cloud เป็นตรงข้าม (ขั้นที่ 23)
 - `Exited (137)` บน Windows (บท 21): รอผลขั้นที่ 5 (`prior_exit`) และขั้นที่ 28 · process ไหนโดน SIGKILL ยังไม่ยืนยัน
