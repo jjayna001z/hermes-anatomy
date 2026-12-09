@@ -51,7 +51,7 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
 ```
 <h3 id="providers">2.1 เลือก provider: 4 แบบที่ทดสอบจริง + ทุกแบบที่ใช้ API key</h3>
 wizard ใช้โค้ดชุดเดียวกับ `hermes model` (`select_provider_and_model()` `main.py:1774`) แล้วแยกไปตาม provider (`_PROVIDER_MODEL_FLOWS` `main.py:1665`):
-  บางเจ้ามี flow เฉพาะ (Anthropic, OpenRouter) ที่เหลือที่ใช้ API key ใช้ flow กลาง `_model_flow_api_key_provider()` (`model_setup_flows.py:744`) ซึ่งอ่านชื่อตัวแปรและ URL จากตาราง provider (`hermes_cli/auth.py:175` `_REGISTRY_ROWS`)
+  บางเจ้ามี flow เฉพาะ (Anthropic `model_setup_flows.py:846`, OpenRouter `:54`, Kimi `:483`, Vercel AI Gateway `:78`) ที่เหลือที่ใช้ API key ใช้ flow กลาง `_model_flow_api_key_provider()` (`model_setup_flows.py:744`) ซึ่งอ่านชื่อตัวแปรและ URL จาก `PROVIDER_REGISTRY` = ตาราง `_REGISTRY_ROWS` (`hermes_cli/auth.py:175`) รวมกับ plugin profiles ใต้ `plugins/model-providers/` (`auth.py:256`)
   · **เลือกเจ้าเดียวพอ** ทุกแบบเก็บ key ใน `hermes-data\.env` เหมือนกัน ต่างกันแค่ชื่อตัวแปรและค่าที่เขียนลง `config.yaml` · ทั้ง 4 แบบข้างล่างรันจริงใน cloud ด้วย key ปลอม
 
 |  | A. Anthropic (โดยตรง) | B. OpenRouter | C. OpenAI (API) | D. Google AI Studio (แบบ API key ทั่วไป) |
@@ -101,7 +101,7 @@ Base URL [https://generativelanguage.googleapis.com/v1beta]:   ← กด Enter 
 Showing 10 curated models — use "Enter custom model name" for others.
 Default model set to: gemini-3.8-flash (via Google AI Studio)
 ```
-**provider อื่นที่ใช้ API key** (ทำแบบ D: เลือกชื่อ → วาง key → Enter ที่ Base URL → เลือก model) ชื่อตัวแปรที่จะถูกเพิ่มใน `.env` (จาก `_REGISTRY_ROWS` `hermes_cli/auth.py:175` และ `_model_flow_openrouter()`):
+**provider อื่นที่ใช้ API key** (ทำแบบ D: เลือกชื่อ → วาง key → Enter ที่ Base URL ถ้าถาม → เลือก model) ชื่อตัวแปรที่จะถูกเพิ่มใน `.env` (จาก `PROVIDER_REGISTRY`: `hermes_cli/auth.py:175` + plugin profiles `:256`):
 
 | ชื่อในเมนู | ตัวแปรใน .env | ชื่อในเมนู | ตัวแปรใน .env |
 |---|---|---|---|
@@ -423,9 +423,9 @@ Default model set to: gemini-3.8-flash (via Google AI Studio)
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   findstr /r /b /c:"[A-Z_]*_API_KEY=" D:\hermes-learn\hermes-data\.env > nul && echo HAS KEY || echo NO KEY
+   findstr /r /b /c:"[A-Z_]*_API_KEY=" /c:"HF_TOKEN=" D:\hermes-learn\hermes-data\.env > nul && echo HAS KEY || echo NO KEY
    ```
-4. **อธิบาย:** `findstr /r` = ใช้รูปแบบ (regular expression) · `/b` = ต้องอยู่ต้นบรรทัด · `/c:"[A-Z_]*_API_KEY="` = ชื่อตัวแปรตัวพิมพ์ใหญ่อะไรก็ได้ที่ลงท้ายด้วย `_API_KEY=` เช่น `ANTHROPIC_API_KEY=`, `OPENROUTER_API_KEY=`, `OPENAI_API_KEY=`, `GOOGLE_API_KEY=` (`API_SERVER_KEY` ของบท 21 ไม่เข้าเพราะไม่ได้ลงท้ายแบบนี้) · `> nul` = ทิ้งบรรทัดที่เจอ (ซึ่งมี key) ไม่ให้ขึ้นจอ · `&&` = ทำต่อเมื่อเจอ · `||` = ทำต่อเมื่อไม่เจอ · ใช้ `&&`/`||` ต่อกันตรงนี้โดยตั้งใจเพื่อได้คำตอบบรรทัดเดียว · `.env.example` ของ v0.23.6 มีแต่บรรทัดที่ขึ้นต้นด้วย `#` จึงไม่นับ · เปลี่ยนอะไร: ไม่เปลี่ยน
+4. **อธิบาย:** `findstr /r` = ใช้รูปแบบ (regular expression) · `/b` = ต้องอยู่ต้นบรรทัด · `/c:"[A-Z_]*_API_KEY="` = ชื่อตัวแปรอะไรก็ได้ (ตัวอักษรกับ `_`) ที่ลงท้ายด้วย `_API_KEY=` เช่น `ANTHROPIC_API_KEY=`, `OPENROUTER_API_KEY=`, `OPENAI_API_KEY=`, `GOOGLE_API_KEY=` (`API_SERVER_KEY` ของบท 21 ไม่เข้าเพราะไม่ได้ลงท้ายแบบนี้; ระวัง: `[A-Z]` ของ findstr จับตัวพิมพ์เล็กด้วย) · `/c:"HF_TOKEN="` = เงื่อนไขที่สอง สำหรับ Hugging Face ซึ่งใช้ชื่อ `HF_TOKEN` (มีหลาย `/c:` = เจออันไหนก็นับ) · `> nul` = ทิ้งบรรทัดที่เจอ (ซึ่งมี key) ไม่ให้ขึ้นจอ · `&&` = ทำต่อเมื่อเจอ · `||` = ทำต่อเมื่อไม่เจอ · ใช้ `&&`/`||` ต่อกันตรงนี้โดยตั้งใจเพื่อได้คำตอบบรรทัดเดียว · `.env.example` ของ v0.23.6 มีแต่บรรทัดที่ขึ้นต้นด้วย `#` จึงไม่นับ · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** 
    ```text
    NO KEY
@@ -443,11 +443,11 @@ Default model set to: gemini-3.8-flash (via Google AI Studio)
 3. **คำสั่ง:**
    ```text
    Anthropic:        https://platform.claude.com/settings/keys
-OpenRouter:       https://openrouter.ai/keys
-OpenAI:           https://platform.openai.com/api-keys
-Google AI Studio: https://aistudio.google.com/app/apikey
+   OpenRouter:       https://openrouter.ai/keys
+   OpenAI:           https://platform.openai.com/api-keys
+   Google AI Studio: https://aistudio.google.com/app/apikey
    ```
-4. **อธิบาย:** เปิดเฉพาะเว็บของ provider ที่คุณจะใช้ (เลือกเจ้าเดียวพอ ดูข้อเปรียบเทียบในหัวข้อ 2.1) · URL มาจากโค้ด: Anthropic `hermes_cli/model_setup_flows.py:832`, OpenRouter `:62`, Google `hermes_cli/config_defaults.py:2685`, OpenAI `hermes_cli/tools_config.py:156` · ล็อกอิน → ปุ่มสร้าง key → ตั้งชื่อ เช่น `hermes-learn` → **คัดลอกทันที** (ส่วนใหญ่แสดง key เต็มครั้งเดียว) · **อย่าวางลง Notepad, แชต, issue หรือ PR** · แนะนำตั้งวงเงินใช้จ่าย (spend limit / credit limit) ก่อนใช้งาน · ชื่อปุ่ม/เมนูในหน้าเว็บ**ยังไม่ยืนยัน** (Claude เปิดหน้าเหล่านี้ไม่ได้) · หน้าตา key: Anthropic `sk-ant-...`, OpenRouter `sk-or-...`, OpenAI `sk-...` (มักเป็น `sk-proj-...`), Google `AIza...` · เปลี่ยนอะไร: บนบัญชีของ provider มี key ใหม่ · บนเครื่อง: ไม่เปลี่ยน
+4. **อธิบาย:** เปิดเฉพาะเว็บของ provider ที่คุณจะใช้ (เลือกเจ้าเดียวพอ ดูข้อเปรียบเทียบในหัวข้อ 2.1) · URL มาจากโค้ด: Anthropic `hermes_cli/model_setup_flows.py:832`, OpenRouter `:62`, Google `hermes_cli/config_defaults.py:2685`, OpenAI `https://platform.openai.com/api-keys` (URL เดียวกับที่ `hermes_cli/tools_config.py:156` ใช้ แต่บรรทัดนั้นเป็นของ voice tools ไม่ใช่ flow model) · ล็อกอิน → ปุ่มสร้าง key → ตั้งชื่อ เช่น `hermes-learn` → **คัดลอกทันที** (ส่วนใหญ่แสดง key เต็มครั้งเดียว) · **อย่าวางลง Notepad, แชต, issue หรือ PR** · แนะนำตั้งวงเงินใช้จ่าย (spend limit / credit limit) ก่อนใช้งาน · ชื่อปุ่ม/เมนูในหน้าเว็บ**ยังไม่ยืนยัน** (Claude เปิดหน้าเหล่านี้ไม่ได้) · หน้าตา key: Anthropic `sk-ant-...`, OpenRouter `sk-or-...`, OpenAI `sk-...` (มักเป็น `sk-proj-...`), Google `AIza...` · เปลี่ยนอะไร: บนบัญชีของ provider มี key ใหม่ · บนเครื่อง: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ได้ key อยู่ใน clipboard · **ไม่ต้องแปะอะไรจากขั้นนี้** · บอก Claude แค่ว่าเลือก provider ไหน
 6. **ถ้า error:** ต้องเติมเงิน/ผูกบัตรก่อนสร้าง key = ทำตามที่หน้าเว็บบอก · เผลอแปะ key ที่ไหน = กลับมาหน้านี้ลบ key ตัวนั้น (revoke) แล้วสร้างใหม่ ห้ามใช้ต่อ · undo: ลบ key ในหน้าเดียวกัน
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** เบราว์เซอร์ → เว็บของ provider (Console / Dashboard)
@@ -462,7 +462,7 @@ Google AI Studio: https://aistudio.google.com/app/apikey
    ```cmd
    docker compose exec hermes hermes setup model
    ```
-4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `docker compose exec` เปิด **TTY** (หน้าจอโต้ตอบ) ให้อัตโนมัติเมื่อรันจาก CMD จึงใช้ลูกศรเลือกเมนูได้ (wizard เช็ก `is_interactive_stdin()` `hermes_cli/setup.py:79`, ไม่มี TTY = ขึ้น `Non-interactive mode` แล้วจบ `:695`) · `setup model` = รันเฉพาะส่วน Model & Provider (`hermes_cli/subcommands/setup.py:17`, `_run_setup_section()` `setup.py:612`) ไม่ต้องผ่านส่วน terminal/gateway/tools ที่ยังไม่เรียน · **ทำตามแบบของ provider ที่เลือก (หน้าจอจริงของทุกแบบอยู่ในหัวข้อ 2.1):** เลื่อนลูกศรลงจนลูกศร `→` ชี้ชื่อ provider แล้ว Enter (เครื่องที่ยังไม่เคยตั้ง: OpenRouter = ลง 2, Anthropic = ลง 6, OpenAI = ลง 7, Google AI Studio = ลง 14 **ถ้าเคยตั้ง provider แล้ว ลำดับเมนูจะเปลี่ยน ให้ดูชื่อเป็นหลัก**) → (Anthropic: พิมพ์ `2` Enter · OpenAI: เลือก `OpenAI API` ไม่ใช่ ChatGPT Subscription) → **คลิกขวา**ในหน้าต่าง CMD เพื่อวาง key (จอขึ้นเป็น `*`) แล้ว Enter → (OpenAI / Google ถาม `Base URL [...]` ให้กด Enter เฉย ๆ) → เลือก model ด้วยลูกศร (กด `/` เพื่อพิมพ์ค้นหาได้) → Enter ที่ `medium` · ตัวอย่างข้างล่างคือ Anthropic เลือก `claude-sonnet-5-5` · เปลี่ยนอะไร: `hermes-data\.env` (+1 บรรทัด หรือ +2 สำหรับ Anthropic), `config.yaml` (provider/model/base_url), สำเนา `backups\config\config.yaml.pre-setup.*`
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `docker compose exec` เปิด **TTY** (หน้าจอโต้ตอบ) ให้อัตโนมัติเมื่อรันจาก CMD จึงใช้ลูกศรเลือกเมนูได้ (wizard เช็ก `is_interactive_stdin()` `hermes_cli/setup.py:79`, ไม่มี TTY = ขึ้น `Non-interactive mode` แล้วจบ `:695`) · `setup model` = รันเฉพาะส่วน Model & Provider (`hermes_cli/subcommands/setup.py:17`, `_run_setup_section()` `setup.py:612`) ไม่ต้องผ่านส่วน terminal/gateway/tools ที่ยังไม่เรียน · **ทำตามแบบของ provider ที่เลือก (หน้าจอจริงของทุกแบบอยู่ในหัวข้อ 2.1):** เลื่อนลูกศรลงจนลูกศร `→` ชี้ชื่อ provider แล้ว Enter (เครื่องที่ยังไม่เคยตั้ง: OpenRouter = ลง 2, Anthropic = ลง 6, OpenAI = ลง 7, Google AI Studio = ลง 14 **ถ้าเคยตั้ง provider แล้ว ลำดับเมนูจะเปลี่ยน ให้ดูชื่อเป็นหลัก**) → (Anthropic: พิมพ์ `2` Enter · OpenAI: เลือก `OpenAI API` ไม่ใช่ ChatGPT Subscription) → **คลิกขวา**ในหน้าต่าง CMD เพื่อวาง key (จอขึ้นเป็น `*`) แล้ว Enter → (ถ้าถาม `Base URL [...]` เช่น OpenAI / Google ให้กด Enter เฉย ๆ) → เลือก model ด้วยลูกศร (กด `/` เพื่อพิมพ์ค้นหาได้) → Enter ที่ `medium` · ตัวอย่างข้างล่างคือ Anthropic เลือก `claude-sonnet-5-5` · เปลี่ยนอะไร: `hermes-data\.env` (+1 บรรทัด หรือ +2 สำหรับ Anthropic), `config.yaml` (provider/model/base_url), สำเนา `backups\config\config.yaml.pre-setup.*`
 5. **ผลที่ควรเห็น:** หน้าจอจริงจาก cloud ของทางเลือก A (Anthropic) ด้วย key ปลอม (wizard ไม่ตรวจ key) · ทางเลือก B-D ดูหัวข้อ 2.1 · ลูกศร `←` คือคำอธิบายของบทเรียน ไม่ได้ขึ้นจริง · แปะได้ทั้งหน้าจอ (key ขึ้นเป็น `*`) หรือแค่บรรทัดที่ขึ้นต้นด้วย `✓` / `API key saved` / `Default model set to:`
    ```text
    ┌─────────────────────────────────────────────────────────┐
