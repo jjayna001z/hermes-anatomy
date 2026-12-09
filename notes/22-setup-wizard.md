@@ -49,7 +49,7 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
                             │         → /opt/data/.env  +ANTHROPIC_API_KEY  +ANTHROPIC_TOKEN=
                             └─ เลือก model → _finish_model() → config.yaml model.provider / model.default
 ```
-<h3 id="providers">2.1 เลือก provider: 4 แบบที่ทดสอบจริง + ทุกแบบที่ใช้ API key</h3>
+### 2.1 เลือก provider: 4 แบบที่ทดสอบจริง + ทุกแบบที่ใช้ API key
 wizard ใช้โค้ดชุดเดียวกับ `hermes model` (`select_provider_and_model()` `main.py:1774`) แล้วแยกไปตาม provider (`_PROVIDER_MODEL_FLOWS` `main.py:1665`):
   บางเจ้ามี flow เฉพาะ (Anthropic `model_setup_flows.py:846`, OpenRouter `:54`, Kimi `:483`, Vercel AI Gateway `:78`) ที่เหลือที่ใช้ API key ใช้ flow กลาง `_model_flow_api_key_provider()` (`model_setup_flows.py:744`) ซึ่งอ่านชื่อตัวแปรและ URL จาก `PROVIDER_REGISTRY` = ตาราง `_REGISTRY_ROWS` (`hermes_cli/auth.py:175`) รวมกับ plugin profiles ใต้ `plugins/model-providers/` (`auth.py:256`)
   · **เลือกเจ้าเดียวพอ** ทุกแบบเก็บ key ใน `hermes-data\.env` เหมือนกัน ต่างกันแค่ชื่อตัวแปรและค่าที่เขียนลง `config.yaml` · ทั้ง 4 แบบข้างล่างรันจริงใน cloud ด้วย key ปลอม
@@ -114,8 +114,52 @@ Default model set to: gemini-3.8-flash (via Google AI Studio)
 | Hugging Face Inference Providers | `HF_TOKEN` | Vercel AI Gateway | `AI_GATEWAY_API_KEY` |
 | DeepInfra | `DEEPINFRA_API_KEY` | Nebius Token Factory | `NEBIUS_API_KEY` |
 | Kilo Code | `KILOCODE_API_KEY` | Upstage (Solar API) | `UPSTAGE_API_KEY` |
-**แบบที่ไม่ใช้ API key (ไม่สอนในบทนี้):** Nous Portal (login ผ่านเบราว์เซอร์, `hermes setup --portal`), Anthropic ตัวเลือก 1 Claude Pro/Max (OAuth), OpenAI ChatGPT/Codex Subscription, xAI/Qwen/MiniMax แบบ OAuth, AWS Bedrock, Google Vertex AI และ model ในเครื่อง (LM Studio, Local models, Custom endpoint) · พวกนี้ไม่ได้เก็บแค่ key บรรทัดเดียวใน `.env` จึงแยกไว้บทหลัง ถ้าอยากใช้แบบไหนบอก Claude
+**แบบที่ไม่ใช้ API key (ไม่สอนในบทนี้):** Nous Portal (login ผ่านเบราว์เซอร์, `hermes setup --portal`), Anthropic ตัวเลือก 1 Claude Pro/Max (OAuth, อธิบายแยกในหัวข้อ 2.2), OpenAI ChatGPT/Codex Subscription, xAI/Qwen/MiniMax แบบ OAuth, AWS Bedrock, Google Vertex AI และ model ในเครื่อง (LM Studio, Local models, Custom endpoint) · พวกนี้ไม่ได้เก็บแค่ key บรรทัดเดียวใน `.env` จึงแยกไว้บทหลัง ถ้าอยากใช้แบบไหนบอก Claude
 **เปลี่ยน provider ทีหลัง:** รัน `hermes setup model` ใหม่ได้เลย key เก่า**ไม่ถูกลบ**จาก `.env` (ทดลองใน cloud: ตั้ง Google แล้วเปลี่ยนเป็น DeepSeek `auth list` เห็นทั้งสอง) ตัวที่ใช้จริงคือ `model.provider` ใน `config.yaml` · ลำดับในเมนูเปลี่ยนเมื่อเคยตั้ง provider แล้ว จึงต้องดูชื่อ ไม่ใช่นับจำนวนครั้งที่กดลง · key ที่ไม่ใช้แล้วลบด้วย `hermes config unset <ชื่อตัวแปร>` (ยังไม่ได้ทดสอบ)
+### 2.2 ทางเลือก: Anthropic ข้อ 1 Claude Pro/Max subscription (OAuth)
+**อ่านก่อนเลือกข้อนี้ (ค่าใช้จ่ายและเงื่อนไข):** docs ของ Hermes ที่ commit ที่ปักหมุดเขียนไว้ว่า
+  (1) **Claude Pro ใช้ข้อ 1 ไม่ได้** (2) Claude **Max** ใช้ได้เฉพาะเมื่อ**ซื้อ extra usage** ไว้ และ Hermes จะใช้**เฉพาะเครดิตส่วนเพิ่ม** ไม่ใช้โควตาที่มากับ Max
+  (`website/docs/integrations/providers.md:140-141`, `:171-176`, `website/docs/reference/environment-variables.md:134`)
+  · นอกจากนี้ Anthropic ประกาศ (ก.พ. 2026) ว่า OAuth ของ subscription ใช้กับ Claude Code / claude.ai เท่านั้น ไม่อนุญาตให้ใช้กับโปรแกรมภายนอก
+  ([Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance), [The Register](https://www.theregister.com/2026/02/20/anthropic_clarifies_ban_third_party_claude_access/))
+  · **บทนี้จึงลงมือด้วย API key (ข้อ 2)** หัวข้อนี้อธิบายว่าข้อ 1 ทำงานยังไงในโค้ด และถ้าจะใช้ต้องทำอะไร
+**ข้อ 1 ทำงานยังไง:** `_anthropic_authenticate()` (`hermes_cli/model_setup_flows.py:820`) เลือก `1` → `_run_anthropic_oauth_flow()` (`hermes_cli/main_provider_setup.py:793`)
+  → `run_oauth_setup_token()` (`agent/anthropic_credentials.py:732`) พยายามรันโปรแกรม `claude setup-token` (`:740`)
+  · **ใน image ของเราไม่มีโปรแกรม `claude`** จึงเกิด `FileNotFoundError` แล้ว wizard ขึ้นข้อความ `The 'claude' CLI is required for OAuth login.` และให้วาง token เอง (`main_provider_setup.py:841-849`)
+  · token (setup-token, ขึ้นต้น `sk-ant-oat`) คือ "บัตรผ่าน" ที่ได้จากการ login บัญชี Claude ผ่านเบราว์เซอร์ ใช้แทน API key ได้แต่คิดเงินกับ subscription ของบัญชีนั้น
+**ขั้นที่ 1 (ทางเลือก) สร้าง setup-token ใน container ชั่วคราว** `ยังไม่ได้ทดสอบบน Windows` `ยังไม่ได้ทดสอบใน cloud`
+
+- **ทำไปเพื่ออะไร:** รัน `claude setup-token` โดยไม่ต้องติดตั้ง Node หรือ Claude Code ลง Windows (ตามหลัก "ทุกอย่างรันบน Docker")
+- **เปิดที่ไหน:** [CMD] อยู่ที่ `D:\hermes-learn\hermes-docker` (โฟลเดอร์ไหนก็ได้ เพราะไม่ได้ใช้ compose.yaml) · เปิด Docker Desktop ก่อน
+
+```cmd
+docker run --rm -it node:22-alpine npx -y @anthropic-ai/claude-code setup-token
+```
+
+- **อธิบายทีละส่วน:** `docker run` = สร้าง container ใหม่จาก image แล้วรันทันที · `--rm` = ลบ container ทิ้งเมื่อจบ (token จึงไม่ค้างใน container) · `-it` = เปิดหน้าจอโต้ตอบ (ต้องพิมพ์/วางโค้ดกลับ) · `node:22-alpine` = image ที่มี Node (ตัวเดียวกับที่เว็บบทเรียนใช้) · `npx -y @anthropic-ai/claude-code` = ดาวน์โหลด Claude Code มารันครั้งเดียวโดยไม่ติดตั้งถาวร (`-y` = ไม่ถามยืนยัน) · `setup-token` = คำสั่งย่อยที่ login แล้วพิมพ์ token ออกมา
+- **ผลที่ควรเห็น (ยังไม่ยืนยัน):** ลิงก์ให้เปิดในเบราว์เซอร์ → login บัญชี Claude → ได้โค้ดมาวางกลับในหน้าต่าง CMD → จอแสดง token ที่ขึ้นต้น `sk-ant-oat01-` · คัดลอก token ทันที (ลากเมาส์เลือกแล้วกด Enter ใน CMD) **ห้ามแปะที่อื่น**
+- **ถ้า error:** `error during connect` = Docker Desktop ยังไม่เปิด · บัญชีเป็น Pro หรือ Max ที่ไม่มี extra usage = ได้ token แต่ Hermes เรียกใช้ไม่ได้ (ตามที่ docs เขียน) ให้กลับไปใช้ข้อ 2 · undo: ไม่มีอะไรค้างบนเครื่อง (`--rm`) ยกเว้น image `node:22-alpine` ที่ลบได้ด้วย `docker image rm node:22-alpine` ถ้าไม่ใช้เว็บบทเรียน · ถ้าไม่ใช้ token แล้ว ให้ถอนสิทธิ์ที่หน้าตั้งค่าบัญชี Claude (ชื่อเมนู**ยังไม่ยืนยัน**)
+
+**ขั้นที่ 2 วาง token ใน wizard:** ทำแบบกล่อง 15 แต่ที่ `Choice [1/2/3]:` พิมพ์ `1` → ข้อความ `The 'claude' CLI is required...` เป็นเรื่องปกติ → ที่ `Setup-token (or Enter to cancel):` คลิกขวาวาง token → Enter → เลือก model ต่อตามเดิม · หน้าจอจริงจาก cloud (token ปลอม):
+```text
+Choice [1/2/3]: 1
+Running 'claude setup-token' — follow the prompts below.
+The 'claude' CLI is required for OAuth login.
+...
+Or paste an existing setup-token now (sk-ant-oat-...):
+Setup-token (or Enter to cancel): *****************************
+✓ Setup-token saved.
+Default model set to: claude-fable-5-2 (via Anthropic)
+```
+
+| เทียบ | ข้อ 2 API key (บทนี้) | ข้อ 1 setup-token |
+|---|---|---|
+| บรรทัดใน `.env` (ทดสอบ cloud) | `ANTHROPIC_API_KEY=sk-ant-api...` + `ANTHROPIC_TOKEN=` (ว่าง) | `ANTHROPIC_TOKEN=sk-ant-oat...` + `ANTHROPIC_API_KEY=` (**ว่าง: key เดิมถูกล้าง**) `save_anthropic_oauth_token()` `config.py:2619` |
+| `config.yaml` / `hermes status` | `provider: anthropic` / `Provider: Anthropic` | เหมือนกัน |
+| ถ้ามีทั้งสองช่อง ใช้ตัวไหน | `ANTHROPIC_TOKEN` ก่อน แล้วค่อย `ANTHROPIC_API_KEY` (`resolve_anthropic_token()` `agent/anthropic_credentials.py:703`, `:709`, `:714`) |
+| ส่งไป Anthropic แบบไหน | header `x-api-key` | `Authorization: Bearer` + ตัวตนแบบ Claude Code (`_auth_style()` `agent/anthropic_adapter.py:510`, `:525`, beta `claude-code-20250219`, `oauth-2025-04-20` `:240`) ดูว่าเป็น token แบบไหนจากคำขึ้นต้น (`_is_oauth_token()` `anthropic_credentials.py:62`) |
+| คิดเงิน | จ่ายตาม token ที่ใช้ กับ organization ของ key | extra usage ของ Max (Pro ใช้ไม่ได้) ตาม docs |
+**กล่องตรวจที่ใช้ได้กับข้อ 1:** กล่อง 17 (`grep` หา `_API_KEY`/`_TOKEN`) เห็น `ANTHROPIC_TOKEN` · กล่อง 13/16 (`findstr`) จะตอบ `HAS KEY` แม้ `ANTHROPIC_API_KEY=` ว่าง เพราะดูแค่ชื่อ · เก็บ token แบบเดียวกับ key: อยู่ใน `hermes-data\.env` เท่านั้น ห้ามแปะ
 ### ลำดับความสำคัญของ environment variable ใน Hermes
 `load_hermes_dotenv()` (`hermes_cli/env_loader.py:986`) โหลด `/opt/data/.env` แบบ **override** (`:1063`, `_load_user_dotenv()` `:966`) ค่าใน `hermes-data\.env` จึง**ชนะ**ค่าที่ส่งมาทาง `docker compose exec -e` หรือ `environment:` ใน compose.yaml (กล่อง 23 ทดลองจริง)
   · **docs ขัดกับโค้ด:** `website/docs/user-guide/docker.md:553` เขียนว่า "Direct `-e` flags override values from `.env`" แต่โค้ดที่ปักหมุดและผลทดลองใน cloud เป็นตรงข้าม บทเรียนถือโค้ดเป็นหลัก
@@ -524,7 +568,7 @@ Default model set to: gemini-3.8-flash (via Google AI Studio)
    ✓ Model & Provider configuration complete!
    ```
    📋 แปะผลนี้
-6. **ถ้า error:** `Non-interactive mode` = ไม่มี TTY: ห้ามใส่ `-T` และอย่ารันผ่าน pipe ให้รันใน CMD ตรง ๆ · กดลูกศรแล้วขึ้น `^[[B` = terminal ไม่รองรับ ใช้ CMD หรือ Windows Terminal ธรรมดา · `WARNING: your terminal doesn't support cursor position requests (CPR).` ตอนถาม Base URL = ไม่เป็นไร กด Enter ต่อ · วาง key แล้วไม่ขึ้น `*` = ลองคลิกขวาอีกครั้ง (Ctrl+V ใช้ไม่ได้ใน CMD บางเครื่อง) · เผลอพิมพ์ URL ในช่อง Base URL = wizard เก็บลง `.env` เป็น `..._BASE_URL` รัน wizard ใหม่แล้วกด Enter ช่องนั้น หรือบอก Claude · เลือกผิด = กด Esc เพื่อยกเลิก แล้วรันใหม่ (ค่าที่บันทึกไปแล้ว wizard จะถามว่าใช้ต่อหรือใส่ใหม่) · undo: `copy` ไฟล์ `config.yaml.pre-setup.*` กลับ (ขั้นที่ 21) และลบบรรทัด key ด้วย `docker compose exec hermes hermes config unset <ชื่อตัวแปร>` เช่น `ANTHROPIC_API_KEY` (บรรทัด `ANTHROPIC_TOKEN=` ว่างเหลือไว้ได้) (ยังไม่ได้ทดสอบ)
+6. **ถ้า error:** `Non-interactive mode` = ไม่มี TTY: ห้ามใส่ `-T` และอย่ารันผ่าน pipe ให้รันใน CMD ตรง ๆ · บรรทัดแรก `⚠ install out of sync (pnpm: not installed or outdated)` = แค่คำเตือนตอนเริ่มโปรแกรม (`check_runtime()` `hermes_cli/venv_sync.py:52`) wizard ทำงานต่อได้ ไม่ต้องแก้ (ผลจริงบน Windows ของผู้เรียน และใน cloud ก็ขึ้นเหมือนกัน) · Anthropic แล้วเผลอกด `1` จนขึ้น `The 'claude' CLI is required for OAuth login.` และ `Setup-token (or Enter to cancel):` = กด Enter เฉย ๆ เพื่อยกเลิก แล้วรัน wizard ใหม่ เลือก `2` (ข้อ 1 อธิบายในหัวข้อ 2.2) · กดลูกศรแล้วขึ้น `^[[B` = terminal ไม่รองรับ ใช้ CMD หรือ Windows Terminal ธรรมดา · `WARNING: your terminal doesn't support cursor position requests (CPR).` ตอนถาม Base URL = ไม่เป็นไร กด Enter ต่อ · วาง key แล้วไม่ขึ้น `*` = ลองคลิกขวาอีกครั้ง (Ctrl+V ใช้ไม่ได้ใน CMD บางเครื่อง) · เผลอพิมพ์ URL ในช่อง Base URL = wizard เก็บลง `.env` เป็น `..._BASE_URL` รัน wizard ใหม่แล้วกด Enter ช่องนั้น หรือบอก Claude · เลือกผิด = กด Esc เพื่อยกเลิก แล้วรันใหม่ (ค่าที่บันทึกไปแล้ว wizard จะถามว่าใช้ต่อหรือใส่ใหม่) · undo: `copy` ไฟล์ `config.yaml.pre-setup.*` กลับ (ขั้นที่ 21) และลบบรรทัด key ด้วย `docker compose exec hermes hermes config unset <ชื่อตัวแปร>` เช่น `ANTHROPIC_API_KEY` (บรรทัด `ANTHROPIC_TOKEN=` ว่างเหลือไว้ได้) (ยังไม่ได้ทดสอบ)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes setup model (wizard) → backups\config\config.yaml.pre-setup.* → hermes-data\.env ↔ /opt/data/.env → hermes-data\config.yaml
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): TTY คือ "หน้าจอพิมพ์โต้ตอบ" ที่โปรแกรมรู้ว่ามีคนนั่งอยู่ กดลูกศรและเห็นเมนูได้ ถ้าไม่มี TTY (เช่นสั่งจากสคริปต์) wizard จะไม่ถามอะไรเลย · *เปรียบเทียบ:* เหมือนคุยโทรศัพท์สดกับพนักงาน เทียบกับส่งจดหมาย พนักงานถามกลับได้เฉพาะตอนคุยสด
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec แบบมี TTY): เทียบเท่า `docker exec -it`
