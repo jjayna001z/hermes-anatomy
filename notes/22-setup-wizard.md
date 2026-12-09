@@ -36,7 +36,7 @@
 ```text
 docker compose exec hermes hermes setup model          (CMD มี TTY)
 └─ shim /opt/hermes/bin/hermes: root → user hermes       hermes-exec-shim.sh:54, :71
-   └─ run_setup_wizard()                                  setup.py:602
+   └─ run_setup_wizard() → _run_setup_wizard_impl()      setup.py:602, :672
         ├─ backup_config(..., "pre-setup")                setup.py:683
         ├─ ไม่มี TTY? → Non-interactive mode แล้วจบ      setup.py:695
         └─ _run_setup_section("model")                    setup.py:612
@@ -52,9 +52,9 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
 `load_hermes_dotenv()` (`hermes_cli/env_loader.py:986`) โหลด `/opt/data/.env` แบบ **override** (`:1063`, `_load_user_dotenv()` `:966`) ค่าใน `hermes-data\.env` จึง**ชนะ**ค่าที่ส่งมาทาง `docker compose exec -e` หรือ `environment:` ใน compose.yaml (กล่อง 23 ทดลองจริง)
   · **docs ขัดกับโค้ด:** `website/docs/user-guide/docker.md:553` เขียนว่า "Direct `-e` flags override values from `.env`" แต่โค้ดที่ปักหมุดและผลทดลองใน cloud เป็นตรงข้าม บทเรียนถือโค้ดเป็นหลัก
 **ทำไมใช้ wizard แทนพิมพ์ key เอง:** (1) ช่องใส่ key ซ่อนเป็น `*` ไม่ค้างในประวัติคำสั่ง (ต่างจาก `hermes config set ANTHROPIC_API_KEY ...` ที่ก็เขียนลง `.env` ได้ `config.py:3142` แต่ key จะอยู่บนจอและในประวัติ CMD)
-  (2) เขียนไฟล์แบบปลอดภัย: ไฟล์ชั่วคราวแล้วสลับ คงสิทธิ์ 600 (`_write_env_lines()` `config.py:2424`) (3) ตั้ง provider + model ใน `config.yaml` ให้พร้อมกัน (4) สำรอง `config.yaml` ก่อนแก้
-**ทำไมเลือก `setup model` ไม่ใช่ `setup` เต็ม:** `hermes setup` เปล่า ๆ ครั้งแรกจะถาม "How do you want to power Hermes?" แล้วพาไปตั้ง terminal backend, messaging platforms, tools (`setup.py:627` `_run_full_setup()`) ซึ่งเป็นบทหลัง ๆ (terminal backend = ความหมาย (ข) ของ Docker อยู่ phase 4) · `setup model` ทำเฉพาะส่วนที่บทนี้ต้องใช้ (section ที่มี: `model|tts|terminal|gateway|tools|telemetry|agent` `hermes_cli/subcommands/setup.py:17`)
-**gateway ไม่ต้อง restart เพื่อใช้ key ใหม่:** gateway โหลด `.env` ใหม่ทุกครั้งก่อนเริ่มงาน (`gateway/run.py:1446` `_reload_runtime_env_preserving_config_authority()`) และมี watcher เทียบลายนิ้วมือ .env/config (`gateway/run_platform_reconcile.py:210`) แล้ว restart platform ที่เกี่ยว (`:663`) · บทนี้ restart เพื่อให้เห็นบรรทัด `Model context warmed` (`gateway/run.py:982`) ที่เขียนเฉพาะตอนเริ่ม
+  (2) เขียนไฟล์แบบปลอดภัย: ไฟล์ชั่วคราวแล้วสลับ คงสิทธิ์เดิมของไฟล์ (cloud = 600) (`_write_env_lines()` `config.py:2424`) (3) ตั้ง provider + model ใน `config.yaml` ให้พร้อมกัน (4) สำรอง `config.yaml` ก่อนแก้
+**ทำไมเลือก `setup model` ไม่ใช่ `setup` เต็ม:** `hermes setup` เปล่า ๆ ครั้งแรกจะถาม "How do you want to power Hermes?" แล้วพาไปตั้ง terminal backend, messaging platforms, tools (คำถามอยู่ใน `_run_setup_wizard_impl()` `setup.py:672` แล้วต่อ `_run_full_setup()` `:627`) ซึ่งเป็นบทหลัง ๆ (terminal backend = ความหมาย (ข) ของ Docker อยู่ phase 4) · `setup model` ทำเฉพาะส่วนที่บทนี้ต้องใช้ (section ที่มี: `model|tts|terminal|gateway|tools|telemetry|agent` `hermes_cli/subcommands/setup.py:17`)
+**gateway ไม่ต้อง restart เพื่อใช้ key ใหม่:** gateway โหลด `.env` ใหม่ทุกครั้งก่อนเริ่มงาน (`gateway/run.py:1446` `_reload_runtime_env_preserving_config_authority()`) และมี watcher เทียบลายนิ้วมือ .env/config (`gateway/run_platform_reconcile.py:5`, ส่วน .env `:210`) แล้ว restart platform ที่เกี่ยว (`:663`) · บทนี้ restart เพื่อให้เห็นบรรทัด `Model context warmed` (`gateway/run.py:982`) ที่เขียนเฉพาะตอนเริ่ม
 **ปิดคำถามค้างบท 21 (`Exited (137)`):** กล่อง 5 ดู `prior_exit` ของบูตแรกหลัง stop · cloud ได้ `prior_exit=clean` และ `Exited (0)` · ถ้าเครื่องคุณได้ `clean` แต่ยัง 137 แปลว่า gateway ปิดเรียบร้อยแล้ว 137 มาจากขั้นปิดท้ายของ container (process ไหนโดน kill **ยังไม่ยืนยัน**)
 **ความปลอดภัยของ key:** ห้ามแปะ `hermes-data\.env`, ห้ามใส่ key ใน `compose.yaml` / `hermes-docker\.env` / issue / PR / แชต · `hermes-data` ไม่ได้อยู่ใน git repo ใด (อยู่นอก `hermes-anatomy`) · ถ้า key หลุด: ลบ (revoke) ที่ Console แล้วสร้างใหม่ รัน `hermes setup model` อีกรอบ (wizard ถามว่าจะใช้ key เดิมหรือใส่ใหม่ `model_setup_flows.py:882`)
 **Docker สองความหมาย:** บทนี้ยังเป็น (ก) Hermes รันอยู่ใน Docker · wizard ส่วน `terminal` ที่ข้ามไปคือที่ตั้ง (ข) Hermes ใช้ Docker เป็น terminal backend ซึ่งต้องคุยเรื่องความเสี่ยงของ docker socket ก่อน (บท 44)
@@ -88,7 +88,7 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
 | credential pool (`auth list`) | รายการต่อ provider: ชื่อ, ชนิด, `id`, priority, ที่มา | credential ที่ Hermes รวมได้ `id` คำนวณจาก key ไม่โชว์ key | Hermes ตอนโหลด | `hermes auth list` | ในหน่วยความจำ | - |
 | `HERMES_IMAGE` / `HERMES_DATA` | string | ค่าของ compose (ไฟล์ที่ 1) | คุณ (บท 20) | `docker compose` บน Windows เท่านั้น | ไม่มี (printenv ได้ exit 1) | `hermes-docker\.env` |
 | `HERMES_TIMEZONE` | IANA tz | ส่งเข้า container ผ่าน `environment:` | `compose.yaml` v3 | Hermes (`hermes_time.py:87`) | env ของ container | `hermes-docker\compose.yaml` |
-| `prior_exit` | `clean` / `unclean` / `unknown` | การปิดครั้งก่อนเรียบร้อยไหม | `container_boot.py:435` | คุณ | `/opt/data/logs/container-boot.log` | `hermes-data\logs\container-boot.log` |
+| `prior_exit` | `clean` / `unclean` / `unknown` | การปิดครั้งก่อนเรียบร้อยไหม | `container_boot.py:445` | คุณ | `/opt/data/logs/container-boot.log` | `hermes-data\logs\container-boot.log` |
 | `Model context warmed` | log INFO | model ที่ gateway ใช้ + context length | `gateway/run.py:982` | คุณ | `/opt/data/logs/gateway.log` | `hermes-data\logs\gateway.log` |
 
 ## 5. ไฟล์ที่ต้องอ่าน (upstream a6d60eda)
@@ -97,8 +97,8 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
 - `hermes_cli/main.py:1676`, `:1774` (`select_provider_and_model()`)
 - `hermes_cli/model_setup_flows.py:820` (`_anthropic_authenticate()`), `:832`, `:839`, `:846` (`_model_flow_anthropic()`), `:882`, `:898`
 - `hermes_cli/config.py:467` (`get_env_path()`), `:2254` (`save_config()`), `:2424` (`_write_env_lines()`), `:2551` (`save_env_value()`), `:2611`, `:2629` (`save_anthropic_api_key()`), `:3142` (`set_config_value()`)
-- `hermes_cli/env_loader.py:966` (`_load_user_dotenv()`), `:986` (`load_hermes_dotenv()`), `:1063`
-- `gateway/run.py:982`, `:1443`, `:1446` · `gateway/run_platform_reconcile.py:210`, `:663`
+- `hermes_cli/env_loader.py:966` (`_load_user_dotenv()`), `:986` (`load_hermes_dotenv()`), `:1063` · `agent/credential_pool.py:2589` (`get_env_prefer_dotenv()`)
+- `gateway/run.py:982`, `:1443`, `:1446` · `gateway/run_platform_reconcile.py:5`, `:210`, `:663`
 - `docker/hermes-exec-shim.sh:54`, `:71` · `Dockerfile:527` · `hermes_cli/config_backups.py:44` · `hermes_cli/container_boot.py:435`
 - docs `website/docs/user-guide/docker.md:553` (ขัดกับโค้ด), `:791`
 
@@ -194,7 +194,7 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
    ```cmd
    type D:\hermes-learn\hermes-data\logs\container-boot.log
    ```
-4. **อธิบาย:** `type` = พิมพ์เนื้อไฟล์ข้อความออกจอ · ไฟล์นี้ `container_boot.py` เขียน 1 บรรทัดต่อการบูต (`hermes_cli/container_boot.py:435`) · `prior_exit=` บอกว่าการปิดครั้งก่อนเรียบร้อยไหม: `clean` = gateway ปิดตัวเองครบก่อนโดน kill · บรรทัดสุดท้ายคือบูตเมื่อกี้ (หลัง stop ของบท 21) · เปลี่ยนอะไร: ไม่เปลี่ยน
+4. **อธิบาย:** `type` = พิมพ์เนื้อไฟล์ข้อความออกจอ · ไฟล์นี้ `container_boot.py` เขียน 1 บรรทัดต่อการบูต (`hermes_cli/container_boot.py:445`) · `prior_exit=` บอกว่าการปิดครั้งก่อนเรียบร้อยไหม: `clean` = gateway ปิดตัวเองครบก่อนโดน kill · บรรทัดสุดท้ายคือบูตเมื่อกี้ (หลัง stop ของบท 21) · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** บรรทัดสุดท้ายควรเป็น `prior_exit=clean` (ผลจาก cloud ด้านล่างเป็นบูต 1 + บูตหลัง stop) · ถ้าใช่ แปลว่า 137 บน Windows มาจากขั้นปิดของ container หลัง gateway ปิดเสร็จแล้ว ข้อมูลไม่เสีย (สาเหตุของ 137 ยังไม่ยืนยัน)
    ```text
    2026-12-09T02:53:07+0000 profile=default prior_state=running action=started prior_exit=unknown folded_into_root=False
@@ -362,7 +362,7 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
    NO KEY
    ```
    📋 แปะผลนี้
-6. **ถ้า error:** `HAS KEY` = มี key อยู่แล้ว (เคยใส่เอง) ไม่เป็นไร ทำต่อได้ wizard จะถามว่าจะใช้ตัวเดิมหรือใส่ใหม่ · ขึ้นตัว key บนจอ = ลืม `> nul` **ห้ามแปะ** และควรเปลี่ยน key ใหม่ถ้าจอถูกแชร์
+6. **ถ้า error:** `HAS KEY` = มี key อยู่แล้ว (เคยใส่เอง) ไม่เป็นไร ทำต่อได้ wizard จะถามว่าจะใช้ตัวเดิมหรือใส่ใหม่ · ขึ้นตัว key บนจอ = ลืม `> nul` **ห้ามแปะ** และควรเปลี่ยน key ใหม่ถ้าจอถูกแชร์ · `FINDSTR: Cannot open ...` แล้วตามด้วย `NO KEY` = path ผิด ผล NO KEY ใช้ไม่ได้ เช็ก path แล้วรันใหม่
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\.env ↔ /opt/data/.env
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (findstr): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → hermes-data\.env ↔ /opt/data/.env** (หาบรรทัด): ไม่เจอ → รหัส 1 → ทำฝั่ง `||`
@@ -452,7 +452,7 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
    ✓ Model & Provider configuration complete!
    ```
    📋 แปะผลนี้
-6. **ถ้า error:** `Non-interactive mode` = ไม่มี TTY: ห้ามใส่ `-T` และอย่ารันผ่าน pipe ให้รันใน CMD ตรง ๆ · กดลูกศรแล้วขึ้น `^[[B` = terminal ไม่รองรับ ใช้ CMD หรือ Windows Terminal ธรรมดา · วาง key แล้วไม่ขึ้น `*` = ลองคลิกขวาอีกครั้ง (Ctrl+V ใช้ไม่ได้ใน CMD บางเครื่อง) · เลือกผิด = กด Esc เพื่อยกเลิก แล้วรันใหม่ (ค่าที่บันทึกไปแล้ว wizard จะถามว่าใช้ต่อหรือใส่ใหม่) · undo: `copy` ไฟล์ `config.yaml.pre-setup.*` กลับ (ขั้นที่ 21) และลบ 2 บรรทัด ANTHROPIC ด้วย `docker compose exec hermes hermes config unset ANTHROPIC_API_KEY` (ยังไม่ได้ทดสอบ)
+6. **ถ้า error:** `Non-interactive mode` = ไม่มี TTY: ห้ามใส่ `-T` และอย่ารันผ่าน pipe ให้รันใน CMD ตรง ๆ · กดลูกศรแล้วขึ้น `^[[B` = terminal ไม่รองรับ ใช้ CMD หรือ Windows Terminal ธรรมดา · วาง key แล้วไม่ขึ้น `*` = ลองคลิกขวาอีกครั้ง (Ctrl+V ใช้ไม่ได้ใน CMD บางเครื่อง) · เลือกผิด = กด Esc เพื่อยกเลิก แล้วรันใหม่ (ค่าที่บันทึกไปแล้ว wizard จะถามว่าใช้ต่อหรือใส่ใหม่) · undo: `copy` ไฟล์ `config.yaml.pre-setup.*` กลับ (ขั้นที่ 21) และลบบรรทัด `ANTHROPIC_API_KEY` ด้วย `docker compose exec hermes hermes config unset ANTHROPIC_API_KEY` (บรรทัด `ANTHROPIC_TOKEN=` ว่างเหลือไว้ได้ ไม่มีผล) (ยังไม่ได้ทดสอบ)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes setup model (wizard) → backups\config\config.yaml.pre-setup.* → hermes-data\.env ↔ /opt/data/.env → hermes-data\config.yaml
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): TTY คือ "หน้าจอพิมพ์โต้ตอบ" ที่โปรแกรมรู้ว่ามีคนนั่งอยู่ กดลูกศรและเห็นเมนูได้ ถ้าไม่มี TTY (เช่นสั่งจากสคริปต์) wizard จะไม่ถามอะไรเลย · *เปรียบเทียบ:* เหมือนคุยโทรศัพท์สดกับพนักงาน เทียบกับส่งจดหมาย พนักงานถามกลับได้เฉพาะตอนคุยสด
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec แบบมี TTY): เทียบเท่า `docker exec -it`
@@ -596,7 +596,7 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
                   4 File(s)        522,518 bytes
    ```
    📋 แปะผลนี้
-6. **ถ้า error:** ไม่มี pre-setup = wizard ถูกยกเลิกก่อนเริ่ม หรือ config ว่าง แปะ `dir` มา
+6. **ถ้า error:** ไม่มี pre-setup = ยังไม่เคยรัน wizard หรือ config ว่าง/ไม่มี (ถ้าเนื้อเหมือนสำเนา pre-setup ล่าสุดจะข้าม ไม่สร้างซ้ำ) แปะ `dir` มา · เก็บไว้ 5 ไฟล์ล่าสุด ถ้ารัน wizard หลายรอบ ไฟล์ใหม่สุดอาจไม่ใช่ config ดั้งเดิม ให้ดูไฟล์ที่เก่าสุด
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → backups\config\
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (dir): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → backups\config\** (รายการไฟล์): pre-setup = ก่อน wizard เขียน
@@ -637,7 +637,7 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
    ```cmd
    docker compose exec -e ANTHROPIC_API_KEY=from-docker-e hermes hermes auth list
    ```
-4. **อธิบาย:** `-e ชื่อ=ค่า` = ส่ง environment variable เพิ่มให้คำสั่ง exec นี้ครั้งเดียว (ใส่ก่อนชื่อ service) · เราส่ง key ปลอม `from-docker-e` เข้าไป แต่ Hermes โหลด `/opt/data/.env` แบบ **override** (`hermes_cli/env_loader.py:1063` `_load_user_dotenv(..., override=True)` `:966`) ค่าใน `.env` จึงทับ ผลคือ `id=` **เท่าเดิม**กับขั้นที่ 18 · **docs ขัดกับโค้ด:** docs `docker.md:553` เขียนว่า `-e` ทับ `.env` แต่โค้ดและผลจริงเป็นตรงข้าม (ถือโค้ดเป็นหลัก) · ใช้ต่อ: ถ้าจะเปลี่ยน key ให้แก้ที่ `hermes-data\.env` (หรือรัน wizard) ไม่ใช่ใส่ใน `compose.yaml` · เปลี่ยนอะไร: ไม่เปลี่ยน (ค่า -e อยู่แค่ใน process นี้)
+4. **อธิบาย:** `-e ชื่อ=ค่า` = ส่ง environment variable เพิ่มให้คำสั่ง exec นี้ครั้งเดียว (ใส่ก่อนชื่อ service) · เราส่ง key ปลอม `from-docker-e` เข้าไป แต่ผลคือ `id=` **เท่าเดิม**กับขั้นที่ 18 เพราะ `.env` ชนะสองชั้น: (1) ทุกโปรแกรม hermes โหลด `/opt/data/.env` แบบ **override** ทับ os.environ (`hermes_cli/env_loader.py:1063` `_load_user_dotenv(..., override=True)` `:966`) (2) credential pool ที่ `auth list` ใช้ อ่านไฟล์ `.env` ก่อน os.environ อยู่แล้ว (`agent/credential_pool.py:2589` `get_env_prefer_dotenv()`) กล่องนี้จึงยืนยันผลรวม (`.env` ชนะ) ไม่ได้แยกพิสูจน์ชั้น (1) · **docs ขัดกับโค้ด:** docs `docker.md:553` เขียนว่า `-e` ทับ `.env` แต่โค้ดและผลจริงเป็นตรงข้าม (ถือโค้ดเป็นหลัก) · ใช้ต่อ: ถ้าจะเปลี่ยน key ให้แก้ที่ `hermes-data\.env` (หรือรัน wizard) ไม่ใช่ใส่ใน `compose.yaml` · เปลี่ยนอะไร: ไม่เปลี่ยน (ค่า -e อยู่แค่ใน process นี้)
 5. **ผลที่ควรเห็น:** `id=` ตรงกับขั้นที่ 18
    ```text
    anthropic (1 credentials):
@@ -662,7 +662,7 @@ docker compose exec hermes hermes setup model          (CMD มี TTY)
    ```cmd
    findstr /c:"Platform reconcile" D:\hermes-learn\hermes-data\logs\gateway.log
    ```
-4. **อธิบาย:** `findstr /c:"..."` = หาบรรทัดที่มีข้อความนี้ทั้งก้อน · gateway มีตัวเฝ้า (watcher) คอยเทียบลายนิ้วมือของ `.env` และ `config.yaml` (`gateway/run_platform_reconcile.py:210` `_credential_print()`) พอเปลี่ยนก็ restart platform ที่เกี่ยว (`:663`) ที่นี่คือ `api_server` · และทุกครั้งที่จะเริ่มงาน gateway โหลด `.env` ใหม่ (`gateway/run.py:1446` `_reload_runtime_env_preserving_config_authority()`) จึงไม่ต้อง restart เพื่อใช้ key ใหม่ · เวลาใน log เป็น UTC · เปลี่ยนอะไร: ไม่เปลี่ยน
+4. **อธิบาย:** `findstr /c:"..."` = หาบรรทัดที่มีข้อความนี้ทั้งก้อน · gateway มีตัวเฝ้า (watcher) คอยเทียบลายนิ้วมือของ `.env` และ `config.yaml` (`gateway/run_platform_reconcile.py:5` คำอธิบาย `_profile_reconcile_watcher`, ส่วนของ `.env` คือ `:210` `_credential_print()`) พอเปลี่ยนก็ restart platform ที่เกี่ยว (`:663`) ที่นี่คือ `api_server` · และทุกครั้งที่จะเริ่มงาน gateway โหลด `.env` ใหม่ (`gateway/run.py:1446` `_reload_runtime_env_preserving_config_authority()`) จึงไม่ต้อง restart เพื่อใช้ key ใหม่ · เวลาใน log เป็น UTC · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** มีบรรทัด `(watcher)` ที่เวลาหลังจากรัน wizard ไม่กี่วินาที
    ```text
    2026-12-09 03:00:18,157 INFO gateway.run_platform_reconcile: Platform reconcile (watcher): start=[] restart=['api_server'] stop=[]
