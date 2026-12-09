@@ -118,8 +118,9 @@ Default model set to: gemini-3.8-flash (via Google AI Studio)
 **เปลี่ยน provider ทีหลัง:** รัน `hermes setup model` ใหม่ได้เลย key เก่า**ไม่ถูกลบ**จาก `.env` (ทดลองใน cloud: ตั้ง Google แล้วเปลี่ยนเป็น DeepSeek `auth list` เห็นทั้งสอง) ตัวที่ใช้จริงคือ `model.provider` ใน `config.yaml` · ลำดับในเมนูเปลี่ยนเมื่อเคยตั้ง provider แล้ว จึงต้องดูชื่อ ไม่ใช่นับจำนวนครั้งที่กดลง · key ที่ไม่ใช้แล้วลบด้วย `hermes config unset <ชื่อตัวแปร>` (ยังไม่ได้ทดสอบ)
 ### 2.2 ทางเลือก: Anthropic ข้อ 1 Claude Pro/Max subscription (OAuth)
 **อ่านก่อนเลือกข้อนี้ (ค่าใช้จ่ายและเงื่อนไข):** docs ของ Hermes ที่ commit ที่ปักหมุดเขียนไว้ว่า
-  (1) **Claude Pro ใช้ข้อ 1 ไม่ได้** (2) Claude **Max** ใช้ได้เฉพาะเมื่อ**ซื้อ extra usage** ไว้ และ Hermes จะใช้**เฉพาะเครดิตส่วนเพิ่ม** ไม่ใช้โควตาที่มากับ Max
+  (1) Claude Pro ใช้ข้อ 1 ไม่ได้ (2) Claude Max ใช้ได้เฉพาะเมื่อซื้อ extra usage ไว้ และ Hermes จะใช้เฉพาะเครดิตส่วนเพิ่ม ไม่ใช้โควตาที่มากับ Max
   (`website/docs/integrations/providers.md:140-141`, `:171-176`, `website/docs/reference/environment-variables.md:134`)
+  · **docs ขัดกับโค้ดและผลจริงของผู้เรียน:** โค้ดไม่มีจุดไหนเช็กว่าเป็นแพ็กเกจอะไร ข้อความในโค้ดเองเขียนว่า "Claude Pro/Max" (`_anthropic_authenticate()` `hermes_cli/model_setup_flows.py:820`, `run_hermes_oauth_login_pure()` `agent/anthropic_credentials.py:786`) และผู้เรียนใช้ Pro อยู่จริง จึงถือว่า**ข้อ (1) ของ docs ไม่ตรง** · ข้อ (2) เรื่องหักจากโควตาไหนเป็นฝั่ง Anthropic โค้ดยืนยันไม่ได้ (**ยังไม่ยืนยัน**) ให้ดูหน้า usage ของบัญชีหลังใช้งาน
   · นอกจากนี้ Anthropic ประกาศ (ก.พ. 2026) ว่า OAuth ของ subscription ใช้กับ Claude Code / claude.ai เท่านั้น ไม่อนุญาตให้ใช้กับโปรแกรมภายนอก
   ([Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance), [The Register](https://www.theregister.com/2026/02/20/anthropic_clarifies_ban_third_party_claude_access/))
   · **บทนี้จึงลงมือด้วย API key (ข้อ 2)** หัวข้อนี้อธิบายว่าข้อ 1 ทำงานยังไงในโค้ด และถ้าจะใช้ต้องทำอะไร
@@ -138,7 +139,7 @@ docker run --rm -it node:22-alpine npx -y @anthropic-ai/claude-code setup-token
 
 - **อธิบายทีละส่วน:** `docker run` = สร้าง container ใหม่จาก image แล้วรันทันที · `--rm` = ลบ container ทิ้งเมื่อจบ (token จึงไม่ค้างใน container) · `-it` = เปิดหน้าจอโต้ตอบ (ต้องพิมพ์/วางโค้ดกลับ) · `node:22-alpine` = image ที่มี Node (ตัวเดียวกับที่เว็บบทเรียนใช้) · `npx -y @anthropic-ai/claude-code` = ดาวน์โหลด Claude Code มารันครั้งเดียวโดยไม่ติดตั้งถาวร (`-y` = ไม่ถามยืนยัน) · `setup-token` = คำสั่งย่อยที่ login แล้วพิมพ์ token ออกมา
 - **ผลที่ควรเห็น (ยังไม่ยืนยัน):** ลิงก์ให้เปิดในเบราว์เซอร์ → login บัญชี Claude → ได้โค้ดมาวางกลับในหน้าต่าง CMD → จอแสดง token ที่ขึ้นต้น `sk-ant-oat01-` · คัดลอก token ทันที (ลากเมาส์เลือกแล้วกด Enter ใน CMD) **ห้ามแปะที่อื่น**
-- **ถ้า error:** `error during connect` = Docker Desktop ยังไม่เปิด · บัญชีเป็น Pro หรือ Max ที่ไม่มี extra usage = ได้ token แต่ Hermes เรียกใช้ไม่ได้ (ตามที่ docs เขียน) ให้กลับไปใช้ข้อ 2 · undo: ไม่มีอะไรค้างบนเครื่อง (`--rm`) ยกเว้น image `node:22-alpine` ที่ลบได้ด้วย `docker image rm node:22-alpine` ถ้าไม่ใช้เว็บบทเรียน · ถ้าไม่ใช้ token แล้ว ให้ถอนสิทธิ์ที่หน้าตั้งค่าบัญชี Claude (ชื่อเมนู**ยังไม่ยืนยัน**)
+- **ถ้า error:** `error during connect` = Docker Desktop ยังไม่เปิด · ได้ token แล้วแต่ Hermes เรียก model ไม่ได้ (เช่น error 401/403 หรือเรื่องสิทธิ์ของแพ็กเกจ) = แปะข้อความ error กลับมา หรือกลับไปใช้ข้อ 2 · undo: ไม่มีอะไรค้างบนเครื่อง (`--rm`) ยกเว้น image `node:22-alpine` ที่ลบได้ด้วย `docker image rm node:22-alpine` ถ้าไม่ใช้เว็บบทเรียน · ถ้าไม่ใช้ token แล้ว ให้ถอนสิทธิ์ที่หน้าตั้งค่าบัญชี Claude (ชื่อเมนู**ยังไม่ยืนยัน**)
 
 **ขั้นที่ 2 วาง token ใน wizard:** ทำแบบกล่อง 15 แต่ที่ `Choice [1/2/3]:` พิมพ์ `1` → ข้อความ `The 'claude' CLI is required...` เป็นเรื่องปกติ → ที่ `Setup-token (or Enter to cancel):` คลิกขวาวาง token → Enter → เลือก model ต่อตามเดิม · หน้าจอจริงจาก cloud (token ปลอม):
 ```text
@@ -158,7 +159,7 @@ Default model set to: claude-fable-5-2 (via Anthropic)
 | `config.yaml` / `hermes status` | `provider: anthropic` / `Provider: Anthropic` | เหมือนกัน |
 | ถ้ามีทั้งสองช่อง ใช้ตัวไหน | `ANTHROPIC_TOKEN` ก่อน แล้วค่อย `ANTHROPIC_API_KEY` (`resolve_anthropic_token()` `agent/anthropic_credentials.py:703`, `:709`, `:714`) |
 | ส่งไป Anthropic แบบไหน | header `x-api-key` | `Authorization: Bearer` + ตัวตนแบบ Claude Code (`_auth_style()` `agent/anthropic_adapter.py:510`, `:525`, beta `claude-code-20250219`, `oauth-2025-04-20` `:240`) ดูว่าเป็น token แบบไหนจากคำขึ้นต้น (`_is_oauth_token()` `anthropic_credentials.py:62`) |
-| คิดเงิน | จ่ายตาม token ที่ใช้ กับ organization ของ key | extra usage ของ Max (Pro ใช้ไม่ได้) ตาม docs |
+| คิดเงิน | จ่ายตาม token ที่ใช้ กับ organization ของ key | หักจาก subscription ของบัญชี (docs ว่าเฉพาะ extra usage ของ Max แต่ผู้เรียนใช้ Pro ได้จริง ส่วนหักจากโควตาไหน**ยังไม่ยืนยัน**) |
 **กล่องตรวจที่ใช้ได้กับข้อ 1:** กล่อง 17 (`grep` หา `_API_KEY`/`_TOKEN`) เห็น `ANTHROPIC_TOKEN` · กล่อง 13/16 (`findstr`) จะตอบ `HAS KEY` แม้ `ANTHROPIC_API_KEY=` ว่าง เพราะดูแค่ชื่อ · เก็บ token แบบเดียวกับ key: อยู่ใน `hermes-data\.env` เท่านั้น ห้ามแปะ
 ### ลำดับความสำคัญของ environment variable ใน Hermes
 `load_hermes_dotenv()` (`hermes_cli/env_loader.py:986`) โหลด `/opt/data/.env` แบบ **override** (`:1063`, `_load_user_dotenv()` `:966`) ค่าใน `hermes-data\.env` จึง**ชนะ**ค่าที่ส่งมาทาง `docker compose exec -e` หรือ `environment:` ใน compose.yaml (กล่อง 23 ทดลองจริง)
