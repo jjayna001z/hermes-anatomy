@@ -2,6 +2,18 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-22: setup wizard, API key และ .env สองไฟล์ (2026-12-09)
+
+issue #51 · PR #52
+
+- หน้า `site/lessons/22-setup-wizard.html` และ `notes/22-setup-wizard.md` 28 กล่อง lab + 12 กล่อง GitHub: `cd /d hermes-docker`, `ps -a` (เลข Exited จากบท 21), `start`, `ps`, `type container-boot.log` (`prior_exit`), `hermes status` ก่อน/หลัง, `type .env` ของ compose, `printenv HERMES_IMAGE` + `echo %ERRORLEVEL%` (= 1, .env ของ compose ไม่เข้า container), `printenv HERMES_TIMEZONE`, `hermes config env-path`, `find /c /v ""` นับบรรทัด `.env` ก่อน/หลัง (543 → 545), `findstr ... > nul && echo HAS KEY || echo NO KEY`, [เบราว์เซอร์] สร้าง key ที่ `platform.claude.com/settings/keys`, `hermes setup model` (Anthropic → API key → `claude-sonnet-5-5` → medium), `sh -c "grep -n ^ANTHROPIC ... | cut -d= -f1"` (ชื่อตัวแปรไม่เอาค่า), `hermes auth list`, `config get model.provider` / `model.default`, `dir backups\config` (`config.yaml.pre-setup.*`), `exec -e ANTHROPIC_API_KEY=from-docker-e ... auth list` (id เดิม = `.env` ชนะ), `findstr "Platform reconcile"` (watcher), `restart`, `findstr "Model context warmed"`, `stop`, `ps -a`
+- provider ของบทนี้: Anthropic โดยตรง (ผู้เรียนเลือก) · ไม่มีไฟล์ให้สร้าง: ไฟล์ที่เปลี่ยน (`hermes-data\.env` +2 บรรทัด `ANTHROPIC_API_KEY` / `ANTHROPIC_TOKEN=`, `config.yaml` `model.provider` / `model.default` / ลบ `model.base_url`) ให้ wizard เขียน
+- ทดสอบจริงใน cloud (Docker Engine 29.9.3, Compose v5.7.1, ext4) กับ image v0.23.6 ด้วย key ปลอม: เมนู provider (Anthropic อยู่ลำดับ 7), ตัวเลือก auth 1/2/3, รายชื่อ model ของ Anthropic, `✓ API key saved.`, `.env` คงสิทธิ์ 600, `config.yaml` 2,463 → 2,205 บรรทัด (`save_config()` เขียนใหม่ทั้งไฟล์), watcher restart `api_server` เองหลัง wizard, บูตหลัง stop `prior_exit=clean` และ `Exited (0)`
+- **docs ขัดกับโค้ด:** docs `docker.md:553` เขียนว่า `-e` ทับ `.env` แต่ `env_loader.py:1063` โหลด `/opt/data/.env` แบบ override และผลจริงคือ `.env` ชนะ
+- อ้างอิง upstream: `hermes_cli/subcommands/setup.py:17`, `hermes_cli/setup.py:79`, `:379`, `:602`, `:612`, `:627`, `:683`, `:695`, `hermes_cli/main.py:1676`, `:1774`, `hermes_cli/model_setup_flows.py:820`, `:832`, `:839`, `:846`, `:882`, `:898`, `hermes_cli/config.py:467`, `:2254`, `:2424`, `:2551`, `:2611`, `:2629`, `:3142`, `hermes_cli/env_loader.py:966`, `:986`, `:1063`, `gateway/run.py:982`, `:1443`, `:1446`, `gateway/run_platform_reconcile.py:210`, `:663`, `docker/hermes-exec-shim.sh:54`, `:71`, `Dockerfile:527`, `hermes_cli/config_backups.py:44`, `hermes_cli/container_boot.py:435`, docs `docker.md:553`, `:791`
+- คำศัพท์ที่ควรรู้ (บังคับตั้งแต่บทนี้): provider, API key, setup wizard, TTY, override + ลิงก์กลับ 7 คำของบทก่อน · ตาราง data shape, quiz 5 ข้อ · `lessons.json`: บท 22 เป็น done (shell: cmd)
+- ทุกกล่องของบท 22 ยังไม่ได้ทดสอบบน Windows
+
 ## ไม่ผูก tag: คำศัพท์ที่ควรรู้ท้ายทุกบท (2026-12-08)
 
 แก้หลายบท ไม่ใช่บทใหม่ จึงไม่ติด tag ใหม่ (snapshot `/v/NN/` เดิมไม่เปลี่ยน เวอร์ชันล่าสุดเห็นหัวข้อนี้ทุกบท)
