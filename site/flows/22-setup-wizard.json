@@ -2809,6 +2809,356 @@
       ],
       "title": "ขั้น 40: ปิดเว็บบทเรียน",
       "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-21)"
+    },
+    "o1": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "npm",
+          "label": "npm registry (ดาวน์โหลด Claude Code)",
+          "zone": "external"
+        },
+        {
+          "id": "nodec",
+          "label": "container ชั่วคราว node:22-slim (claude setup-token)",
+          "zone": "container",
+          "role": "ตู้ชั่วคราวที่ยืมมาใช้ครั้งเดียว ใช้เสร็จทิ้งเลย"
+        },
+        {
+          "id": "br",
+          "label": "เบราว์เซอร์",
+          "zone": "host"
+        },
+        {
+          "id": "claudeai",
+          "label": "claude.ai (หน้า login / อนุญาต)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "<code>docker</code> (ไม่ใช่ <code>docker compose</code>) ไม่อ่าน compose.yaml",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker run --rm -it node:22-slim npx -y @anthropic-ai/claude-code setup-token"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "สร้าง container ชั่วคราว",
+          "explain": "<code>--rm -it</code> = ต่อหน้าจอโต้ตอบ จบแล้วลบ · ดึง image ถ้ายังไม่มี",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/create  Image=node:22-slim Tty=true AutoRemove=true"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "nodec",
+          "label": "เริ่ม container",
+          "explain": "รัน <code>npx</code> เป็นคำสั่งแรก",
+          "payload": {
+            "title": "process",
+            "body": "npx -y @anthropic-ai/claude-code setup-token"
+          }
+        },
+        {
+          "from": "nodec",
+          "to": "npm",
+          "label": "npx ดาวน์โหลด Claude Code",
+          "explain": "ดาวน์โหลดลง cache ใน container ซึ่งหายไปพร้อม container",
+          "payload": {
+            "title": "คำขอ",
+            "body": "GET registry.npmjs.org/@anthropic-ai/claude-code"
+          },
+          "simple": "npx คือตัวช่วยที่ดาวน์โหลดโปรแกรมของ Node มารันครั้งเดียว ไม่ติดตั้งถาวร",
+          "analogy": "เหมือนเช่าเครื่องมือมาใช้ครั้งเดียวแล้วคืน"
+        },
+        {
+          "from": "nodec",
+          "to": "cmd",
+          "label": "แสดงลิงก์ login",
+          "explain": "โปรแกรมใน container เปิดเบราว์เซอร์ของ Windows เองไม่ได้ จึงพิมพ์ลิงก์ให้คัดลอก",
+          "payload": {
+            "title": "จอ (ยังไม่ยืนยัน)",
+            "body": "https://claude.ai/oauth/authorize?code=true&client_id=…"
+          }
+        },
+        {
+          "from": "br",
+          "to": "claudeai",
+          "label": "login + อนุญาต",
+          "explain": "ใช้บัญชี Claude Pro/Max ของคุณ",
+          "payload": {
+            "title": "หน้าเว็บ",
+            "body": "Authorize Claude Code … → ได้โค้ด"
+          },
+          "simple": "OAuth คือการให้โปรแกรมหนึ่งใช้บัญชีของเราได้โดยไม่ต้องบอกรหัสผ่าน เรา login ที่เว็บของเจ้าของบัญชีเอง แล้วเว็บออก \"บัตรผ่าน\" ให้โปรแกรมนั้น",
+          "analogy": "เหมือนฝากกุญแจสำรองที่เปิดได้แค่บางประตูให้แม่บ้าน แทนการให้กุญแจบ้านทั้งพวง"
+        },
+        {
+          "from": "cmd",
+          "to": "nodec",
+          "label": "วางโค้ดกลับ",
+          "explain": "คลิกขวาวางใน CMD แล้ว Enter",
+          "payload": {
+            "title": "สิ่งที่ส่ง",
+            "body": "code#state (ยาว)"
+          }
+        },
+        {
+          "from": "nodec",
+          "to": "cmd",
+          "label": "ได้ token",
+          "explain": "คัดลอกเก็บไว้ (ห้ามแปะ) · container ถูกลบทันทีเมื่อจบ",
+          "payload": {
+            "title": "จอ (ยังไม่ยืนยัน)",
+            "body": "sk-ant-oat01-…(ซ่อน)"
+          }
+        }
+      ],
+      "title": "ขั้น 15ก: (ทางเลือก ข้อ 1) สร้าง setup-token ของบัญชี Claude ใน container ชั่วคราว",
+      "intro": "ทางเลือก ข้อ 1 (Claude Pro/Max) · ยังไม่ได้ทดสอบทั้งใน cloud และบน Windows"
+    },
+    "o2": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "wiz",
+          "label": "hermes setup model (wizard)",
+          "zone": "container",
+          "role": "พนักงานรับสมัครที่ถามทีละข้อ แล้วกรอกแบบฟอร์มให้เอง"
+        },
+        {
+          "id": "envf",
+          "label": "hermes-data\\.env ↔ /opt/data/.env",
+          "zone": "volume",
+          "role": "สมุดรหัสส่วนตัวของ Hermes"
+        },
+        {
+          "id": "cfg",
+          "label": "hermes-data\\config.yaml",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "เหมือนขั้นที่ 15 (มี TTY)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes setup model"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec แบบมี TTY",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "exec: Tty=true"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "root → hermes",
+          "explain": "<code>hermes-exec-shim.sh:71</code>",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes setup model"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "wiz",
+          "label": "เลือก Anthropic → 1",
+          "explain": "<code>_anthropic_authenticate()</code> <code>model_setup_flows.py:820</code> → <code>_run_anthropic_oauth_flow()</code> <code>main_provider_setup.py:793</code>",
+          "payload": {
+            "title": "จอ",
+            "body": "Choice [1/2/3]: 1"
+          }
+        },
+        {
+          "from": "wiz",
+          "to": "cmd",
+          "label": "หา claude ไม่เจอ → ขอ token",
+          "explain": "<code>run_oauth_setup_token()</code> <code>anthropic_credentials.py:732</code> โยน <code>FileNotFoundError</code> → ข้อความแนะนำ + ช่องวาง token (<code>main_provider_setup.py:841-849</code>)",
+          "payload": {
+            "title": "จอ",
+            "body": "The 'claude' CLI is required for OAuth login.\n...\nSetup-token (or Enter to cancel):"
+          },
+          "simple": "ข้อความนี้ดูเหมือน error แต่จริง ๆ คือทางที่สองที่โค้ดเตรียมไว้: ถ้าไม่มีโปรแกรม claude ในเครื่องนี้ ก็ให้วาง token ที่ได้จากที่อื่นแทน (เราได้มาจากขั้น 15ก)"
+        },
+        {
+          "from": "cmd",
+          "to": "wiz",
+          "label": "วาง token (ซ่อนเป็น *)",
+          "explain": "<code>_paste_token()</code> <code>main_provider_setup.py:811</code>",
+          "payload": {
+            "title": "สิ่งที่ส่ง",
+            "body": "Setup-token: ****"
+          }
+        },
+        {
+          "from": "wiz",
+          "to": "envf",
+          "label": "เขียน token ลง .env",
+          "explain": "<code>save_anthropic_oauth_token()</code> <code>config.py:2619</code> → ช่อง token ได้ค่า ช่อง key ถูกล้าง",
+          "payload": {
+            "title": "บรรทัดใหม่ (cloud)",
+            "body": "ANTHROPIC_TOKEN=sk-ant-oat01-…(ซ่อน)\nANTHROPIC_API_KEY="
+          }
+        },
+        {
+          "from": "wiz",
+          "to": "cfg",
+          "label": "เขียน provider + model",
+          "explain": "<code>_finish_model()</code> เหมือนข้อ 2",
+          "payload": {
+            "title": "diff",
+            "body": "+  provider: \"anthropic\"\n+  default: \"claude-sonnet-5-5\""
+          }
+        },
+        {
+          "from": "wiz",
+          "to": "cmd",
+          "label": "จบ",
+          "explain": "hermes setup model (wizard) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "✓ Setup-token saved.\nDefault model set to: … (via Anthropic)\n✓ Model & Provider configuration complete!"
+          }
+        }
+      ],
+      "title": "ขั้น 15ข: (ทางเลือก ข้อ 1) รัน wizard แล้ววาง setup-token",
+      "intro": "ทางเลือก ข้อ 1 (Claude Pro/Max) · ผลจริงจาก cloud 2026-12-09 (token ปลอม) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "o3": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "sh",
+          "label": "sh ใน container (root)",
+          "zone": "container"
+        },
+        {
+          "id": "envf",
+          "label": "hermes-data\\.env ↔ /opt/data/.env",
+          "zone": "volume",
+          "role": "สมุดรหัสส่วนตัวของ Hermes"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes sh -c \"grep -n -E '^[A-Z_]+_(API_KEY|TOKEN)=' /opt/data/.env | cut -d= -f1\""
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec sh",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "process",
+            "body": "sh -c 'grep ... | cut ...'"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "sh",
+          "label": "รันเป็น root",
+          "explain": "ไม่ใช่คำสั่ง hermes จึงไม่ผ่าน shim",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 sh"
+          }
+        },
+        {
+          "from": "sh",
+          "to": "envf",
+          "label": "grep แล้ว cut",
+          "explain": "เอาแต่ชื่อ",
+          "payload": {
+            "title": "ผลจริง (cloud)",
+            "body": "544:ANTHROPIC_TOKEN\n545:ANTHROPIC_API_KEY"
+          }
+        },
+        {
+          "from": "envf",
+          "to": "cmd",
+          "label": "ลำดับที่ Hermes ใช้ภายหลัง",
+          "explain": "<code>resolve_anthropic_token()</code>: <code>ANTHROPIC_TOKEN</code> → <code>ANTHROPIC_API_KEY</code> → credential ของ Claude Code (ถ้ามี)",
+          "payload": {
+            "title": "ลำดับ",
+            "body": "1. ANTHROPIC_TOKEN  (Bearer + ตัวตน Claude Code)\n2. ANTHROPIC_API_KEY (x-api-key)"
+          },
+          "simple": "Hermes ดูช่อง token ก่อนเสมอ ถ้ามีค่าก็ใช้เลย และส่งไปแบบเดียวกับที่ Claude Code ส่ง จึงนับกับโควตาของ subscription"
+        }
+      ],
+      "title": "ขั้น 15ค: (ทางเลือก ข้อ 1) ดูว่า .env มี ANTHROPIC_TOKEN (ไม่ดูค่า)",
+      "intro": "ทางเลือก ข้อ 1 (Claude Pro/Max) · ผลจริงจาก cloud 2026-12-09 (token ปลอม) · ยังไม่ได้ทดสอบบน Windows"
     }
   }
 }

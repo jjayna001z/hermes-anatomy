@@ -120,38 +120,15 @@ Default model set to: gemini-3.8-flash (via Google AI Studio)
 **อ่านก่อนเลือกข้อนี้ (ค่าใช้จ่ายและเงื่อนไข):** docs ของ Hermes ที่ commit ที่ปักหมุดเขียนไว้ว่า
   (1) Claude Pro ใช้ข้อ 1 ไม่ได้ (2) Claude Max ใช้ได้เฉพาะเมื่อซื้อ extra usage ไว้ และ Hermes จะใช้เฉพาะเครดิตส่วนเพิ่ม ไม่ใช้โควตาที่มากับ Max
   (`website/docs/integrations/providers.md:140-141`, `:171-176`, `website/docs/reference/environment-variables.md:134`)
-  · **docs ขัดกับโค้ดและผลจริงของผู้เรียน:** โค้ดไม่มีจุดไหนเช็กว่าเป็นแพ็กเกจอะไร ข้อความในโค้ดเองเขียนว่า "Claude Pro/Max" (`_anthropic_authenticate()` `hermes_cli/model_setup_flows.py:820`, `run_hermes_oauth_login_pure()` `agent/anthropic_credentials.py:786`) และผู้เรียนใช้ Pro อยู่จริง จึงถือว่า**ข้อ (1) ของ docs ไม่ตรง** · ข้อ (2) เรื่องหักจากโควตาไหนเป็นฝั่ง Anthropic โค้ดยืนยันไม่ได้ (**ยังไม่ยืนยัน**) ให้ดูหน้า usage ของบัญชีหลังใช้งาน
+  · **docs ขัดกับโค้ดและผลจริงของผู้เรียน:** โค้ดไม่มีจุดไหนเช็กว่าเป็นแพ็กเกจอะไร ข้อความในโค้ดเองเขียนว่า "Claude Pro/Max" (`_anthropic_authenticate()` `hermes_cli/model_setup_flows.py:820`, `run_hermes_oauth_login_pure()` `agent/anthropic_credentials.py:786`) และผู้เรียนใช้ Pro อยู่จริง จึงถือว่า**ข้อ (1) ของ docs ไม่ตรง** · ข้อ (2) ผู้เรียนรายงานว่าการใช้ผ่าน token นี้**นับรวมกับโควตา Claude Code** ของบัญชีเดียวกัน (โค้ดยืนยันเรื่องนี้ไม่ได้ เพราะเป็นฝั่ง Anthropic) ดูได้ที่หน้า usage ของบัญชี
   · นอกจากนี้ Anthropic ประกาศ (ก.พ. 2026) ว่า OAuth ของ subscription ใช้กับ Claude Code / claude.ai เท่านั้น ไม่อนุญาตให้ใช้กับโปรแกรมภายนอก
   ([Legal and compliance](https://code.claude.com/docs/en/legal-and-compliance), [The Register](https://www.theregister.com/2026/02/20/anthropic_clarifies_ban_third_party_claude_access/))
-  · **บทนี้จึงลงมือด้วย API key (ข้อ 2)** หัวข้อนี้อธิบายว่าข้อ 1 ทำงานยังไงในโค้ด และถ้าจะใช้ต้องทำอะไร
+  · บทนี้สอนทั้งสองแบบ: ข้อ 2 (API key) ในขั้นที่ 14-15 และข้อ 1 ในกล่อง 15ก-15ค **เลือกแบบเดียว**
 **ข้อ 1 ทำงานยังไง:** `_anthropic_authenticate()` (`hermes_cli/model_setup_flows.py:820`) เลือก `1` → `_run_anthropic_oauth_flow()` (`hermes_cli/main_provider_setup.py:793`)
   → `run_oauth_setup_token()` (`agent/anthropic_credentials.py:732`) พยายามรันโปรแกรม `claude setup-token` (`:740`)
   · **ใน image ของเราไม่มีโปรแกรม `claude`** จึงเกิด `FileNotFoundError` แล้ว wizard ขึ้นข้อความ `The 'claude' CLI is required for OAuth login.` และให้วาง token เอง (`main_provider_setup.py:841-849`)
   · token (setup-token, ขึ้นต้น `sk-ant-oat`) คือ "บัตรผ่าน" ที่ได้จากการ login บัญชี Claude ผ่านเบราว์เซอร์ ใช้แทน API key ได้แต่คิดเงินกับ subscription ของบัญชีนั้น
-**ขั้นที่ 1 (ทางเลือก) สร้าง setup-token ใน container ชั่วคราว** `ยังไม่ได้ทดสอบบน Windows` `ยังไม่ได้ทดสอบใน cloud`
-
-- **ทำไปเพื่ออะไร:** รัน `claude setup-token` โดยไม่ต้องติดตั้ง Node หรือ Claude Code ลง Windows (ตามหลัก "ทุกอย่างรันบน Docker")
-- **เปิดที่ไหน:** [CMD] อยู่ที่ `D:\hermes-learn\hermes-docker` (โฟลเดอร์ไหนก็ได้ เพราะไม่ได้ใช้ compose.yaml) · เปิด Docker Desktop ก่อน
-
-```cmd
-docker run --rm -it node:22-alpine npx -y @anthropic-ai/claude-code setup-token
-```
-
-- **อธิบายทีละส่วน:** `docker run` = สร้าง container ใหม่จาก image แล้วรันทันที · `--rm` = ลบ container ทิ้งเมื่อจบ (token จึงไม่ค้างใน container) · `-it` = เปิดหน้าจอโต้ตอบ (ต้องพิมพ์/วางโค้ดกลับ) · `node:22-alpine` = image ที่มี Node (ตัวเดียวกับที่เว็บบทเรียนใช้) · `npx -y @anthropic-ai/claude-code` = ดาวน์โหลด Claude Code มารันครั้งเดียวโดยไม่ติดตั้งถาวร (`-y` = ไม่ถามยืนยัน) · `setup-token` = คำสั่งย่อยที่ login แล้วพิมพ์ token ออกมา
-- **ผลที่ควรเห็น (ยังไม่ยืนยัน):** ลิงก์ให้เปิดในเบราว์เซอร์ → login บัญชี Claude → ได้โค้ดมาวางกลับในหน้าต่าง CMD → จอแสดง token ที่ขึ้นต้น `sk-ant-oat01-` · คัดลอก token ทันที (ลากเมาส์เลือกแล้วกด Enter ใน CMD) **ห้ามแปะที่อื่น**
-- **ถ้า error:** `error during connect` = Docker Desktop ยังไม่เปิด · ได้ token แล้วแต่ Hermes เรียก model ไม่ได้ (เช่น error 401/403 หรือเรื่องสิทธิ์ของแพ็กเกจ) = แปะข้อความ error กลับมา หรือกลับไปใช้ข้อ 2 · undo: ไม่มีอะไรค้างบนเครื่อง (`--rm`) ยกเว้น image `node:22-alpine` ที่ลบได้ด้วย `docker image rm node:22-alpine` ถ้าไม่ใช้เว็บบทเรียน · ถ้าไม่ใช้ token แล้ว ให้ถอนสิทธิ์ที่หน้าตั้งค่าบัญชี Claude (ชื่อเมนู**ยังไม่ยืนยัน**)
-
-**ขั้นที่ 2 วาง token ใน wizard:** ทำแบบกล่อง 15 แต่ที่ `Choice [1/2/3]:` พิมพ์ `1` → ข้อความ `The 'claude' CLI is required...` เป็นเรื่องปกติ → ที่ `Setup-token (or Enter to cancel):` คลิกขวาวาง token → Enter → เลือก model ต่อตามเดิม · หน้าจอจริงจาก cloud (token ปลอม):
-```text
-Choice [1/2/3]: 1
-Running 'claude setup-token' — follow the prompts below.
-The 'claude' CLI is required for OAuth login.
-...
-Or paste an existing setup-token now (sk-ant-oat-...):
-Setup-token (or Enter to cancel): *****************************
-✓ Setup-token saved.
-Default model set to: claude-fable-5-2 (via Anthropic)
-```
+**วิธีทำ:** ทำกล่อง [15ก](#s15ก) (สร้าง setup-token ใน container ชั่วคราว ไม่ต้องติดตั้งอะไรลง Windows), [15ข](#s15ข) (วาง token ใน wizard) และ [15ค](#s15ค) (ตรวจ) **แทนขั้นที่ 14-15** แล้วทำขั้นที่ 16 เป็นต้นไปตามปกติ
 
 | เทียบ | ข้อ 2 API key (บทนี้) | ข้อ 1 setup-token |
 |---|---|---|
@@ -159,7 +136,7 @@ Default model set to: claude-fable-5-2 (via Anthropic)
 | `config.yaml` / `hermes status` | `provider: anthropic` / `Provider: Anthropic` | เหมือนกัน |
 | ถ้ามีทั้งสองช่อง ใช้ตัวไหน | `ANTHROPIC_TOKEN` ก่อน แล้วค่อย `ANTHROPIC_API_KEY` (`resolve_anthropic_token()` `agent/anthropic_credentials.py:703`, `:709`, `:714`) |
 | ส่งไป Anthropic แบบไหน | header `x-api-key` | `Authorization: Bearer` + ตัวตนแบบ Claude Code (`_auth_style()` `agent/anthropic_adapter.py:510`, `:525`, beta `claude-code-20250219`, `oauth-2025-04-20` `:240`) ดูว่าเป็น token แบบไหนจากคำขึ้นต้น (`_is_oauth_token()` `anthropic_credentials.py:62`) |
-| คิดเงิน | จ่ายตาม token ที่ใช้ กับ organization ของ key | หักจาก subscription ของบัญชี (docs ว่าเฉพาะ extra usage ของ Max แต่ผู้เรียนใช้ Pro ได้จริง ส่วนหักจากโควตาไหน**ยังไม่ยืนยัน**) |
+| คิดเงิน | จ่ายตาม token ที่ใช้ กับ organization ของ key | นับรวมกับโควตา Claude Code ของบัญชี Pro/Max (ผู้เรียนรายงาน · docs เขียนว่าเฉพาะ extra usage ของ Max) |
 **กล่องตรวจที่ใช้ได้กับข้อ 1:** กล่อง 17 (`grep` หา `_API_KEY`/`_TOKEN`) เห็น `ANTHROPIC_TOKEN` · กล่อง 13/16 (`findstr`) จะตอบ `HAS KEY` แม้ `ANTHROPIC_API_KEY=` ว่าง เพราะดูแค่ชื่อ · เก็บ token แบบเดียวกับ key: อยู่ใน `hermes-data\.env` เท่านั้น ห้ามแปะ
 ### ลำดับความสำคัญของ environment variable ใน Hermes
 `load_hermes_dotenv()` (`hermes_cli/env_loader.py:986`) โหลด `/opt/data/.env` แบบ **override** (`:1063`, `_load_user_dotenv()` `:966`) ค่าใน `hermes-data\.env` จึง**ชนะ**ค่าที่ส่งมาทาง `docker compose exec -e` หรือ `environment:` ใน compose.yaml (กล่อง 23 ทดลองจริง)
@@ -483,7 +460,7 @@ Default model set to: claude-fable-5-2 (via Anthropic)
 
 #### ขั้นที่ 14: สร้าง API key ที่เว็บของ provider ที่เลือก
 
-1. **ทำไปเพื่ออะไร:** ได้ key สำหรับให้ Hermes เรียก model (คิดเงินตามการใช้) เลือก provider ได้หนึ่งเจ้า
+1. **ทำไปเพื่ออะไร:** ได้ key สำหรับให้ Hermes เรียก model (คิดเงินตามการใช้) เลือก provider ได้หนึ่งเจ้า · **ใช้ Claude Pro/Max (ข้อ 1) แทน key: ข้ามขั้นที่ 14-15 ไปทำ 15ก-15ค**
 2. **เปิดที่ไหน:** [เบราว์เซอร์] อยู่ที่: `เว็บของ provider (ตามตารางข้างล่าง)` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```text
@@ -581,6 +558,104 @@ Default model set to: claude-fable-5-2 (via Anthropic)
    - ⑧ **hermes setup model (wizard) → hermes-data\.env ↔ /opt/data/.env** (เขียน key ลง .env): key ถูกเขียนลงไฟล์ .env ของ Hermes (ไฟล์ที่ 2) เป็นบรรทัดใหม่ท้ายไฟล์ ไม่ได้เขียนลง config.yaml และไม่ได้ส่งไปที่ไหน · *เปรียบเทียบ:* เหมือนจดรหัสลงสมุดรหัสส่วนตัวเล่มที่ล็อกไว้ ไม่ได้เขียนบนกระดานหน้าห้อง
    - ⑨ **hermes setup model (wizard) → hermes-data\config.yaml** (เขียน provider + model): `_finish_model()` ตั้ง `model.provider`, `model.default` และลบ `model.base_url` (ค่า OpenRouter เดิม)
    - ⑩ **hermes setup model (wizard) → CMD (cmd.exe)** (จบ): hermes setup model (wizard) → CMD (cmd.exe)
+
+#### ขั้นที่ 15ก: (ทางเลือก ข้อ 1) สร้าง setup-token ของบัญชี Claude ใน container ชั่วคราว 📋
+
+1. **ทำไปเพื่ออะไร:** ได้ setup-token (บัตรผ่านของบัญชี Claude Pro/Max) โดยไม่ต้องติดตั้ง Node หรือ Claude Code ลง Windows · **ทำ 15ก-15ค แทนขั้นที่ 14-15** ถ้าเลือกใช้ subscription
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker run --rm -it node:22-slim npx -y @anthropic-ai/claude-code setup-token
+   ```
+4. **อธิบาย:** `docker run` = สร้าง container ใหม่จาก image แล้วรันทันที (ต่างจาก `exec` ที่เข้า container ที่รันอยู่) · `--rm` = ลบ container ทิ้งเมื่อจบ token จึงไม่ค้างในเครื่อง · `-it` = เปิดหน้าจอโต้ตอบ (ต้องวางโค้ดจากเบราว์เซอร์กลับเข้าไป) · `node:22-slim` = image ทางการของ Node (Debian ตัวเล็ก) ดาวน์โหลดครั้งแรกราว 80 MB · `npx -y @anthropic-ai/claude-code` = ดาวน์โหลด Claude Code มารันครั้งเดียวไม่ติดตั้งถาวร (`-y` = ไม่ถามยืนยัน) · `setup-token` = login บัญชี Claude ผ่านเบราว์เซอร์ แล้วพิมพ์ token อายุยาวออกมา · คำสั่งนี้ไม่เกี่ยวกับ compose.yaml จะรันที่โฟลเดอร์ไหนก็ได้ · ทำไมต้องทำแยก: image ของ Hermes ไม่มีโปรแกรม `claude` (`run_oauth_setup_token()` `agent/anthropic_credentials.py:732` หาไม่เจอ → `FileNotFoundError` → ให้วาง token เอง `hermes_cli/main_provider_setup.py:841`) · ทำตามนี้: (1) รอดาวน์โหลด (2) ระบบขึ้นลิงก์ → ลากเมาส์เลือกลิงก์แล้วกด Enter เพื่อคัดลอก → วางในเบราว์เซอร์ (3) login บัญชี Claude ที่มี Pro/Max → กดอนุญาต (4) หน้าเว็บให้โค้ด → คัดลอก → คลิกขวาวางในหน้าต่าง CMD → Enter (5) จอแสดง token ที่ขึ้นต้น `sk-ant-oat01-` → ลากเลือก token ทั้งเส้นแล้วกด Enter เพื่อคัดลอก (**ยังไม่ต้องวางที่ไหน ห้ามวางลง Notepad/แชต**) · ข้อความบนจอและอายุ token **ยังไม่ยืนยัน** (cloud รันขั้นนี้ไม่ได้) · เปลี่ยนอะไร: บนเครื่องมี image `node:22-slim` เพิ่ม · บนบัญชี Claude มีการอนุญาตใหม่ 1 รายการ · ไม่แตะ hermes-data
+5. **ผลที่ควรเห็น:** **ไม่ต้องแปะ token** · แปะแค่ว่าได้บรรทัดที่ขึ้นต้น `sk-ant-oat01-` หรือไม่ และข้อความภาษาอังกฤษรอบ ๆ (ลบตัว token ออกก่อน) · ถ้า error แปะข้อความ error · 📋 แปะผลนี้
+6. **ถ้า error:** `error during connect` = เปิด Docker Desktop ให้ Engine running ก่อน · `npm ERR!` / `ETIMEDOUT` = ดาวน์โหลดไม่ได้ เช็กอินเทอร์เน็ต แล้วรันใหม่ · ลิงก์ยาวเกินบรรทัดแล้วคัดลอกไม่ครบ = ขยายหน้าต่าง CMD ให้กว้างขึ้น หรือใช้ Windows Terminal แล้วรันใหม่ · login แล้วบอกว่าบัญชีไม่มีสิทธิ์ = บัญชีไม่มี Pro/Max ใช้ขั้นที่ 14-15 (API key) แทน · เผลอแปะ token ที่ไหน = ถือว่าหลุด ไปยกเลิกการอนุญาตในหน้าตั้งค่าบัญชี Claude (ชื่อเมนู**ยังไม่ยืนยัน**) แล้วรันขั้นนี้ใหม่ · undo: ไม่มีอะไรค้างจาก `--rm` · ลบ image ได้ด้วย `docker image rm node:22-slim`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container ชั่วคราว node:22-slim (claude setup-token) → npm registry (ดาวน์โหลด Claude Code) → เบราว์เซอร์ → claude.ai (หน้า login / อนุญาต)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): `docker` (ไม่ใช่ `docker compose`) ไม่อ่าน compose.yaml
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (สร้าง container ชั่วคราว): `--rm -it` = ต่อหน้าจอโต้ตอบ จบแล้วลบ · ดึง image ถ้ายังไม่มี
+   - ③ **Docker Engine (WSL2) → container ชั่วคราว node:22-slim (claude setup-token)** (เริ่ม container): รัน `npx` เป็นคำสั่งแรก
+   - ④ **container ชั่วคราว node:22-slim (claude setup-token) → npm registry (ดาวน์โหลด Claude Code)** (npx ดาวน์โหลด Claude Code): npx คือตัวช่วยที่ดาวน์โหลดโปรแกรมของ Node มารันครั้งเดียว ไม่ติดตั้งถาวร · *เปรียบเทียบ:* เหมือนเช่าเครื่องมือมาใช้ครั้งเดียวแล้วคืน
+   - ⑤ **container ชั่วคราว node:22-slim (claude setup-token) → CMD (cmd.exe)** (แสดงลิงก์ login): โปรแกรมใน container เปิดเบราว์เซอร์ของ Windows เองไม่ได้ จึงพิมพ์ลิงก์ให้คัดลอก
+   - ⑥ **เบราว์เซอร์ → claude.ai (หน้า login / อนุญาต)** (login + อนุญาต): OAuth คือการให้โปรแกรมหนึ่งใช้บัญชีของเราได้โดยไม่ต้องบอกรหัสผ่าน เรา login ที่เว็บของเจ้าของบัญชีเอง แล้วเว็บออก "บัตรผ่าน" ให้โปรแกรมนั้น · *เปรียบเทียบ:* เหมือนฝากกุญแจสำรองที่เปิดได้แค่บางประตูให้แม่บ้าน แทนการให้กุญแจบ้านทั้งพวง
+   - ⑦ **CMD (cmd.exe) → container ชั่วคราว node:22-slim (claude setup-token)** (วางโค้ดกลับ): คลิกขวาวางใน CMD แล้ว Enter
+   - ⑧ **container ชั่วคราว node:22-slim (claude setup-token) → CMD (cmd.exe)** (ได้ token): คัดลอกเก็บไว้ (ห้ามแปะ) · container ถูกลบทันทีเมื่อจบ
+
+#### ขั้นที่ 15ข: (ทางเลือก ข้อ 1) รัน wizard แล้ววาง setup-token 📋
+
+1. **ทำไปเพื่ออะไร:** ให้ wizard เก็บ token ลง `hermes-data\.env` และตั้ง provider/model ใน `config.yaml`
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec hermes hermes setup model
+   ```
+4. **อธิบาย:** คำสั่งเดียวกับขั้นที่ 15 ต่างกันแค่ตอบ `1` · ทำตามนี้: (1) ลูกศรลงจนลูกศรชี้ `Anthropic` แล้ว Enter (2) `Choice [1/2/3]:` พิมพ์ `1` Enter (3) ขึ้น `The 'claude' CLI is required for OAuth login.` = **ปกติ** ไม่ต้องติดตั้งอะไร (4) ที่ `Setup-token (or Enter to cancel):` คลิกขวาวาง token จากขั้น 15ก (จอขึ้นเป็น `*`) แล้ว Enter (5) เลือก model ด้วยลูกศร → Enter ที่ `medium` · wizard เก็บ token ด้วย `save_anthropic_oauth_token()` (`hermes_cli/config.py:2619`) ซึ่งเขียน `ANTHROPIC_TOKEN=token` และ**ล้าง** `ANTHROPIC_API_KEY=` ให้ว่าง (`_write_anthropic_slots()` `:2611`) · เปลี่ยนอะไร: `hermes-data\.env` (+2 บรรทัด), `config.yaml` (provider/model), สำเนา `backups\config\config.yaml.pre-setup.*`
+5. **ผลที่ควรเห็น:** หน้าจอจริงจาก cloud (token ปลอม: wizard ไม่ตรวจ token ตอนนี้) · แปะได้ทั้งหน้าจอ (token ขึ้นเป็น `*`) หรือแค่บรรทัด `✓ Setup-token saved.` กับ `Default model set to:`
+   ```text
+     Choose authentication method:
+   
+       1. Claude Pro/Max subscription (OAuth login)
+       2. Anthropic API key (pay-per-token)
+       3. Cancel
+   
+     Choice [1/2/3]: 1
+   
+     Running 'claude setup-token' — follow the prompts below.
+     A browser window will open for you to authorize access.
+   
+     The 'claude' CLI is required for OAuth login.
+   
+     To install and authenticate:
+   
+       1. Install Claude Code:  npm install -g @anthropic-ai/claude-code
+       2. Run:                  claude setup-token
+       3. Follow the browser prompts to authorize
+       4. Re-run:               hermes model
+   
+     Or paste an existing setup-token now (sk-ant-oat-...):
+   
+     Setup-token (or Enter to cancel): *****************************
+     ✓ Setup-token saved.
+   
+   Select default model:  ...  ← เลือกด้วยลูกศร
+   Default model set to: claude-sonnet-5-5 (via Anthropic)
+   Reasoning effort set to: medium
+   ✓ Model & Provider configuration complete!
+   ```
+   📋 แปะผลนี้
+6. **ถ้า error:** `Cancelled — install Claude Code and try again.` = กด Enter ตอนช่อง token ว่าง วาง token ใหม่แล้วลองอีกครั้ง · วางแล้วไม่ขึ้น `*` = คลิกขวาอีกครั้ง · เคยใส่ API key ไว้แล้ว = wizard ถามว่าจะใช้ credential เดิมหรือใส่ใหม่ เลือกใส่ใหม่ (`model_setup_flows.py:882`) · key เดิมจะถูกล้างเป็นค่าว่าง · undo: รัน wizard ใหม่แล้วเลือก `2` ใส่ API key (token ถูกล้างให้ว่างเอง `config.py:2629`) หรือ `docker compose exec hermes hermes config unset ANTHROPIC_TOKEN` (ยังไม่ได้ทดสอบ)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes setup model (wizard) → hermes-data\.env ↔ /opt/data/.env → hermes-data\config.yaml
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): เหมือนขั้นที่ 15 (มี TTY)
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec แบบมี TTY): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (root → hermes): `hermes-exec-shim.sh:71`
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes setup model (wizard)** (เลือก Anthropic → 1): `_anthropic_authenticate()` `model_setup_flows.py:820` → `_run_anthropic_oauth_flow()` `main_provider_setup.py:793`
+   - ⑤ **hermes setup model (wizard) → CMD (cmd.exe)** (หา claude ไม่เจอ → ขอ token): ข้อความนี้ดูเหมือน error แต่จริง ๆ คือทางที่สองที่โค้ดเตรียมไว้: ถ้าไม่มีโปรแกรม claude ในเครื่องนี้ ก็ให้วาง token ที่ได้จากที่อื่นแทน (เราได้มาจากขั้น 15ก)
+   - ⑥ **CMD (cmd.exe) → hermes setup model (wizard)** (วาง token (ซ่อนเป็น *)): `_paste_token()` `main_provider_setup.py:811`
+   - ⑦ **hermes setup model (wizard) → hermes-data\.env ↔ /opt/data/.env** (เขียน token ลง .env): `save_anthropic_oauth_token()` `config.py:2619` → ช่อง token ได้ค่า ช่อง key ถูกล้าง
+   - ⑧ **hermes setup model (wizard) → hermes-data\config.yaml** (เขียน provider + model): `_finish_model()` เหมือนข้อ 2
+   - ⑨ **hermes setup model (wizard) → CMD (cmd.exe)** (จบ): hermes setup model (wizard) → CMD (cmd.exe)
+
+#### ขั้นที่ 15ค: (ทางเลือก ข้อ 1) ดูว่า .env มี ANTHROPIC_TOKEN (ไม่ดูค่า) 📋
+
+1. **ทำไปเพื่ออะไร:** ยืนยันว่า token อยู่ในช่อง `ANTHROPIC_TOKEN` และรู้ว่า Hermes จะใช้ช่องนี้ก่อน key
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec hermes sh -c "grep -n -E '^[A-Z_]+_(API_KEY|TOKEN)=' /opt/data/.env | cut -d= -f1"
+   ```
+4. **อธิบาย:** คำสั่งเดียวกับขั้นที่ 17 (อธิบายแต่ละท่อนไว้ที่นั่น) ค่าหลัง `=` ถูก `cut` ทิ้งใน container · ทั้งสองบรรทัดขึ้นเสมอ แต่ `ANTHROPIC_API_KEY` มีค่าว่าง · ตอนเรียก model Hermes เลือก `ANTHROPIC_TOKEN` ก่อน `ANTHROPIC_API_KEY` (`resolve_anthropic_token()` `agent/anthropic_credentials.py:703`, `:709`, `:714`) และเห็นว่าขึ้นต้น `sk-ant-oat` จึงส่งแบบ `Authorization: Bearer` พร้อมตัวตนแบบ Claude Code (`_is_oauth_token()` `:62`, `_auth_style()` `agent/anthropic_adapter.py:510`, `:525`) · **การหักโควตา:** ใช้งานผ่าน token นี้นับรวมกับการใช้ Claude Code ของบัญชีเดียวกัน (ผู้เรียนรายงาน · docs `providers.md:140` เขียนต่างออกไป ถือผลจริงเป็นหลัก) · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** เลขบรรทัดอาจต่าง ขอให้เห็นทั้งสองชื่อ · ขั้นที่ 16 จะนับได้ +2 เหมือน API key · ขั้นที่ 13 (`findstr`) จะตอบ `HAS KEY` เพราะดูแค่ชื่อ แม้ช่อง key ว่าง · ขั้นที่ 18 `auth list` ควรเห็น credential ของ anthropic (รูปแบบบรรทัด**ยังไม่ยืนยัน**)
+   ```text
+   544:ANTHROPIC_TOKEN
+   545:ANTHROPIC_API_KEY
+   ```
+   📋 แปะผลนี้
+6. **ถ้า error:** ไม่มี `ANTHROPIC_TOKEN` = ขั้น 15ข ยังไม่ได้บันทึก รันใหม่ · ภายหลังคุยกับ Hermes แล้วได้ 401/403 หรือข้อความเรื่องสิทธิ์ของแพ็กเกจ = แปะข้อความ error กลับมา หรือกลับไปใช้ขั้นที่ 14-15 (API key)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → sh ใน container (root) → hermes-data\.env ↔ /opt/data/.env
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec sh): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → sh ใน container (root)** (รันเป็น root): ไม่ใช่คำสั่ง hermes จึงไม่ผ่าน shim
+   - ④ **sh ใน container (root) → hermes-data\.env ↔ /opt/data/.env** (grep แล้ว cut): เอาแต่ชื่อ
+   - ⑤ **hermes-data\.env ↔ /opt/data/.env → CMD (cmd.exe)** (ลำดับที่ Hermes ใช้ภายหลัง): Hermes ดูช่อง token ก่อนเสมอ ถ้ามีค่าก็ใช้เลย และส่งไปแบบเดียวกับที่ Claude Code ส่ง จึงนับกับโควตาของ subscription
 
 #### ขั้นที่ 16: นับบรรทัด .env ของ Hermes (หลัง) 📋
 
