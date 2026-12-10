@@ -2,6 +2,18 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-24: อ่าน log และระดับ debug (2026-12-10)
+
+issue #54 · PR #56 (ต่อจาก PR #55 ของบท 23)
+
+- หน้า `site/lessons/24-read-logs.html` และ `notes/24-read-logs.md` 36 กล่อง lab + 12 กล่อง GitHub: `dir logs`, `hermes logs list`, `-n 15`, `errors`, `gateway`, เทียบ `docker compose logs`, ตัวกรอง `--level` / `--session` / `--component` / `--since`, เปิด CMD หน้าต่างที่ 2 (`start "hermes-logs" cmd /k`) เฝ้า `hermes logs -f` ขณะถามแบบใช้ tool `terminal`, ดึงรอยด้วย `findstr`, peek v2 เห็นแถว role `tool`, `logging.level` DEBUG → restart → `find /c " DEBUG "` + คำขอ HTTP → คืน INFO, `ls -la /opt/data/logs`
+- anatomy: `setup_logging()` เปิด agent.log (ตาม `logging.level`, 5 MB × 3), errors.log (WARNING, 2 MB × 2), gateway.log (เฉพาะ component gateway) ทุกไฟล์ผ่าน `RedactingFormatter` · รูปแบบบรรทัด `_LOG_FORMAT` + session tag · ค่าระดับอ่านตอนเริ่มเท่านั้น ต้อง restart
+- รอยของ turn ที่ใช้ tool: `ws accepted` → `inbound message` → `conversation turn` → `API call #1` (tool_use) → `tool terminal completed` → `API call #2` → `Turn ended ... tool_turns=1` → `response ready` → `ws closed`
+- คำเตือนความเป็นส่วนตัว: DEBUG จดบรรทัด `Request options` ที่มี system prompt และข้อความทั้งก้อน (ไม่พบ key ในไฟล์)
+- อ้างอิง upstream: `hermes_logging.py:3`, `:107`, `:263`, `:330`, `:381`, `:427-429`, `:1057`, `hermes_cli/config_defaults.py:1974`, `agent/redact.py:1949`, `hermes_cli/subcommands/logs.py:9`, `hermes_cli/main.py:2486`, `hermes_cli/logs.py:35`, `:79`, `:157`, `:296`, `:330`, `tui_gateway/ws.py:656`, `:768`, `gateway/run_turn.py:172`, `tools/terminal_tool.py:1394`, `agent/tool_executor.py:1134`
+- ทดสอบจริงใน cloud กับ image v0.23.6 + mock server (ไม่มี key จริง) · คำศัพท์ 8 คำ · quiz 5 ข้อ · `lessons.json`: บท 24 เป็น done (shell: cmd, container)
+- ทุกกล่องของบท 24 ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-23: คุยกับ Hermes ครั้งแรก แล้วเทียบ state.db ก่อน-หลัง (2026-12-10)
 
 issue #53 · PR #55
