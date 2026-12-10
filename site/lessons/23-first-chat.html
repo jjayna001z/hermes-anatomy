@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 23: คุยกับ Hermes ครั้งแรก แล้วเทียบ state.db ก่อน-หลัง · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main data-step-flows>
+    <p class="meta">Phase 2: ติดตั้ง Hermes ใน Docker · บท 23 · anatomy: cli, sessions ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/53">issue #53</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/55">PR #55</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-3ifo87/notes/23-first-chat.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/23-first-chat.md">notes (main หลัง merge)</a></p>
+    <h1>บท 23: คุยกับ Hermes ครั้งแรก แล้วเทียบ state.db ก่อน-หลัง</h1>
+    <p class="lead"><b>ส่งคำถามแรกให้ Claude ผ่าน Hermes</b> ทั้งแบบถามครั้งเดียว (<code>--oneshot</code>) แบบคุยต่อห้องเดิม (<code>--resume</code>) และแบบโต้ตอบ แล้วส่อง <code>state.db</code> ก่อน-หลังด้วยสคริปต์ Python ที่คุณเขียนเอง · หัวใจของบท: <b><code>hermes chat</code> ไม่ได้คุยกับ Claude เอง</b> มันส่งงานให้ gateway และ <b>ความจำของบทสนทนาคือแถวใน state.db</b> ที่ถูกส่งไปให้ model ใหม่ทุกครั้ง</p>
+    <p><span class="badge">ยังไม่ได้ทดสอบบน Windows</span>
+      ผลในทุกกล่องเป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4, 2026-12-10) กับ image <code>nousresearch/hermes-agent:v0.23.6</code> (digest <code>0baca7f8</code>) · <b>cloud ไม่มี API key จริง</b> จึงชี้ Hermes ไปที่ mock server (โปรแกรมจำลองที่ตอบแบบเดียวกับ Anthropic) เฉพาะตอนทดสอบ: โครงข้อมูลใน state.db, log, คำขอที่ Hermes ส่ง เป็นของจริง แต่<b>ข้อความคำตอบและตัวเลข token เป็นของ mock</b> · กล่องที่มี 📋 ขอแค่บรรทัดที่บอก <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> · <b>ห้ามแปะ API key และเนื้อ <code>hermes-data\.env</code></b> · <b>เปิด Docker Desktop ให้ขึ้น Engine running ก่อน</b>
+      · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
+      · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก</p>
+    <p><b>ปลอดภัยกับของเดิมในเครื่อง:</b> ใช้ container <code>hermes-learn-hermes-1</code> ตัวเดิม (<code>start</code>/<code>stop</code>) · สคริปต์อ่าน state.db แบบ <code>mode=ro</code> ไม่เขียน · ไฟล์ใหม่มีแค่ <code>hermes-docker\lab23\peek_state.py</code> และ <code>hermes-data\exports\*.jsonl</code> · ไม่แตะ <code>compose.yaml</code> / <code>.env</code> ทั้งสองไฟล์ · ไม่เปิด port · ไม่ mount docker socket · <b>มีค่าใช้จ่าย:</b> เรียก Claude 3 ครั้ง (+ อาจมีการตั้งชื่อห้อง) ด้วยคำถามสั้น ๆ · คำขอแต่ละครั้งมี system prompt ราว 11,000 ตัวอักษร + schema ของ tool 18 ตัว token ขาเข้าจึงหลักพัน-หมื่นต่อครั้ง (ตัวเลขจริงดูจาก <code>API call #</code> ใน log ขั้นที่ 16)</p>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (CMD สั่ง compose, <code>dir</code>/<code>findstr</code>/VS Code อ่านไฟล์, สคริปต์ <code>lab23\peek_state.py</code>) → <b>Docker Desktop (WSL2)</b> Engine exec → <b>container</b> shim → <code>hermes chat</code> (client) → <code>gateway.sock</code> + websocket → <b>gateway</b> → agent loop → <b>อินเทอร์เน็ต</b> Anthropic API · ผลถูกจดลง <b>bind mount</b> <code>D:\hermes-learn\hermes-data</code> ↔ <code>/opt/data</code>: <code>state.db</code>, <code>logs\agent.log</code>, <code>exports\</code></p>
+    <div class="anatomy" data-current="sessions"></div>
+
+    <h2 id="concept">2. ใครคุยกับ Claude และความจำอยู่ที่ไหน</h2>
+    <p>บท 22 ใส่ key แล้ว บทนี้ใช้มันจริงครั้งแรก · สิ่งที่ต้องเข้าใจก่อนพิมพ์คือ <b>มีโปรแกรมสองตัว</b>: ตัวที่คุณพิมพ์ (<code>hermes chat</code>) กับตัวที่คุยกับ Claude จริง (gateway ที่ s6 เฝ้าอยู่ตั้งแต่บท 21)
+      · และ<b>model ไม่มีความจำ</b> ทุกครั้งที่ถาม Hermes ดึงประวัติทั้งห้องจาก <code>state.db</code> ส่งไปใหม่</p>
+    <pre><code>CMD: docker compose exec hermes hermes chat -q "..." --oneshot
+  └─ shim → uid hermes → hermes chat  (client)                     hermes_cli/gateway_chat.py:1 "never AIAgent"
+       ├─ launch_from_args() → run_gateway_chat()                   gateway_chat.py:364, :185
+       ├─ _session_ticket(): verb "session-ticket" ทาง gateway.sock  gateway_client.py:288, :260
+       ├─ connect_gateway(): websocket 127.0.0.1                    gateway_client.py:334
+       ├─ RPC session.create {source: "oneshot"}                    gateway_chat.py:246
+       └─ RPC prompt.submit {text}                                  gateway_chat_view.py:355
+            └─ gateway (tui_gateway) @method("prompt.submit")       tui_gateway/methods_prompt.py:856
+                 └─ AIAgent.run_conversation()                      run_agent.py:216, agent/conversation_loop.py:1820
+                      ├─ log "conversation turn ... history=N"      agent/turn_context.py:1278
+                      ├─ convert_messages_to_anthropic() + build_anthropic_kwargs()
+                      │     → POST https://api.anthropic.com/v1/messages     anthropic_message_convert.py:761, anthropic_adapter.py:718
+                      ├─ log "API call #1 ... in= out="              agent/turn_usage.py:280
+                      ├─ create_session() / append_message() → /opt/data/state.db   hermes_state.py:312, :420
+                      └─ log "Turn ended" → gateway "response ready"  turn_finalizer.py:384, gateway/run_turn_persistence.py:164</code></pre>
+    <div class="table-wrap"><table class="shape">
+<tr><th>แบบ</th><th>คำสั่ง</th><th>source ใน state.db</th><th>ห้อง</th><th><code>sessions list</code> เห็นไหม</th><th>ชื่อห้อง (title)</th></tr>
+<tr><td>ถามครั้งเดียว</td><td><code>hermes chat -q "..." --oneshot</code></td><td><code>oneshot</code></td><td>ใหม่ทุกครั้ง</td><td>ไม่เห็น (ต้อง <code>--all</code>) <code>sessions_cmd.py:338</code></td><td>ไม่มี</td></tr>
+<tr><td>คุยต่อห้องเดิม</td><td><code>hermes chat --resume latest -q "..." --oneshot</code></td><td>คงของห้องเดิม</td><td>เดิม (+2 ข้อความ)</td><td>ตามห้องเดิม</td><td>ตามห้องเดิม</td></tr>
+<tr><td>โต้ตอบ</td><td><code>hermes chat</code> แล้ว <code>/exit</code></td><td><code>local</code></td><td>ใหม่</td><td>เห็น</td><td>มี (cloud = ข้อความแรก)</td></tr></table></div>
+    <h3 id="tables">2.1 ตารางใน state.db ที่บทนี้ดู</h3>
+    <p><code>state.db</code> เป็น <b>SQLite</b> มี 28 ตาราง (schema version 34 <code>persistence/sqlite/_schema_ddl.py:87</code>) ส่วนใหญ่เป็นของ gateway (routing, admission, heartbeat) บทนี้ดู 4 ตารางที่เก็บ "บทสนทนา":</p>
+    <div class="table-wrap"><table class="shape">
+<tr><th>ตาราง</th><th>หนึ่งแถวคือ</th><th>คอลัมน์สำคัญ</th><th>สร้างที่</th><th>หลังคำถามแรก</th></tr>
+<tr><td><code>sessions</code></td><td>ห้องสนทนา 1 ห้อง</td><td><code>id</code> (<code>local-</code>+hex 64 ตัว), <code>source</code>, <code>model</code>, <code>billing_provider</code>, <code>message_count</code>, <code>input_tokens</code>/<code>output_tokens</code>, <code>api_call_count</code>, <code>started_at</code>/<code>ended_at</code> (วินาทีแบบ Unix), <code>end_reason</code>, <code>title</code>, <code>system_prompt_hash</code></td><td><code>_schema_ddl.py:139</code></td><td>1</td></tr>
+<tr><td><code>messages</code></td><td>ข้อความ 1 ก้อน</td><td><code>session_id</code>, <code>role</code> (<code>user</code>/<code>assistant</code>/<code>tool</code>), <code>content</code>, <code>timestamp</code>, <code>finish_reason</code>, <code>tool_calls</code>, <code>message_uid</code></td><td><code>:210</code></td><td>2</td></tr>
+<tr><td><code>session_model_usage</code></td><td>ยอดใช้ต่อ (ห้อง, model, provider)</td><td><code>api_call_count</code>, token ทุกชนิด, <code>estimated_cost_usd</code>, <code>cost_status</code></td><td><code>:243</code></td><td>1</td></tr>
+<tr><td><code>system_prompts</code></td><td>ข้อความ system prompt 1 แบบ</td><td><code>hash</code> (sha256), <code>prompt</code> (cloud: 11,381 และ 29,996 ตัวอักษร)</td><td><code>:134</code></td><td>2</td></tr></table></div>
+    <p class="note"><b>รูปแบบข้อความใน state.db ไม่ใช่รูปแบบของ Anthropic:</b> Hermes เก็บแบบกลาง (role <code>user</code>/<code>assistant</code>/<code>tool</code> และ <code>tool_calls</code> แบบ function) ใช้ได้กับทุก provider แล้วค่อยแปลงตอนส่ง (<code>convert_messages_to_anthropic()</code> <code>agent/anthropic_message_convert.py:761</code>) · ใน <code>messages</code> ที่ส่งจริงทุกก้อนมี <code>cache_control: ephemeral</code> คือการขอให้ Anthropic จำส่วนต้นของคำขอไว้ชั่วคราว ครั้งถัดไปคิดเงินส่วนนั้นถูกลง (prompt caching <code>agent/prompt_caching.py:3</code>)</p>
+    <p class="note"><b>WAL บน Windows:</b> cloud (ext4) มีไฟล์ <code>state.db-wal</code> และ <code>state.db-shm</code> ข้าง ๆ (โหมด WAL: เขียนต่อท้ายไฟล์แยกก่อนแล้วค่อยรวม) แต่ <code>D:\hermes-learn\hermes-data</code> เป็น 9p ข้าม VM Hermes จึงไม่เปิด WAL (<code>sqlite_support.py:423</code>) เห็นจริงในบท 21 · ผลคือบน Windows มีแค่ <code>state.db</code> ไฟล์เดียว</p>
+    <p class="note"><b>ทำไมสคริปต์ต้องรันใน container:</b> Windows ไม่มี <code>sqlite3</code> และ image ก็ไม่มีโปรแกรม <code>sqlite3</code> แต่มี <code>python3</code> (<code>/opt/hermes/.venv/bin/python3</code>) · เราส่งไฟล์ <code>.py</code> บน Windows เข้า stdin ของ <code>python3 -</code> ด้วย <code>&lt;</code> ของ CMD จึงไม่ต้อง copy ไฟล์เข้า container หรือ mount เพิ่ม · <b>อย่าเปิด state.db ด้วยโปรแกรมบน Windows ตอน Hermes รันอยู่</b> (ล็อกไฟล์ข้าม 9p ไม่น่าเชื่อถือ บท 20)</p>
+    <p class="note"><b>Docker สองความหมาย:</b> บทนี้ยังเป็น (ก) Hermes รันใน Docker · ในคำขอมี tool <code>terminal</code> ซึ่งตอนนี้รันคำสั่งในตัว container เอง (backend <code>local</code>) การให้ tool ไปรันในอีก container (ข) อยู่บท 44 · คำถามในบทนี้ไม่สั่งให้ใช้ tool</p>
+
+    <h2 id="flow">3. โปรแกรมทำงานต่อกันยังไง (ภาพรวมทั้งสาย)</h2>
+    <p>ภาพรวม: CMD → hermes chat (client) → gateway.sock/websocket → gateway → agent loop → Anthropic → state.db + agent.log → สคริปต์และ export อ่านผล · diagram ของแต่ละขั้นอยู่ใต้กล่องคำสั่งในหัวข้อ 6</p>
+    <div class="flow" data-src="flows/23-first-chat.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+<tr><td><code>sessions.id</code></td><td>string <code>local-</code>+64 hex</td><td>id ของห้อง ใช้กับ <code>--resume</code></td><td>gateway (<code>session.create</code>)</td><td><code>hermes sessions</code>, <code>--resume</code></td><td><code>/opt/data/state.db</code></td><td><code>hermes-data\state.db</code></td></tr>
+<tr><td><code>sessions.source</code></td><td>string</td><td><code>oneshot</code> / <code>local</code> / <code>telegram</code> … ใช้กรอง list</td><td><code>hermes chat</code> ส่งมาตอนสร้างห้อง</td><td><code>sessions list</code> (<code>sessions_cmd.py:338</code>)</td><td>state.db</td><td>state.db</td></tr>
+<tr><td><code>sessions.message_count</code> / <code>api_call_count</code> / <code>input_tokens</code> / <code>output_tokens</code></td><td>integer</td><td>ยอดรวมของห้อง</td><td>agent loop หลังแต่ละ turn</td><td>สถิติ, คิดเงิน</td><td>state.db</td><td>state.db</td></tr>
+<tr><td><code>sessions.end_reason</code></td><td>string</td><td><code>cli_close</code> = client ปิดห้องเอง</td><td>client ตอนจบ</td><td>-</td><td>state.db</td><td>state.db</td></tr>
+<tr><td><code>sessions.title</code></td><td>string / null</td><td>ชื่อห้อง (ห้อง one-shot = null)</td><td>gateway (title generation)</td><td><code>sessions list</code></td><td>state.db</td><td>state.db</td></tr>
+<tr><td><code>messages.role</code></td><td><code>user</code> / <code>assistant</code> / <code>tool</code></td><td>ใครพูด (รูปแบบกลาง ไม่ใช่ของ Anthropic)</td><td><code>append_message()</code> <code>hermes_state.py:420</code></td><td>agent loop ตอน resume</td><td>state.db</td><td>state.db</td></tr>
+<tr><td><code>messages.content</code></td><td>text</td><td>ข้อความ</td><td>agent loop</td><td>agent loop, export</td><td>state.db</td><td>state.db</td></tr>
+<tr><td><code>messages.finish_reason</code></td><td>string</td><td><code>stop</code> = model ตอบจบเอง (<code>tool_calls</code> = ขอใช้ tool บท 24)</td><td>agent loop</td><td>-</td><td>state.db</td><td>state.db</td></tr>
+<tr><td><code>session_model_usage</code></td><td>แถวต่อ (ห้อง, model, provider)</td><td>token และค่าใช้จ่ายประมาณ</td><td>agent loop</td><td><code>hermes insights</code> (ยังไม่ได้ลอง)</td><td>state.db</td><td>state.db</td></tr>
+<tr><td><code>system_prompts.hash</code> / <code>prompt</code></td><td>sha256 / text</td><td>system prompt เก็บครั้งเดียว อ้างด้วย hash</td><td>agent loop</td><td>agent loop</td><td>state.db</td><td>state.db</td></tr>
+<tr><td>บรรทัด <code>conversation turn</code> / <code>API call #N</code> / <code>Turn ended</code></td><td>log INFO</td><td>รอยของหนึ่ง turn พร้อม session id</td><td><code>turn_context.py:1278</code>, <code>turn_usage.py:280</code>, <code>turn_finalizer.py:384</code></td><td>คุณ (บท 24)</td><td><code>/opt/data/logs/agent.log</code></td><td><code>hermes-data\logs\agent.log</code></td></tr>
+<tr><td><code>hermes_session_&lt;id&gt;.jsonl</code></td><td>JSONL (1 บรรทัด/ห้อง)</td><td>สำเนาห้องทุก field + <code>messages[]</code> + <code>timings</code></td><td><code>hermes sessions export</code> <code>sessions_cmd.py:415</code></td><td>คุณ (VS Code)</td><td><code>/opt/data/exports/</code></td><td><code>hermes-data\exports\</code></td></tr>
+<tr><td><code>lab23\peek_state.py</code></td><td>Python</td><td>สคริปต์ส่อง state.db แบบ read-only</td><td>คุณ (VS Code)</td><td><code>python3 -</code> ใน container ผ่าน stdin</td><td>ไม่มี (ส่งทาง stdin)</td><td><code>hermes-docker\lab23\peek_state.py</code></td></tr></table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>client, gateway, agent loop และ state.db (คลิกเพื่อเปิดบรรทัดบน GitHub ที่ commit ที่ปักหมุด):</p>
+    <ul>
+      <li><a class="code-ref" data-path="hermes_cli/_parser.py" data-line="235" data-expect="&quot;chat&quot;, help=&quot;Interactive chat with the agent&quot;">hermes_cli/_parser.py:235</a> parser ของ chat · <a class="code-ref" data-path="hermes_cli/_parser.py" data-line="239" data-expect="&quot;-q&quot;, &quot;--query&quot;">hermes_cli/_parser.py:239</a> -q · <a class="code-ref" data-path="hermes_cli/_parser.py" data-line="250" data-expect="&quot;--oneshot&quot;">hermes_cli/_parser.py:250</a> --oneshot · <a class="code-ref" data-path="cli.py" data-line="848" data-expect="def _should_seed_interactive">cli.py:848</a> <code>_should_seed_interactive()</code></li>
+      <li><a class="code-ref" data-path="hermes_cli/gateway_chat.py" data-line="1" data-expect="never AIAgent">hermes_cli/gateway_chat.py:1</a> client ไม่ใช่ agent · <a class="code-ref" data-path="hermes_cli/gateway_chat.py" data-line="364" data-expect="def launch_from_args">hermes_cli/gateway_chat.py:364</a> <code>launch_from_args()</code> · <a class="code-ref" data-path="hermes_cli/gateway_chat.py" data-line="185" data-expect="async def run_gateway_chat">hermes_cli/gateway_chat.py:185</a> <code>run_gateway_chat()</code> · <a class="code-ref" data-path="hermes_cli/gateway_chat.py" data-line="246" data-expect="rpc(&quot;session.create&quot;">hermes_cli/gateway_chat.py:246</a> session.create · <a class="code-ref" data-path="hermes_cli/gateway_chat.py" data-line="164" data-expect="async def _resume_latest">hermes_cli/gateway_chat.py:164</a> <code>--resume latest</code></li>
+      <li><a class="code-ref" data-path="hermes_cli/gateway_client.py" data-line="260" data-expect="def private_control_query">hermes_cli/gateway_client.py:260</a> gateway.sock · <a class="code-ref" data-path="hermes_cli/gateway_client.py" data-line="288" data-expect="def _session_ticket">hermes_cli/gateway_client.py:288</a> <code>_session_ticket()</code> · <a class="code-ref" data-path="hermes_cli/gateway_client.py" data-line="334" data-expect="async def connect_gateway">hermes_cli/gateway_client.py:334</a> <code>connect_gateway()</code> · <a class="code-ref" data-path="hermes_cli/gateway_chat_view.py" data-line="355" data-expect="rpc(&quot;prompt.submit&quot;">hermes_cli/gateway_chat_view.py:355</a> prompt.submit · <a class="code-ref" data-path="tui_gateway/methods_prompt.py" data-line="856" data-expect="@method(&quot;prompt.submit&quot;)">tui_gateway/methods_prompt.py:856</a> ฝั่ง gateway</li>
+      <li><a class="code-ref" data-path="run_agent.py" data-line="216" data-expect="class AIAgent(">run_agent.py:216</a> <code>AIAgent</code> · <a class="code-ref" data-path="agent/conversation_loop.py" data-line="1820" data-expect="def run_conversation(">agent/conversation_loop.py:1820</a> <code>run_conversation()</code> · <a class="code-ref" data-path="agent/turn_context.py" data-line="1278" data-expect="conversation turn: session=">agent/turn_context.py:1278</a> log · <a class="code-ref" data-path="agent/turn_usage.py" data-line="280" data-expect="API call #%d">agent/turn_usage.py:280</a> log · <a class="code-ref" data-path="agent/turn_finalizer.py" data-line="384" data-expect="Turn ended: reason=">agent/turn_finalizer.py:384</a> log · <a class="code-ref" data-path="gateway/run_turn_persistence.py" data-line="164" data-expect="response ready: platform=">gateway/run_turn_persistence.py:164</a> log</li>
+      <li><a class="code-ref" data-path="agent/anthropic_message_convert.py" data-line="761" data-expect="def convert_messages_to_anthropic(">agent/anthropic_message_convert.py:761</a> แปลงข้อความ · <a class="code-ref" data-path="agent/anthropic_adapter.py" data-line="718" data-expect="def build_anthropic_kwargs(">agent/anthropic_adapter.py:718</a> สร้างคำขอ · <a class="code-ref" data-path="agent/prompt_caching.py" data-line="3" data-expect="cache_control breakpoints">agent/prompt_caching.py:3</a> prompt caching</li>
+      <li><a class="code-ref" data-path="hermes_state.py" data-line="312" data-expect="def create_session(">hermes_state.py:312</a> <code>create_session()</code> · <a class="code-ref" data-path="hermes_state.py" data-line="420" data-expect="def append_message(">hermes_state.py:420</a> <code>append_message()</code> · <a class="code-ref" data-path="gateway/session_identity.py" data-line="77" data-expect="&quot;state.db&quot;">gateway/session_identity.py:77</a> path · <a class="code-ref" data-path="persistence/sqlite/_schema_ddl.py" data-line="87" data-expect="SCHEMA_VERSION = 34">persistence/sqlite/_schema_ddl.py:87</a> schema · <a class="code-ref" data-path="persistence/sqlite/_schema_ddl.py" data-line="139" data-expect="CREATE TABLE IF NOT EXISTS sessions (">persistence/sqlite/_schema_ddl.py:139</a> sessions · <a class="code-ref" data-path="persistence/sqlite/_schema_ddl.py" data-line="210" data-expect="CREATE TABLE IF NOT EXISTS messages (">persistence/sqlite/_schema_ddl.py:210</a> messages · <a class="code-ref" data-path="persistence/sqlite/_schema_ddl.py" data-line="243" data-expect="CREATE TABLE IF NOT EXISTS session_model_usage (">persistence/sqlite/_schema_ddl.py:243</a> usage · <a class="code-ref" data-path="persistence/sqlite/_schema_ddl.py" data-line="134" data-expect="CREATE TABLE IF NOT EXISTS system_prompts (">persistence/sqlite/_schema_ddl.py:134</a> system_prompts</li>
+      <li><a class="code-ref" data-path="hermes_cli/sessions_cmd.py" data-line="338" data-expect="_AUTOMATED_SOURCES">hermes_cli/sessions_cmd.py:338</a> list ซ่อน oneshot · <a class="code-ref" data-path="hermes_cli/sessions_cmd.py" data-line="341" data-expect="def _listing_scope">hermes_cli/sessions_cmd.py:341</a> · <a class="code-ref" data-path="hermes_cli/sessions_cmd.py" data-line="415" data-expect="def _cmd_export">hermes_cli/sessions_cmd.py:415</a> export · <a class="code-ref" data-path="sqlite_support.py" data-line="423" data-expect="Cross-VM bind mount">sqlite_support.py:423</a> ไม่เปิด WAL บน 9p · <a class="code-ref" data-path="hermes_cli/observability/shared_metrics_consent.py" data-line="133" data-expect="Help improve Hermes?">hermes_cli/observability/shared_metrics_consent.py:133</a> telemetry</li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) <b>หน้าต่างเดียวตลอดบท</b> ทำทีละกล่องตามลำดับ · กล่อง 2-31 อยู่ที่ <code>D:\hermes-learn\hermes-docker</code> (กล่อง 24-25 อยู่ใน container) · ไฟล์ที่คุณสร้างเอง: <code>lab23\peek_state.py</code> (v1 กล่อง 8 → v2 กล่อง 18) · <b>กล่อง 11, 17, 26 เรียก Claude จริง (มีค่าใช้จ่าย)</b></p>
+    <h3 class="step" id="s1">1. เข้าโฟลเดอร์ hermes-docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทุกคำสั่ง <code>docker compose</code> ของบทนี้ต้องรันข้าง <code>compose.yaml</code> ของ Hermes</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-docker</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cd</code> = เปลี่ยนโฟลเดอร์ · <code>/d</code> = เปลี่ยนไดรฟ์ไป D: ด้วยในคำสั่งเดียว (บท 01) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่าง CMD นี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-docker&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่มีโฟลเดอร์ (กลับไปบท 20 ขั้นที่ 1)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 1"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 1</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b01"></div>
+    </section>
+    <h3 class="step" id="s2">2. ให้ CMD แสดง UTF-8 (ภาษาไทยและสัญลักษณ์)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้คำตอบภาษาไทยและเครื่องหมาย ✓ ☤ ของ Hermes ขึ้นจอถูก (บท 21 เห็น ✓ กลายเป็น <code>Γ£ô</code>)</p>
+      <pre class="run">chcp 65001</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>chcp</code> = เปลี่ยน code page (ตารางแปลงตัวเลขเป็นตัวอักษร) ของหน้าต่าง CMD นี้ · <code>65001</code> = UTF-8 ซึ่งเป็นแบบที่โปรแกรมใน container ส่งออกมา · ค่าเดิมของ Windows ภาษาไทยมักเป็น <code>874</code> หรือ <code>437</code> · มีผลเฉพาะหน้าต่างนี้ ปิดแล้วกลับเป็นค่าเดิม · PowerShell ใช้ <code>[Console]::OutputEncoding = [Text.Encoding]::UTF8</code> แทน (ไม่ใช้ในบทนี้) · เปลี่ยนอะไร: การแสดงผลของหน้าต่างนี้เท่านั้น</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Active code page: 65001</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ภาษาไทยยังเป็นสี่เหลี่ยม = ฟอนต์ของ CMD ไม่มีตัวไทย คลิกขวาแถบหัวหน้าต่าง → Properties → Font เลือก <code>Consolas</code> หรือใช้ Windows Terminal (ไม่กระทบผลของบท)</li><li>undo: <code>chcp 874</code> (หรือเลขเดิมที่จดไว้จาก <code>chcp</code> เปล่า ๆ) หรือปิดหน้าต่าง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 2"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 2</b> (1 ขั้นย่อย): CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b02"></div>
+    </section>
+    <h3 class="step" id="s3">3. เริ่ม Hermes ที่บท 22 stop ไว้</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปลุก container เดิมที่มี key ของบท 22 อยู่แล้ว</p>
+      <pre class="run">docker compose start</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>start</code> = เริ่ม container ที่มีอยู่แล้ว ไม่สร้างใหม่ (บท 22) · gateway จะโหลด <code>hermes-data\.env</code> (key) และ <code>config.yaml</code> (provider/model) ตอนเริ่ม · เปลี่ยนอะไร: container กลับมาวิ่ง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-learn-hermes-1 Starting
+ Container hermes-learn-hermes-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>has no container to start</code> = เคย <code>down</code> ไปแล้ว ใช้ <code>docker compose up -d</code> (ข้อมูลใน hermes-data ยังอยู่)</li><li><code>error during connect</code> = เปิด Docker Desktop ให้ขึ้น Engine running ก่อน</li><li>undo: <code>docker compose stop</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 3"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 3</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → s6-overlay /init (PID 1) → gateway (python, user hermes)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b03"></div>
+    </section>
+    <h3 class="step" id="s4">4. รอให้ขึ้น Up</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า container วิ่งอยู่ก่อนคุย</p>
+      <pre class="run">docker compose ps</pre>
+      <div class="explain"><b>อธิบาย:</b> แสดงเฉพาะ container ที่รันอยู่ · รอราว 30 วินาทีหลัง start ให้ gateway พร้อม · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>STATUS ขึ้นต้นด้วย <code>Up</code></p><pre><code>NAME                    IMAGE                                          COMMAND                  SERVICE   CREATED        STATUS          PORTS
+hermes-learn-hermes-1   nousresearch/hermes-agent:v0.23.6@sha256:0b…   &quot;/opt/hermes/docker/…&quot;   hermes    xx hours ago   Up 30 seconds</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีแถว / <code>Restarting</code> = ดู <code>docker compose logs --tail 50</code> แล้วแปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 4"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 4</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b04"></div>
+    </section>
+    <h3 class="step" id="s5">5. เช็กว่ามี provider ก่อนคุย</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันผลของบท 22: provider เชื่อมแล้ว และ gateway วิ่งอยู่ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes status</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · บรรทัดที่ต้องดู: <code>Provider:</code> (ตัวที่ใช้จริง), <code>Providers:</code> (ตัวที่มี credential), <code>Gateway: ✓ running</code> (<b>สำคัญในบทนี้</b>: <code>hermes chat</code> ส่งงานให้ gateway ทำ ถ้า gateway ไม่วิ่งจะคุยไม่ได้) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ถ้าบท 22 เลือก provider อื่น <code>Provider:</code> จะเป็นชื่อนั้น (เช่น <code>custom</code> สำหรับ OpenRouter) ไม่เป็นไร</p><pre><code>  Model:        claude-sonnet-5-5
+  Provider:     Anthropic
+  Providers:    anthropic
+  Gateway:      ✓ running
+  Platforms:    api_server
+  Jobs:         0</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Providers: none connected</code> = key ยังไม่เข้า กลับไปบท 22 กล่อง 15</li><li><code>Gateway: ✗</code> = แปะ <code>docker compose logs --tail 50</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 5"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 5</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\config.yaml</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b05"></div>
+    </section>
+    <h3 class="step" id="s6">6. ดูไฟล์ state.db ก่อนคุย</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> บันทึกภาพ "ก่อน": ขนาดและไฟล์ข้าง ๆ ของฐานข้อมูลการสนทนา <span class="badge">📋</span></p>
+      <pre class="run">dir D:\hermes-learn\hermes-data\state.db*</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>dir</code> = แสดงรายการไฟล์ · <code>state.db*</code> = ทุกไฟล์ที่ขึ้นต้นด้วย <code>state.db</code> (<code>*</code> = อะไรก็ได้) · <code>state.db</code> คือ <b>SQLite</b> (ฐานข้อมูลที่อยู่ในไฟล์เดียว ไม่ต้องมี server) ที่เก็บทุกห้องแชต (session) และทุกข้อความ (path มาจาก <code>gateway/session_identity.py:77</code>) · บูตครั้งแรก (บท 21) สร้างไว้แล้ว ตอนนี้ยังว่าง · <b>บน Windows ไม่มี <code>state.db-wal</code>/<code>-shm</code></b> เพราะ Hermes ไม่เปิดโหมด WAL บน 9p (<code>sqlite_support.py:423</code>, บท 20-21) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>cloud (ext4) มี <code>state.db-wal</code> และ <code>state.db-shm</code> เพิ่ม บน Windows ไม่ควรมี · จดขนาดของ <code>state.db</code> ไว้เทียบขั้นที่ 29</p><pre><code> Directory of D:\hermes-learn\hermes-data
+
+xx/xx/2026  xx:xx           434,176 state.db
+xx/xx/2026  xx:xx                 0 state.db.fts_rebuild.lock
+xx/xx/2026  xx:xx                 0 state.db.quarantine.lock</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>File Not Found</code> = Hermes ยังไม่เคยบูต (บท 21) หรือ path ผิด ลอง <code>dir D:\hermes-learn\hermes-data</code></li><li>เห็น <code>state.db-wal</code> บน Windows = แปะกลับมา (ไม่ตรงกับโค้ด)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 6"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 6</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\state.db ↔ /opt/data/state.db</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b06"></div>
+    </section>
+    <h3 class="step" id="s7">7. สร้างโฟลเดอร์ lab23</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่เก็บสคริปต์ส่องฐานข้อมูลของบทนี้ (อยู่นอก hermes-data จึงไม่ปนกับข้อมูลของ Hermes)</p>
+      <pre class="run">mkdir lab23</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>mkdir</code> = สร้างโฟลเดอร์ (บท 01) · ได้ <code>D:\hermes-learn\hermes-docker\lab23</code> · เปลี่ยนอะไร: มีโฟลเดอร์ใหม่บน D:</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file lab23 already exists.</code> = มีแล้ว ใช้ต่อได้</li><li>undo: <code>rmdir /s lab23</code> (ลบทั้งโฟลเดอร์ ถามยืนยันก่อน)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 7"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 7</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b07"></div>
+    </section>
+    <h3 class="step" id="s8">8. เขียน peek_state.py v1</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สคริปต์ Python สั้น ๆ นับแถวในตารางหลักของ state.db (เปิดแบบอ่านอย่างเดียว)</p>
+      <pre class="run">code lab23\peek_state.py</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab23\peek_state.py" data-version="v1">
+        <pre class="file-code"># peek_state.py v1 (บท 23): นับแถวในตารางหลักของ state.db แบบอ่านอย่างเดียว
+# รันจาก CMD: docker compose exec -T hermes python3 - &lt; lab23\peek_state.py
+import sqlite3
+
+DB = &quot;file:/opt/data/state.db?mode=ro&quot;
+con = sqlite3.connect(DB, uri=True)
+
+for table in [&quot;sessions&quot;, &quot;messages&quot;, &quot;session_model_usage&quot;, &quot;system_prompts&quot;]:
+    count = con.execute(f&quot;SELECT COUNT(*) FROM {table}&quot;).fetchone()[0]
+    print(f&quot;{table:20} {count}&quot;)
+
+con.close()</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-2</td><td><code># ...</code></td><td>คอมเมนต์ บอกว่าเป็นไฟล์อะไรและรันยังไง</td><td>-</td></tr>
+<tr><td>3</td><td><code>import sqlite3</code></td><td>ใช้โมดูล SQLite ที่มากับ Python (ไม่ต้องติดตั้งเพิ่ม)</td><td>Hermes ใช้ SQLite ตัวเดียวกันเก็บ state.db</td></tr>
+<tr><td>5</td><td><code>DB = &quot;file:/opt/data/state.db?mode=ro&quot;</code></td><td>path <b>ฝั่ง container</b> ของ state.db · <code>?mode=ro</code> = read-only</td><td><code>/opt/data</code> = <code>hermes-data</code> (bind mount)</td></tr>
+<tr><td>6</td><td><code>con = sqlite3.connect(DB, uri=True)</code></td><td>เปิดการเชื่อมต่อ · <code>uri=True</code> ให้อ่าน <code>?mode=ro</code></td><td>ไม่เขียน ไม่แย่ง lock กับ gateway</td></tr>
+<tr><td>8</td><td><code>for table in [...]</code></td><td>วนตาราง 4 ตัวที่บทนี้สนใจ</td><td>สร้างใน <code>persistence/sqlite/_schema_ddl.py:134</code>, <code>:139</code>, <code>:210</code>, <code>:243</code></td></tr>
+<tr><td>9</td><td><code>SELECT COUNT(*) FROM {table}</code></td><td>นับจำนวนแถว</td><td>-</td></tr>
+<tr><td>10</td><td><code>print(f&quot;{table:20} {count}&quot;)</code></td><td>พิมพ์ชื่อตารางชิดซ้ายกว้าง 20 ตัว แล้วตามด้วยจำนวน</td><td>-</td></tr>
+<tr><td>12</td><td><code>con.close()</code></td><td>ปิดการเชื่อมต่อ</td><td>-</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> <code>code &lt;ไฟล์&gt;</code> = เปิด VS Code ที่ไฟล์นั้น (ยังไม่มี = เปิดไฟล์ใหม่) · วางโค้ดทั้งไฟล์แล้ว <b>Ctrl+S</b> · ทำไมต้องเขียนสคริปต์: Windows ไม่มีโปรแกรม <code>sqlite3</code> และ image ของ Hermes ก็ไม่มี (<code>which sqlite3</code> ไม่เจอ) แต่มี Python ที่มีโมดูล <code>sqlite3</code> อยู่แล้ว · ไฟล์อยู่บน Windows แต่จะรันใน container ด้วยการส่งเนื้อไฟล์ทาง stdin (ขั้นถัดไป) · เปลี่ยนอะไร: มีไฟล์ใหม่ 1 ไฟล์ใน <code>lab23</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บ <code>peek_state.py</code> · หลังวาง ตรวจด้วย <code>type lab23\peek_state.py</code> ต้องขึ้น 12 บรรทัด บรรทัดแรก <code># peek_state.py v1 (บท 23)</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = ติดตั้ง VS Code แล้วเปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยในคอมเมนต์เพี้ยน = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> (ค่าเริ่มต้น)</li><li>undo: <code>del lab23\peek_state.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 8"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 8</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab23\peek_state.py (บน D:)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b08"></div>
+    </section>
+    <h3 class="step" id="s9">9. รันสคริปต์: นับแถวก่อนคุย</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> บันทึกภาพ "ก่อน" ของ state.db: ทุกตารางยังเป็น 0 <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes python3 - &lt; lab23\peek_state.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>exec -T</code> = รันใน container ที่วิ่งอยู่ <b>โดยไม่เปิด TTY</b> (ต้องใส่เมื่อป้อนข้อมูลจากไฟล์ ไม่งั้น compose จะเตือน <code>the input device is not a TTY</code>) · <code>hermes</code> = ชื่อ service · <code>python3 -</code> = ให้ Python อ่านโปรแกรมจาก stdin (<code>-</code>) · <code>&lt; lab23\peek_state.py</code> = <b>CMD</b> เปิดไฟล์บน Windows แล้วป้อนเป็น stdin (ไฟล์ไม่ได้ถูก copy เข้า container) · รันเป็น root (ไม่ผ่าน shim เพราะไม่ใช่คำสั่ง <code>hermes</code>) แต่เปิดแบบ <code>mode=ro</code> จึงไม่เขียนอะไร · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>4 บรรทัด ทุกตัวเป็น 0</p><pre><code>sessions             0
+messages             0
+session_model_usage  0
+system_prompts       0</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the file specified.</code> = ไม่ได้อยู่ที่ <code>hermes-docker</code> หรือยังไม่ได้ Ctrl+S</li><li><code>no such table: session_model_usage</code> = state.db ยังเป็น schema เก่า แปะกลับมา</li><li><code>unable to open database file</code> = path ในบรรทัด 5 พิมพ์ผิด</li><li><code>the input device is not a TTY</code> = ลืม <code>-T</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 9"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 9</b> (6 ขั้นย่อย): CMD (cmd.exe) → lab23\peek_state.py (บน D:) → docker compose (CLI) → Docker Engine (WSL2) → python3 ใน container (อ่านอย่างเดียว) → hermes-data\state.db ↔ /opt/data/state.db</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b09"></div>
+    </section>
+    <h3 class="step" id="s10">10. ถาม Hermes เอง: มีกี่ห้องแชต</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบตัวเลขจากสคริปต์กับเครื่องมือในตัวของ Hermes <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes sessions stats</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>hermes sessions stats</code> = สรุปจำนวน session/ข้อความ และขนาดฐานข้อมูล (ผ่าน shim เป็น user hermes) · <b>session</b> = ห้องสนทนาหนึ่งห้อง มี id ของตัวเอง เก็บข้อความต่อกันเป็นสาย · <code>Database size</code> นับจากไฟล์ state.db · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Total sessions: 0
+Total messages: 0
+Database size: 0.4 MB</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ตัวเลขไม่เป็น 0 = เคยคุยมาก่อน ไม่เป็นไร จดตัวเลขไว้แล้วดูว่าเพิ่มเท่าไรหลังขั้นที่ 11</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 10"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 10</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db ↔ /opt/data/state.db</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b10"></div>
+    </section>
+    <h3 class="step" id="s11">11. คุยครั้งแรก (one-shot)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ส่งคำถามเดียวให้ Claude ผ่าน Hermes แล้วจบ <b>(มีค่าใช้จ่ายจริงครั้งแรก ราวไม่กี่สตางค์ต่อคำถาม ยังไม่ยืนยันตัวเลข)</b> <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes chat -q &quot;Say hello and introduce yourself in one short sentence.&quot; --oneshot</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>hermes chat</code> = คุยกับ agent (<code>_parser.py:235</code>) · <code>-q "..."</code> = คำถาม (<code>:239</code>) ใส่ในเครื่องหมายคำพูดเพราะมีช่องว่าง · <code>--oneshot</code> = ตอบแล้วจบ (<code>:250</code>) ถ้าไม่ใส่ บน TTY <code>-q</code> จะเปิดห้องคุยต่อให้ (<code>cli.py:848</code>) · <b>ใครคุยกับ Claude จริง:</b> ไม่ใช่โปรแกรม <code>hermes chat</code> ตัวนี้ แต่เป็น <b>gateway</b> ที่ s6 เฝ้าอยู่ (บท 21) <code>hermes chat</code> เป็นแค่ client ที่ต่อเข้า gateway ผ่าน <code>gateway.sock</code> + websocket (<code>hermes_cli/gateway_chat.py:1</code> เขียนว่า "through the canonical gateway, never AIAgent") · ใช้คำถามภาษาอังกฤษเพื่อตัดปัญหาการส่งภาษาไทยผ่าน CMD (ถ้าอยากลองไทยทำหลัง <code>chcp 65001</code> ได้ ยังไม่ได้ทดสอบ) · เปลี่ยนอะไร: state.db ได้ห้องใหม่ 1 ห้อง 2 ข้อความ, agent.log ได้บรรทัดใหม่, บัญชี Anthropic ถูกคิดเงิน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>รอ 3-10 วินาที · ต้องเห็นกรอบ <code>☤ Hermes</code> + คำตอบของ Claude และบรรทัด <code>Session: local-…</code> <b>จด id นี้ไว้</b> · คำตอบในตัวอย่างมาจาก <b>mock server ใน cloud</b> (ไม่มี key จริง) ของจริงจะเป็นคำตอบของ Claude</p><pre><code>Query: Say hello and introduce yourself in one short sentence.
+
+────────────────────────────────────────
+☤ Hermes
+(คำตอบของ Claude 1 ประโยค · ใน cloud เป็นข้อความจาก mock server)
+────────────────────────────────────────
+
+Resume this session with:
+  hermes --resume local-8d2f5bc95b13da85ab711fac59596614124c072b1f8698a752ac261a3ae8181c
+
+Session:        local-8d2f5bc95b13da85ab711fac59596614124c072b1f8698a752ac261a3ae8181c
+Duration:       5s
+Messages:       2 (1 user, 0 tool calls)</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>401</code> / <code>authentication_error</code> / <code>invalid x-api-key</code> = key ผิดหรือถูกลบ ทำบท 22 กล่อง 14-15 ใหม่ (ห้ามแปะ key)</li><li><code>credit balance is too low</code> / <code>billing</code> = เติมเครดิตที่ Console</li><li><code>429</code> / <code>rate_limit</code> = เรียกถี่เกิน รอ 1 นาทีแล้วลองใหม่</li><li><code>Gateway ... unavailable</code> / ค้างนาน = gateway ไม่วิ่ง ดู <code>docker compose ps</code> แล้วแปะ <code>docker compose logs --tail 50</code></li><li>undo: ลบห้องนี้ด้วย <code>hermes sessions delete &lt;id&gt;</code> (ยังไม่ได้ทดสอบ) ค่าใช้จ่ายย้อนไม่ได้</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 11"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 11</b> (11 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes chat (ตัว client) → gateway.sock + websocket 127.0.0.1 → gateway (python, user hermes) → agent loop (AIAgent ใน gateway) → Anthropic API (api.anthropic.com) → hermes-data\state.db ↔ /opt/data/state.db</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b11"></div>
+    </section>
+    <h3 class="step" id="s12">12. นับอีกครั้งหลังคุย</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าคำถามเดียว = 1 session + 2 ข้อความ (คำถาม + คำตอบ) <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes sessions stats</pre>
+      <div class="explain"><b>อธิบาย:</b> คำสั่งเดียวกับขั้นที่ 10 · user 1 แถว + assistant 1 แถว = 2 ข้อความ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Total sessions: 1
+Total messages: 2
+Database size: 0.4 MB</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยังเป็น 0 = ขั้นที่ 11 ไม่สำเร็จ ดู error ของขั้นนั้น</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 12"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 12</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db ↔ /opt/data/state.db</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b12"></div>
+    </section>
+    <h3 class="step" id="s13">13. รายการห้องแชต (ค่าเริ่มต้น)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า <code>sessions list</code> ซ่อนห้องแบบ one-shot</p>
+      <pre class="run">docker compose exec hermes hermes sessions list</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>sessions list</code> แสดงเฉพาะห้องที่คน "คุยจริง" · ห้อง source <code>oneshot</code> (และ cron, webhook, kanban, tool, push) ถูกซ่อน (<code>_AUTOMATED_SOURCES</code> <code>hermes_cli/sessions_cmd.py:338</code>, ใช้ใน <code>_listing_scope()</code> <code>:341</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ทั้งที่ stats บอกว่ามี 1 ห้อง</p><pre><code>No sessions found.</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>เห็นห้องแล้ว = ไม่ได้ใช้ <code>--oneshot</code> ในขั้นที่ 11 (ห้องเป็นแบบคุยต่อได้) ไม่เป็นไร</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db ↔ /opt/data/state.db</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b13"></div>
+    </section>
+    <h3 class="step" id="s14">14. รายการห้องแชตทั้งหมด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้เห็นห้อง one-shot พร้อมคอลัมน์ <code>Src</code> <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes sessions list --all</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--all</code> = แสดงทุก source และห้องที่ยังไม่มีข้อความ · คอลัมน์ <code>Src</code> = ห้องนี้มาจากไหน (<code>oneshot</code>, <code>local</code> = CLI แบบคุยต่อ, <code>telegram</code> ฯลฯ) · <code>ID</code> ขึ้นต้น <code>local-</code> = ห้องที่สร้างจากเครื่องนี้ผ่าน gateway (ไม่ใช่จากแอปแชต) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>1 แถว Src = <code>oneshot</code> · ID ตรงกับขั้นที่ 11</p><pre><code>Preview                                Workspace          Last Active   Src              ID
+──────────────────────────────────────────────────────────────────────────────────────────────
+Say hello and introduce yourself in    hermes             just now      oneshot          local-8d2f5bc95b13da85ab711fac59596614124c072b1f8698a752ac261a3ae8181c</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ตัวหนังสือในตารางเหลื่อม = หน้าต่าง CMD แคบ ขยายหน้าต่างแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db ↔ /opt/data/state.db</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b14"></div>
+    </section>
+    <h3 class="step" id="s15">15. รันสคริปต์อีกครั้ง: หลังคุย</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบกับขั้นที่ 9: ตารางไหนเพิ่มเท่าไร <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes python3 - &lt; lab23\peek_state.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>sessions</code> +1 (ห้อง) · <code>messages</code> +2 (คำถาม/คำตอบ) · <code>session_model_usage</code> +1 (ยอดใช้ token ต่อ model ของห้องนี้ ใช้คิดเงิน) · <code>system_prompts</code> +2 (Hermes เก็บข้อความ system prompt แยกตาราง อ้างด้วย hash แทนการเก็บซ้ำในทุกห้อง <code>persistence/sqlite/_schema_ddl.py:134</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>cloud: 1 / 2 / 1 / 2</p><pre><code>sessions             1
+messages             2
+session_model_usage  1
+system_prompts       2</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>database is locked</code> = gateway กำลังเขียนพอดี รอ 2 วินาทีแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (6 ขั้นย่อย): CMD (cmd.exe) → lab23\peek_state.py (บน D:) → docker compose (CLI) → Docker Engine (WSL2) → python3 ใน container (อ่านอย่างเดียว) → hermes-data\state.db ↔ /opt/data/state.db</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b15"></div>
+    </section>
+    <h3 class="step" id="s16">16. ดูรอยการทำงานใน agent.log</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าใครคุยกับ Claude จริง: บรรทัด log มาจาก agent loop และ <code>gateway.run</code> <span class="badge">📋</span></p>
+      <pre class="run">findstr /c:&quot;conversation turn&quot; /c:&quot;API call #&quot; /c:&quot;Turn ended&quot; /c:&quot;response ready&quot; D:\hermes-learn\hermes-data\logs\agent.log</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>findstr</code> = ค้นข้อความในไฟล์ (บท 21) · <code>/c:"..."</code> = หาข้อความนี้ทั้งก้อน (มีช่องว่างได้) ใส่หลายตัว = บรรทัดที่ตรงตัวใดตัวหนึ่ง · 4 บรรทัดต่อหนึ่งคำถาม: <code>conversation turn</code> (เริ่ม turn, <code>history=0</code> = ยังไม่มีประวัติ) → <code>API call #1</code> (เรียก model 1 ครั้ง, <code>in</code>/<code>out</code> = token) → <code>Turn ended</code> → <code>response ready</code> ของ <b><code>gateway.run</code></b> · <code>[local-…]</code> หลังระดับ log = session id (<code>hermes_logging.py</code> ใส่ให้ทุกบรรทัดของ turn) · บท 24 เจาะ log เต็ม ๆ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>4 บรรทัด · ตัวเลข <code>in=</code> ของจริงจะหลักพัน-หมื่น (system prompt + tools 18 ตัว) ใน cloud เป็นเลขสมมติของ mock</p><pre><code>2026-12-10 04:04:15,717 INFO [local-8d2f5bc9…] agent.turn_context: conversation turn: session=local-8d2f5bc9… model=claude-sonnet-5-5 provider=anthropic platform=cli history=0 msg=&#x27;Say hello and introduce yourself in one short sentence.&#x27;
+2026-12-10 04:04:16,128 INFO [local-8d2f5bc9…] agent.conversation_loop: API call #1: model=claude-sonnet-5-5 provider=anthropic in=1500 out=42 total=1542 latency=0.3s id=msg_d…
+2026-12-10 04:04:16,156 INFO [local-8d2f5bc9…] agent.conversation_loop: Turn ended: reason=text_response(finish_reason=stop) model=claude-sonnet-5-5 api_calls=1/500 budget=1/500 tool_turns=0 ...
+2026-12-10 04:04:16,194 INFO gateway.run: response ready: platform=local chat=local-8d2f5bc9… session=agent:main:local:dm:local-8d2f5bc9… time=2.1s api_calls=1 response=... chars</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เจออะไร = ขั้นที่ 11 ไม่สำเร็จ หรือพิมพ์ path ผิด</li><li>เจอแต่ <code>API call</code> ซ้ำหลายบรรทัด = Hermes retry หลัง error ดู <code>type D:\hermes-learn\hermes-data\logs\errors.log</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\logs\agent.log</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b16"></div>
+    </section>
+    <h3 class="step" id="s17">17. คุยต่อในห้องเดิม (resume)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> พิสูจน์ว่าความจำของบทสนทนาอยู่ใน state.db: Hermes ส่งประวัติทั้งห้องไปให้ Claude ใหม่ทุกครั้ง <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes chat --resume latest -q &quot;What did I ask you a moment ago?&quot; --oneshot</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--resume latest</code> = เปิดห้องล่าสุดต่อ (<code>_resume_latest()</code> <code>hermes_cli/gateway_chat.py:164</code>) ใส่ id เต็มแทน <code>latest</code> ก็ได้ · gateway โหลดข้อความเดิม 2 แถวจาก state.db แล้วส่งไปกับคำถามใหม่ (<code>history=2</code> ใน log) · <b>model ไม่ได้จำอะไรเอง</b> ทุกครั้งที่ถาม Hermes ส่งประวัติทั้งห้องไปใหม่ token ขาเข้าจึงเพิ่มขึ้นตามความยาวห้อง · เปลี่ยนอะไร: ห้องเดิม +2 ข้อความ, คิดเงินอีกครั้ง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัด <code>↻ Resumed session … (1 user message, 2 total messages)</code> และ Claude ตอบได้ว่าคุณถามอะไร · คำตอบในตัวอย่างมาจาก <b>mock server ใน cloud</b> (ไม่มี key จริง) ของจริงจะเป็นคำตอบของ Claude</p><pre><code>Query: What did I ask you a moment ago?
+↻ Resumed session
+local-8d2f5bc95b13da85ab711fac59596614124c072b1f8698a752ac261a3ae8181c (1 user
+message, 2 total messages)
+
+────────────────────────────────────────
+☤ Hermes
+(Claude ตอบว่าคุณขอให้ทักทายและแนะนำตัว · ใน cloud เป็นข้อความจาก mock)
+────────────────────────────────────────
+
+Session:        local-8d2f5bc95b13da85ab711fac59596614124c072b1f8698a752ac261a3ae8181c
+Duration:       2s
+Messages:       4 (2 user, 0 tool calls)</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>No session to resume</code> = ยังไม่มีห้อง (ขั้นที่ 11 ไม่สำเร็จ)</li><li>ได้ห้องผิด = ใส่ id จากขั้นที่ 11 แทน <code>latest</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (11 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes chat (ตัว client) → gateway.sock + websocket 127.0.0.1 → gateway (python, user hermes) → agent loop (AIAgent ใน gateway) → Anthropic API (api.anthropic.com) → hermes-data\state.db ↔ /opt/data/state.db</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b17"></div>
+    </section>
+    <h3 class="step" id="s18">18. แก้ peek_state.py เป็น v2</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้สคริปต์พิมพ์ห้องล่าสุดและข้อความทุกแถวในห้อง (ไม่ใช่แค่นับ)</p>
+      <pre class="run">code lab23\peek_state.py</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab23\peek_state.py" data-version="v2">
+        <pre class="file-code"># peek_state.py v2 (บท 23): นับแถว + ดูห้องแชตล่าสุดและข้อความในห้อง แบบอ่านอย่างเดียว
+# รันจาก CMD: docker compose exec -T hermes python3 - &lt; lab23\peek_state.py
+import sqlite3
+
+DB = &quot;file:/opt/data/state.db?mode=ro&quot;
+con = sqlite3.connect(DB, uri=True)
+
+for table in [&quot;sessions&quot;, &quot;messages&quot;, &quot;session_model_usage&quot;, &quot;system_prompts&quot;]:
+    count = con.execute(f&quot;SELECT COUNT(*) FROM {table}&quot;).fetchone()[0]
+    print(f&quot;{table:20} {count}&quot;)
+
+row = con.execute(
+    &quot;SELECT id, source, model, billing_provider, message_count,&quot;
+    &quot; input_tokens, output_tokens, api_call_count, end_reason, title&quot;
+    &quot; FROM sessions ORDER BY started_at DESC LIMIT 1&quot;).fetchone()
+if row is None:
+    print(&quot;(no session yet)&quot;)
+else:
+    names = [&quot;id&quot;, &quot;source&quot;, &quot;model&quot;, &quot;provider&quot;, &quot;message_count&quot;,
+             &quot;input_tokens&quot;, &quot;output_tokens&quot;, &quot;api_call_count&quot;, &quot;end_reason&quot;, &quot;title&quot;]
+    print(&quot;--- latest session ---&quot;)
+    for name, value in zip(names, row):
+        print(f&quot;{name:15} {value}&quot;)
+    print(&quot;--- messages ---&quot;)
+    for msg_id, role, text in con.execute(
+            &quot;SELECT id, role, substr(content, 1, 60) FROM messages&quot;
+            &quot; WHERE session_id = ? ORDER BY id&quot;, (row[0],)):
+        print(f&quot;#{msg_id} {role:9} {text}&quot;)
+
+con.close()</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>12-15</td><td><code>row = con.execute(&quot;SELECT ... LIMIT 1&quot;).fetchone()</code></td><td>เอาห้องล่าสุด 1 แถว (<code>fetchone()</code> = แถวแรก หรือ <code>None</code>)</td><td>ตาราง <code>sessions</code></td></tr>
+<tr><td>16-17</td><td><code>if row is None: ...</code></td><td>ยังไม่มีห้องก็บอกแล้วจบ</td><td>-</td></tr>
+<tr><td>19-23</td><td><code>names = [...] / zip(names, row)</code></td><td>จับคู่ชื่อคอลัมน์กับค่า แล้วพิมพ์ทีละบรรทัด</td><td><code>source</code>, <code>end_reason</code>, token ฯลฯ</td></tr>
+<tr><td>25-28</td><td><code>SELECT id, role, substr(content, 1, 60) ... WHERE session_id = ?</code></td><td>ข้อความในห้องนั้นเรียงตาม id</td><td>ตาราง <code>messages</code> (<code>_schema_ddl.py:210</code>)</td></tr>
+</table></div>
+      <p><b>ส่วนที่เปลี่ยน (เขียว = เพิ่ม, แดง = ลบ):</b></p>
+      <pre class="diff"><span class="del">- # peek_state.py v1 (บท 23): นับแถวในตารางหลักของ state.db แบบอ่านอย่างเดียว</span>
+<span class="add">+ # peek_state.py v2 (บท 23): นับแถว + ดูห้องแชตล่าสุดและข้อความในห้อง แบบอ่านอย่างเดียว</span>
+<span class="same">  # รันจาก CMD: docker compose exec -T hermes python3 - &lt; lab23\peek_state.py</span>
+<span class="same">  …</span>
+<span class="same">  </span>
+<span class="add">+ row = con.execute(</span>
+<span class="add">+     &quot;SELECT id, source, model, billing_provider, message_count,&quot;</span>
+<span class="add">+     &quot; input_tokens, output_tokens, api_call_count, end_reason, title&quot;</span>
+<span class="add">+     &quot; FROM sessions ORDER BY started_at DESC LIMIT 1&quot;).fetchone()</span>
+<span class="add">+ if row is None:</span>
+<span class="add">+     print(&quot;(no session yet)&quot;)</span>
+<span class="add">+ else:</span>
+<span class="add">+     names = [&quot;id&quot;, &quot;source&quot;, &quot;model&quot;, &quot;provider&quot;, &quot;message_count&quot;,</span>
+<span class="add">+              &quot;input_tokens&quot;, &quot;output_tokens&quot;, &quot;api_call_count&quot;, &quot;end_reason&quot;, &quot;title&quot;]</span>
+<span class="add">+     print(&quot;--- latest session ---&quot;)</span>
+<span class="add">+     for name, value in zip(names, row):</span>
+<span class="add">+         print(f&quot;{name:15} {value}&quot;)</span>
+<span class="add">+     print(&quot;--- messages ---&quot;)</span>
+<span class="add">+     for msg_id, role, text in con.execute(</span>
+<span class="add">+             &quot;SELECT id, role, substr(content, 1, 60) FROM messages&quot;</span>
+<span class="add">+             &quot; WHERE session_id = ? ORDER BY id&quot;, (row[0],)):</span>
+<span class="add">+         print(f&quot;#{msg_id} {role:9} {text}&quot;)</span>
+<span class="add">+ </span>
+<span class="same">  con.close()</span></pre>
+      <p><b>ต่างจากเวอร์ชันเก่ายังไง:</b> v1 นับแถวอย่างเดียว · v2 เพิ่ม 2 ส่วน: (1) <code>SELECT ... FROM sessions ORDER BY started_at DESC LIMIT 1</code> = เอาห้องที่เริ่มล่าสุด 1 ห้อง แล้วพิมพ์ 10 คอลัมน์ที่อ่านง่าย (ตารางจริงมี 66 คอลัมน์ <code>persistence/sqlite/_schema_ddl.py:139</code> + คอลัมน์ที่ migration เพิ่ม) (2) <code>SELECT id, role, substr(content, 1, 60) FROM messages WHERE session_id = ?</code> = ข้อความทุกแถวของห้องนั้น ตัดเหลือ 60 ตัวอักษร · <code>?</code> = ช่องใส่ค่าที่ sqlite แทนให้อย่างปลอดภัย (ไม่เอา id ไปต่อ string เอง) · บรรทัดเดิมของ v1 ไม่เปลี่ยน</p>
+      <div class="explain"><b>อธิบาย:</b> เปิดไฟล์เดิม <b>ลบทั้งหมด</b> แล้ววางตัวเต็มด้านบน (ง่ายกว่าแก้ทีละบรรทัด) แล้ว Ctrl+S · เปลี่ยนอะไร: ไฟล์ <code>lab23\peek_state.py</code> เป็น v2</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ตรวจว่าวางถูก: <code>findstr /n "latest session" lab23\peek_state.py</code> ต้องได้ <code>21:    print("--- latest session ---")</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>IndentationError</code> ตอนรัน = ย่อหน้าเพี้ยนตอนวาง ใช้ช่องว่าง 4 ตัว (VS Code: มุมขวาล่าง <code>Spaces: 4</code>)</li><li>undo: วาง v1 จากขั้นที่ 8 กลับ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab23\peek_state.py (บน D:)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b18"></div>
+    </section>
+    <h3 class="step" id="s19">19. รัน v2: ดูข้างในห้อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นแถวจริงของห้องและข้อความ 4 แถวที่ Hermes จะส่งไปให้ Claude ครั้งถัดไป <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes python3 - &lt; lab23\peek_state.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>source = oneshot</code> (ขั้นที่ 13 จึงซ่อน) · <code>message_count</code>, <code>api_call_count</code> นับรวมทั้งห้อง · <code>input_tokens</code> = token ขาเข้ารวมทุกครั้ง (ของจริงครั้งที่สองจะมากกว่าครั้งแรก เพราะส่งประวัติไปด้วย) · <code>end_reason = cli_close</code> = client ปิดเอง · <code>title</code> = None เพราะห้อง one-shot ไม่ตั้งชื่อ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>cloud ใช้ mock จึงมี token เท่ากันทุกครั้ง (1500 / 42) และข้อความ assistant เป็นข้อความของ mock</p><pre><code>sessions             1
+messages             4
+session_model_usage  1
+system_prompts       2
+--- latest session ---
+id              local-8d2f5bc95b13da85ab711fac59596614124c072b1f8698a752ac261a3ae8181c
+source          oneshot
+model           claude-sonnet-5-5
+provider        anthropic
+message_count   4
+input_tokens    3000
+output_tokens   84
+api_call_count  2
+end_reason      cli_close
+title           None
+--- messages ---
+#1 user      Say hello and introduce yourself in one short sentence.
+#2 assistant (คำตอบแรก 60 ตัวอักษรแรก)
+#3 user      What did I ask you a moment ago?
+#4 assistant (คำตอบที่สอง 60 ตัวอักษรแรก)</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>IndentationError</code> = แก้ย่อหน้าตามขั้นที่ 18</li><li><code>(no session yet)</code> = ไม่มีห้อง ดูขั้นที่ 11</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (6 ขั้นย่อย): CMD (cmd.exe) → lab23\peek_state.py (บน D:) → docker compose (CLI) → Docker Engine (WSL2) → python3 ใน container (อ่านอย่างเดียว) → hermes-data\state.db ↔ /opt/data/state.db</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b19"></div>
+    </section>
+    <h3 class="step" id="s20">20. ส่งออกห้องเป็นไฟล์ JSONL</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้สำเนาที่เปิดอ่านบน Windows ได้ เห็นทุก field ของห้องและข้อความ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes sessions export /opt/data/exports/ --source oneshot</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>sessions export</code> = ส่งออกห้อง (<code>_cmd_export()</code> <code>hermes_cli/sessions_cmd.py:415</code>) · <code>/opt/data/exports/</code> = path <b>ฝั่ง container</b> ลงท้ายด้วย <code>/</code> = เป็นโฟลเดอร์ ให้ Hermes สร้างและตั้งชื่อไฟล์เอง (ไม่ลงท้าย <code>/</code> และโฟลเดอร์ยังไม่มี = <code>FileNotFoundError</code> เจอจริงใน cloud) · <code>--source oneshot</code> = เฉพาะห้อง one-shot (มีห้องเดียว) · รูปแบบเริ่มต้น <b>JSONL</b> = หนึ่งบรรทัดต่อหนึ่งห้อง แต่ละบรรทัดเป็น JSON ทั้งก้อน · เปลี่ยนอะไร: มีโฟลเดอร์ <code>hermes-data\exports</code> และไฟล์ราว 50 KB (ส่วนใหญ่คือ system prompt + tool schema ที่ export ใส่มาด้วย)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Exported 1 sessions to /opt/data/exports/hermes_session_local-8d2f5bc95b13da85ab711fac59596614124c072b1f8698a752ac261a3ae8181c.jsonl</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>FileNotFoundError: ... /opt/data/exports/...</code> = ลืม <code>/</code> ท้าย path</li><li><code>Exported 0 sessions</code> = ไม่มีห้อง oneshot ลองไม่ใส่ <code>--source</code></li><li>ได้ไฟล์ชื่อ <code>hermes_sessions.jsonl</code> แทน = มีห้อง oneshot มากกว่า 1 ห้อง (เช่นเคยลองมาก่อน) Hermes รวมทุกห้องไว้ไฟล์เดียว (<code>sessions_cmd.py:545</code>) ใช้ไฟล์นั้นต่อได้</li><li>undo: <code>rmdir /s D:\hermes-learn\hermes-data\exports</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\exports\*.jsonl</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b20"></div>
+    </section>
+    <h3 class="step" id="s21">21. ดูไฟล์ที่ได้จากฝั่ง Windows</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่าไฟล์ที่ container เขียนโผล่บน D: ทันที (bind mount)</p>
+      <pre class="run">dir D:\hermes-learn\hermes-data\exports</pre>
+      <div class="explain"><b>อธิบาย:</b> ไฟล์ชื่อ <code>hermes_session_&lt;id&gt;.jsonl</code> · ขนาดราว 50 KB แม้มีแค่ 4 ข้อความ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Directory of D:\hermes-learn\hermes-data\exports
+
+xx/xx/2026  xx:xx            50,352 hermes_session_local-8d2f5bc95b13da85ab711fac59596614124c072b1f8698a752ac261a3ae8181c.jsonl
+               1 File(s)         50,352 bytes</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>File Not Found</code> = ขั้นที่ 20 ไม่สำเร็จ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\exports\*.jsonl</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b21"></div>
+    </section>
+    <h3 class="step" id="s22">22. เปิดไฟล์ export ใน VS Code</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> อ่านรูปแบบข้อมูลของห้องแชตแบบเต็ม (ทุก field) <span class="badge">📋</span></p>
+      <pre class="run">code D:\hermes-learn\hermes-data\exports</pre>
+      <div class="explain"><b>อธิบาย:</b> เปิดโฟลเดอร์ใน VS Code แล้วคลิกไฟล์ <code>.jsonl</code> ทางซ้าย · บรรทัดเดียวยาวมาก: กด <b>Alt+Z</b> ให้ตัดบรรทัด หรือ <b>Ctrl+Shift+P</b> → <code>Format Document</code> ไม่ได้ (JSONL ไม่ใช่ JSON ก้อนเดียว) · ให้หา (Ctrl+F) คำว่า <code>"messages"</code> จะเห็นรายการข้อความ 4 ก้อน แต่ละก้อนมี <code>role</code>, <code>content</code>, <code>timestamp</code>, <code>finish_reason</code>, <code>message_uid</code> · <code>"system_prompt"</code> ขึ้นต้นด้วย <code>You are Hermes Agent, built by Nous Research.</code> · <code>"tool_names"</code> = schema ของ tool ทุกตัวที่ส่งให้ model · <b>อย่าแก้ไฟล์นี้</b> (เป็นสำเนา แก้ไปไม่มีผลกับ state.db) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>แปะ 3 บรรทัด: ค่า <code>"source"</code>, <code>"end_reason"</code>, <code>"message_count"</code> ที่เห็นในไฟล์</p><pre><code>&quot;source&quot;: &quot;oneshot&quot;
+&quot;end_reason&quot;: &quot;cli_close&quot;
+&quot;message_count&quot;: 4</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>VS Code ถาม <code>Do you trust the authors</code> = เลือก Trust (โฟลเดอร์ของคุณเอง) หรือ Restricted ก็อ่านได้</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 22"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 22</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → hermes-data\exports\*.jsonl</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b22"></div>
+    </section>
+    <h3 class="step" id="s23">23. เข้า shell ใน container</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูไฟล์ชุดเดียวกันจากฝั่ง Linux ใน container</p>
+      <pre class="run">docker compose exec hermes sh</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>sh</code> = shell ของ Linux ใน container (รันเป็น root ไม่ผ่าน shim) · prompt เปลี่ยนเป็น <code>#</code> = ตอนนี้พิมพ์คำสั่ง Linux ไม่ใช่ CMD · <b>ออกด้วย <code>exit</code></b> (ขั้นที่ 25) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt ใหม่</p><pre><code>#</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>service "hermes" is not running</code> = start ก่อน (ขั้นที่ 3)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 23"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 23</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → sh ใน container (root)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b23"></div>
+    </section>
+    <h3 class="step" id="s24">24. ดู state.db และ exports จากใน container</h3>
+    <div class="cmd" data-shell="container" data-cwd="ใน container (หลัง docker compose exec hermes sh)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบกับ <code>dir</code> ฝั่ง Windows: ไฟล์เดียวกัน แต่เห็นเจ้าของและสิทธิ์แบบ Linux <span class="badge">📋</span></p>
+      <pre class="run">ls -la /opt/data/state.db* /opt/data/exports</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>ls -la</code> = รายการไฟล์แบบละเอียด รวมไฟล์ซ่อน · <code>/opt/data/state.db*</code> = path ฝั่ง container ของ <code>D:\hermes-learn\hermes-data\state.db</code> · เจ้าของ <code>hermes hermes</code> สิทธิ์ <code>-rw-------</code> (600: อ่านเขียนได้เฉพาะ hermes เพราะมีบทสนทนาของคุณ) · บน 9p ของ Windows สิทธิ์เก็บได้เพราะ <code>metadata</code> (บท 21) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บน Windows ไม่ควรมี <code>state.db-wal</code> / <code>state.db-shm</code> (cloud ext4 มี)</p><pre><code>-rw------- 1 hermes hermes 495616 Dec 10 04:04 /opt/data/state.db
+-rw-r--r-- 1 hermes hermes      0 Dec 10 04:02 /opt/data/state.db.fts_rebuild.lock
+-rw-r--r-- 1 hermes hermes      0 Dec 10 04:02 /opt/data/state.db.quarantine.lock
+
+/opt/data/exports:
+-rw-rw-rw- 1 hermes hermes 50352 Dec 10 04:04 hermes_session_local-8d2f5bc9….jsonl</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>ls: cannot access</code> = ยังไม่ได้ export (ขั้นที่ 20)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 24"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 24</b> (1 ขั้นย่อย): sh ใน container (root) → hermes-data ↔ /opt/data (bind)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b24"></div>
+    </section>
+    <h3 class="step" id="s25">25. ออกจาก container</h3>
+    <div class="cmd" data-shell="container" data-cwd="ใน container (หลัง docker compose exec hermes sh)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับมาที่ CMD</p>
+      <pre class="run">exit</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>exit</code> = ปิด shell ใน container · container ยังวิ่งต่อ (exec ไม่ใช่ตัวหลัก) · prompt กลับเป็น <code>D:\hermes-learn\hermes-docker&gt;</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>D:\hermes-learn\hermes-docker&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยังเห็น <code>#</code> = พิมพ์ <code>exit</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 25"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 25</b> (1 ขั้นย่อย): sh ใน container (root) → CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b25"></div>
+    </section>
+    <h3 class="step" id="s26">26. คุยแบบโต้ตอบ (interactive)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ลองหน้าจอคุยเต็มของ Hermes แล้วดูว่าห้องแบบนี้ต่างจาก one-shot ยังไง <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes chat</pre>
+      <div class="explain"><b>อธิบาย:</b> ไม่มี <code>-q</code> = เปิดห้องใหม่แบบคุยต่อเนื่อง · <b>ครั้งแรกจะถาม <code>Help improve Hermes?</code></b> (ส่งสถิติการใช้งานให้ Nous ไหม <code>hermes_cli/observability/shared_metrics_consent.py:133</code>) ตัวเลือก <code>No thanks</code> ถูกเลือกไว้แล้ว กด <b>Enter</b> ได้เลย (เปลี่ยนทีหลังด้วย <code>hermes setup telemetry</code>) · จากนั้นเห็นกรอบ banner (tools/skills ที่มี) และ prompt <code>❯</code> · พิมพ์ <code>Tell me one fun fact about the Greek god Hermes.</code> แล้ว Enter รอคำตอบ · พิมพ์ <code>/exit</code> แล้ว Enter เพื่อออก (<code>Ctrl+C</code> สองครั้งก็ออกได้) · ระหว่างคุย คำสั่งที่ขึ้นต้นด้วย <code>/</code> คือคำสั่งของ Hermes (<code>/help</code> ดูทั้งหมด) · เปลี่ยนอะไร: ห้องใหม่ 1 ห้อง, <code>config.yaml</code> จดคำตอบเรื่อง telemetry, คิดเงิน 1 ครั้ง (+ อาจมีอีก 1 ครั้งสำหรับตั้งชื่อห้อง ยังไม่ยืนยัน)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดท้ายหลัง <code>/exit</code> มี <code>Title:</code> (ห้องแบบโต้ตอบมีชื่อ) · cloud ได้ชื่อ = ข้อความแรก เพราะ mock ตั้งชื่อให้ไม่ได้ (errors.log มี <code>Title generation failed</code>) ของจริงอาจเป็นชื่อสั้นที่ Claude ตั้ง (ยังไม่ยืนยัน) · แปะเฉพาะช่วง <code>Resume this session with:</code> ถึง <code>Messages:</code></p><pre><code>Help improve Hermes?
+Shared metrics are bounded counters: activity, outcomes, error classes ...
+  ↑↓ navigate  ENTER/SPACE select  ESC cancel
+   (○) Share with Nous
+ → (●) No thanks
+✓ Shared metrics off. Change it any time with `hermes setup telemetry`.
+
+╭──── Hermes Agent v0.23.6 (2026.9.24) · upstream a6d60eda ────╮
+│  claude-sonnet-5-5 · Nous Research    19 tools · 40 skills  │
+╰──────────────────────────────────────────────────────────────╯
+Welcome to Hermes Agent! Type your message or /help for commands.
+❯ Tell me one fun fact about the Greek god Hermes.
+☤ Hermes
+(คำตอบของ Claude)
+❯ /exit
+Shutting down… (finalizing session)
+Resume this session with:
+  hermes --resume local-03a987f73b2e6ace67c799e62b27c31325e303d49f5d951f937093876e2c0c08
+  hermes -c &quot;Tell me one fun fact about the Greek god Hermes.&quot;
+Session:        local-03a987f73b2e6ace67c799e62b27c31325e303d49f5d951f937093876e2c0c08
+Title:          Tell me one fun fact about the Greek god Hermes.
+Duration:       13s
+Messages:       2 (1 user, 0 tool calls)</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>พิมพ์แล้วไม่มีอะไรขึ้น = ยังอยู่ที่คำถาม telemetry กด Enter ก่อน</li><li>ตัวอักษร/กรอบเพี้ยน = ทำขั้นที่ 2 (<code>chcp 65001</code>) หรือใช้ Windows Terminal</li><li>ค้างตอนออก = รอ <code>Shutting down… (finalizing session)</code> จบ (ไม่กี่วินาที)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 26"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 26</b> (11 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes chat (ตัว client) → คำถาม Help improve Hermes? → gateway.sock + websocket 127.0.0.1 → gateway (python, user hermes) → agent loop (AIAgent ใน gateway) → Anthropic API (api.anthropic.com) → hermes-data\state.db ↔ /opt/data/state.db</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b26"></div>
+    </section>
+    <h3 class="step" id="s27">27. รายการห้องแชต (ค่าเริ่มต้น) อีกครั้ง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้องแบบโต้ตอบโผล่ใน list โดยไม่ต้องใส่ <code>--all</code> <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes sessions list</pre>
+      <div class="explain"><b>อธิบาย:</b> source <code>local</code> ไม่อยู่ในรายการที่ถูกซ่อน · คอลัมน์ <code>Title</code> แทน <code>Preview</code> เพราะห้องมีชื่อ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>1 แถว (ห้องจากขั้นที่ 26) ห้อง one-shot ยังถูกซ่อน</p><pre><code>Title                        Workspace          Last Active   ID
+──────────────────────────────────────────────────────────────────────────────
+Tell me one fun fact about   hermes             just now      local-03a987f73b2e6ace67c799e62b27c31325e303d49f5d951f937093876e2c0c08</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยัง <code>No sessions found.</code> = ขั้นที่ 26 ยังไม่ได้พิมพ์คำถาม (ห้องว่างถูกซ่อน)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 27"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 27</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db ↔ /opt/data/state.db</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b27"></div>
+    </section>
+    <h3 class="step" id="s28">28. รัน v2 อีกครั้ง: เทียบสองแบบ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็น <code>source = local</code> และ <code>title</code> ของห้องแบบโต้ตอบ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes python3 - &lt; lab23\peek_state.py</pre>
+      <div class="explain"><b>อธิบาย:</b> ห้องล่าสุดตอนนี้คือห้องแบบโต้ตอบ · <code>messages</code> id ต่อจากห้องเดิม (#5, #6) เพราะทุกห้องอยู่ในตารางเดียวกัน แยกกันด้วย <code>session_id</code> · <code>system_prompts</code> +2 อีก (hash ต่างจากห้อง one-shot ยังไม่ยืนยันว่าต่างกันตรงไหน) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>sessions             2
+messages             6
+session_model_usage  2
+system_prompts       4
+--- latest session ---
+id              local-03a987f73b2e6ace67c799e62b27c31325e303d49f5d951f937093876e2c0c08
+source          local
+model           claude-sonnet-5-5
+provider        anthropic
+message_count   2
+input_tokens    1500
+output_tokens   42
+api_call_count  1
+end_reason      cli_close
+title           Tell me one fun fact about the Greek god Hermes.
+--- messages ---
+#5 user      Tell me one fun fact about the Greek god Hermes.
+#6 assistant (คำตอบ 60 ตัวอักษรแรก)</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ห้องล่าสุดยังเป็น oneshot = ขั้นที่ 26 ไม่ได้ส่งข้อความ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 28"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 28</b> (6 ขั้นย่อย): CMD (cmd.exe) → lab23\peek_state.py (บน D:) → docker compose (CLI) → Docker Engine (WSL2) → python3 ใน container (อ่านอย่างเดียว) → hermes-data\state.db ↔ /opt/data/state.db</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b28"></div>
+    </section>
+    <h3 class="step" id="s29">29. ดูไฟล์ state.db หลังคุย</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ภาพ "หลัง" เทียบกับขั้นที่ 6 <span class="badge">📋</span></p>
+      <pre class="run">dir D:\hermes-learn\hermes-data\state.db*</pre>
+      <div class="explain"><b>อธิบาย:</b> บน Windows (ไม่มี WAL) ข้อมูลเขียนลง <code>state.db</code> ตรง ๆ ขนาดจึงโตขึ้นทันที · บน cloud (WAL) ข้อมูลใหม่อยู่ใน <code>state.db-wal</code> ก่อน แล้วค่อยรวมเข้า <code>state.db</code> ทีหลัง (checkpoint) · SQLite จองพื้นที่เป็นหน้าละ 4 KB ขนาดจึงขึ้นเป็นขั้น ๆ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>state.db</code> ใหญ่ขึ้นจากขั้นที่ 6 (cloud: 434,176 → 495,616 byte) · ตัวเลขของคุณจะต่าง แปะทั้งสองบรรทัดของ <code>state.db</code></p><pre><code> Directory of D:\hermes-learn\hermes-data
+
+xx/xx/2026  xx:xx           495,616 state.db
+xx/xx/2026  xx:xx                 0 state.db.fts_rebuild.lock
+xx/xx/2026  xx:xx                 0 state.db.quarantine.lock</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ขนาดเท่าเดิม = ยังไม่ได้คุย หรือ Windows แสดงขนาดเก่า (กด F5 ใน Explorer) แปะมาได้</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 29"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 29</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\state.db ↔ /opt/data/state.db</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b29"></div>
+    </section>
+    <h3 class="step" id="s30">30. หยุด Hermes</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิดให้เรียบร้อยก่อนบท 24 (ไม่ลบ container)</p>
+      <pre class="run">docker compose stop</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>stop</code> = ส่งสัญญาณให้ปิด รอ แล้วค่อยบังคับ · container และข้อมูลยังอยู่ บท 24 เริ่มด้วย <code>start</code> · เปลี่ยนอะไร: container หยุด</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-learn-hermes-1 Stopping
+ Container hermes-learn-hermes-1 Stopped</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: <code>docker compose start</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 30"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 30</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → s6-overlay /init (PID 1) → gateway (python, user hermes)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b30"></div>
+    </section>
+    <h3 class="step" id="s31">31. ยืนยันว่าหยุดแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็น STATUS Exited และเลขรหัสจบ <span class="badge">📋</span></p>
+      <pre class="run">docker compose ps -a</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-a</code> = รวมตัวที่หยุด · cloud ได้ <code>Exited (0)</code> บท 21 บน Windows ได้ <code>Exited (137)</code> (บท 22 ยังไม่ปิดคำถามนี้) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>แปะเลขในวงเล็บ</p><pre><code>NAME                    IMAGE                                          COMMAND                  SERVICE   CREATED        STATUS                     PORTS
+hermes-learn-hermes-1   nousresearch/hermes-agent:v0.23.6@sha256:0b…   &quot;/opt/hermes/docker/…&quot;   hermes    xx hours ago   Exited (0) 5 seconds ago</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยัง <code>Up</code> = รัน <code>docker compose stop</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 31"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 31</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b31"></div>
+    </section>
+    <h3 class="step" id="s32">32. กลับไปที่ repo บทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นตอน GitHub ท้ายบทต้องรันใน repo <code>hermes-anatomy</code> ไม่ใช่ข้าง compose.yaml ของ Hermes</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cd /d</code> = เปลี่ยนโฟลเดอร์ (และไดรฟ์) · ต่อจากนี้ <code>gh</code> และ <code>git</code> จะทำงานกับ repo บทเรียน และ <code>docker compose</code> จะหมายถึงเว็บบทเรียน (project <code>hermes-anatomy</code>) ไม่ใช่ Hermes · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-anatomy&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 32"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 32</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b32"></div>
+    </section>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #55 ตามผลจริง</p>
+    <h3 class="step" id="s33">33. ดึง branch ของ PR มาดูบนเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้หน้าเว็บและ notes ของบท 23 ที่ยังอยู่ใน PR #55</p>
+      <pre class="run">gh pr checkout 55</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch <code>claude/project-thread-3ifo87</code> แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 23 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Switched to a new branch &#x27;claude/project-thread-3ifo87&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 33"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 33</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b33"></div>
+    </section>
+    <h3 class="step" id="s34">34. เปิดเว็บบทเรียนดูบท 23</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าเว็บและ diagram รายขั้นก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ไม่ใช่ <code>hermes-learn</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/23-first-chat.html</code> · เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>port ชน: <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li>undo: <code>docker compose down</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 34"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 34</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b34"></div>
+    </section>
+    <h3 class="step" id="s35">35. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลัง Claude อัปเดต PR ตามผลที่คุณแปะ</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น · เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>There is no tracking information</code> = รัน <code>gh pr checkout 55</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 35"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 35</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b35"></div>
+    </section>
+    <h3 class="step" id="s36">36. เช็ก build ของ PR</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้าม merge ถ้า check ไม่ผ่าน</p>
+      <pre class="run">gh pr checks 55</pre>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติ (<code>pages / build</code> รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fail</code> = ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><code>pending</code> = รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 36"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 36</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b36"></div>
+    </section>
+    <h3 class="step" id="s37">37. merge บท 23</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมบท 23 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 55 --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) · เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 23 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#55 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude</li><li>undo: ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 37"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 37</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b37"></div>
+    </section>
+    <h3 class="step" id="s38">38. กลับ main</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก branch ของ PR</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 23 หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ...</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 38"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 38</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b38"></div>
+    </section>
+    <h3 class="step" id="s39">39. ดึง main ล่าสุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้บท 23 บน main ในเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #55 · เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 39"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 39</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b39"></div>
+    </section>
+    <h3 class="step" id="s40">40. ให้ submodule ตรงหมุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hermes-agent ตรงกับ commit ที่ปักหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: ...</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 40"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 40</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b40"></div>
+    </section>
+    <h3 class="step" id="s41">41. เช็กว่า merge ลงเครื่องแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสถานะก่อนติด tag</p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #55 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น #55 = ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 41"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 41</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b41"></div>
+    </section>
+    <h3 class="step" id="s42">42. ติด tag lesson-23</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำ snapshot ของบทนี้บน GitHub</p>
+      <pre class="run">gh release create lesson-23 --target main --title &quot;Lesson 23&quot; --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-23</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง · เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-23</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>tag already exists</code> = ติดไปแล้ว ข้ามได้</li><li>undo: <code>gh release delete lesson-23 --cleanup-tag</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 42"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 42</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b42"></div>
+    </section>
+    <h3 class="step" id="s43">43. build เว็บและ /v/23/</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ snapshot <code>/v/23/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag จึงยังไม่มี <code>/v/23/</code> ต้องสั่งอีกรอบ · เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #53</p><pre><code>✓ Created workflow_dispatch event for pages.yml at main</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>HTTP 403</code> = token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 43"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 43</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b43"></div>
+    </section>
+    <h3 class="step" id="s44">44. ปิดเว็บบทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด container ของเว็บเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network · เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 44"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 44</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
+      <div class="flow step-flow" data-src="flows/23-first-chat.json" data-key="b44"></div>
+    </section>
+
+    <h2 id="design">8. ใช้ต่อยอดตอนออกแบบระบบยังไง</h2>
+    <p><b>(1) แยกหน้าจอกับตัวทำงาน:</b> <code>hermes chat</code> เป็นแค่ client ของ gateway ผ่าน websocket + ticket · ห้องแชตของระบบหลาย Hermes หรือแอปองค์กรก็ต่อแบบเดียวกันได้ (บท 72 ดู API ที่เปิดให้ภายนอก) <b>(2) ความจำ = state.db ต่อ instance:</b> ห้องและข้อความผูกกับ <code>/opt/data</code> ของ Hermes ตัวนั้น ถ้าจะให้ Hermes หลายตัวเห็นบทสนทนาเดียวกัน ต้องออกแบบที่เก็บร่วมหรือส่งข้อความระหว่างกันเอง (บท 73) <b>(3) ต้นทุนโตตามความยาวห้อง:</b> ทุก turn ส่งประวัติทั้งห้อง + system prompt + tools ห้องที่ยาวหรือ agent หลายตัวคุยกันจึงต้องคิดเรื่อง compression และ prompt caching ตั้งแต่ต้น <b>(4) <code>source</code> คือป้ายแยกช่องทาง:</b> ใช้กรองและแยกสิทธิ์ห้องที่มาจากคน, cron, webhook หรือ tool ได้</p>
+
+    <h2 id="checklist">9. Checklist</h2>
+    <ul class="checklist" data-key="lesson-23">
+      <li data-id="c1"><code>chcp 65001</code> · <code>start</code> · <code>ps</code> · <code>hermes status</code> 📋 · <code>dir state.db*</code> ก่อน 📋</li>
+      <li data-id="c2">สร้าง <code>lab23\peek_state.py</code> v1 · รันก่อนคุย 📋 · <code>sessions stats</code> ก่อน 📋</li>
+      <li data-id="c3">คุยครั้งแรก <code>--oneshot</code> 📋 · <code>stats</code> หลัง 📋 · <code>list</code> / <code>list --all</code> 📋 · peek v1 หลัง 📋 · <code>findstr</code> agent.log 📋</li>
+      <li data-id="c4"><code>--resume latest</code> 📋 · peek v2 📋 · <code>sessions export</code> 📋 · เปิด JSONL ใน VS Code 📋 · <code>ls -la</code> ใน container 📋</li>
+      <li data-id="c5">คุยแบบโต้ตอบ 📋 · <code>list</code> 📋 · peek v2 📋 · <code>dir state.db*</code> หลัง 📋 · <code>stop</code> · <code>ps -a</code> 📋</li>
+      <li data-id="c6">ตอบ quiz ครบ</li>
+      <li data-id="c7">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #55, ติด tag <code>lesson-23</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">10. Quiz</h2>
+    <div class="quiz" data-answer="2">
+      <p class="q">1. ตอนรัน <code>hermes chat -q "..." --oneshot</code> โปรแกรมไหนส่งคำขอไปที่ Anthropic</p>
+      <ol><li>โปรแกรม <code>hermes chat</code> ที่คุณเพิ่งรัน</li><li>Docker Desktop</li><li>gateway ที่ s6 เฝ้าอยู่ (agent loop อยู่ในนั้น) <code>hermes chat</code> เป็นแค่ client</li><li>CMD</li></ol>
+      <p class="why"><code>hermes_cli/gateway_chat.py:1</code> · log <code>gateway.run: response ready</code> (กล่อง 16)</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">2. ทำไม <code>hermes sessions list</code> ขึ้น <code>No sessions found.</code> ทั้งที่ stats บอกว่ามี 1 ห้อง</p>
+      <ol><li>state.db เสีย</li><li>ห้อง source <code>oneshot</code> ถูกซ่อนโดยค่าเริ่มต้น ต้องใส่ <code>--all</code></li><li>ต้อง restart ก่อน</li><li>ห้องถูกลบหลังตอบ</li></ol>
+      <p class="why"><code>_AUTOMATED_SOURCES</code> <code>sessions_cmd.py:338</code> · กล่อง 13-14</p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">3. ตอน <code>--resume</code> Claude รู้ได้ยังไงว่าเมื่อกี้คุณถามอะไร</p>
+      <ol><li>Hermes อ่านข้อความเดิมของห้องจาก state.db แล้วส่งไปพร้อมคำถามใหม่ทุกครั้ง</li><li>Claude จำบัญชีของคุณได้เอง</li><li>อ่านจาก agent.log</li><li>อ่านจากไฟล์ export</li></ol>
+      <p class="why">log <code>history=2</code> · คำขอครั้งที่สองมี 3 messages (กล่อง 17)</p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">4. สคริปต์ <code>peek_state.py</code> ปลอดภัยกับ gateway ที่กำลังรันเพราะอะไร</p>
+      <ol><li>รันเป็น root</li><li>รันบน Windows</li><li>copy state.db ออกมาก่อน</li><li>เปิดด้วย <code>file:...?mode=ro</code> = อ่านอย่างเดียว ไม่เขียนและไม่สร้างไฟล์</li></ol>
+      <p class="why">บรรทัด 5-6 ของสคริปต์</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">5. ทำไมบน Windows ไม่เห็น <code>state.db-wal</code> แต่ใน cloud เห็น</p>
+      <ol><li>Windows ลบทิ้งเอง</li><li><code>hermes-data</code> เป็น 9p ข้าม VM Hermes จึงไม่เปิดโหมด WAL</li><li>cloud ใช้ image คนละตัว</li><li>ต้องตั้งค่าใน config.yaml</li></ol>
+      <p class="why"><code>sqlite_support.py:423</code> · บท 20-21</p>
+    </div>
+
+    <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+    <h2 id="glossary">11. คำศัพท์ที่ควรรู้</h2>
+    <p class="meta">คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · ดูคำศัพท์ทุกบทได้ที่ <a href="../glossary.html">หน้ารวมคำศัพท์</a></p>
+    <dl class="glossary">
+      <div class="g-item" id="g-session">
+        <dt>session (ห้องสนทนา)</dt>
+        <dd><p class="g-simple">บทสนทนาหนึ่งสายที่มี id ของตัวเอง (<code>local-…</code>) เก็บเป็นหนึ่งแถวในตาราง <code>sessions</code> ส่วนข้อความทุกก้อนอยู่ในตาราง <code>messages</code> โยงกันด้วย <code>session_id</code> คุยต่อห้องเดิมได้ด้วย <code>--resume</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนห้องแชตกลุ่มหนึ่งห้องในแอปแชต เปิดกลับมาเมื่อไรก็เห็นข้อความเดิมต่อกัน</p></dd>
+      </div>
+      <div class="g-item" id="g-oneshot">
+        <dt>one-shot (<code>--oneshot</code>)</dt>
+        <dd><p class="g-simple">ถามคำถามเดียว ได้คำตอบแล้วโปรแกรมจบทันที ไม่เปิดหน้าจอคุยต่อ ห้องที่ได้มี source เป็น <code>oneshot</code> และ <code>sessions list</code> ซ่อนไว้โดยค่าเริ่มต้น</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนส่ง SMS ถามคำถามเดียวแล้วรอคำตอบ ไม่ได้โทรคุยยาว</p></dd>
+      </div>
+      <div class="g-item" id="g-client-gateway">
+        <dt>client กับ gateway</dt>
+        <dd><p class="g-simple"><code>hermes chat</code> เป็นแค่ client (หน้าจอรับ-ส่งข้อความ) ที่ต่อเข้า gateway ผ่าน <code>gateway.sock</code> + websocket ส่วนการเรียก model และการเขียน state.db เกิดใน gateway</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนพนักงานหน้าร้านรับออร์เดอร์แล้วส่งเข้าครัว เชฟในครัวเป็นคนทำอาหารจริง</p></dd>
+      </div>
+      <div class="g-item" id="g-stateless-model">
+        <dt>model ไม่มีความจำ (ส่งประวัติทุกครั้ง)</dt>
+        <dd><p class="g-simple">Claude ไม่จำบทสนทนาข้ามคำขอ ทุก turn Hermes ดึงข้อความเดิมทั้งห้องจาก state.db ส่งไปพร้อมคำถามใหม่ (<code>history=N</code> ใน log) token ขาเข้าจึงโตตามความยาวห้อง</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนที่ปรึกษาที่ต้องอ่านแฟ้มคดีทั้งแฟ้มใหม่ทุกครั้งที่คุณโทรไปถาม</p></dd>
+      </div>
+      <div class="g-item" id="g-llm-token">
+        <dt>token ของ model (in / out)</dt>
+        <dd><p class="g-simple">หน่วยนับข้อความที่ model อ่านและเขียน (คนละอย่างกับ GitHub token ของบท 05 · คำหนึ่งคำอาจเป็นหลาย token) ใช้คิดเงิน: <code>in</code> = token ที่ส่งไป (system prompt + tools + ประวัติ + คำถาม), <code>out</code> = token ที่ model ตอบ</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนมิเตอร์แท็กซี่ที่นับระยะทางทั้งขาไปและขากลับแล้วคิดเงินตามนั้น</p></dd>
+      </div>
+      <div class="g-item" id="g-stdin-redirect">
+        <dt>stdin และ <code>&lt;</code> ใน CMD</dt>
+        <dd><p class="g-simple">stdin คือช่องรับข้อมูลเข้าของโปรแกรม (ปกติคือคีย์บอร์ด) <code>คำสั่ง &lt; ไฟล์</code> ให้ CMD เปิดไฟล์แล้วป้อนเนื้อไฟล์เข้าไปแทนการพิมพ์ ใช้ส่งสคริปต์บน Windows ให้ <code>python3 -</code> ใน container โดยไม่ต้อง copy ไฟล์</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนอ่านสูตรอาหารให้เชฟฟังทางโทรศัพท์ เชฟไม่ต้องมีสมุดสูตรเล่มนั้น</p></dd>
+      </div>
+      <div class="g-item" id="g-read-only-open">
+        <dt>เปิดฐานข้อมูลแบบอ่านอย่างเดียว (<code>mode=ro</code>)</dt>
+        <dd><p class="g-simple">เปิด SQLite ด้วย <code>file:...?mode=ro</code> จะอ่านได้แต่เขียนไม่ได้และไม่สร้างไฟล์ใหม่ จึงไม่ไปแย่งหรือทำของ gateway ที่กำลังเขียนพัง</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนขอถ่ายเอกสารสมุดบัญชี แทนการยืมสมุดไปเขียนต่อ</p></dd>
+      </div>
+      <div class="g-item" id="g-jsonl">
+        <dt>JSONL</dt>
+        <dd><p class="g-simple">ไฟล์ที่แต่ละบรรทัดเป็น JSON หนึ่งก้อน (<code>hermes sessions export</code> ให้หนึ่งบรรทัดต่อหนึ่งห้อง) อ่านทีละบรรทัดได้ แต่จัดรูปทั้งไฟล์เป็น JSON ก้อนเดียวไม่ได้</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนสมุดที่แต่ละหน้าเป็นแบบฟอร์มหนึ่งใบ ฉีกอ่านทีละหน้าได้</p></dd>
+      </div>
+      <div class="g-item" id="g-code-page">
+        <dt>code page (<code>chcp</code>)</dt>
+        <dd><p class="g-simple">ตารางที่ CMD ใช้แปลง byte เป็นตัวอักษร <code>chcp 65001</code> = UTF-8 ให้ภาษาไทยและสัญลักษณ์อย่าง ✓ ที่โปรแกรมใน container ส่งมาแสดงถูก มีผลเฉพาะหน้าต่างนั้น</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนเลือกพจนานุกรมให้ตรงภาษาก่อนอ่านจดหมาย</p></dd>
+      </div>
+    </dl>
+    <p class="g-seealso"><b>คำที่เคยอธิบายแล้วและใช้ในบทนี้:</b> <a href="21-first-boot.html#g-sqlite">SQLite / <code>state.db</code></a> (บท 21) · <a href="21-first-boot.html#g-wal">WAL (<code>-wal</code> / <code>-shm</code>)</a> (บท 21) · <a href="21-first-boot.html#g-gateway">gateway</a> (บท 21) · <a href="21-first-boot.html#g-unix-socket">unix socket (<code>gateway.sock</code>)</a> (บท 21) · <a href="15-exec-inspect.html#g-exec"><code>docker compose exec</code></a> (บท 15) · <a href="15-exec-inspect.html#g-shim">shim (<code>hermes-exec-shim.sh</code>)</a> (บท 15) · <a href="15-exec-inspect.html#g-json">JSON</a> (บท 15) · <a href="22-setup-wizard.html#g-tty">TTY (หน้าจอโต้ตอบ)</a> (บท 22)</p>
+    <!-- glossary:end -->
+  </main>
+</body>
+</html>
