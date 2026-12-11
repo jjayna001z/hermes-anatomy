@@ -14,6 +14,7 @@ issue #54 · PR #56 (ต่อจาก PR #55 ของบท 23)
 - ทดสอบจริงใน cloud กับ image v0.23.6 + mock server (ไม่มี key จริง) · คำศัพท์ 8 คำ · quiz 5 ข้อ · `lessons.json`: บท 24 เป็น done (shell: cmd, container)
 - ไฮไลต์ใน "ผลที่ควรเห็น" (ผู้เรียนขอ): ✋ ต้องทำ (เหลือง) และ 👀 สังเกต (ฟ้า) พร้อมเลขกำกับและคำอธิบายสั้นใต้กล่อง ใส่ทั้งบท 23 (19 กล่อง) และบท 24 (23 กล่อง) · CSS ใหม่ใน `site/assets/style.css` · notes .md แสดงเป็นรายการใต้ code block
 - แผนที่ด้านบน (ผู้เรียนขอ): ทุกขั้นมีกล่อง "▶ ข้อมูลเข้า → ◀ ข้อมูลออก" ของจริงวางเหนือ payload (เช่น prompt ที่พิมพ์ → คำขอ `/v1/messages` → คำตอบ → แถวใน state.db) ใส่ทั้งบท 23 (12 ขั้น) และบท 24 (13 ขั้น) · `site.js` รองรับ field `io` ใน flow (ไม่บังคับ บทเก่าไม่กระทบ) · notes .md แสดงใต้แต่ละขั้น
+- บท 23 ผ่านบน Windows: เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้าและ notes ของบท 23 (`TESTED` ใน generator)
 - ทุกกล่องของบท 24 ยังไม่ได้ทดสอบบน Windows
 
 ## lesson-23: คุยกับ Hermes ครั้งแรก แล้วเทียบ state.db ก่อน-หลัง (2026-12-10)
@@ -26,7 +27,7 @@ issue #53 · PR #55
 - ทดสอบจริงใน cloud (Docker Engine 29.9.3, Compose v5.7.1, ext4) กับ image v0.23.6 โดยชี้ `ANTHROPIC_BASE_URL` ไปที่ mock server (ไม่มี key จริง): โครงข้อมูล, log, คำขอเป็นของจริง แต่ข้อความคำตอบและตัวเลข token เป็นของ mock
 - อ้างอิง upstream: `hermes_cli/_parser.py:235`, `:239`, `:250`, `cli.py:848`, `hermes_cli/gateway_chat.py:164`, `:185`, `:246`, `:364`, `hermes_cli/gateway_client.py:260`, `:288`, `:334`, `tui_gateway/methods_prompt.py:856`, `run_agent.py:216`, `agent/conversation_loop.py:1820`, `hermes_state.py:312`, `:420`, `persistence/sqlite/_schema_ddl.py:87`, `hermes_cli/sessions_cmd.py:338`, `:415`, `:545`, `sqlite_support.py:423`
 - คำศัพท์ 9 คำ (session, one-shot, client กับ gateway, model ไม่มีความจำ, token ของ model, stdin และ `<`, `mode=ro`, JSONL, code page) · quiz 5 ข้อ · `lessons.json`: บท 23 เป็น done (shell: cmd, container)
-- ทุกกล่องของบท 23 ยังไม่ได้ทดสอบบน Windows
+- ผ่านบน Windows แล้วทุกกล่อง (ผู้เรียนแจ้ง 2026-12-11) ป้ายถูกเอาออกใน PR #56
 
 ## lesson-22: setup wizard, API key และ .env สองไฟล์ (2026-12-09)
 
