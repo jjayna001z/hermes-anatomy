@@ -2,6 +2,20 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-26: อัปเดต/ย้อนเวอร์ชัน image และ backup hermes-data (2026-12-11)
+
+issue #58 · PR #60 (ต่อจาก PR #59 ของบท 25)
+
+- หน้า `site/lessons/26-update-backup.html` และ `notes/26-update-backup.md` 52 กล่อง lab + 12 กล่อง GitHub: ของจริง: `--version`, `type .env`, `docker compose images`, `image-provenance.json`, `hermes update` ถูกปฏิเสธ, `hermes backup -o`, ตู้เซฟ `D:\hermes-learn\backups` (`copy`, `tar -tf | findstr /x`), `stop` → `robocopy /E` → `%ERRORLEVEL%` → `start` · project ทดลอง `lab26` (`hermes-trial`): `buildx imagetools inspect` หา digest, `.env` v1 (v0.23.5) → v2 (v0.23.6) → v3 (ย้อน), `pull`, `up -d`, `config-migrate` 54 → 56, `agent.max_turns 77` อยู่รอด, ย้อน image แล้วข้อมูลยัง 56, `gateway stop` → `import --force` → `restart` → 54, ลบ image เก่า, `system df`
+- anatomy: `hermes update` ใน Docker ถูกปฏิเสธด้วย `_DOCKER_UPDATE_MESSAGE` (โค้ดอยู่ใน image) · `run_backup()` ข้าม `_EXCLUDED_DIRS` และคัดลอก SQLite ด้วย `_safe_copy_db()` · stage2 รัน `docker_config_migrate.py` ทุกบูต (เก็บ `pre-docker-migrate`) · `run_import()` ถูกปฏิเสธถ้า gateway ยังถือ /opt/data
+- docs: `website/docs/user-guide/docker.md:814` (อัปเดตด้วย pull) ตรงกับโค้ด · คอร์สยังปักหมุด v0.23.6 ห้องทดลองใช้ v0.23.5 → v0.23.6 เท่านั้น
+- อ้างอิง upstream: `hermes_cli/config.py:346`, `:376`, `hermes_cli/main.py:2138`, `hermes_cli/_startup_fast.py:211`, `Dockerfile:458`, `hermes_cli/backup.py:86`, `:164`, `:497`, `:641`, `:713`, `hermes_cli/backup_sqlite.py:158`, `hermes_cli/subcommands/backup.py:16`, `gateway/runtime_ownership.py:387`, `docker/stage2-hook.sh:641`, `scripts/docker_config_migrate.py:81`, `hermes_cli/config_defaults.py:2663`
+- ทดสอบจริงใน cloud กับ image v0.23.5 และ v0.23.6 ยกเว้น `tar`, `robocopy` (คำสั่ง Windows) · คำศัพท์ 5 คำ · quiz 5 ข้อ · `lessons.json`: บท 26 เป็น done (shell: cmd)
+- prompt NotebookLM: `notes/notebooklm/26-update-backup-prompt.md`
+- ทุกกล่องของบท 26 ยังไม่ได้ทดสอบบน Windows
+- ขั้นที่ 14 (robocopy) แก้ตามผลจริงบน Windows: `gateway.sock` (unix socket ที่ค้างหลัง stop) ทำให้ `ERROR 1920` แล้ว robocopy รอลองซ้ำไม่จบ → เพิ่ม `/XF *.sock /R:1 /W:1` และใส่ error นี้ในหัวข้อ "ถ้า error"
+- บท 25 ผ่านบน Windows แล้วทุกกล่อง (ผู้เรียนแจ้ง 2026-12-11): เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้าและ notes ของบท 25
+
 ## lesson-25: dashboard ที่ 127.0.0.1:9119 และ auth gate (2026-12-11)
 
 issue #57 · PR #59
