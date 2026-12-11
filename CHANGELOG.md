@@ -12,6 +12,7 @@ issue #54 · PR #56 (ต่อจาก PR #55 ของบท 23)
 - คำเตือนความเป็นส่วนตัว: DEBUG จดบรรทัด `Request options` ที่มี system prompt และข้อความทั้งก้อน (ไม่พบ key ในไฟล์)
 - อ้างอิง upstream: `hermes_logging.py:3`, `:107`, `:263`, `:330`, `:381`, `:427-429`, `:1057`, `hermes_cli/config_defaults.py:1974`, `agent/redact.py:1949`, `hermes_cli/subcommands/logs.py:9`, `hermes_cli/main.py:2486`, `hermes_cli/logs.py:35`, `:79`, `:157`, `:296`, `:330`, `tui_gateway/ws.py:656`, `:768`, `gateway/run_turn.py:172`, `tools/terminal_tool.py:1394`, `agent/tool_executor.py:1134`
 - ทดสอบจริงใน cloud กับ image v0.23.6 + mock server (ไม่มี key จริง) · คำศัพท์ 8 คำ · quiz 5 ข้อ · `lessons.json`: บท 24 เป็น done (shell: cmd, container)
+- ไฮไลต์ใน "ผลที่ควรเห็น" (ผู้เรียนขอ): ✋ ต้องทำ (เหลือง) และ 👀 สังเกต (ฟ้า) พร้อมเลขกำกับและคำอธิบายสั้นใต้กล่อง ใส่ทั้งบท 23 (19 กล่อง) และบท 24 (23 กล่อง) · CSS ใหม่ใน `site/assets/style.css` · notes .md แสดงเป็นรายการใต้ code block
 - ทุกกล่องของบท 24 ยังไม่ได้ทดสอบบน Windows
 
 ## lesson-23: คุยกับ Hermes ครั้งแรก แล้วเทียบ state.db ก่อน-หลัง (2026-12-10)
