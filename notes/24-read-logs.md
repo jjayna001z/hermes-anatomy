@@ -67,18 +67,153 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/24-read-logs.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b48`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
 
 1. **gateway (python, user hermes) → setup_logging() + RedactingFormatter** (gateway เริ่ม → setup_logging()): ตอนเริ่ม Hermes ตั้งคนจดบันทึกไว้ 3 คน แต่ละคนรับคนละระดับ และทุกคนปิดรหัสลับก่อนจด · *เปรียบเทียบ:* เหมือนสมุดรายวัน สมุดเรื่องร้องเรียน และสมุดแผนกหน้าร้าน
+   - ▶ ข้อมูลเข้า:
+      ```text
+      config.yaml:
+      logging:
+        level: INFO      (ค่าเริ่มต้น)
+        max_size_mb: 5
+        backup_count: 3
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      เปิดไฟล์ 3 ตัว:
+      agent.log   รับ INFO ขึ้นไป
+      errors.log  รับ WARNING ขึ้นไป
+      gateway.log รับเฉพาะ logger ของ gateway
+      ```
 2. **agent loop (ใน gateway) → setup_logging() + RedactingFormatter** (ทุกขั้นของ agent loop ส่งบรรทัด log): แต่ละบรรทัดมีเวลา ระดับ [session] logger ข้อความ (`_LOG_FORMAT` `:107`)
+   - ▶ ข้อมูลเข้า:
+      ```text
+      agent loop แจ้งเหตุการณ์: "เรียก model ครั้งที่ 1 เสร็จ"
+      logger=agent.conversation_loop  level=INFO  session=local-dad6d020…
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      บรรทัดที่จัดรูปแบบแล้ว:
+      2026-12-10 04:15:09,666 INFO [local-dad6d020…] agent.conversation_loop: API call #1: ... in=1500 out=30
+      ```
 3. **setup_logging() + RedactingFormatter → logs\agent.log (ทุกเรื่อง, ระดับตาม config)** (agent.log: ทุกอย่าง): setup_logging() + RedactingFormatter → logs\agent.log (ทุกเรื่อง, ระดับตาม config)
+   - ▶ ข้อมูลเข้า:
+      ```text
+      บรรทัด INFO ข้างบน
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      ต่อท้าย agent.log (INFO ≥ INFO ผ่าน)
+      ```
 4. **setup_logging() + RedactingFormatter → logs\errors.log (WARNING ขึ้นไป)** (errors.log: WARNING ขึ้นไป): setup_logging() + RedactingFormatter → logs\errors.log (WARNING ขึ้นไป)
+   - ▶ ข้อมูลเข้า:
+      ```text
+      บรรทัด INFO ข้างบน และบรรทัด
+      WARNING gateway.run: Shutdown context: signal=SIGTERM ...
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      errors.log ได้เฉพาะบรรทัด WARNING
+      บรรทัด INFO ถูกทิ้ง (ต่ำกว่า WARNING)
+      ```
 5. **setup_logging() + RedactingFormatter → logs\gateway.log (เฉพาะ gateway)** (gateway.log: เฉพาะ gateway): setup_logging() + RedactingFormatter → logs\gateway.log (เฉพาะ gateway)
+   - ▶ ข้อมูลเข้า:
+      ```text
+      บรรทัดจาก gateway.platforms.api_server และจาก agent.conversation_loop
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      gateway.log ได้เฉพาะบรรทัดที่ logger ขึ้นต้นด้วย gateway
+      API server listening on http://127.0.0.1:8642
+      ```
 6. **gateway (python, user hermes) → stdout/stderr ของ container (docker compose logs)** (stdout/stderr → docker compose logs): s6, banner, WARNING บางส่วน
+   - ▶ ข้อมูลเข้า:
+      ```text
+      gateway พิมพ์ banner และ WARNING ออก stdout/stderr
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      docker compose logs แสดง:
+      hermes-1  | ☤ Hermes Gateway Starting...
+      (ไม่มีบรรทัด INFO ของ agent loop)
+      ```
 7. **CMD หน้าต่างที่ 2 (เฝ้า log) → hermes logs (ตัวอ่าน log)** (hermes logs -f เฝ้าท้ายไฟล์): `_follow_log()` `hermes_cli/logs.py:296`
+   - ▶ ข้อมูลเข้า:
+      ```text
+      หน้าต่างที่ 2 พิมพ์:
+      docker compose exec hermes hermes logs -f
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      พิมพ์ 50 บรรทัดท้ายของ agent.log แล้วค้างรอ
+      มีบรรทัดใหม่เมื่อไรก็พิมพ์ต่อทันที
+      ```
 8. **CMD (cmd.exe) → gateway (python, user hermes)** (ถามแบบใช้ tool): CMD (cmd.exe) → gateway (python, user hermes)
+   - ▶ ข้อมูลเข้า:
+      ```text
+      หน้าต่างที่ 1 พิมพ์:
+      hermes chat -q "Use the terminal tool to run the date command, then tell me the date." --oneshot
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      gateway รับงาน: log
+      inbound message: platform=local ... msg_len=69
+      ```
 9. **agent loop (ใน gateway) → Anthropic API** (API call #1 → tool_use): agent loop (ใน gateway) → Anthropic API
+   - ▶ ข้อมูลเข้า:
+      ```text
+      POST /v1/messages
+      "messages": [{"role": "user", "content": "Use the terminal tool to run the date command, then tell me the date."}]
+      + tools 18 ตัว (มี terminal)
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      model ยังไม่ตอบเป็นข้อความ แต่ขอใช้ tool:
+      {"type": "tool_use", "name": "terminal", "input": {"command": "date"}}
+      ```
 10. **agent loop (ใน gateway) → tool terminal (backend local)** (รัน date): `agent/tool_executor.py:1134`
+   - ▶ ข้อมูลเข้า:
+      ```text
+      tool terminal ได้คำสั่ง:
+      {"command": "date"}
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      {"output": "Thu Dec 10 04:15:09 UTC 2026", "exit_code": 0, "error": null}
+      log: tool terminal completed (0.16s, 73 chars)
+      ```
 11. **agent loop (ใน gateway) → Anthropic API** (API call #2 + tool_result): agent loop (ใน gateway) → Anthropic API
+   - ▶ ข้อมูลเข้า:
+      ```text
+      POST /v1/messages ครั้งที่ 2:
+      [user คำถาม] + [assistant tool_use date] + [user tool_result "Thu Dec 10 04:15:09 UTC 2026"]
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      model ตอบเป็นข้อความสุดท้าย (บอกวันที่)
+      log: Turn ended ... api_calls=2/500 tool_turns=1
+      ```
 12. **logs\agent.log (ทุกเรื่อง, ระดับตาม config) → CMD หน้าต่างที่ 2 (เฝ้า log)** (บรรทัดใหม่ไหลขึ้นหน้าต่าง 2): logs\agent.log (ทุกเรื่อง, ระดับตาม config) → CMD หน้าต่างที่ 2 (เฝ้า log)
+   - ▶ ข้อมูลเข้า:
+      ```text
+      บรรทัดใหม่ใน agent.log ระหว่าง turn
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      หน้าต่างที่ 2 เห็นสด ๆ ตามลำดับ:
+      ws accepted → inbound message → conversation turn → API call #1
+      → tool terminal completed → API call #2 → Turn ended → response ready → ws closed
+      ```
 13. **CMD (cmd.exe) → hermes-data\config.yaml (logging.level)** (logging.level DEBUG + restart): ระดับ DEBUG ทำให้จดละเอียดถึงคำขอ HTTP แต่ไฟล์โตเร็วและมีบทสนทนาทั้งก้อน ใช้ตอนตามหาปัญหาแล้วคืนค่าเป็น INFO · *เปรียบเทียบ:* เหมือนเปิดเครื่องบันทึกเสียงทุกสายเฉพาะตอนสืบเรื่อง
+   - ▶ ข้อมูลเข้า:
+      ```text
+      hermes config set logging.level DEBUG
+      docker compose restart
+      hermes chat -q "Debug test: reply with one word." --oneshot
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      config.yaml: logging.level: DEBUG
+      agent.log มีบรรทัด DEBUG 341 บรรทัด เช่น
+      DEBUG anthropic._base_client: Sending HTTP Request: POST .../v1/messages
+      ```
 
 ## 4. รูปแบบข้อมูล
 

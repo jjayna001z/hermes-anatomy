@@ -68,17 +68,135 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/23-first-chat.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b44`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
 
 1. **CMD (cmd.exe) → docker compose (CLI)** (docker compose exec hermes hermes chat -q ...): CMD มี TTY
+   - ▶ ข้อมูลเข้า:
+      ```text
+      คุณพิมพ์ใน CMD:
+      docker compose exec hermes hermes chat -q "Say hello and introduce yourself in one short sentence." --oneshot
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      compose รู้ว่า service hermes อยู่ใน project hermes-learn
+      แล้วขอให้ Engine รันคำสั่งนี้ใน container ที่วิ่งอยู่
+      ```
 2. **docker compose (CLI) → hermes shim (/opt/hermes/bin/hermes)** (exec เข้า container): root → shim → user hermes (บท 22)
+   - ▶ ข้อมูลเข้า:
+      ```text
+      คำขอ exec: cmd=["hermes","chat","-q","Say hello and introduce yourself in one short sentence.","--oneshot"]  user=root  tty=true
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      process ใน container: uid=10000 hermes chat -q "Say hello and introduce yourself in one short sentence." --oneshot
+      (shim สลับจาก root เป็น user hermes ให้)
+      ```
 3. **hermes shim (/opt/hermes/bin/hermes) → hermes chat (ตัว client)** (hermes chat = client): โปรแกรมที่คุณพิมพ์เป็นแค่หน้าจอ ตัวที่คุยกับ Claude จริงคือ gateway ที่รันอยู่เบื้องหลังตลอด · *เปรียบเทียบ:* เหมือนพนักงานหน้าร้านที่รับออร์เดอร์ ส่วนเชฟอยู่ในครัว
+   - ▶ ข้อมูลเข้า:
+      ```text
+      argv: -q "Say hello and introduce yourself in one short sentence." --oneshot
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      งานที่ client เตรียมส่ง: text="Say hello and introduce yourself in one short sentence.", source="oneshot"
+      (client ไม่เรียก model เอง)
+      ```
 4. **hermes chat (ตัว client) → gateway.sock + websocket 127.0.0.1** (ขอ ticket ทาง gateway.sock): `_session_ticket()` `gateway_client.py:288`
+   - ▶ ข้อมูลเข้า:
+      ```text
+      ทาง gateway.sock:
+      {"protocol": 1, "id": 1, "verb": "session-ticket", "params": {"purpose": "interactive", …}}
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      ได้ ticket กลับมา แล้วใช้เปิด websocket ไปที่ 127.0.0.1 (ข้างใน container เท่านั้น)
+      ```
 5. **gateway.sock + websocket 127.0.0.1 → gateway (python, user hermes)** (websocket: session.create + prompt.submit): `tui_gateway/methods_prompt.py:856`
+   - ▶ ข้อมูลเข้า:
+      ```text
+      RPC 1: session.create {"source": "oneshot"}
+      RPC 2: prompt.submit {"text": "Say hello and introduce yourself in one short sentence."}
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      gateway สร้างห้อง id = local-8d2f5bc9…
+      แล้วรับข้อความเข้าคิวของห้องนั้น
+      ```
 6. **gateway (python, user hermes) → agent loop (AIAgent ใน gateway)** (AIAgent.run_conversation()): `run_agent.py:216`, `agent/conversation_loop.py:1820`
+   - ▶ ข้อมูลเข้า:
+      ```text
+      ข้อความใหม่ 1 ก้อน + ประวัติของห้อง (ยังว่าง)
+      history = []
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      agent loop เริ่ม turn: log
+      conversation turn: session=local-8d2f5bc9… ... history=0 msg='Say hello and introduce yourself in one short sentence.'
+      ```
 7. **agent loop (AIAgent ใน gateway) → Anthropic API (api.anthropic.com)** (POST /v1/messages): ทุกคำถาม Hermes ส่งกฎการทำงาน (system prompt) รายการเครื่องมือ และประวัติทั้งห้องไปให้ model ใหม่ทั้งหมด model ไม่จำอะไรข้ามครั้ง · *เปรียบเทียบ:* เหมือนส่งแฟ้มคดีทั้งแฟ้มให้ที่ปรึกษาอ่านทุกครั้งที่ถามคำถามใหม่
+   - ▶ ข้อมูลเข้า:
+      ```text
+      POST /v1/messages
+      {"model": "claude-sonnet-5-5", "system": [2 ก้อน], "tools": [18 ตัว],
+       "messages": [{"role": "user", "content": "Say hello and introduce yourself in one short sentence."}], "stream": true}
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      Anthropic ตอบกลับเป็น stream ทีละชิ้น (text delta) จนจบด้วย stop_reason = end_turn
+      ```
 8. **Anthropic API (api.anthropic.com) → agent loop (AIAgent ใน gateway)** (คำตอบ (stream)): Anthropic API (api.anthropic.com) → agent loop (AIAgent ใน gateway)
+   - ▶ ข้อมูลเข้า:
+      ```text
+      ข้อความที่ stream กลับมา:
+      สวัสดีครับ ผมคือ Hermes (คำตอบนี้มาจาก mock server ใน cloud) …
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      log: API call #1: ... in=1500 out=42
+      log: Turn ended: reason=text_response(finish_reason=stop) api_calls=1/500
+      (ตัวเลขเป็นของ mock)
+      ```
 9. **agent loop (AIAgent ใน gateway) → hermes-data\state.db ↔ /opt/data/state.db** (sessions + messages + usage): ทุกห้องและทุกข้อความถูกจดลง state.db ทันที ครั้งหน้าที่คุยต่อ Hermes อ่านจากที่นี่ไปส่งให้ model · *เปรียบเทียบ:* เหมือนสมุดบันทึกการประชุม ครั้งหน้าเปิดอ่านต่อจากหน้าที่ค้างไว้
+   - ▶ ข้อมูลเข้า:
+      ```text
+      ข้อความ 2 ก้อนของ turn นี้:
+      user: "Say hello and introduce yourself in one short sentence."
+      assistant: "สวัสดีครับ ผมคือ Hermes (คำตอบนี้มาจาก mock server ใน cloud) …"
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      state.db: sessions +1 (source=oneshot) · messages +2 (#1 user, #2 assistant)
+      session_model_usage +1 · system_prompts +2
+      ```
 10. **agent loop (AIAgent ใน gateway) → hermes-data\logs\agent.log** (log ของ turn): `agent/turn_context.py:1278`, `turn_usage.py:280`
+   - ▶ ข้อมูลเข้า:
+      ```text
+      เหตุการณ์ของ turn: เริ่ม → เรียก model → จบ → ส่งคำตอบ
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      agent.log +4 บรรทัด: conversation turn / API call #1 / Turn ended / response ready
+      ```
 11. **python3 ใน container (อ่านอย่างเดียว) → hermes-data\state.db ↔ /opt/data/state.db** (peek_state.py อ่านแบบ ro): สคริปต์ของคุณ
+   - ▶ ข้อมูลเข้า:
+      ```text
+      สคริปต์ peek_state.py: SELECT COUNT(*) FROM sessions / messages / …
+      (เปิดแบบ mode=ro)
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      sessions             1
+      messages             2
+      session_model_usage  1
+      system_prompts       2
+      ```
 12. **hermes-data\state.db ↔ /opt/data/state.db → hermes-data\exports\*.jsonl** (sessions export → JSONL): `sessions_cmd.py:415`
+   - ▶ ข้อมูลเข้า:
+      ```text
+      hermes sessions export /opt/data/exports/ --source oneshot
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      ไฟล์ hermes-data\exports\hermes_session_local-8d2f5bc9….jsonl
+      1 บรรทัด = 1 ห้อง: {"id": "local-8d2f5bc9…", "source": "oneshot", "messages": [ … ]}
+      ```
 
 ## 4. รูปแบบข้อมูล
 

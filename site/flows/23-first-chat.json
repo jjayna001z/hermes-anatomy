@@ -79,6 +79,10 @@
       "payload": {
         "title": "คำสั่ง",
         "body": "docker compose exec hermes hermes chat -q \"Say hello ...\" --oneshot"
+      },
+      "io": {
+        "in": "คุณพิมพ์ใน CMD:\ndocker compose exec hermes hermes chat -q \"Say hello and introduce yourself in one short sentence.\" --oneshot",
+        "out": "compose รู้ว่า service hermes อยู่ใน project hermes-learn\nแล้วขอให้ Engine รันคำสั่งนี้ใน container ที่วิ่งอยู่"
       }
     },
     {
@@ -89,6 +93,10 @@
       "payload": {
         "title": "process",
         "body": "uid=10000 hermes chat"
+      },
+      "io": {
+        "in": "คำขอ exec: cmd=[\"hermes\",\"chat\",\"-q\",\"Say hello and introduce yourself in one short sentence.\",\"--oneshot\"]  user=root  tty=true",
+        "out": "process ใน container: uid=10000 hermes chat -q \"Say hello and introduce yourself in one short sentence.\" --oneshot\n(shim สลับจาก root เป็น user hermes ให้)"
       }
     },
     {
@@ -101,7 +109,11 @@
         "body": "รับข้อความ แสดงผล ไม่เรียก model เอง"
       },
       "simple": "โปรแกรมที่คุณพิมพ์เป็นแค่หน้าจอ ตัวที่คุยกับ Claude จริงคือ gateway ที่รันอยู่เบื้องหลังตลอด",
-      "analogy": "เหมือนพนักงานหน้าร้านที่รับออร์เดอร์ ส่วนเชฟอยู่ในครัว"
+      "analogy": "เหมือนพนักงานหน้าร้านที่รับออร์เดอร์ ส่วนเชฟอยู่ในครัว",
+      "io": {
+        "in": "argv: -q \"Say hello and introduce yourself in one short sentence.\" --oneshot",
+        "out": "งานที่ client เตรียมส่ง: text=\"Say hello and introduce yourself in one short sentence.\", source=\"oneshot\"\n(client ไม่เรียก model เอง)"
+      }
     },
     {
       "from": "chat",
@@ -111,6 +123,10 @@
       "payload": {
         "title": "verb",
         "body": "session-ticket"
+      },
+      "io": {
+        "in": "ทาง gateway.sock:\n{\"protocol\": 1, \"id\": 1, \"verb\": \"session-ticket\", \"params\": {\"purpose\": \"interactive\", …}}",
+        "out": "ได้ ticket กลับมา แล้วใช้เปิด websocket ไปที่ 127.0.0.1 (ข้างใน container เท่านั้น)"
       }
     },
     {
@@ -121,6 +137,10 @@
       "payload": {
         "title": "RPC",
         "body": "prompt.submit {text: ...}"
+      },
+      "io": {
+        "in": "RPC 1: session.create {\"source\": \"oneshot\"}\nRPC 2: prompt.submit {\"text\": \"Say hello and introduce yourself in one short sentence.\"}",
+        "out": "gateway สร้างห้อง id = local-8d2f5bc9…\nแล้วรับข้อความเข้าคิวของห้องนั้น"
       }
     },
     {
@@ -131,6 +151,10 @@
       "payload": {
         "title": "log",
         "body": "conversation turn: ... history=0"
+      },
+      "io": {
+        "in": "ข้อความใหม่ 1 ก้อน + ประวัติของห้อง (ยังว่าง)\nhistory = []",
+        "out": "agent loop เริ่ม turn: log\nconversation turn: session=local-8d2f5bc9… ... history=0 msg='Say hello and introduce yourself in one short sentence.'"
       }
     },
     {
@@ -143,7 +167,11 @@
         "body": "model, system[2], tools[18], messages[1], stream=true"
       },
       "simple": "ทุกคำถาม Hermes ส่งกฎการทำงาน (system prompt) รายการเครื่องมือ และประวัติทั้งห้องไปให้ model ใหม่ทั้งหมด model ไม่จำอะไรข้ามครั้ง",
-      "analogy": "เหมือนส่งแฟ้มคดีทั้งแฟ้มให้ที่ปรึกษาอ่านทุกครั้งที่ถามคำถามใหม่"
+      "analogy": "เหมือนส่งแฟ้มคดีทั้งแฟ้มให้ที่ปรึกษาอ่านทุกครั้งที่ถามคำถามใหม่",
+      "io": {
+        "in": "POST /v1/messages\n{\"model\": \"claude-sonnet-5-5\", \"system\": [2 ก้อน], \"tools\": [18 ตัว],\n \"messages\": [{\"role\": \"user\", \"content\": \"Say hello and introduce yourself in one short sentence.\"}], \"stream\": true}",
+        "out": "Anthropic ตอบกลับเป็น stream ทีละชิ้น (text delta) จนจบด้วย stop_reason = end_turn"
+      }
     },
     {
       "from": "api",
@@ -153,6 +181,10 @@
       "payload": {
         "title": "log",
         "body": "API call #1 ... Turn ended: reason=text_response"
+      },
+      "io": {
+        "in": "ข้อความที่ stream กลับมา:\nสวัสดีครับ ผมคือ Hermes (คำตอบนี้มาจาก mock server ใน cloud) …",
+        "out": "log: API call #1: ... in=1500 out=42\nlog: Turn ended: reason=text_response(finish_reason=stop) api_calls=1/500\n(ตัวเลขเป็นของ mock)"
       }
     },
     {
@@ -165,7 +197,11 @@
         "body": "sessions +1 · messages +2 · session_model_usage +1 · system_prompts +2"
       },
       "simple": "ทุกห้องและทุกข้อความถูกจดลง state.db ทันที ครั้งหน้าที่คุยต่อ Hermes อ่านจากที่นี่ไปส่งให้ model",
-      "analogy": "เหมือนสมุดบันทึกการประชุม ครั้งหน้าเปิดอ่านต่อจากหน้าที่ค้างไว้"
+      "analogy": "เหมือนสมุดบันทึกการประชุม ครั้งหน้าเปิดอ่านต่อจากหน้าที่ค้างไว้",
+      "io": {
+        "in": "ข้อความ 2 ก้อนของ turn นี้:\nuser: \"Say hello and introduce yourself in one short sentence.\"\nassistant: \"สวัสดีครับ ผมคือ Hermes (คำตอบนี้มาจาก mock server ใน cloud) …\"",
+        "out": "state.db: sessions +1 (source=oneshot) · messages +2 (#1 user, #2 assistant)\nsession_model_usage +1 · system_prompts +2"
+      }
     },
     {
       "from": "loop",
@@ -175,6 +211,10 @@
       "payload": {
         "title": "log",
         "body": "conversation turn / API call #1 / Turn ended / response ready"
+      },
+      "io": {
+        "in": "เหตุการณ์ของ turn: เริ่ม → เรียก model → จบ → ส่งคำตอบ",
+        "out": "agent.log +4 บรรทัด: conversation turn / API call #1 / Turn ended / response ready"
       }
     },
     {
@@ -185,6 +225,10 @@
       "payload": {
         "title": "SQL",
         "body": "SELECT COUNT(*) ..."
+      },
+      "io": {
+        "in": "สคริปต์ peek_state.py: SELECT COUNT(*) FROM sessions / messages / …\n(เปิดแบบ mode=ro)",
+        "out": "sessions             1\nmessages             2\nsession_model_usage  1\nsystem_prompts       2"
       }
     },
     {
@@ -195,6 +239,10 @@
       "payload": {
         "title": "ไฟล์",
         "body": "exports/hermes_session_local-….jsonl"
+      },
+      "io": {
+        "in": "hermes sessions export /opt/data/exports/ --source oneshot",
+        "out": "ไฟล์ hermes-data\\exports\\hermes_session_local-8d2f5bc9….jsonl\n1 บรรทัด = 1 ห้อง: {\"id\": \"local-8d2f5bc9…\", \"source\": \"oneshot\", \"messages\": [ … ]}"
       }
     }
   ],

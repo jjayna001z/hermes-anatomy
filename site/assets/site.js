@@ -267,6 +267,13 @@
       return "<text" + (cls ? " class=\"" + cls + "\"" : "") + " x=\"" + x + "\" y=\"" + (y0 + j * lh) + "\">" + esc(ln) + "</text>";
     }).join("");
   }
+  // ข้อมูลเข้า → ข้อมูลออก ของขั้น (ถ้ามี s.io = {in, out}) วางเหนือ payload (บท 23 เป็นต้นไป)
+  function ioHtml(s) {
+    if (!s.io) return "";
+    return "<div class=\"io\"><div class=\"io-in\"><div class=\"io-h\">▶ ข้อมูลเข้า (input)</div><pre><code>" + esc(s.io["in"]) + "</code></pre></div>" +
+      "<div class=\"io-arrow\" aria-hidden=\"true\">→</div>" +
+      "<div class=\"io-out\"><div class=\"io-h\">◀ ข้อมูลออก (output)</div><pre><code>" + esc(s.io.out) + "</code></pre></div></div>";
+  }
   function payloadHtml(p) {
     return esc(typeof p.body === "string" ? p.body : JSON.stringify(p.body, null, 2));
   }
@@ -353,7 +360,7 @@
           "<span class=\"ss-label\">" + esc(s.label) + "</span></div>" +
           (s.simple ? "<p class=\"ss-simple\">" + esc(s.simple) + "</p>" : "") +
           (s.analogy ? "<p class=\"ss-analogy\"><b>เปรียบเทียบ:</b> " + esc(s.analogy) + "</p>" : "") +
-          (s.explain ? "<p class=\"ss-tech\"><b>รายละเอียด:</b> " + s.explain + "</p>" : "") + pl + "</li>";
+          (s.explain ? "<p class=\"ss-tech\"><b>รายละเอียด:</b> " + s.explain + "</p>" : "") + ioHtml(s) + pl + "</li>";
       }).join("") + "</ol>";
 
       el.innerHTML = "<h3>" + esc(F.title) + "</h3>" + (F.intro ? "<p class=\"meta\">" + esc(F.intro) + "</p>" : "") +
@@ -363,6 +370,7 @@
         "<button data-a=\"play\" aria-label=\"เล่นหรือหยุด\">▶ เล่น</button>" +
         "<button data-a=\"next\" aria-label=\"ไปหนึ่งขั้น\">ถัดไป ▶</button><span class=\"counter\"></span></div>" +
         "<div class=\"step-text\" aria-live=\"polite\"></div>" +
+        "<div class=\"io-now\"></div>" +
         "<div class=\"payload-now\"><div class=\"pl-title\"></div><pre><code></code></pre></div>" +
         "<p class=\"seq-cap\">ตัวละครในขั้นนี้</p>" + cast +
         "<p class=\"seq-cap\">ใครเรียกใคร (อ่านจากบนลงล่าง)</p><div class=\"seq-svg\">" + svg + "</div>" +
@@ -371,6 +379,7 @@
       var gPacket = el.querySelector(".gridmap .packet"), sPacket = el.querySelector(".seqmap .packet");
       var counter = el.querySelector(".counter"), text = el.querySelector(".step-text"), playBtn = el.querySelector("[data-a=play]");
       var plTitle = el.querySelector(".payload-now .pl-title"), plCode = el.querySelector(".payload-now code"), plPre = el.querySelector(".payload-now pre");
+      var ioNow = el.querySelector(".io-now");
       var idx = -1, timer = null, anim = null;
       function gpt(id) { var p = pos[id]; return { x: p.x + NW / 2, y: p.y }; }
       function setP(c, x, y) { c.setAttribute("cx", x); c.setAttribute("cy", y); }
@@ -386,7 +395,7 @@
           counter.textContent = "0 / " + F.steps.length;
           text.innerHTML = "กด <b>▶ เล่น</b> หรือ <b>ถัดไป ▶</b> เพื่อดูข้อมูลวิ่งทีละขั้น · ทุกขั้นย่อยแสดงอยู่ด้านล่างแล้ว";
           plTitle.innerHTML = "payload จริงของขั้นนี้: <span class=\"meta\">เลือกขั้นก่อน</span>";
-          plPre.hidden = true;
+          plPre.hidden = true; ioNow.innerHTML = "";
           return;
         }
         var s = F.steps[i], ga = gpt(s.from), gb = gpt(s.to);
@@ -395,6 +404,7 @@
         counter.textContent = (i + 1) + " / " + F.steps.length;
         text.innerHTML = "<b>ขั้น " + (i + 1) + ": " + esc(s.label) + "</b><br>" + (s.simple ? esc(s.simple) : (s.explain || "")) +
           (s.analogy ? "<br><span class=\"an\">เปรียบเทียบ: " + esc(s.analogy) + "</span>" : "");
+        ioNow.innerHTML = ioHtml(s);
         if (s.payload) {
           plTitle.innerHTML = "payload จริงของขั้นนี้: <b>" + esc(s.payload.title || "") + "</b>";
           plCode.innerHTML = payloadHtml(s.payload); plPre.hidden = false;
