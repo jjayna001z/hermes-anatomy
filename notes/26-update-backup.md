@@ -488,9 +488,9 @@ hermes import zip  → ข้อมูลกลับเป็น 54 ตรง�
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   robocopy D:\hermes-learn\hermes-data D:\hermes-learn\backups\hermes-data-lesson26 /E
+   robocopy D:\hermes-learn\hermes-data D:\hermes-learn\backups\hermes-data-lesson26 /E /XF *.sock /R:1 /W:1
    ```
-4. **อธิบาย:** `robocopy ต้นทาง ปลายทาง` = เครื่องมือคัดลอกโฟลเดอร์ของ Windows (ทนกว่า `copy`/`xcopy`) · `/E` = รวมโฟลเดอร์ย่อยทุกชั้น แม้ว่าง · ปลายทางยังไม่มี robocopy สร้างให้ · ตารางท้ายบอกจำนวนที่คัดลอก ต้องดูคอลัมน์ `FAILED` = 0 · เปลี่ยนอะไร: โฟลเดอร์ใหม่ใน `backups`
+4. **อธิบาย:** `robocopy ต้นทาง ปลายทาง` = เครื่องมือคัดลอกโฟลเดอร์ของ Windows (ทนกว่า `copy`/`xcopy`) · `/E` = รวมโฟลเดอร์ย่อยทุกชั้น แม้ว่าง · `/XF *.sock` = ข้ามไฟล์ที่ลงท้าย `.sock` (`gateway.sock` คือ unix socket ที่ gateway เปิดไว้ตอนวิ่ง ค้างอยู่หลัง stop Windows อ่านมันไม่ได้ และ gateway สร้างใหม่ทุกครั้งที่เริ่ม จึงไม่ต้อง backup) · `/R:1 /W:1` = ถ้าไฟล์ไหนคัดลอกไม่ได้ ลองซ้ำ 1 ครั้งหลังรอ 1 วินาที (ค่าเริ่มต้นลองซ้ำ 1,000,000 ครั้ง ครั้งละ 30 วินาที หน้าต่างจะดูเหมือนค้าง) · ปลายทางยังไม่มี robocopy สร้างให้ · ตารางท้ายบอกจำนวนที่คัดลอก ต้องดูคอลัมน์ `FAILED` = 0 · เปลี่ยนอะไร: โฟลเดอร์ใหม่ใน `backups`
 5. **ผลที่ควรเห็น:** ตัวเลขของคุณจะต่าง · ถ้ามี path ยาวมากใน `installs\` robocopy จัดการได้ (ต่างจาก `copy`)
    ```text
    -------------------------------------------------------------------------------
@@ -499,7 +499,9 @@ hermes import zip  → ข้อมูลกลับเป็น 54 ตรง�
      Source : D:\hermes-learn\hermes-data\
        Dest : D:\hermes-learn\backups\hermes-data-lesson26\
       Files : *.*
-    Options : *.* /S /E /DCOPY:DA /COPY:DAT /R:1000000 /W:30
+    Options : *.* /S /E /DCOPY:DA /COPY:DAT /R:1 /W:1
+   
+     Exc Files : *.sock
    (… รายชื่อไฟล์ …)
    ------------------------------------------------------------------------------
                   Total    Copied   Skipped  Mismatch    FAILED    Extras
@@ -511,7 +513,7 @@ hermes import zip  → ข้อมูลกลับเป็น 54 ตรง�
    - 1. 👀 สังเกต `Files :       377       377`: Total = Copied
    - 2. 👀 สังเกต `FAILED`: คอลัมน์นี้ต้องเป็น 0
    📋 แปะผลนี้
-6. **ถ้า error:** `ERROR 32 ... being used by another process` = Hermes ยังวิ่ง ทำขั้นที่ 13 ก่อน · `FAILED` ไม่ใช่ 0 = แปะตารางท้ายกลับมา · undo: `rmdir /s /q D:\hermes-learn\backups\hermes-data-lesson26` (ลบสำเนาเท่านั้น ระวังพิมพ์ path ให้ถูก)
+6. **ถ้า error:** `ERROR 1920 (0x00000780) ... gateway.sock The file cannot be accessed by the system.` ตามด้วย `Waiting 30 seconds... Retrying...` = ลืม `/XF *.sock` (เจอจริงบน Windows 2026-12-11) กด Ctrl+C แล้วรันคำสั่งเต็มใหม่ ไฟล์ที่คัดลอกแล้วจะถูกข้าม · `ERROR 32 ... being used by another process` = Hermes ยังวิ่ง ทำขั้นที่ 13 ก่อน · `FAILED` ไม่ใช่ 0 = แปะตารางท้ายกลับมา · undo: `rmdir /s /q D:\hermes-learn\backups\hermes-data-lesson26` (ลบสำเนาเท่านั้น ระวังพิมพ์ path ให้ถูก)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → robocopy (Windows) → hermes-data ↔ /opt/data (bind) → D:\hermes-learn\backups
    - ① **CMD (cmd.exe) → robocopy (Windows)** (robocopy /E): CMD (cmd.exe) → robocopy (Windows)
    - ② **robocopy (Windows) → hermes-data ↔ /opt/data (bind)** (อ่านทุกไฟล์บน D:): container หยุดแล้ว ไม่มีใครเขียน

@@ -9,7 +9,7 @@ prompt นี้ทำเฉพาะสำหรับบท 26 (อัปเ�
 3. ใน Studio เลือก Video Overview → กดปุ่มปรับแต่ง แล้ววาง prompt ด้านล่างทั้งก้อน
 4. ดูคลิปแล้วเช็กว่าไม่มีค่า key / รหัสผ่านขึ้นจอ ถ้ามีให้สร้างใหม่
 
-prompt ยาว 6,605 ตัวอักษร ถ้าช่องปรับแต่งรับไม่หมด ให้ตัดหัวข้อ "คำศัพท์" และ "ปิดท้าย" ออกก่อน
+prompt ยาว 6,775 ตัวอักษร ถ้าช่องปรับแต่งรับไม่หมด ให้ตัดหัวข้อ "คำศัพท์" และ "ปิดท้าย" ออกก่อน
 
 ## Prompt
 
@@ -45,7 +45,7 @@ prompt ยาว 6,605 ตัวอักษร ถ้าช่องปรั�
 1. ของจริง (hermes-docker): `chcp 65001`, `start`, `hermes --version`, `type .env` (HERMES_IMAGE), `docker compose images`, `cat /etc/hermes/image-provenance.json`
 2. `hermes update` ใน container ถูกปฏิเสธ พร้อมบอกวิธีที่ถูก (เปลี่ยน image)
 3. backup ของจริง: `hermes backup -o /opt/data/backups/manual/lesson26-before.zip`, `mkdir D:\hermes-learn\backups`, `copy` ไปตู้เซฟ, `tar -tf ... | findstr /x` ตรวจไฟล์สำคัญ
-4. สำเนาทั้งโฟลเดอร์: `docker compose stop`, `robocopy D:\hermes-learn\hermes-data ... /E`, `echo %ERRORLEVEL%` (1 = สำเร็จ), `start`
+4. สำเนาทั้งโฟลเดอร์: `docker compose stop`, `robocopy D:\hermes-learn\hermes-data ... /E /XF *.sock /R:1 /W:1` (อธิบายว่าทำไมต้องข้าม `gateway.sock`), `echo %ERRORLEVEL%` (1 = สำเร็จ), `start`
 5. ร้านทดลอง: `mkdir lab26`, `cd lab26`, `docker buildx imagetools inspect ...:v0.23.5` หา digest, เขียน `.env` v1 และ `compose.yaml`, `docker compose config`, `up -d`, `--version`, `_config_version` = 54, `config set agent.max_turns 77`, `hermes backup -o /opt/data/backups/before-update.zip`
 6. อัปเดต: `.env` v2 (v0.23.6), `docker compose pull`, `up -d` (Recreate), `--version`, `logs | findstr "config-migrate"` เห็น `Migrating config schema 54 -> 56`, `_config_version` = 56, `max_turns` ยัง 77, `dir data\backups\config`
 7. ย้อนกลับ: `.env` v3 (= v1), `up -d`, `--version` เป็นรุ่นเก่าแล้วแต่ `_config_version` ยัง 56, `hermes gateway stop`, `hermes import /opt/data/backups/before-update.zip --force`, `restart`, `_config_version` = 54, `status | findstr Gateway`
@@ -60,7 +60,7 @@ prompt ยาว 6,605 ตัวอักษร ถ้าช่องปรั�
 `[config-migrate] Migrating config schema 54 -> 56; backups: ...pre-docker-migrate...`, ตารางสรุปท้าย robocopy, `Import refused; no files restored: Exclusive maintenance refused ... Drain and stop the gateway`
 
 ## การ์ด error ของบทนี้
-`ERROR 32 ... being used by another process` (robocopy ขณะ Hermes วิ่ง), `%ERRORLEVEL%` 8 ขึ้นไป, `Import refused` (ลืม gateway stop), `not a valid backup` (ใช้ path ฝั่ง Windows แทน /opt/data), `image is being used by stopped container` (ยังไม่ `down`), migrate ไม่ทำงาน (ยัง 54)
+`ERROR 1920 ... gateway.sock` + `Waiting 30 seconds... Retrying...` (ลืม `/XF *.sock` กด Ctrl+C แล้วรันใหม่), `ERROR 32 ... being used by another process` (robocopy ขณะ Hermes วิ่ง), `%ERRORLEVEL%` 8 ขึ้นไป, `Import refused` (ลืม gateway stop), `not a valid backup` (ใช้ path ฝั่ง Windows แทน /opt/data), `image is being used by stopped container` (ยังไม่ `down`), migrate ไม่ทำงาน (ยัง 54)
 
 ## วิธีเล่าทุกขั้น
 - ทุกขั้นและทุกขั้นย่อยเป็นจอแบ่งครึ่ง: ซ้าย "ในเรื่อง" ขวา "เรื่องจริง" ปิดท้ายด้วยประโยค "ในเรื่อง X คือของจริง Y และมันทำ Z"
