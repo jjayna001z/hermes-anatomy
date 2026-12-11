@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 25: dashboard ที่ 127.0.0.1:9119 และ auth gate · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main data-step-flows>
+    <p class="meta">Phase 2: ติดตั้ง Hermes ใน Docker · บท 25 · anatomy: dashboard ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/57">issue #57</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/59">PR #59</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-uu8zyx/notes/25-dashboard.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/25-dashboard.md">notes (main หลัง merge)</a></p>
+    <h1>บท 25: dashboard ที่ 127.0.0.1:9119 และ auth gate</h1>
+    <p class="lead"><b>เปิดหน้าเว็บจัดการ Hermes (dashboard)</b> ที่ <code>http://127.0.0.1:9119</code> แบบปลอดภัย: เขียน <code>compose.yaml</code> v4 ให้ s6 เปิด dashboard และเปิด port เฉพาะเครื่องตัวเอง แล้ว<b>ดูยาม (auth gate) ปฏิเสธ</b>เพราะยังไม่มีระบบ login (exit 78) จากนั้นตั้ง username/password ใน <code>hermes-data\.env</code>, login, เดินดูหน้า Sessions / Logs / Keys และอ่านสมุดลงชื่อ <code>dashboard-auth.log</code></p>
+    <p><span class="badge">ยังไม่ได้ทดสอบบน Windows</span>
+      ผลในทุกกล่องเป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4, 2026-12-11) กับ image <code>nousresearch/hermes-agent:v0.23.6</code> (digest <code>0baca7f8</code>) ยกเว้นกล่อง 28 (<code>netstat</code> ของ Windows) ที่เป็นตัวอย่าง · <b>ไม่เรียก Claude ไม่มีค่าใช้จ่าย</b> · กล่องที่มี 📋 <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> · <b>ห้ามแปะรหัสผ่าน, secret, เนื้อ <code>hermes-data\.env</code> และหน้า KEYS</b> · <b>ทุกกล่องยังไม่ได้ทดสอบบน Windows</b>
+      · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
+      · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก</p>
+    <p><b>ปลอดภัยกับของเดิมในเครื่อง:</b> แก้ <code>compose.yaml</code> เพิ่ม 3 บรรทัด (undo = วาง v3 กลับ) · <code>hermes-data\.env</code> +3 บรรทัด · port ผูก <code>127.0.0.1</code> เท่านั้น เครื่องอื่นในวง Wi-Fi เข้าไม่ได้ · ไม่ mount docker socket · ไม่แตะ provider/model · ไม่กด CHAT ใน dashboard (เรียก model มีค่าใช้จ่าย)</p>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (CMD, <code>curl.exe</code>, <code>netstat</code>, เบราว์เซอร์) → <b>Docker Desktop (WSL2)</b> ฟัง <code>127.0.0.1:9119</code> แล้วส่งต่อ → <b>container</b> s6 ช่อง <code>dashboard</code> → <code>hermes dashboard</code> (uvicorn <code>0.0.0.0:9119</code>) → auth gate → provider <code>basic</code> → <b>bind mount</b> <code>hermes-data</code>: <code>.env</code> (รหัส), <code>state.db</code>, <code>logs\</code> (รวม <code>dashboard-auth.log</code>)</p>
+    <div class="anatomy" data-current="dashboard"></div>
+
+    <h2 id="concept">2. เข้าใจก่อนลงมือ</h2>
+    <h3 id="what">2.1 dashboard คืออะไร อยู่ตรงไหน</h3>
+    <p>dashboard คือ <b>process ที่สอง</b> ใน container เดียวกับ gateway: s6 มีช่อง (slot) ชื่อ <code>dashboard</code> ที่ image ประกาศไว้เสมอ (<code>docker/s6-rc.d/dashboard/run:3</code>) แต่จะเปิดก็ต่อเมื่อ <code>HERMES_DASHBOARD</code> เป็น 1/true/yes (<code>:9-20</code>) แล้วรัน <code>hermes dashboard --host 0.0.0.0 --port 9119 --no-open</code> เป็น user hermes (<code>:53-54</code>) · เป็นเว็บ Python (FastAPI + uvicorn) ที่อ่านไฟล์ชุดเดียวกับที่เราเปิดดูใน <code>hermes-data</code>: state.db, logs, config.yaml, .env</p>
+    <pre><code>container hermes-learn-hermes-1
+├─ CMD gateway run → s6 ช่อง gateway-default (/run/hermes-service) → hermes gateway   (บท 21-24)
+└─ s6 ช่อง dashboard     → hermes dashboard --host 0.0.0.0 --port 9119   ← บทนี้
+        อ่าน/เขียน /opt/data = D:\hermes-learn\hermes-data</code></pre>
+    <p>upstream มี <code>docker-compose.windows.yml</code> ที่แยก dashboard เป็น container ที่สองพร้อม <code>--insecure</code> (<code>:24-38</code>) บท 18 เจอว่าใช้ไม่ได้ (exit 78) บทนี้จึงใช้ช่อง dashboard ใน container เดิมตาม docs <code>docker.md:117-130</code> แทน</p>
+    <h3 id="two-binds">2.2 สอง bind: 0.0.0.0 ใน container กับ 127.0.0.1 บน Windows</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>ฝั่ง</th><th>ใครฟัง</th><th>ที่อยู่</th><th>ทำไม</th></tr>
+<tr><td>Windows</td><td>Docker Desktop</td><td><code>127.0.0.1:9119</code> (จาก <code>ports: "127.0.0.1:9119:9119"</code>)</td><td>รับเฉพาะโปรแกรมในเครื่องนี้ ไม่เปิดให้ LAN</td></tr>
+<tr><td>container</td><td><code>hermes dashboard</code></td><td><code>0.0.0.0:9119</code> (ค่าเริ่ม <code>HERMES_DASHBOARD_HOST</code> <code>run:28</code>)</td><td>คำขอที่ Docker ส่งต่อเข้ามาไม่ได้มาจาก 127.0.0.1 ของ container แต่มาจาก IP ของ Docker (เช่น <code>172.18.0.1</code>) ถ้า dashboard ฟังแค่ 127.0.0.1 จะรับไม่ได้ (docs <code>docker.md:141</code>)</td></tr></table></div>
+    <p class="note"><b>⚠ อย่าเขียน <code>"9119:9119"</code>:</b> ไม่ใส่ IP = Docker เปิดที่ <code>0.0.0.0</code> ของ Windows ทุกเครื่องในวง Wi-Fi เดียวกันเปิด dashboard คุณได้ และ dashboard แก้ <code>.env</code>/<code>config.yaml</code>/MCP ได้ทั้งหมด docs เล่าว่าเดือน มิ.ย. 2026 มีการไล่สแกน dashboard ที่เปิดโดยไม่มีรหัสแล้วสั่ง agent ฝัง SSH key (<code>docker.md:176-178</code>)</p>
+    <h3 id="gate">2.3 auth gate: ไม่มียาม = ไม่เปิดร้าน</h3>
+    <pre><code>cmd_dashboard()                       hermes_cli/main.py:2419
+ └ discover_plugins()                 :2374-2385   ← provider ลงทะเบียนตรงนี้
+ └ _start_dashboard_server()          hermes_cli/main_dashboard.py:782
+    └ start_server → _configure_auth_gate(host)   hermes_cli/web_server.py:1002
+         should_require_auth(host)    web_server_boundary.py:137  = host ไม่ใช่ localhost/127.0.0.1/::1
+         ไม่มี provider → DashboardAuthRefusal   web_server.py:1058
+    └ except → exit 78 (EX_CONFIG)    main_dashboard.py:792 · gateway/restart.py:17
+ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25-28</code></pre>
+    <p><code>--insecure</code> และ <code>HERMES_DASHBOARD_INSECURE</code> <b>ไม่ปิดยามแล้ว</b> (แค่เตือน <code>web_server.py:1041-1048</code>, <code>run:42-49</code>) · ทางออกมี 3 แบบ: username/password (บทนี้), OAuth Nous Portal, OIDC ของตัวเอง</p>
+    <p class="note"><b>docs ขัดกับโค้ด:</b> docs <code>docker.md:143-146</code> เขียนว่า gate ทำงานเมื่อ "bind ไม่ใช่ loopback <b>และ</b> มี provider" แต่โค้ด <code>_configure_auth_gate()</code> เปิด gate ทุกครั้งที่ bind ไม่ใช่ loopback แล้ว<b>ปฏิเสธ</b>ถ้าไม่มี provider (ผลจริงกล่อง 11-12) · ถือโค้ดเป็นหลัก docs บรรทัด <code>:174</code> ตรงกับโค้ด</p>
+    <h3 id="basic">2.4 provider basic: รหัสผ่านอยู่ที่ไหน ทำงานยังไง</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>ตัวแปรใน <code>hermes-data\.env</code></th><th>หน้าที่</th><th>โค้ด</th></tr>
+<tr><td><code>HERMES_DASHBOARD_BASIC_AUTH_USERNAME</code></td><td>ชื่อ login · ไม่มี = provider ไม่ลงทะเบียน</td><td><code>basic/__init__.py:341</code>, <code>:346</code></td></tr>
+<tr><td><code>HERMES_DASHBOARD_BASIC_AUTH_PASSWORD</code></td><td>รหัสผ่าน · hash ด้วย scrypt ในหน่วยความจำทุกครั้งที่เริ่ม</td><td><code>:343</code>, <code>:364-366</code></td></tr>
+<tr><td><code>HERMES_DASHBOARD_BASIC_AUTH_SECRET</code></td><td>กุญแจเซ็น cookie · ไม่มี = สุ่มใหม่ทุกครั้ง ต้อง login ใหม่หลัง restart</td><td><code>_resolve_secret()</code> <code>:295</code></td></tr></table></div>
+    <p>ทำไมเก็บใน <code>.env</code> ของ Hermes ไม่ใช่ <code>compose.yaml</code>: กติกาของคอร์สคือ secret อยู่ใน <code>.env</code> เท่านั้น และ <code>.env</code> ของ compose ไม่ถูกส่งเข้า container (บท 22) · <code>hermes config set</code> เขียนตัวแปรแบบนี้ลง <code>/opt/data/.env</code> และ dashboard โหลดไฟล์นี้ตอนเริ่ม · อีกทางที่ข้อความ error แนะนำคือ <code>dashboard.basic_auth.username</code> + <code>password_hash</code> ใน config.yaml (ค่าใน env ชนะ <code>:357-363</code>)</p>
+    <h3 id="public">2.5 endpoint ที่เปิดให้ทุกคน</h3>
+    <p><code>PUBLIC_API_PATHS</code> (<code>hermes_cli/dashboard_auth/public_paths.py:9</code>) มี <code>/api/health</code>, <code>/api/status</code>, <code>/api/config/defaults</code>, <code>/api/config/schema</code>, <code>/api/model/info</code>, <code>/api/dashboard/themes</code>, <code>/api/dashboard/plugins</code>, <code>/api/cron/fire</code> · ที่เหลือ (sessions, env, config, logs) ต้องมี cookie</p>
+
+    <h2 id="flow">3. โปรแกรมทำงานต่อกันยังไง (ภาพรวมทั้งสาย)</h2>
+    <p>ภาพรวม: s6 เปิด dashboard → ยามเช็กว่ามี provider → เบราว์เซอร์ผ่าน Docker Desktop ที่ 127.0.0.1:9119 → login ได้ cookie → อ่าน state.db/logs/.env · diagram ของแต่ละขั้นอยู่ใต้กล่องคำสั่งในหัวข้อ 6</p>
+    <div class="flow" data-src="flows/25-dashboard.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+<tr><td><code>HERMES_DASHBOARD</code></td><td>string <code>"1"</code></td><td>เปิดช่อง dashboard ของ s6</td><td><code>compose.yaml</code> v4 <code>environment:</code></td><td><code>docker/s6-rc.d/dashboard/run:9</code></td><td>env ของ container</td><td><code>hermes-docker\compose.yaml</code></td></tr>
+<tr><td><code>ports[0]</code></td><td><code>IP:port:port</code></td><td><code>127.0.0.1:9119</code> บน Windows → <code>9119</code> ใน container</td><td><code>compose.yaml</code> v4</td><td>Docker Engine</td><td><code>0.0.0.0:9119</code></td><td><code>hermes-docker\compose.yaml</code></td></tr>
+<tr><td><code>HERMES_DASHBOARD_BASIC_AUTH_USERNAME</code></td><td>string</td><td>ชื่อ login</td><td><code>hermes config set</code></td><td><code>_settings()</code> <code>basic/__init__.py:334</code></td><td><code>/opt/data/.env</code></td><td><code>hermes-data\.env</code></td></tr>
+<tr><td><code>HERMES_DASHBOARD_BASIC_AUTH_PASSWORD</code></td><td>string (ลับ)</td><td>รหัสผ่าน (hash ในหน่วยความจำ)</td><td><code>hermes config set</code></td><td><code>_settings()</code></td><td><code>/opt/data/.env</code></td><td><code>hermes-data\.env</code></td></tr>
+<tr><td><code>HERMES_DASHBOARD_BASIC_AUTH_SECRET</code></td><td>hex 64 ตัว (ลับ)</td><td>กุญแจเซ็น cookie</td><td><code>sh -c</code> + <code>hermes config set</code></td><td><code>_resolve_secret()</code> <code>:295</code></td><td><code>/opt/data/.env</code></td><td><code>hermes-data\.env</code></td></tr>
+<tr><td>cookie <code>hermes_session_at</code> / <code>_rt</code></td><td><code>base64(JSON).ลายเซ็น</code></td><td>บัตรผ่าน 12 ชม. / บัตรต่ออายุ 30 วัน (<code>sub</code>, <code>sid</code>, <code>kind</code>, <code>exp</code>)</td><td><code>_mint_session()</code></td><td>gate middleware</td><td>-</td><td>เก็บในเบราว์เซอร์</td></tr>
+<tr><td>บรรทัด audit</td><td>JSON ต่อบรรทัด</td><td><code>ts</code>, <code>event</code>, <code>provider</code>, <code>reason</code>, <code>user_id</code>, <code>ip</code></td><td><code>hermes_cli/dashboard_auth/audit.py</code></td><td>คุณ</td><td><code>/opt/data/logs/dashboard-auth.log</code></td><td><code>hermes-data\logs\dashboard-auth.log</code></td></tr>
+<tr><td>รหัสออกของช่อง dashboard</td><td>int</td><td>0 = ไม่ได้สั่งเปิด · 78 = ปฏิเสธเพราะการตั้งค่า (จอด) · 1 = plugin โหลดไม่ขึ้น (ลองใหม่)</td><td><code>main_dashboard.py:792</code></td><td><code>finish</code> script, <code>s6-svstat</code></td><td><code>/run/service/dashboard</code></td><td>-</td></tr></table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>ช่อง dashboard ของ s6, auth gate และ provider username/password (คลิกเพื่อเปิดบรรทัดบน GitHub ที่ commit ที่ปักหมุด):</p>
+    <ul>
+      <li><a class="code-ref" data-path="docker/s6-rc.d/dashboard/run" data-line="9" data-expect="case &quot;${HERMES_DASHBOARD:-}&quot; in">docker/s6-rc.d/dashboard/run:9</a> เช็ก <code>HERMES_DASHBOARD</code> · <a class="code-ref" data-path="docker/s6-rc.d/dashboard/run" data-line="28" data-expect="dash_host=&quot;${HERMES_DASHBOARD_HOST:-0.0.0.0}&quot;">docker/s6-rc.d/dashboard/run:28</a> host ค่าเริ่ม 0.0.0.0 · <a class="code-ref" data-path="docker/s6-rc.d/dashboard/run" data-line="42" data-expect="HERMES_DASHBOARD_INSECURE">docker/s6-rc.d/dashboard/run:42</a> INSECURE ไม่มีผล · <a class="code-ref" data-path="docker/s6-rc.d/dashboard/run" data-line="53" data-expect="exec s6-setuidgid hermes hermes dashboard">docker/s6-rc.d/dashboard/run:53</a> exec dashboard · <a class="code-ref" data-path="docker/s6-rc.d/dashboard/finish" data-line="25" data-expect="if [ &quot;${1:-}&quot; = 78 ]; then">docker/s6-rc.d/dashboard/finish:25</a> 78 → จอด</li>
+      <li><a class="code-ref" data-path="hermes_cli/main.py" data-line="2419" data-expect="def cmd_dashboard">hermes_cli/main.py:2419</a> <code>cmd_dashboard()</code> · <a class="code-ref" data-path="hermes_cli/main.py" data-line="2381" data-expect="discover_plugins()">hermes_cli/main.py:2381</a> โหลด plugin ก่อน gate · <a class="code-ref" data-path="hermes_cli/main_dashboard.py" data-line="782" data-expect="def _start_dashboard_server">hermes_cli/main_dashboard.py:782</a> <code>_start_dashboard_server()</code> · <a class="code-ref" data-path="hermes_cli/main_dashboard.py" data-line="792" data-expect="except DashboardAuthRefusal as refusal:">hermes_cli/main_dashboard.py:792</a> แปลงเป็นรหัสออก · <a class="code-ref" data-path="gateway/restart.py" data-line="17" data-expect="GATEWAY_FATAL_CONFIG_EXIT_CODE = 78">gateway/restart.py:17</a> EX_CONFIG 78</li>
+      <li><a class="code-ref" data-path="hermes_cli/web_server.py" data-line="1002" data-expect="def _configure_auth_gate(">hermes_cli/web_server.py:1002</a> <code>_configure_auth_gate()</code> · <a class="code-ref" data-path="hermes_cli/web_server.py" data-line="1058" data-expect="raise DashboardAuthRefusal">hermes_cli/web_server.py:1058</a> ปฏิเสธ · <a class="code-ref" data-path="hermes_cli/web_server.py" data-line="1060" data-expect="Dashboard binding to %s with auth gate enabled">hermes_cli/web_server.py:1060</a> log ยืนยัน · <a class="code-ref" data-path="hermes_cli/web_server.py" data-line="889" data-expect="def _no_auth_provider_message">hermes_cli/web_server.py:889</a> ข้อความปฏิเสธ · <a class="code-ref" data-path="hermes_cli/web_server_boundary.py" data-line="137" data-expect="def should_require_auth">hermes_cli/web_server_boundary.py:137</a> <code>should_require_auth()</code> · <a class="code-ref" data-path="hermes_cli/web_server_boundary.py" data-line="18" data-expect="_LOOPBACK_HOST_VALUES">hermes_cli/web_server_boundary.py:18</a> loopback 3 ค่า</li>
+      <li><a class="code-ref" data-path="plugins/dashboard_auth/basic/__init__.py" data-line="334" data-expect="def _settings">plugins/dashboard_auth/basic/__init__.py:334</a> <code>_settings()</code> · <a class="code-ref" data-path="plugins/dashboard_auth/basic/__init__.py" data-line="295" data-expect="def _resolve_secret">plugins/dashboard_auth/basic/__init__.py:295</a> <code>_resolve_secret()</code> · <a class="code-ref" data-path="plugins/dashboard_auth/basic/__init__.py" data-line="60" data-expect="def hash_password">plugins/dashboard_auth/basic/__init__.py:60</a> <code>hash_password()</code> scrypt · <a class="code-ref" data-path="plugins/dashboard_auth/basic/__init__.py" data-line="39" data-expect="_DEFAULT_TTL_SECONDS = 12 * 60 * 60">plugins/dashboard_auth/basic/__init__.py:39</a> อายุ cookie · <a class="code-ref" data-path="plugins/dashboard_auth/basic/__init__.py" data-line="390" data-expect="def register">plugins/dashboard_auth/basic/__init__.py:390</a> <code>register()</code></li>
+      <li><a class="code-ref" data-path="hermes_cli/dashboard_auth/routes.py" data-line="568" data-expect="@router.post(&quot;/auth/password-login&quot;">hermes_cli/dashboard_auth/routes.py:568</a> POST login · <a class="code-ref" data-path="hermes_cli/dashboard_auth/public_paths.py" data-line="9" data-expect="PUBLIC_API_PATHS">hermes_cli/dashboard_auth/public_paths.py:9</a> <code>PUBLIC_API_PATHS</code> · <a class="code-ref" data-path="hermes_cli/dashboard_auth/audit.py" data-line="63" data-expect="dashboard-auth.log">hermes_cli/dashboard_auth/audit.py:63</a> audit log · <a class="code-ref" data-path="docker-compose.windows.yml" data-line="38" data-expect="--insecure">docker-compose.windows.yml:38</a> compose Windows ของ upstream (บท 18) · <a class="code-ref" data-path="website/docs/user-guide/docker.md" data-line="143" data-expect="auth gate engages automatically when both">website/docs/user-guide/docker.md:143</a> docs ที่ขัดกับโค้ด</li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) ทุกกล่องอยู่ที่ <code>D:\hermes-learn\hermes-docker</code> ยกเว้นกล่อง 25-26 ที่ทำในเบราว์เซอร์ · ต้องทำบท 24 จบก่อน (container ถูก <code>stop</code> ไว้) · <b>ไฟล์ที่แก้: <code>compose.yaml</code> v3 → v4</b> (กล่อง 7) · <code>hermes-data\.env</code> ให้ <code>hermes config set</code> เขียน (กล่อง 15-17) · ไม่มีค่าใช้จ่าย</p>
+    <h3 class="step" id="s1">1. เข้าโฟลเดอร์ hermes-docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทุกคำสั่ง <code>docker compose</code> ของบทนี้ต้องรันข้าง <code>compose.yaml</code> ของ Hermes</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-docker</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cd</code> = เปลี่ยนโฟลเดอร์ · <code>/d</code> = เปลี่ยนไดรฟ์ไป D: ด้วย (บท 01) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-docker&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่มีโฟลเดอร์ (บท 20 ขั้นที่ 1)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 1"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 1</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b01"></div>
+    </section>
+    <h3 class="step" id="s2">2. ให้ CMD แสดง UTF-8</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้สัญลักษณ์ <code>✓</code>, <code>—</code>, <code>•</code> ในข้อความของ Hermes ขึ้นจอถูก</p>
+      <pre class="run">chcp 65001</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>chcp 65001</code> = ใช้ code page UTF-8 ในหน้าต่างนี้ (บท 23) · เปลี่ยนอะไร: การแสดงผลของหน้าต่างนี้เท่านั้น</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Active code page: 65001</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: ปิดหน้าต่าง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 2"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 2</b> (1 ขั้นย่อย): CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b02"></div>
+    </section>
+    <h3 class="step" id="s3">3. เริ่ม Hermes</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปลุก container เดิมที่บท 24 stop ไว้</p>
+      <pre class="run">docker compose start</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>start</code> = เริ่ม container ที่มีอยู่แล้ว ไม่สร้างใหม่ (บท 22) · เปลี่ยนอะไร: container กลับมาวิ่ง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>รอราว 30 วินาทีก่อนทำกล่องถัดไป</p><pre><code> Container hermes-learn-hermes-1 Starting
+ Container hermes-learn-hermes-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>has no container to start</code> = ใช้ <code>docker compose up -d</code></li><li><code>error during connect</code> = เปิด Docker Desktop ก่อน</li><li>undo: <code>docker compose stop</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 3"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 3</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → s6-overlay /init (PID 1)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b03"></div>
+    </section>
+    <h3 class="step" id="s4">4. ดู PORTS ก่อนแก้</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าตอนนี้ container ยังไม่เปิด port ให้ Windows</p>
+      <pre class="run">docker compose ps</pre>
+      <div class="explain"><b>อธิบาย:</b> คอลัมน์ <code>PORTS</code> ว่าง เพราะ compose.yaml v3 (บท 20) ไม่มี <code>ports:</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>STATUS ขึ้นต้นด้วย <code>Up</code> และ PORTS ว่าง</p><pre><code>NAME                    IMAGE                                          COMMAND                  SERVICE   CREATED       STATUS          PORTS
+hermes-learn-hermes-1   nousresearch/hermes-agent:v0.23.6@sha256:0b…   &quot;/opt/hermes/docker/…&quot;   hermes    xx days ago   <mark class="hl-see">Up 35 seconds</mark><sup class="hl-see">1</sup></code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> container วิ่งอยู่ และท้ายบรรทัด (คอลัมน์ PORTS) ว่าง = ยังไม่ publish port</li></ol></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Restarting</code> = แปะ <code>docker compose logs --tail 50</code> กลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 4"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 4</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b04"></div>
+    </section>
+    <h3 class="step" id="s5">5. ลองเคาะ port 9119 จาก Windows (ก่อนเปิด)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รู้ผลแบบ "ไม่มีใครฟังอยู่เลย" ไว้เทียบกับกล่อง 13 และ 22 <span class="badge">📋</span></p>
+      <pre class="run">curl -sS -m 5 http://127.0.0.1:9119/api/status</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>curl</code> = โปรแกรมส่งคำขอ HTTP จาก command line · <code>-s</code> = เงียบ ไม่แสดงแถบความคืบหน้า · <code>-S</code> = แต่ถ้า error ให้แสดง · <code>-m 5</code> = รอไม่เกิน 5 วินาที · <code>http://127.0.0.1:9119</code> = เครื่องตัวเอง (localhost บท 14) port 9119 · <code>/api/status</code> = endpoint สถานะของ dashboard · <b>ใน PowerShell คำว่า <code>curl</code> เป็นชื่อแฝงของ <code>Invoke-WebRequest</code> ไม่ใช่โปรแกรมเดียวกัน</b> บทนี้ใช้ CMD จึงได้ curl.exe ตัวจริง · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>error 7 = ไม่มีโปรแกรมไหนบน Windows รับ port 9119 · บน Windows ตัวเลข <code>after ... ms</code> อาจเป็นราว 2000</p><pre><code>curl: <mark class="hl-see">(7)</mark><sup class="hl-see">1</sup> Failed to connect to 127.0.0.1 port 9119 after 0 ms: Couldn&#x27;t connect to server</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> รหัส 7 ของ curl = ต่อไม่ติดเลย</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'curl' is not recognized</code> = Windows เก่ากว่า 10 (1803) ข้ามกล่อง curl ทั้งบทแล้วใช้เบราว์เซอร์แทน</li><li>ได้ JSON กลับมา = มีอะไรใช้ port 9119 อยู่แล้ว แปะผลกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 5"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 5</b> (3 ขั้นย่อย): CMD (cmd.exe) → curl.exe (Windows) → Docker Desktop port forward 127.0.0.1:9119</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b05"></div>
+    </section>
+    <h3 class="step" id="s6">6. ดูช่อง dashboard ของ s6</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า image มีช่องสำหรับ dashboard อยู่แล้ว แต่ปิดเพราะยังไม่ได้สั่งเปิด <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes /command/s6-svstat /run/service/dashboard</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>/command/s6-svstat</code> = เครื่องมือของ s6-overlay (บท 18) บอกสถานะ service · ต้องพิมพ์ path เต็มเพราะ <code>/command</code> ไม่อยู่ใน PATH ของ <code>exec</code> (docs <code>docker.md:811</code>) · <code>/run/service/dashboard</code> = ช่องของ dashboard ที่ image ประกาศไว้เสมอ (<code>docker/s6-rc.d/dashboard/run:3</code>) · สคริปต์ <code>run</code> เช็ก <code>HERMES_DASHBOARD</code> ก่อน (<code>:9-20</code>) ถ้าไม่ได้ตั้ง = exit 0 ทันที แล้ว <code>finish</code> ตอบ 125 = "อย่าปลุกซ้ำ" (<code>docker/s6-rc.d/dashboard/finish:30-40</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code><mark class="hl-see">down (exitcode 0)</mark><sup class="hl-see">1</sup> 30 seconds, <mark class="hl-see">normally up</mark><sup class="hl-see">2</sup>, ready 30 seconds</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ปิดอยู่ และครั้งล่าสุดจบด้วย 0 = ปิดเองเพราะไม่ได้สั่งเปิด</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> s6 ตั้งใจให้ช่องนี้เปิด แต่สคริปต์ขอไม่เปิดเอง</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>No such file or directory</code> = พิมพ์ path ผิด ต้องเป็น <code>/command/s6-svstat</code> และ <code>/run/service/dashboard</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 6"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 6</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → s6 slot dashboard (run + finish)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b06"></div>
+    </section>
+    <h3 class="step" id="s7">7. เขียน compose.yaml v4: เปิด dashboard และ port</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สั่งให้ s6 เปิด dashboard และให้ Docker Desktop ต่อ port 9119 ของ Windows เข้า container</p>
+      <pre class="run">code compose.yaml</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\compose.yaml" data-version="v4">
+        <pre class="file-code"># compose.yaml ของ Hermes ตัวจริง (บท 20, เพิ่ม dashboard บท 25)
+# อยู่ที่ D:\hermes-learn\hermes-docker\compose.yaml
+name: hermes-learn
+
+services:
+  hermes:
+    image: ${HERMES_IMAGE:?set HERMES_IMAGE in .env}
+    command: [&quot;gateway&quot;, &quot;run&quot;]
+    restart: unless-stopped
+    volumes:
+      - ${HERMES_DATA:?set HERMES_DATA in .env}:/opt/data
+    environment:
+      HERMES_TIMEZONE: Asia/Bangkok
+      HERMES_DASHBOARD: &quot;1&quot;
+    ports:
+      - &quot;127.0.0.1:9119:9119&quot;
+    logging:
+      driver: json-file
+      options:
+        max-size: &quot;10m&quot;
+        max-file: &quot;3&quot;</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1</td><td><code># ... (บท 20, เพิ่ม dashboard บท 25)</code></td><td>comment บอกว่าไฟล์นี้แก้ในบทไหน</td><td>ไม่มีผลกับ Docker</td></tr>
+<tr><td>14</td><td><code>HERMES_DASHBOARD: &quot;1&quot;</code></td><td>ส่งตัวแปรนี้เข้า container (ต้องใส่ `"1"` เป็นข้อความ)</td><td><code>docker/s6-rc.d/dashboard/run:9-10</code> ยอมเปิดเมื่อค่าเป็น 1/true/yes · ไม่ตั้ง <code>HERMES_DASHBOARD_HOST</code> จึงใช้ค่าเริ่ม <code>0.0.0.0</code> และ port <code>9119</code> (<code>:28-29</code>)</td></tr>
+<tr><td>15-16</td><td><code>ports: / - &quot;127.0.0.1:9119:9119&quot;</code></td><td>รูปแบบ `IP บน Windows:port บน Windows:port ใน container` · เปิดให้**เฉพาะเครื่องนี้** (127.0.0.1) ไม่ใช่ทุกเครื่องในวง LAN</td><td>dashboard ใน container ฟังที่ <code>0.0.0.0:9119</code> · Docker Desktop รับที่ Windows แล้วส่งต่อเข้า container (บท 14)</td></tr>
+</table></div>
+      <p><b>ส่วนที่เปลี่ยน (เขียว = เพิ่ม, แดง = ลบ):</b></p>
+      <pre class="diff"><span class="del">- # compose.yaml ของ Hermes ตัวจริง (บท 20)</span>
+<span class="add">+ # compose.yaml ของ Hermes ตัวจริง (บท 20, เพิ่ม dashboard บท 25)</span>
+<span class="same">      environment:</span>
+<span class="same">        HERMES_TIMEZONE: Asia/Bangkok</span>
+<span class="add">+       HERMES_DASHBOARD: &quot;1&quot;</span>
+<span class="add">+     ports:</span>
+<span class="add">+       - &quot;127.0.0.1:9119:9119&quot;</span>
+<span class="same">      logging:</span></pre>
+      <p><b>ต่างจากเวอร์ชันเก่ายังไง:</b> เพิ่ม 3 บรรทัด: <code>HERMES_DASHBOARD: "1"</code> ใต้ <code>environment:</code> และบล็อก <code>ports:</code> · บรรทัด comment บนสุดเปลี่ยนให้รู้ว่าแก้ในบท 25 · ส่วนอื่นเหมือน v3 · <b>ห้ามเขียน <code>"9119:9119"</code> เฉย ๆ</b> เพราะจะเปิด port ที่ <code>0.0.0.0</code> ของ Windows = เครื่องอื่นในวง Wi-Fi เดียวกันเข้าได้ · ยังไม่ใส่รหัสผ่านใน compose.yaml (รหัสอยู่ใน <code>.env</code> ของ Hermes เท่านั้น กล่อง 15-17)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>code compose.yaml</code> = เปิดไฟล์ใน VS Code (บท 03) · Ctrl+A แล้ววางโค้ดตัวเต็ม แล้ว Ctrl+S · เปลี่ยนอะไร: <code>compose.yaml</code> (ยังไม่มีผลกับ container จนกว่าจะ <code>up -d</code>)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>กล่องถัดไปตรวจ</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>VS Code ไม่เปิด = เปิด VS Code เอง แล้ว File → Open File</li><li>undo: วาง v3 (บท 20 ขั้นที่ 12) กลับแล้ว <code>docker compose up -d</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 7"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 7</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → hermes-docker\compose.yaml (v4)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b07"></div>
+    </section>
+    <h3 class="step" id="s8">8. ตรวจว่า compose อ่าน v4 ถูก</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็กก่อนสร้าง container ใหม่ว่า port ผูกกับ 127.0.0.1 จริง <span class="badge">📋</span></p>
+      <pre class="run">docker compose config</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>config</code> = แสดงไฟล์หลังแทนค่าตัวแปรแล้ว (บท 12) · ดูบล็อก <code>ports:</code> แบบยาว: <code>host_ip</code> = IP บน Windows, <code>published</code> = port บน Windows, <code>target</code> = port ใน container · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ลำดับ key ถูกเรียงตามตัวอักษร</p><pre><code>name: hermes-learn
+services:
+  hermes:
+    ...
+    environment:
+      <mark class="hl-see">HERMES_DASHBOARD: &quot;1&quot;</mark><sup class="hl-see">1</sup>
+      HERMES_TIMEZONE: Asia/Bangkok
+    ...
+    ports:
+      - mode: ingress
+        <mark class="hl-see">host_ip: 127.0.0.1</mark><sup class="hl-see">2</sup>
+        <mark class="hl-see">target: 9119</mark><sup class="hl-see">3</sup>
+        published: &quot;9119&quot;
+        protocol: tcp
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: D:\hermes-learn\hermes-data
+        target: /opt/data
+(ตัดเหลือส่วนที่เกี่ยว)</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ตัวแปรที่จะเข้า container</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> เปิดเฉพาะเครื่องนี้</li><li class="hl-see"><span class="hl-tag">3 👀 สังเกต</span> port ใน container ที่ dashboard ฟัง</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>yaml: line N: ...</code> = ย่อหน้าผิด ต้องใช้ space ไม่ใช่ Tab และ <code>ports:</code> ต้องตรงกับ <code>environment:</code></li><li>ไม่มี <code>host_ip: 127.0.0.1</code> = ลืมใส่ <code>127.0.0.1:</code> หน้า port แก้ก่อนไปต่อ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 8"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 8</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes-docker\compose.yaml (v4) → hermes-docker\.env (ของ compose)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b08"></div>
+    </section>
+    <h3 class="step" id="s9">9. สร้าง container ใหม่ตาม v4</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ค่า environment และ ports เปลี่ยนได้ด้วยการสร้าง container ใหม่เท่านั้น</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> compose เห็นว่า config เปลี่ยน จึง <code>Recreate</code> = ลบ container เก่าแล้วสร้างใหม่จาก image เดิม (บท 11) · ข้อมูลไม่หายเพราะอยู่ใน <code>hermes-data</code> (bind mount) · เปลี่ยนอะไร: container ใหม่ที่มี <code>HERMES_DASHBOARD=1</code> และ port 9119</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>รอราว 45 วินาทีก่อนทำกล่องถัดไป</p><pre><code> Container hermes-learn-hermes-1 <mark class="hl-see">Recreate</mark><sup class="hl-see">1</sup>
+ Container hermes-learn-hermes-1 Recreated
+ Container hermes-learn-hermes-1 Starting
+ Container hermes-learn-hermes-1 Started</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> สร้างใหม่ ไม่ใช่แค่ restart</li></ol></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Bind for 127.0.0.1:9119 failed: port is already allocated</code> = มีโปรแกรมอื่นใช้ 9119 อยู่ ดูด้วย <code>netstat -ano | findstr :9119</code> แล้วแปะกลับมา</li><li>undo: วาง v3 กลับแล้ว <code>docker compose up -d</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 9"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 9</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → s6-overlay /init (PID 1) → s6 slot dashboard (run + finish)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b09"></div>
+    </section>
+    <h3 class="step" id="s10">10. ดู PORTS หลังแก้</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า Docker Desktop publish port แล้ว</p>
+      <pre class="run">docker compose ps</pre>
+      <div class="explain"><b>อธิบาย:</b> คอลัมน์ <code>PORTS</code> = <code>127.0.0.1:9119-&gt;9119/tcp</code> อ่านว่า Windows ที่ 127.0.0.1 port 9119 → ส่งเข้า port 9119 ใน container · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>NAME                    IMAGE                                          COMMAND                  SERVICE   CREATED          STATUS          PORTS
+hermes-learn-hermes-1   nousresearch/hermes-agent:v0.23.6@sha256:0b…   &quot;/opt/hermes/docker/…&quot;   hermes    49 seconds ago   Up 45 seconds   <mark class="hl-see">127.0.0.1:9119-&gt;9119/tcp</mark><sup class="hl-see">1</sup></code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> Windows (เฉพาะเครื่องนี้) → container</li></ol></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>PORTS เป็น <code>0.0.0.0:9119-&gt;9119/tcp</code> = ลืม <code>127.0.0.1:</code> ใน compose.yaml แก้ทันที</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 10"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 10</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → Docker Desktop port forward 127.0.0.1:9119</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b10"></div>
+    </section>
+    <h3 class="step" id="s11">11. อ่านคำปฏิเสธของ dashboard</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า dashboard ไม่ยอมเปิดเพราะยังไม่มีระบบ login <span class="badge">📋</span></p>
+      <pre class="run">docker compose logs --tail 25</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>logs --tail 25</code> = 25 บรรทัดท้ายของ stdout/stderr ของ container (บท 24) · dashboard พิมพ์ข้อความปฏิเสธออก stderr ซึ่ง s6 ส่งต่อมาที่ <code>docker compose logs</code> (docs <code>docker.md:132</code>) · ข้อความมาจาก <code>_no_auth_provider_message()</code> (<code>hermes_cli/web_server.py:889</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ถ้า 25 บรรทัดยังไม่เห็น <code>Refusing</code> ให้ลอง <code>docker compose logs --tail 60</code></p><pre><code>hermes-1  | s6-rc: info: service dashboard: starting
+hermes-1  | s6-rc: info: service dashboard successfully started
+(… banner ของ gateway …)
+hermes-1  | <mark class="hl-see">Refusing to bind dashboard to 0.0.0.0</mark><sup class="hl-see">1</sup> — the auth gate engages on non-loopback binds (0.0.0.0), but <mark class="hl-see">no auth providers are registered</mark><sup class="hl-see">2</sup>.
+hermes-1  |
+hermes-1  | Configure an auth provider before exposing the dashboard:
+hermes-1  |   • Password: set dashboard.basic_auth.username + password_hash in config.yaml
+hermes-1  |     (hash with: python -c &quot;from plugins.dashboard_auth.basic import hash_password; print(hash_password(&#x27;your-password&#x27;))&quot;)
+hermes-1  |   • OAuth: run `hermes dashboard register` (Nous Portal) or install a DashboardAuthProvider plugin.
+hermes-1  |   • Deployment token: provision HERMES_DASHBOARD_SESSION_TOKEN (...)
+hermes-1  | <mark class="hl-see">There is no unauthenticated public-dashboard option.</mark><sup class="hl-see">3</sup> For local-only use, bind 127.0.0.1 and leave dashboard.public_url unset; ...</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ปฏิเสธการเปิดที่ 0.0.0.0</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> เหตุผล: ไม่มีระบบ login สักตัว</li><li class="hl-see"><span class="hl-tag">3 👀 สังเกต</span> ไม่มีทางเปิดแบบไม่มีรหัสบน 0.0.0.0</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีบรรทัด <code>Refusing</code> และกล่อง 12 เป็น <code>up</code> = เคยตั้ง username/password ไว้แล้ว ข้ามไปกล่อง 18 ได้</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 11"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 11</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes dashboard (uvicorn 0.0.0.0:9119) → auth gate (_configure_auth_gate)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b11"></div>
+    </section>
+    <h3 class="step" id="s12">12. ดูรหัสออก 78 ของช่อง dashboard</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า s6 จอดช่องนี้ไว้ ไม่ปลุกซ้ำวนไปเรื่อย ๆ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes /command/s6-svstat /run/service/dashboard</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>exitcode 78</code> = EX_CONFIG "ตั้งค่าผิด รันซ้ำก็ไม่หาย" (<code>GATEWAY_FATAL_CONFIG_EXIT_CODE = 78</code> <code>gateway/restart.py:17</code>) · <code>_start_dashboard_server()</code> แปลงคำปฏิเสธเป็นรหัสนี้ (<code>hermes_cli/main_dashboard.py:782-793</code>) · สคริปต์ <code>finish</code> เห็น 78 จึงตอบ 125 = จอดไว้ (<code>docker/s6-rc.d/dashboard/finish:25-28</code>) · <b>จอดแล้วจะอยู่อย่างนั้นจนกว่า container จะ restart</b> (docs <code>docker.md:132</code>) · นี่คืออาการเดียวกับ dashboard ใน <code>docker-compose.windows.yml</code> ของ upstream ที่บท 18 เจอ (ใช้ <code>--insecure</code> ซึ่งไม่มีผลแล้ว) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code><mark class="hl-see">down</mark><sup class="hl-see">2</sup> (<mark class="hl-see">exitcode 78</mark><sup class="hl-see">1</sup>) 34 seconds, normally up, ready 34 seconds</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ปฏิเสธเพราะการตั้งค่า</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> จอดไว้ ไม่ restart วน</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>เป็น <code>up</code> = มีระบบ login อยู่แล้ว ข้ามไปกล่อง 18</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 12"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 12</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → s6 slot dashboard (run + finish)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b12"></div>
+    </section>
+    <h3 class="step" id="s13">13. ลองเคาะ port 9119 อีกครั้ง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบกับกล่อง 5: ตอนนี้ประตู Windows เปิดแล้ว แต่ข้างในไม่มีใครรับ <span class="badge">📋</span></p>
+      <pre class="run">curl -sS -m 5 http://127.0.0.1:9119/api/status</pre>
+      <div class="explain"><b>อธิบาย:</b> คำสั่งเดียวกับกล่อง 5 · คราวนี้ Docker Desktop รับการเชื่อมต่อที่ 127.0.0.1:9119 แล้วส่งต่อเข้า container แต่ใน container ไม่มี process ฟัง 9119 จึงถูกตัดสาย · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บน Windows ข้อความอาจเป็น <code>(52) Empty reply from server</code> หรือ <code>(56) Recv failure: Connection was reset</code> · สำคัญคือ<b>ไม่ใช่ (7)</b> แบบกล่อง 5</p><pre><code>curl: <mark class="hl-see">(56)</mark><sup class="hl-see">1</sup> Recv failure: Connection reset by peer</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ต่อติดแล้วแต่ถูกตัดสาย ต่างจาก (7) ในกล่อง 5</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยังเป็น (7) = port ยังไม่ publish กลับไปดูกล่อง 10</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (4 ขั้นย่อย): CMD (cmd.exe) → curl.exe (Windows) → Docker Desktop port forward 127.0.0.1:9119 → hermes dashboard (uvicorn 0.0.0.0:9119)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b13"></div>
+    </section>
+    <h3 class="step" id="s14">14. สุ่มรหัสผ่านให้ dashboard</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้รหัสผ่านยาวและเดายาก โดยใช้ Python ที่อยู่ใน container</p>
+      <pre class="run">docker compose exec hermes python3 -c &quot;import secrets; print(secrets.token_hex(12))&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>python3 -c "..."</code> = รันโค้ด Python บรรทัดเดียว · <code>secrets.token_hex(12)</code> = สุ่ม 12 byte แบบปลอดภัย แสดงเป็นเลขฐาน 16 ยาว 24 ตัว (มีแค่ 0-9 a-f จึงพิมพ์ใน CMD ได้ไม่ต้องกลัวอักขระพิเศษ และไม่ขึ้นต้นด้วย <code>-</code>) · <b>จดรหัสที่ได้ไว้ใน Notepad หรือ password manager ห้ามแปะในแชต/issue</b> · เปลี่ยนอะไร: ไม่เปลี่ยน (แค่พิมพ์ออกจอ)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ของคุณจะได้คนละค่า (ค่าข้างล่างเป็นตัวอย่างแต่งขึ้น <b>ห้ามใช้ค่านี้</b> ใช้ค่าที่เครื่องคุณสุ่มได้)</p><pre><code><mark class="hl-do">a1b2c3d4e5f6a7b8c9d0e1f2</mark><sup class="hl-do">1</sup></code></pre><ol class="hl-notes"><li class="hl-do"><span class="hl-tag">1 ✋ ต้องทำ</span> ค่าตัวอย่าง: จดค่าที่เครื่องคุณสุ่มได้แทน ใช้ในกล่อง 16 และตอน login (กล่อง 26)</li></ol></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>python3: not found</code> = แปะผลกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → python3 ใน container</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b14"></div>
+    </section>
+    <h3 class="step" id="s15">15. ตั้ง username ของ dashboard</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ระบบ login แบบรหัสผ่านต้องมี username ก่อน</p>
+      <pre class="run">docker compose exec hermes hermes config set HERMES_DASHBOARD_BASIC_AUTH_USERNAME learner</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันใน container ที่วิ่งอยู่ (บท 15) · คำสั่ง <code>hermes</code> ผ่าน shim แล้วสลับเป็น user hermes (บท 22) · <code>config set</code> กับชื่อที่เป็นตัวแปรแบบ <code>ตัวใหญ่_ขีดล่าง</code> จะเขียนลง <code>/opt/data/.env</code> (= <code>hermes-data\.env</code>) ไม่ใช่ config.yaml (เหมือนบท 22) · <code>learner</code> = ชื่อที่ใช้ login เปลี่ยนเป็นชื่ออื่นได้ (ภาษาอังกฤษ ไม่มีช่องว่าง) · ตัวแปรนี้ provider <code>basic</code> อ่านใน <code>_settings()</code> (<code>plugins/dashboard_auth/basic/__init__.py:341</code>) · เปลี่ยนอะไร: <code>hermes-data\.env</code> +1 บรรทัด</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>✓ Set HERMES_DASHBOARD_BASIC_AUTH_USERNAME in /opt/data/.env</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>service "hermes" is not running</code> = ทำกล่อง 9 ก่อน</li><li>undo: <code>docker compose exec hermes hermes config set HERMES_DASHBOARD_BASIC_AUTH_USERNAME ""</code> หรือลบบรรทัดใน .env ด้วย VS Code</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\.env ↔ /opt/data/.env</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b15"></div>
+    </section>
+    <h3 class="step" id="s16">16. ตั้งรหัสผ่านของ dashboard</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เก็บรหัสผ่านไว้ใน <code>.env</code> ของ Hermes ที่เดียว (ไม่อยู่ใน compose.yaml)</p>
+      <pre class="run">docker compose exec hermes hermes config set HERMES_DASHBOARD_BASIC_AUTH_PASSWORD &lt;รหัสจากกล่อง 14&gt;</pre>
+      <div class="explain"><b>อธิบาย:</b> <b>แทน <code>&lt;รหัสจากกล่อง 14&gt;</code> ด้วยรหัสของคุณ</b> (ไม่ต้องมี <code>&lt;</code> <code>&gt;</code>) · ตอน dashboard เริ่ม provider <code>basic</code> จะ hash รหัสนี้ด้วย scrypt ในหน่วยความจำ (<code>_settings()</code> <code>plugins/dashboard_auth/basic/__init__.py:364-366</code>, <code>hash_password()</code> <code>:60</code>) แล้วเทียบตอน login (<code>complete_password_login()</code> <code>:191</code>) · ข้อความ <code>✓ Set</code> ไม่พิมพ์ค่าออกจอ · รหัสจะค้างในประวัติของหน้าต่าง CMD นี้ (ปุ่มลูกศรขึ้น) ปิดหน้าต่างเมื่อจบบท · เปลี่ยนอะไร: <code>hermes-data\.env</code> +1 บรรทัด</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>✓ Set HERMES_DASHBOARD_BASIC_AUTH_PASSWORD in /opt/data/.env</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>unrecognized arguments</code> = รหัสมีช่องว่าง ใช้รหัสจากกล่อง 14 ตรง ๆ</li><li>undo: ตั้งค่าใหม่ทับด้วยคำสั่งเดิม</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\.env ↔ /opt/data/.env</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b16"></div>
+    </section>
+    <h3 class="step" id="s17">17. ตั้งกุญแจเซ็นบัตรผ่าน (secret)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้บัตรผ่าน (cookie) ที่ได้ตอน login ยังใช้ได้หลัง restart</p>
+      <pre class="run">docker compose exec hermes sh -c &quot;hermes config set HERMES_DASHBOARD_BASIC_AUTH_SECRET $(python3 -c &#x27;import secrets; print(secrets.token_hex(32))&#x27;)&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>sh -c "..."</code> = ให้ shell ใน container รันทั้งบรรทัด · <code>$(...)</code> = sh รันคำสั่งในวงเล็บก่อนแล้วเอาผลมาแทนที่ (CMD ไม่แปลง <code>$</code> จึงส่งผ่านไปถึง sh ตรง ๆ) · <code>token_hex(32)</code> = 64 ตัวอักษรสุ่ม · <b>ค่า secret ไม่ขึ้นจอเลย</b> · ถ้าไม่ตั้ง Hermes สุ่มกุญแจใหม่ทุกครั้งที่ dashboard เริ่ม ทำให้ต้อง login ใหม่ทุก restart (<code>_resolve_secret()</code> <code>plugins/dashboard_auth/basic/__init__.py:295</code>) · ห้ามใส่ข้อความ <code>$(openssl rand ...)</code> ลงไฟล์ตรง ๆ Hermes จะไม่ใช้ (<code>:308</code>) · เปลี่ยนอะไร: <code>hermes-data\.env</code> +1 บรรทัด</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>✓ Set HERMES_DASHBOARD_BASIC_AUTH_SECRET in /opt/data/.env</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>sh: syntax error</code> = เครื่องหมายคำพูดหาย: ข้างนอกใช้ <code>"</code> ข้างในใช้ <code>'</code></li><li>undo: ตั้งค่าใหม่ทับ (บัตรผ่านเก่าทั้งหมดจะใช้ไม่ได้)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (7 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → sh ใน container (root) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\.env ↔ /opt/data/.env</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b17"></div>
+    </section>
+    <h3 class="step" id="s18">18. เช็กชื่อตัวแปรที่เพิ่ม (ไม่เอาค่า)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า <code>.env</code> มีครบ 3 บรรทัด โดยไม่เปิดเผยรหัส <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes sh -c &quot;grep -n ^HERMES_DASHBOARD /opt/data/.env | cut -d= -f1&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>grep -n ^HERMES_DASHBOARD</code> = หาบรรทัดที่<b>ขึ้นต้น</b>ด้วยคำนี้ พร้อมเลขบรรทัด · <code>| cut -d= -f1</code> = ตัดเอาเฉพาะส่วนก่อน <code>=</code> (ชื่อตัวแปร) ทิ้งค่าไป (เทคนิคเดียวกับบท 22) · <code>|</code> อยู่ในเครื่องหมายคำพูดจึงทำงานใน sh ของ container ไม่ใช่ใน CMD · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>เลขบรรทัดของคุณอาจต่าง (ไฟล์ของคุณมี key ของ provider จากบท 22 ด้วย)</p><pre><code>544:HERMES_DASHBOARD_BASIC_AUTH_USERNAME
+545:HERMES_DASHBOARD_BASIC_AUTH_PASSWORD
+546:HERMES_DASHBOARD_BASIC_AUTH_SECRET</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>มีไม่ครบ 3 บรรทัด = ทำกล่องที่ขาดซ้ำ</li><li>เห็นค่าหลัง <code>=</code> = ลืม <code>| cut -d= -f1</code> อย่าแปะผลนั้น</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → sh ใน container (root) → hermes-data\.env ↔ /opt/data/.env</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b18"></div>
+    </section>
+    <h3 class="step" id="s19">19. restart เพื่อปลุก dashboard ที่ถูกจอด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ช่องที่จอดด้วย 78 จะเปิดใหม่ก็ต่อเมื่อ container restart</p>
+      <pre class="run">docker compose restart</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>restart</code> = stop แล้ว start container เดิม (ไม่สร้างใหม่ เพราะ compose.yaml ไม่ได้เปลี่ยน) · s6 เริ่มช่อง dashboard ใหม่ คราวนี้ <code>.env</code> มีรหัสแล้ว · เปลี่ยนอะไร: process ใน container เริ่มใหม่</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>รอราว 45 วินาที</p><pre><code> Container hermes-learn-hermes-1 Restarting
+ Container hermes-learn-hermes-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: ไม่ต้อง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (7 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → s6 slot dashboard (run + finish) → hermes dashboard (uvicorn 0.0.0.0:9119) → load_hermes_dotenv() → hermes-data\.env ↔ /opt/data/.env → dashboard_auth/basic (username/password)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b19"></div>
+    </section>
+    <h3 class="step" id="s20">20. ดูช่อง dashboard อีกครั้ง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า dashboard วิ่งแล้ว <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes /command/s6-svstat /run/service/dashboard</pre>
+      <div class="explain"><b>อธิบาย:</b> เหมือนกล่อง 6 และ 12 · <code>up (pid ...)</code> = process ของ dashboard วิ่งอยู่ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code><mark class="hl-see">up (pid 164</mark><sup class="hl-see">1</sup> pgid 164) 40 seconds</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> dashboard วิ่งแล้ว</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยังเป็น <code>down (exitcode 78)</code> = provider ยังไม่ลงทะเบียน ดูกล่อง 18 แล้ว <code>docker compose logs --tail 40</code> แปะกลับมา</li><li><code>down (exitcode 1)</code> วนไปมา = plugin โหลดไม่ขึ้น แปะ logs กลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → s6 slot dashboard (run + finish)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b20"></div>
+    </section>
+    <h3 class="step" id="s21">21. หาบรรทัดยืนยันใน agent.log</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นจาก log ว่าเปิดที่ 0.0.0.0 แบบมี auth gate และใช้ provider ไหน <span class="badge">📋</span></p>
+      <pre class="run">findstr /c:&quot;Dashboard binding&quot; D:\hermes-learn\hermes-data\logs\agent.log</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>findstr /c:"..."</code> = หาบรรทัดที่มีข้อความนี้ทั้งก้อน (บท 24) · บรรทัดนี้เขียนใน <code>_configure_auth_gate()</code> หลังเช็กว่ามี provider (<code>hermes_cli/web_server.py:1059-1063</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>มี 1 บรรทัดต่อการเปิด dashboard หนึ่งครั้ง</p><pre><code>2026-12-11 03:27:40,986 INFO hermes_cli.web_server: Dashboard binding to 0.0.0.0 <mark class="hl-see">with auth gate enabled</mark><sup class="hl-see">1</sup>. <mark class="hl-see">Providers: basic</mark><sup class="hl-see">2</sup></code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> เปิดแบบมียาม</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> ใช้ระบบ username/password</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เจอเลย = dashboard ยังไม่ขึ้น กลับไปกล่อง 20</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → logs\agent.log</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b21"></div>
+    </section>
+    <h3 class="step" id="s22">22. เคาะหน้าแรกด้วย curl</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่ายามส่งคนที่ยังไม่ login ไปหน้า login <span class="badge">📋</span></p>
+      <pre class="run">curl -si http://127.0.0.1:9119/</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-i</code> = แสดง header ของคำตอบด้วย · <code>302 Found</code> + <code>location: /login?next=%2F</code> = "ไปที่หน้า login ก่อน แล้วค่อยกลับมาที่ <code>/</code>" (<code>%2F</code> คือ <code>/</code> แบบเข้ารหัส) · <code>server: uvicorn</code> = web server ของ Python ที่ dashboard ใช้ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>HTTP/1.1 <mark class="hl-see">302 Found</mark><sup class="hl-see">1</sup>
+date: Fri, 11 Dec 2026 03:28:44 GMT
+server: uvicorn
+content-length: 0
+<mark class="hl-see">location: /login?next=%2F</mark><sup class="hl-see">2</sup>
+vary: Origin</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ให้ไปที่อื่น</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> ไปหน้า login</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>(56)</code> แบบกล่อง 13 = dashboard ยังไม่ขึ้น</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 22"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 22</b> (5 ขั้นย่อย): CMD (cmd.exe) → curl.exe (Windows) → Docker Desktop port forward 127.0.0.1:9119 → hermes dashboard (uvicorn 0.0.0.0:9119) → auth gate (_configure_auth_gate)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b22"></div>
+    </section>
+    <h3 class="step" id="s23">23. ขอรายการ session โดยไม่ login</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าข้อมูลจริง (session ใน state.db) ถูกกันไว้ <span class="badge">📋</span></p>
+      <pre class="run">curl -s http://127.0.0.1:9119/api/sessions</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>/api/sessions</code> = API ที่หน้า Sessions ใช้อ่าน state.db · ไม่มี cookie จึงได้ <code>401 Unauthorized</code> เป็น JSON (<code>reason: no_cookie</code>) · ทุกครั้งที่ถูกปฏิเสธ Hermes จดลง <code>dashboard-auth.log</code> (กล่อง 27) · เปลี่ยนอะไร: <code>logs\dashboard-auth.log</code> +1 บรรทัด</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>{&quot;error&quot;:<mark class="hl-see">&quot;unauthenticated&quot;</mark><sup class="hl-see">1</sup>,&quot;detail&quot;:&quot;Unauthorized&quot;,&quot;reason&quot;:<mark class="hl-see">&quot;no_cookie&quot;</mark><sup class="hl-see">2</sup>,&quot;login_url&quot;:&quot;/login&quot;}</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ยังไม่ได้ยืนยันตัวตน</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> ไม่มีบัตรผ่าน</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ได้รายการ session = gate ไม่ทำงาน หยุดแล้วแปะผลกลับมาทันที</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 23"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 23</b> (6 ขั้นย่อย): CMD (cmd.exe) → curl.exe (Windows) → Docker Desktop port forward 127.0.0.1:9119 → hermes dashboard (uvicorn 0.0.0.0:9119) → auth gate (_configure_auth_gate) → logs\dashboard-auth.log</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b23"></div>
+    </section>
+    <h3 class="step" id="s24">24. ขอสถานะ (endpoint ที่เปิดให้ทุกคน)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รู้ว่ามี endpoint ที่ตั้งใจเปิดโดยไม่ต้อง login และมันเปิดเผยอะไร <span class="badge">📋</span></p>
+      <pre class="run">curl -s http://127.0.0.1:9119/api/status</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>/api/status</code> อยู่ในรายการ <code>PUBLIC_API_PATHS</code> (<code>hermes_cli/dashboard_auth/public_paths.py:9</code>, <code>:15</code>) เพื่อใช้ตรวจว่าระบบยังมีชีวิต · บอกเวอร์ชัน (<code>0.23.6</code>), สถานะ gateway, <code>auth_required: true</code>, <code>auth_providers: ["basic"]</code> · ไม่มี key หรือข้อความแชต แต่<b>ใครเข้าถึง port นี้ได้ก็รู้เวอร์ชันของคุณ</b> อีกเหตุผลที่ต้องผูก 127.0.0.1 · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลเป็น JSON บรรทัดเดียวยาว ไม่ต้องแปะทั้งหมด</p><pre><code>{<mark class="hl-see">&quot;version&quot;:&quot;0.23.6&quot;</mark><sup class="hl-see">1</sup>,&quot;release_date&quot;:&quot;2026.9.24&quot;,&quot;import_keep_host&quot;:1,&quot;config_version&quot;:56,&quot;latest_config_version&quot;:56,&quot;can_update_hermes&quot;:false,&quot;gateway_running&quot;:true,&quot;gateway_state&quot;:&quot;running&quot;, ... ,<mark class="hl-see">&quot;auth_required&quot;:true</mark><sup class="hl-see">2</sup>,<mark class="hl-see">&quot;auth_providers&quot;:[&quot;basic&quot;]</mark><sup class="hl-see">3</sup>, ... ,&quot;overall&quot;:&quot;ok&quot;, ...}
+(จริงเป็นบรรทัดเดียวยาว ~1,600 ตัวอักษร)</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ตรงกับ image ที่ปักหมุด</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> gate เปิดอยู่</li><li class="hl-see"><span class="hl-tag">3 👀 สังเกต</span> ระบบ login ที่ลงทะเบียน</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>(56)</code> = dashboard ยังไม่ขึ้น</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 24"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 24</b> (5 ขั้นย่อย): CMD (cmd.exe) → curl.exe (Windows) → Docker Desktop port forward 127.0.0.1:9119 → hermes dashboard (uvicorn 0.0.0.0:9119) → auth gate (_configure_auth_gate)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b24"></div>
+    </section>
+    <h3 class="step" id="s25">25. เปิด dashboard ในเบราว์เซอร์ แล้วลองรหัสผิด</h3>
+    <div class="cmd" data-shell="browser" data-cwd="เบราว์เซอร์ (Edge หรือ Chrome)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นหน้า login จริง และเห็นว่ารหัสผิดเข้าไม่ได้</p>
+      <pre class="run">http://127.0.0.1:9119
+→ กด SIGN IN WITH USERNAME &amp; PASSWORD
+→ USERNAME: learner  PASSWORD: wrong-password  → SIGN IN</pre>
+      <div class="explain"><b>อธิบาย:</b> พิมพ์ URL ในช่องที่อยู่ของเบราว์เซอร์ (ใช้ <code>127.0.0.1</code> ไม่ใช่ IP เครื่อง) · ฟอร์มส่ง <code>POST /auth/password-login</code> (<code>hermes_cli/dashboard_auth/routes.py:568</code>) · รหัสผิดได้ 401 แบบกว้าง ๆ "Invalid username or password" ไม่บอกว่าผิดที่ชื่อหรือรหัส (<code>:568-575</code> docstring) · ลองผิดรัว ๆ จะโดนจำกัด 429 · เปลี่ยนอะไร: <code>dashboard-auth.log</code> +1 บรรทัด <code>login_failure</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจาก Chromium ใน cloud</p><pre><code>หน้า Sign in (หัว NOUSRESEARCH · SIGN IN)
+  ปุ่ม  SIGN IN WITH USERNAME &amp; PASSWORD
+  ช่อง USERNAME / PASSWORD
+  ข้อความแดง: <mark class="hl-see">Invalid username or password.</mark><sup class="hl-see">1</sup>
+  ท้ายหน้า: <mark class="hl-see">PUBLIC BIND · AUTH REQUIRED</mark><sup class="hl-see">2</sup></code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ไม่บอกว่าผิดที่ชื่อหรือรหัส</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> dashboard รู้ตัวว่าเปิดที่ 0.0.0.0</li></ol></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>หน้าโหลดไม่ขึ้น = กลับไปกล่อง 20-22</li><li>ขึ้นคำเตือน HTTPS = ปกติสำหรับ http บนเครื่องตัวเอง กดเข้าได้</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 25"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 25</b> (5 ขั้นย่อย): เบราว์เซอร์ (Edge/Chrome) → Docker Desktop port forward 127.0.0.1:9119 → hermes dashboard (uvicorn 0.0.0.0:9119) → dashboard_auth/basic (username/password) → logs\dashboard-auth.log</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b25"></div>
+    </section>
+    <h3 class="step" id="s26">26. login ด้วยรหัสจริง แล้วเดินดู 3 หน้า</h3>
+    <div class="cmd" data-shell="browser" data-cwd="เบราว์เซอร์ (หน้า login ของ 127.0.0.1:9119)" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า dashboard อ่านไฟล์ชุดเดียวกับที่เราเปิดดูใน hermes-data <span class="badge">📋</span></p>
+      <pre class="run">PASSWORD: &lt;รหัสจากกล่อง 14&gt; → SIGN IN
+→ เมนู SESSIONS
+→ เมนู LOGS
+→ เมนู KEYS</pre>
+      <div class="explain"><b>อธิบาย:</b> login สำเร็จ Hermes ส่ง cookie 3 ตัว: <code>hermes_session_at</code> (บัตรผ่าน 12 ชั่วโมง), <code>hermes_session_rt</code> (บัตรต่ออายุ 30 วัน), <code>hermes_session_provider</code> (<code>_DEFAULT_TTL_SECONDS</code> / <code>_REFRESH_TTL_SECONDS</code> <code>plugins/dashboard_auth/basic/__init__.py:39-40</code>) · cookie เป็นข้อมูล JSON (<code>sub</code>, <code>sid</code>, <code>kind</code>, <code>exp</code>) ที่เซ็นด้วย secret จากกล่อง 17 (<code>_sign()</code> <code>:123</code>) · <b>SESSIONS</b> อ่าน state.db (บท 23) · <b>LOGS</b> อ่าน agent.log/errors.log/gateway.log (บท 24) · <b>KEYS</b> อ่าน .env แต่แสดงแค่ 4 ตัวหน้า 4 ตัวหลัง · <b>อย่ากด CHAT</b> ในบทนี้: แชตจาก dashboard รัน agent ใน process ของ dashboard เอง (docs <code>docker.md:268</code>) และมีค่าใช้จ่าย · เปลี่ยนอะไร: <code>dashboard-auth.log</code> +1 บรรทัด <code>login_success</code> · cookie ในเบราว์เซอร์</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>📋 แปะแค่ 3 อย่าง: ชื่อที่มุมล่าง (<code>learner via basic v0.23.6</code>), จำนวน session ที่หน้า SESSIONS, และชื่อไฟล์ที่เลือกได้ในหน้า LOGS · <b>ห้ามแปะหน้า KEYS</b></p><pre><code>URL: http://127.0.0.1:9119/?profile=default
+(อาจมีกล่องถาม Help improve Hermes? → กด <mark class="hl-do">No thanks</mark><sup class="hl-do">1</sup>)
+เมนูซ้าย: CHAT · SESSIONS · FILES · MODELS · LOGS · CRON · SKILLS · PLUGINS · MCP · CHANNELS · WEBHOOKS · PAIRING · PROFILES · CONFIG · KEYS · SYSTEM ...
+หน้าแรก: Gateway Status: Running · Active Sessions: 0
+มุมล่าง: <mark class="hl-see">learner</mark><sup class="hl-see">2</sup> · <mark class="hl-see">via basic</mark><sup class="hl-see">3</sup> · v0.23.6
+
+SESSIONS: ห้องแชตจาก state.db (ของคุณควรเห็น session ของบท 23-24)
+LOGS: FILE = AGENT / ERRORS / GATEWAY · LEVEL · COMPONENT · LINES 50/100/200/500
+      <mark class="hl-see">แสดง agent.log ตัวเดียวกับที่ใช้ hermes logs ในบท 24</mark><sup class="hl-see">4</sup>
+KEYS: HERMES_DASHBOARD_BASIC_AUTH_PASSWORD  <mark class="hl-see">«redacted:a1b2...e1f2»</mark><sup class="hl-see">5</sup>  (เห็นแค่ 4 ตัวหน้า 4 ตัวหลัง)</code></pre><ol class="hl-notes"><li class="hl-do"><span class="hl-tag">1 ✋ ต้องทำ</span> คำถาม telemetry ตอบตามใจ (บท 23)</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> ชื่อที่ login</li><li class="hl-see"><span class="hl-tag">3 👀 สังเกต</span> provider ที่ใช้</li><li class="hl-see"><span class="hl-tag">4 👀 สังเกต</span> ไฟล์เดียวกัน คนละหน้าต่าง</li><li class="hl-see"><span class="hl-tag">5 👀 สังเกต</span> ไม่แสดงค่าเต็ม</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>รหัสถูกแต่เข้าไม่ได้ = พิมพ์ช่องว่างเกิน ลองพิมพ์ใหม่ หรือทำกล่อง 16 ใหม่แล้ว <code>docker compose restart</code></li><li><code>Too many login attempts</code> = รอ 1-2 นาที</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 26"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 26</b> (5 ขั้นย่อย): เบราว์เซอร์ (Edge/Chrome) → hermes dashboard (uvicorn 0.0.0.0:9119) → dashboard_auth/basic (username/password) → logs\dashboard-auth.log → hermes-data\state.db + logs + config</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b26"></div>
+    </section>
+    <h3 class="step" id="s27">27. อ่านสมุดลงชื่อของยาม</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าทุกการถูกปฏิเสธและทุก login ถูกจดไว้ <span class="badge">📋</span></p>
+      <pre class="run">type D:\hermes-learn\hermes-data\logs\dashboard-auth.log</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>type</code> = พิมพ์เนื้อไฟล์ (บท 21) · ไฟล์นี้เป็น JSON บรรทัดละเหตุการณ์ (<code>hermes_cli/dashboard_auth/audit.py:1</code>, path <code>:63</code>) · ไม่มีรหัสผ่านในไฟล์ · <code>ip</code> = ที่อยู่ที่ dashboard เห็น เป็น IP ของ Docker ไม่ใช่ 127.0.0.1: นี่คือเหตุที่ Hermes นับว่าการเปิด 0.0.0.0 "ไม่ใช่ loopback" แม้คุณเปิดจากเครื่องตัวเอง · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>IP บน Windows อาจไม่ใช่ <code>172.18.0.1</code> (Docker Desktop ใช้วงอื่นได้)</p><pre><code>{&quot;ts&quot;:&quot;2026-12-11T03:28:15.398391+00:00&quot;,&quot;event&quot;:<mark class="hl-see">&quot;session_rejected&quot;</mark><sup class="hl-see">1</sup>,&quot;reason&quot;:&quot;no_cookie&quot;,&quot;path&quot;:&quot;/api/sessions&quot;,<mark class="hl-see">&quot;ip&quot;:&quot;172.18.0.1&quot;</mark><sup class="hl-see">4</sup>}
+{&quot;ts&quot;:&quot;2026-12-11T03:28:25.615750+00:00&quot;,&quot;event&quot;:<mark class="hl-see">&quot;login_failure&quot;</mark><sup class="hl-see">2</sup>,&quot;provider&quot;:&quot;basic&quot;,&quot;reason&quot;:&quot;invalid_credentials&quot;,&quot;ip&quot;:&quot;172.18.0.1&quot;}
+{&quot;ts&quot;:&quot;2026-12-11T03:28:27.179669+00:00&quot;,&quot;event&quot;:<mark class="hl-see">&quot;login_success&quot;</mark><sup class="hl-see">3</sup>,&quot;provider&quot;:&quot;basic&quot;,&quot;user_id&quot;:&quot;learner&quot;,&quot;email&quot;:&quot;&quot;,&quot;org_id&quot;:&quot;&quot;,&quot;ip&quot;:&quot;172.18.0.1&quot;}</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> กล่อง 23</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> กล่อง 25</li><li class="hl-see"><span class="hl-tag">3 👀 สังเกต</span> กล่อง 26</li><li class="hl-see"><span class="hl-tag">4 👀 สังเกต</span> IP ที่ dashboard เห็น</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the file specified.</code> = ยังไม่มีเหตุการณ์ ทำกล่อง 23 และ 25 ก่อน</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 27"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 27</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → logs\dashboard-auth.log</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b27"></div>
+    </section>
+    <h3 class="step" id="s28">28. เช็กว่า Windows เปิด 9119 แค่ที่ 127.0.0.1</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันจากฝั่ง Windows ว่าเครื่องอื่นในวง LAN เข้าไม่ได้ <span class="badge">📋</span></p>
+      <pre class="run">netstat -ano | findstr :9119</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>netstat -ano</code> = รายการการเชื่อมต่อและ port ที่เปิดฟัง (<code>-a</code> ทั้งหมด, <code>-n</code> แสดงเป็นตัวเลข, <code>-o</code> แสดง PID) · <code>| findstr :9119</code> = เอาเฉพาะบรรทัดที่มี <code>:9119</code> (<code>|</code> = ส่งผลของคำสั่งซ้ายให้คำสั่งขวา) · บรรทัด <code>LISTENING</code> ต้องเป็น <code>127.0.0.1:9119</code> ไม่ใช่ <code>0.0.0.0:9119</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>อาจมีบรรทัด <code>ESTABLISHED</code> เพิ่มถ้าเบราว์เซอร์ยังเปิดอยู่</p><pre><code>  TCP    <mark class="hl-see">127.0.0.1:9119</mark><sup class="hl-see">1</sup>         0.0.0.0:0              <mark class="hl-see">LISTENING</mark><sup class="hl-see">2</sup>       12345
+(ตัวอย่าง: cloud เป็น Linux ไม่มี netstat แบบ Windows · เลขท้าย = PID ของ Docker Desktop)</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ฟังเฉพาะในเครื่อง</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> รอรับการเชื่อมต่อ</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>เห็น <code>0.0.0.0:9119 ... LISTENING</code> = compose.yaml ไม่มี <code>127.0.0.1:</code> แก้แล้ว <code>docker compose up -d</code> ทันที</li><li>ไม่มีบรรทัดเลย = container ไม่วิ่ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 28"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 28</b> (2 ขั้นย่อย): CMD (cmd.exe) → netstat (Windows) → Docker Desktop port forward 127.0.0.1:9119</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b28"></div>
+    </section>
+    <h3 class="step" id="s29">29. ให้ compose บอกว่า 9119 ไปทางไหน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รู้คำสั่งสั้น ๆ ที่ตอบว่า port ใน container ถูกเปิดที่ไหนบน Windows</p>
+      <pre class="run">docker compose port hermes 9119</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>port &lt;service&gt; &lt;port ใน container&gt;</code> = ถาม Engine ว่า port นี้ถูก publish ที่ IP:port ไหนของ host · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>127.0.0.1:9119</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>no port 9119/tcp for container</code> = ไม่มี <code>ports:</code> ใน compose.yaml</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 29"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 29</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b29"></div>
+    </section>
+    <h3 class="step" id="s30">30. หยุด Hermes</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิดทั้ง gateway และ dashboard เมื่อจบบท</p>
+      <pre class="run">docker compose stop</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>stop</code> = หยุดแต่ไม่ลบ container · dashboard ปิดตามเพราะอยู่ใน container เดียวกัน · cookie ในเบราว์เซอร์ยังใช้ได้หลัง start ใหม่ เพราะตั้ง secret ไว้ (ทดสอบใน cloud: restart แล้ว <code>/api/sessions</code> ยังได้ 200) · เปลี่ยนอะไร: container หยุด, <code>127.0.0.1:9119</code> ปิด</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-learn-hermes-1 Stopping
+ Container hermes-learn-hermes-1 Stopped</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: <code>docker compose start</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 30"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 30</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → s6-overlay /init (PID 1)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b30"></div>
+    </section>
+    <h3 class="step" id="s31">31. ยืนยันว่าหยุดเรียบร้อย</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รหัสออกต้องเป็น 0 <span class="badge">📋</span></p>
+      <pre class="run">docker compose ps -a</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-a</code> = รวม container ที่หยุดแล้ว · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>NAME                    IMAGE                                          COMMAND                  SERVICE   CREATED         STATUS                     PORTS
+hermes-learn-hermes-1   nousresearch/hermes-agent:v0.23.6@sha256:0b…   &quot;/opt/hermes/docker/…&quot;   hermes    2 minutes ago   <mark class="hl-see">Exited (0)</mark><sup class="hl-see">1</sup> 3 seconds ago</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ปิดเรียบร้อย</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Exited (137)</code> = ถูกฆ่าเพราะปิดช้า แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 31"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 31</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b31"></div>
+    </section>
+    <h3 class="step" id="s32">32. กลับไปที่ repo บทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นตอน GitHub ท้ายบทต้องรันใน repo <code>hermes-anatomy</code></p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> ต่อจากนี้ <code>gh</code>, <code>git</code> และ <code>docker compose</code> ทำงานกับ repo บทเรียน · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-anatomy&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 32"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 32</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b32"></div>
+    </section>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #59 ตามผลจริง</p>
+    <h3 class="step" id="s33">33. ดึง branch ของ PR มาดูบนเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้หน้าเว็บและ notes ของบท 25 ที่ยังอยู่ใน PR #59</p>
+      <pre class="run">gh pr checkout 59</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch <code>claude/project-thread-uu8zyx</code> แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 25 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Switched to a new branch &#x27;claude/project-thread-uu8zyx&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 33"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 33</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b33"></div>
+    </section>
+    <h3 class="step" id="s34">34. เปิดเว็บบทเรียนดูบท 25</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าเว็บและ diagram รายขั้นก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ไม่ใช่ <code>hermes-learn</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/25-dashboard.html</code> · เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>port ชน: <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li>undo: <code>docker compose down</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 34"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 34</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b34"></div>
+    </section>
+    <h3 class="step" id="s35">35. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลัง Claude อัปเดต PR ตามผลที่คุณแปะ</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น · เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>There is no tracking information</code> = รัน <code>gh pr checkout 59</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 35"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 35</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b35"></div>
+    </section>
+    <h3 class="step" id="s36">36. เช็ก build ของ PR</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้าม merge ถ้า check ไม่ผ่าน</p>
+      <pre class="run">gh pr checks 59</pre>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติ (<code>pages / build</code> รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fail</code> = ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><code>pending</code> = รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 36"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 36</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b36"></div>
+    </section>
+    <h3 class="step" id="s37">37. merge บท 25</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมบท 25 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 59 --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) · เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 25 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#59 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude</li><li>undo: ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 37"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 37</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b37"></div>
+    </section>
+    <h3 class="step" id="s38">38. กลับ main</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก branch ของ PR</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 25 หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ...</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 38"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 38</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b38"></div>
+    </section>
+    <h3 class="step" id="s39">39. ดึง main ล่าสุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้บท 25 บน main ในเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #59 · เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 39"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 39</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b39"></div>
+    </section>
+    <h3 class="step" id="s40">40. ให้ submodule ตรงหมุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hermes-agent ตรงกับ commit ที่ปักหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: ...</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 40"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 40</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b40"></div>
+    </section>
+    <h3 class="step" id="s41">41. เช็กว่า merge ลงเครื่องแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสถานะก่อนติด tag</p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #59 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น #59 = ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 41"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 41</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b41"></div>
+    </section>
+    <h3 class="step" id="s42">42. ติด tag lesson-25</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำ snapshot ของบทนี้บน GitHub</p>
+      <pre class="run">gh release create lesson-25 --target main --title &quot;Lesson 25&quot; --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-25</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง · เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-25</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>tag already exists</code> = ติดไปแล้ว ข้ามได้</li><li>undo: <code>gh release delete lesson-25 --cleanup-tag</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 42"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 42</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b42"></div>
+    </section>
+    <h3 class="step" id="s43">43. build เว็บและ /v/25/</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ snapshot <code>/v/25/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag จึงยังไม่มี <code>/v/25/</code> ต้องสั่งอีกรอบ · เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #57</p><pre><code>✓ Created workflow_dispatch event for pages.yml at main</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>HTTP 403</code> = token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 43"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 43</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b43"></div>
+    </section>
+    <h3 class="step" id="s44">44. ปิดเว็บบทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด container ของเว็บเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network · เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 44"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 44</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
+      <div class="flow step-flow" data-src="flows/25-dashboard.json" data-key="b44"></div>
+    </section>
+
+    <h2 id="design">8. ใช้ต่อยอดตอนออกแบบระบบยังไง</h2>
+    <p><b>(1) ทุกหน้าเว็บที่คุมระบบต้องมี gate แบบ fail closed:</b> ระบบห้องให้ Hermes หลายตัวคุยกัน หรือแอปองค์กร ควรตั้งกติกาแบบเดียวกัน คือถ้าไม่มีวิธียืนยันตัวตน ให้ไม่เปิดบริการเลย แทนที่จะเปิดแบบไม่มีรหัส <b>(2) แยก bind ภายในกับการเปิดออกภายนอก:</b> ใน container ฟัง 0.0.0.0 ได้ แต่ฝั่ง host ต้องเลือกว่าจะเปิดให้ใคร (127.0.0.1, VPN, reverse proxy) <b>(3) provider เป็น plugin:</b> ระบบองค์กรเสียบ OIDC/LDAP ของบริษัทได้โดยไม่แก้ core (<code>plugins/dashboard_auth/*</code>, plugin-catalog มี LDAP/Feishu) บท 71 จะดูจุดต่อขยายนี้ <b>(4) audit log เป็น JSON ต่อบรรทัด:</b> รวมจากหลาย instance เข้าระบบกลางได้ง่าย ใช้ตอบคำถาม "ใครเข้ามาแก้อะไรเมื่อไร" (บท 74)</p>
+
+    <h2 id="checklist">9. Checklist</h2>
+    <ul class="checklist" data-key="lesson-25">
+      <li data-id="c1"><code>start</code> · <code>ps</code> (PORTS ว่าง) · <code>curl</code> (7) 📋 · <code>s6-svstat</code> exitcode 0 📋</li>
+      <li data-id="c2">เขียน <code>compose.yaml</code> v4 · <code>config</code> 📋 · <code>up -d</code> · <code>ps</code> · <code>logs</code> Refusing 📋 · <code>s6-svstat</code> 78 📋 · <code>curl</code> (56) 📋</li>
+      <li data-id="c3">สุ่มรหัส · <code>config set</code> USERNAME / PASSWORD / SECRET · เช็กชื่อ 📋 · <code>restart</code> · <code>s6-svstat</code> up 📋 · <code>findstr</code> binding 📋</li>
+      <li data-id="c4"><code>curl</code> 302 📋 · 401 📋 · <code>/api/status</code> 📋 · เบราว์เซอร์รหัสผิด · login + 3 หน้า 📋 · <code>dashboard-auth.log</code> 📋</li>
+      <li data-id="c5"><code>netstat</code> 📋 · <code>port</code> · <code>stop</code> · <code>ps -a</code> 📋</li>
+      <li data-id="c6">ตอบ quiz ครบ</li>
+      <li data-id="c7">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #59, ติด tag <code>lesson-25</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">10. Quiz</h2>
+    <div class="quiz" data-answer="2">
+      <p class="q">1. ทำไม dashboard ใน container ต้องฟังที่ <code>0.0.0.0</code> ไม่ใช่ <code>127.0.0.1</code></p>
+      <ol><li>เพราะเร็วกว่า</li><li>เพราะ Windows บังคับ</li><li>คำขอที่ Docker ส่งต่อเข้ามามาจาก IP ของ Docker (เช่น 172.18.0.1) ไม่ใช่ 127.0.0.1 ของ container</li><li>เพราะ 127.0.0.1 ใช้ไม่ได้ใน Linux</li></ol>
+      <p class="why">หัวข้อ 2.2 · กล่อง 27 (ip ในสมุด)</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">2. ไม่ได้ตั้งรหัสแล้วเปิด dashboard เกิดอะไรขึ้น</p>
+      <ol><li>เปิดได้แบบไม่มีรหัส</li><li>ปฏิเสธ (Refusing to bind ...) จบด้วยรหัส 78 แล้ว s6 จอดช่องไว้</li><li>container ล่ม</li><li>Hermes สุ่มรหัสให้เอง</li></ol>
+      <p class="why">กล่อง 11-12 · <code>web_server.py:1058</code></p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">3. ใส่รหัสใน <code>.env</code> แล้ว ทำไมต้อง <code>docker compose restart</code></p>
+      <ol><li>เพื่อดาวน์โหลด image ใหม่</li><li>เพื่อให้ compose อ่าน .env ของ compose</li><li>ไม่ต้องก็ได้</li><li>ช่องที่จอดด้วย 78 จะเปิดใหม่เมื่อ container restart และ dashboard อ่าน .env ตอนเริ่ม</li></ol>
+      <p class="why">กล่อง 19 · docs <code>docker.md:132</code></p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">4. <code>ports: "9119:9119"</code> (ไม่มี 127.0.0.1) อันตรายยังไง</p>
+      <ol><li>เปิดที่ 0.0.0.0 ของ Windows เครื่องอื่นในวง Wi-Fi เข้า dashboard ได้ และ dashboard แก้ .env/config ได้</li><li>ไม่อันตราย มีรหัสแล้ว</li><li>Docker จะไม่ยอม</li><li>ทำให้ gateway ช้า</li></ol>
+      <p class="why">หัวข้อ 2.2 · กล่อง 28</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">5. ไม่ login แล้ว <code>curl</code> endpoint ไหนได้ข้อมูล</p>
+      <ol><li><code>/api/sessions</code></li><li><code>/api/status</code> (อยู่ใน PUBLIC_API_PATHS)</li><li>ทุก endpoint</li><li>ไม่มีเลย</li></ol>
+      <p class="why">กล่อง 23-24 · <code>public_paths.py:9</code></p>
+    </div>
+
+    <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+    <h2 id="glossary">11. คำศัพท์ที่ควรรู้</h2>
+    <p class="meta">คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · ดูคำศัพท์ทุกบทได้ที่ <a href="../glossary.html">หน้ารวมคำศัพท์</a></p>
+    <dl class="glossary">
+      <div class="g-item" id="g-dashboard">
+        <dt>dashboard (หน้าเว็บจัดการ Hermes)</dt>
+        <dd><p class="g-simple">โปรแกรมเว็บตัวที่สองใน container เดียวกับ gateway เปิดเมื่อ <code>HERMES_DASHBOARD=1</code> ที่ port 9119 ใช้ดู session, log, config และ key ผ่านเบราว์เซอร์ อ่านไฟล์ชุดเดียวกับใน <code>hermes-data</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนเคาน์เตอร์บริการในร้าน ที่ลูกค้ามาดูสถานะออร์เดอร์และขอแก้รายการได้ โดยไม่ต้องเดินเข้าครัว</p></dd>
+      </div>
+      <div class="g-item" id="g-bind-all">
+        <dt>bind 0.0.0.0 กับ 127.0.0.1</dt>
+        <dd><p class="g-simple">ที่อยู่ที่โปรแกรมนั่งรอรับการเชื่อมต่อ <code>127.0.0.1</code> = รับเฉพาะจากเครื่องตัวเอง <code>0.0.0.0</code> = รับจากทุกทาง ใน container dashboard ต้องฟัง 0.0.0.0 เพราะคำขอจาก Windows ถูก Docker ส่งต่อเข้ามาจาก IP อื่น แต่ฝั่ง Windows เราผูก port ไว้ที่ 127.0.0.1</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนเปิดประตูห้องในบ้านกว้าง ๆ ได้ ตราบใดที่ประตูรั้วหน้าบ้านเปิดให้เฉพาะคนในบ้าน</p></dd>
+      </div>
+      <div class="g-item" id="g-auth-gate">
+        <dt>auth gate (ด่านตรวจตัวตน)</dt>
+        <dd><p class="g-simple">กติกาของ Hermes ว่าถ้า dashboard เปิดที่ที่อยู่ที่ไม่ใช่ loopback ต้องมีระบบ login (provider) อย่างน้อยหนึ่งตัว ถ้าไม่มีจะไม่เปิดเลย (fail closed) แล้วจบด้วยรหัส 78</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนร้านที่ตั้งกฎว่าวันไหนไม่มียามตรวจบัตร วันนั้นไม่เปิดประตูหน้าร้าน</p></dd>
+      </div>
+      <div class="g-item" id="g-auth-provider">
+        <dt>auth provider (ระบบ login แบบ plugin)</dt>
+        <dd><p class="g-simple">plugin ที่บอก dashboard ว่าจะตรวจตัวตนยังไง บทนี้ใช้ <code>basic</code> (username/password จาก <code>HERMES_DASHBOARD_BASIC_AUTH_*</code> ใน <code>.env</code>) แบบอื่นคือ OAuth ของ Nous Portal และ OIDC</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนบริษัท รปภ. ที่ร้านเลือกจ้าง จะตรวจบัตรพนักงานหรือสแกนหน้าก็ได้ แต่ต้องมีสักเจ้า</p></dd>
+      </div>
+      <div class="g-item" id="g-session-cookie">
+        <dt>session cookie (บัตรผ่านในเบราว์เซอร์)</dt>
+        <dd><p class="g-simple">ข้อความเล็ก ๆ ที่ dashboard ฝากไว้ในเบราว์เซอร์หลัง login (<code>hermes_session_at</code>, <code>hermes_session_rt</code>) บอกว่าเป็นใครและหมดอายุเมื่อไร เซ็นด้วย secret เพื่อกันปลอม เบราว์เซอร์ส่งกลับทุกคำขอ จึงไม่ต้องพิมพ์รหัสซ้ำ</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนสายรัดข้อมือที่ได้ตอนเข้างานคอนเสิร์ต แสดงที่ประตูแต่ละโซนแทนการโชว์ตั๋วใหม่ทุกครั้ง</p></dd>
+      </div>
+      <div class="g-item" id="g-audit-log">
+        <dt>audit log (<code>dashboard-auth.log</code>)</dt>
+        <dd><p class="g-simple">ไฟล์บันทึกเหตุการณ์ด้านความปลอดภัย บรรทัดละหนึ่ง JSON เช่น login สำเร็จ, รหัสผิด, คำขอที่ไม่มี cookie พร้อมเวลาและ IP ไม่มีรหัสผ่านในไฟล์</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนสมุดลงชื่อเข้าออกที่ป้อมยาม</p></dd>
+      </div>
+      <div class="g-item" id="g-exit-78">
+        <dt>exit 78 (EX_CONFIG)</dt>
+        <dd><p class="g-simple">รหัสออกที่แปลว่า &quot;การตั้งค่าผิด เปิดใหม่กี่รอบก็ไม่หาย&quot; dashboard ใช้ตอนถูก auth gate ปฏิเสธ แล้ว s6 เห็นรหัสนี้จึงจอดช่องไว้ ไม่ restart วน จนกว่า container จะ restart</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนพนักงานบอกหัวหน้าว่ากุญแจตู้หาย เรียกกี่รอบก็เปิดไม่ได้ หัวหน้าเลยไม่เรียกซ้ำ</p></dd>
+      </div>
+    </dl>
+    <p class="g-seealso"><b>คำที่เคยอธิบายแล้วและใช้ในบทนี้:</b> <a href="14-port-network.html#g-port-publish">publish port (<code>ports:</code>)</a> (บท 14) · <a href="14-port-network.html#g-localhost">localhost / <code>127.0.0.1</code></a> (บท 14) · <a href="18-read-entrypoint.html#g-s6-overlay">s6-overlay / init system</a> (บท 18) · <a href="10-image-container.html#g-exit-code">exit code / สถานะ Exited</a> (บท 10) · <a href="12-compose-env.html#g-secret">secret</a> (บท 12) · <a href="20-compose-hermes.html#g-two-dotenv"><code>.env</code> สองไฟล์</a> (บท 20) · <a href="24-read-logs.html#g-log-file">log (ไฟล์บันทึกการทำงาน)</a> (บท 24)</p>
+    <!-- glossary:end -->
+  </main>
+</body>
+</html>
