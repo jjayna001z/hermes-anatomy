@@ -13,6 +13,7 @@ issue #58 · PR #60 (ต่อจาก PR #59 ของบท 25)
 - ทดสอบจริงใน cloud กับ image v0.23.5 และ v0.23.6 ยกเว้น `tar`, `robocopy` (คำสั่ง Windows) · คำศัพท์ 5 คำ · quiz 5 ข้อ · `lessons.json`: บท 26 เป็น done (shell: cmd)
 - prompt NotebookLM: `notes/notebooklm/26-update-backup-prompt.md`
 - ทุกกล่องของบท 26 ยังไม่ได้ทดสอบบน Windows
+- บท 25 ผ่านบน Windows แล้วทุกกล่อง (ผู้เรียนแจ้ง 2026-12-11): เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้าและ notes ของบท 25
 
 ## lesson-25: dashboard ที่ 127.0.0.1:9119 และ auth gate (2026-12-11)
 

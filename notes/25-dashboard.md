@@ -4,7 +4,7 @@
 - issue #57 · PR #59 · หน้าเว็บ `site/lessons/25-dashboard.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows ทุกขั้น** · ผลในทุกขั้นเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4, 2026-12-11) กับ image v0.23.6 ยกเว้นขั้นที่ 28 (`netstat`) ที่เป็นตัวอย่าง · บทนี้**ไม่เรียก model ไม่มีค่าใช้จ่าย**
+> **ผ่านบน Windows แล้ว (2026-12-11)** · ผลในทุกขั้นเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4, 2026-12-11) กับ image v0.23.6 ยกเว้นขั้นที่ 28 (`netstat`) ที่เป็นตัวอย่าง · บทนี้**ไม่เรียก model ไม่มีค่าใช้จ่าย**
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก **แปะผลของทุก 📋 รวมในข้อความเดียว** · **ห้ามแปะรหัสผ่าน, secret, เนื้อ `hermes-data\.env` และหน้า KEYS** · เปิด Docker Desktop ให้ Engine running ก่อน
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
@@ -205,7 +205,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** ทุกคำสั่ง `docker compose` ของบทนี้ต้องรันข้าง `compose.yaml` ของ Hermes
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -222,7 +222,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 2: ให้ CMD แสดง UTF-8
 
 1. **ทำไปเพื่ออะไร:** ให้สัญลักษณ์ `✓`, `—`, `•` ในข้อความของ Hermes ขึ้นจอถูก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    chcp 65001
@@ -239,7 +239,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 3: เริ่ม Hermes
 
 1. **ทำไปเพื่ออะไร:** ปลุก container เดิมที่บท 24 stop ไว้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose start
@@ -259,7 +259,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 4: ดู PORTS ก่อนแก้
 
 1. **ทำไปเพื่ออะไร:** เห็นว่าตอนนี้ container ยังไม่เปิด port ให้ Windows
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose ps
@@ -279,7 +279,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 5: ลองเคาะ port 9119 จาก Windows (ก่อนเปิด) 📋
 
 1. **ทำไปเพื่ออะไร:** รู้ผลแบบ "ไม่มีใครฟังอยู่เลย" ไว้เทียบกับกล่อง 13 และ 22
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    curl -sS -m 5 http://127.0.0.1:9119/api/status
@@ -300,7 +300,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 6: ดูช่อง dashboard ของ s6 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า image มีช่องสำหรับ dashboard อยู่แล้ว แต่ปิดเพราะยังไม่ได้สั่งเปิด
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes /command/s6-svstat /run/service/dashboard
@@ -323,7 +323,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 7: เขียน compose.yaml v4: เปิด dashboard และ port
 
 1. **ทำไปเพื่ออะไร:** สั่งให้ s6 เปิด dashboard และให้ Docker Desktop ต่อ port 9119 ของ Windows เข้า container
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code compose.yaml
@@ -384,7 +384,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 8: ตรวจว่า compose อ่าน v4 ถูก 📋
 
 1. **ทำไปเพื่ออะไร:** เช็กก่อนสร้าง container ใหม่ว่า port ผูกกับ 127.0.0.1 จริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose config
@@ -427,7 +427,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 9: สร้าง container ใหม่ตาม v4
 
 1. **ทำไปเพื่ออะไร:** ค่า environment และ ports เปลี่ยนได้ด้วยการสร้าง container ใหม่เท่านั้น
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -451,7 +451,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 10: ดู PORTS หลังแก้
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า Docker Desktop publish port แล้ว
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose ps
@@ -472,7 +472,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 11: อ่านคำปฏิเสธของ dashboard 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า dashboard ไม่ยอมเปิดเพราะยังไม่มีระบบ login
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose logs --tail 25
@@ -507,7 +507,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 12: ดูรหัสออก 78 ของช่อง dashboard 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า s6 จอดช่องนี้ไว้ ไม่ปลุกซ้ำวนไปเรื่อย ๆ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes /command/s6-svstat /run/service/dashboard
@@ -530,7 +530,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 13: ลองเคาะ port 9119 อีกครั้ง 📋
 
 1. **ทำไปเพื่ออะไร:** เทียบกับกล่อง 5: ตอนนี้ประตู Windows เปิดแล้ว แต่ข้างในไม่มีใครรับ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    curl -sS -m 5 http://127.0.0.1:9119/api/status
@@ -552,7 +552,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 14: สุ่มรหัสผ่านให้ dashboard
 
 1. **ทำไปเพื่ออะไร:** ได้รหัสผ่านยาวและเดายาก โดยใช้ Python ที่อยู่ใน container
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes python3 -c "import secrets; print(secrets.token_hex(12))"
@@ -573,7 +573,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 15: ตั้ง username ของ dashboard
 
 1. **ทำไปเพื่ออะไร:** ระบบ login แบบรหัสผ่านต้องมี username ก่อน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes config set HERMES_DASHBOARD_BASIC_AUTH_USERNAME learner
@@ -595,7 +595,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 16: ตั้งรหัสผ่านของ dashboard
 
 1. **ทำไปเพื่ออะไร:** เก็บรหัสผ่านไว้ใน `.env` ของ Hermes ที่เดียว (ไม่อยู่ใน compose.yaml)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes config set HERMES_DASHBOARD_BASIC_AUTH_PASSWORD <รหัสจากกล่อง 14>
@@ -617,7 +617,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 17: ตั้งกุญแจเซ็นบัตรผ่าน (secret)
 
 1. **ทำไปเพื่ออะไร:** ให้บัตรผ่าน (cookie) ที่ได้ตอน login ยังใช้ได้หลัง restart
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes sh -c "hermes config set HERMES_DASHBOARD_BASIC_AUTH_SECRET $(python3 -c 'import secrets; print(secrets.token_hex(32))')"
@@ -640,7 +640,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 18: เช็กชื่อตัวแปรที่เพิ่ม (ไม่เอาค่า) 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า `.env` มีครบ 3 บรรทัด โดยไม่เปิดเผยรหัส
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes sh -c "grep -n ^HERMES_DASHBOARD /opt/data/.env | cut -d= -f1"
@@ -664,7 +664,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 19: restart เพื่อปลุก dashboard ที่ถูกจอด
 
 1. **ทำไปเพื่ออะไร:** ช่องที่จอดด้วย 78 จะเปิดใหม่ก็ต่อเมื่อ container restart
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose restart
@@ -688,7 +688,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 20: ดูช่อง dashboard อีกครั้ง 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า dashboard วิ่งแล้ว
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes /command/s6-svstat /run/service/dashboard
@@ -710,7 +710,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 21: หาบรรทัดยืนยันใน agent.log 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นจาก log ว่าเปิดที่ 0.0.0.0 แบบมี auth gate และใช้ provider ไหน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /c:"Dashboard binding" D:\hermes-learn\hermes-data\logs\agent.log
@@ -731,7 +731,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 22: เคาะหน้าแรกด้วย curl 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่ายามส่งคนที่ยังไม่ login ไปหน้า login
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    curl -si http://127.0.0.1:9119/
@@ -760,7 +760,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 23: ขอรายการ session โดยไม่ login 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่าข้อมูลจริง (session ใน state.db) ถูกกันไว้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    curl -s http://127.0.0.1:9119/api/sessions
@@ -785,7 +785,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 24: ขอสถานะ (endpoint ที่เปิดให้ทุกคน) 📋
 
 1. **ทำไปเพื่ออะไร:** รู้ว่ามี endpoint ที่ตั้งใจเปิดโดยไม่ต้อง login และมันเปิดเผยอะไร
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    curl -s http://127.0.0.1:9119/api/status
@@ -811,7 +811,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 25: เปิด dashboard ในเบราว์เซอร์ แล้วลองรหัสผิด
 
 1. **ทำไปเพื่ออะไร:** เห็นหน้า login จริง และเห็นว่ารหัสผิดเข้าไม่ได้
-2. **เปิดที่ไหน:** [เบราว์เซอร์] อยู่ที่: `เบราว์เซอร์ (Edge หรือ Chrome)` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [เบราว์เซอร์] อยู่ที่: `เบราว์เซอร์ (Edge หรือ Chrome)` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```text
    http://127.0.0.1:9119
@@ -840,7 +840,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 26: login ด้วยรหัสจริง แล้วเดินดู 3 หน้า 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า dashboard อ่านไฟล์ชุดเดียวกับที่เราเปิดดูใน hermes-data
-2. **เปิดที่ไหน:** [เบราว์เซอร์] อยู่ที่: `เบราว์เซอร์ (หน้า login ของ 127.0.0.1:9119)` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [เบราว์เซอร์] อยู่ที่: `เบราว์เซอร์ (หน้า login ของ 127.0.0.1:9119)` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```text
    PASSWORD: <รหัสจากกล่อง 14> → SIGN IN
@@ -879,7 +879,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 27: อ่านสมุดลงชื่อของยาม 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่าทุกการถูกปฏิเสธและทุก login ถูกจดไว้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    type D:\hermes-learn\hermes-data\logs\dashboard-auth.log
@@ -904,7 +904,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 28: เช็กว่า Windows เปิด 9119 แค่ที่ 127.0.0.1 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันจากฝั่ง Windows ว่าเครื่องอื่นในวง LAN เข้าไม่ได้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    netstat -ano | findstr :9119
@@ -926,7 +926,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 29: ให้ compose บอกว่า 9119 ไปทางไหน
 
 1. **ทำไปเพื่ออะไร:** รู้คำสั่งสั้น ๆ ที่ตอบว่า port ใน container ถูกเปิดที่ไหนบน Windows
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose port hermes 9119
@@ -944,7 +944,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 30: หยุด Hermes
 
 1. **ทำไปเพื่ออะไร:** ปิดทั้ง gateway และ dashboard เมื่อจบบท
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose stop
@@ -964,7 +964,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 31: ยืนยันว่าหยุดเรียบร้อย 📋
 
 1. **ทำไปเพื่ออะไร:** รหัสออกต้องเป็น 0
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose ps -a
@@ -985,7 +985,7 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 #### ขั้นที่ 32: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -1268,7 +1268,6 @@ finish script: 78 → exit 125 = จอด    docker/s6-rc.d/dashboard/finish:25
 
 ## 11. คำถามค้าง
 
-- ทุกขั้นยังไม่ได้ทดสอบบน Windows · ข้อความ error ของ `curl.exe` (ขั้น 5, 13) และ `netstat` (ขั้น 28) บน Windows ยังไม่ยืนยัน
 - IP ที่ dashboard เห็นบน Docker Desktop (cloud = `172.18.0.1`) ยังไม่ยืนยัน
 - `hermes dashboard --status` ใน container ตอบ `No hermes dashboard or serve processes running.` ทั้งที่ช่อง s6 เป็น up (เห็นใน cloud) ยังไม่รู้สาเหตุ บทนี้จึงใช้ `s6-svstat` แทน
 
