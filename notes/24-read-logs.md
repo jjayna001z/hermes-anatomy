@@ -4,7 +4,7 @@
 - issue #54 · PR #56 · หน้าเว็บ `site/lessons/24-read-logs.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows ทุกขั้น** · ผลในทุกขั้นเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4, 2026-12-10) กับ image v0.23.6 · **cloud ไม่มี API key จริง** จึงชี้ Hermes ไปที่ mock server เฉพาะตอนทดสอบ: ชื่อไฟล์ รูปแบบบรรทัด และลำดับ log เป็นของจริง แต่**คำตอบ ตัวเลข token และบรรทัดเตือนบางบรรทัดเกิดจาก mock**
+> **ผ่านบน Windows แล้ว (2026-12-11) ยกเว้นขั้นที่ 8, 15-17, 19** · ผลที่ควรเห็นใช้ผลจริงจาก Windows · ผลในทุกขั้นเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4, 2026-12-10) กับ image v0.23.6 · **cloud ไม่มี API key จริง** จึงชี้ Hermes ไปที่ mock server เฉพาะตอนทดสอบ: ชื่อไฟล์ รูปแบบบรรทัด และลำดับ log เป็นของจริง แต่**คำตอบ ตัวเลข token และบรรทัดเตือนบางบรรทัดเกิดจาก mock**
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก **แปะผลของทุก 📋 รวมในข้อความเดียว** · **ห้ามแปะ API key, เนื้อ `hermes-data\.env` และบรรทัด `Request options` ของโหมด DEBUG** · เปิด Docker Desktop ให้ Engine running ก่อน
 > **มีค่าใช้จ่าย:** ขั้นที่ 18 (2 API call) และ 25 · **ต้องทำบท 23 ก่อน** (ใช้ `lab23\peek_state.py` v2)
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
@@ -58,6 +58,7 @@ gateway.run: response ready ...                       gateway/run_turn_persisten
 tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 ```
 **ทำไมถามครั้งเดียวแต่เรียก model 2 ครั้ง:** model ตอบกลับเป็น `tool_use` (ขอให้รัน `date`) Hermes รันให้ แล้วส่งประวัติ + `tool_use` + `tool_result` กลับไปถามใหม่ ใน state.db จึงมี 4 ข้อความ: user → assistant (ว่าง, มี `tool_calls`) → tool → assistant
+**เจอจริงบน Windows (2026-12-11):** (1) ทุกครั้งที่ Hermes เปิดฐานข้อมูล SQLite บน bind mount จะเขียน `WARNING hermes_state: <db>: database directory is on a cross-VM filesystem (virtiofs/9p …) … journal_mode=DELETE is used instead` ครั้งเดียวต่อไฟล์ต่อ process (`sqlite_support.py:662`) ยืนยันเรื่อง WAL ของบท 20-21 และไม่ต้องแก้ · (2) บรรทัด `API call #1: ... in=16546 out=152 ... write=16542`: `in` = token ขาเข้าทั้งหมด, `write` = ส่วนที่เขียนลง prompt cache (`agent/turn_usage.py:273`) · ใน state.db คอลัมน์ `input_tokens` นับเฉพาะส่วนที่ไม่ได้มาจาก cache (Anthropic รายงานแยก `agent/usage_pricing.py:733`) จึงเห็นเลขเล็กอย่าง 6
 **⚠ DEBUG กับความเป็นส่วนตัว:** ระดับ DEBUG จดบรรทัด `anthropic._base_client: Request options: {... 'json_data': ...}` ที่มี system prompt, tool schema และข้อความของคุณทั้งก้อน · cloud ค้นแล้วไม่พบ key ในไฟล์ แต่**อย่าแชร์ agent.log ที่เป็น DEBUG ทั้งไฟล์** และคืนค่าเป็น INFO หลังใช้เสร็จ
 **Docker สองความหมาย:** tool `terminal` ในบทนี้รันใน container ของ Hermes เอง (backend `local` ดูจาก log `Creating new local environment`) นี่ยังเป็น (ก) Hermes รันใน Docker · การให้ tool ไปรันใน container แยก (ข) อยู่ใน phase tools/security
 
@@ -245,7 +246,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** ทุกคำสั่ง `docker compose` ของบทนี้ต้องรันข้าง `compose.yaml` ของ Hermes
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -262,7 +263,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 2: ให้ CMD แสดง UTF-8
 
 1. **ทำไปเพื่ออะไร:** ให้สัญลักษณ์ใน log (เช่น `✓`, `—`, `☤`) ขึ้นจอถูก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    chcp 65001
@@ -279,7 +280,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 3: เริ่ม Hermes
 
 1. **ทำไปเพื่ออะไร:** ปลุก container เดิมที่บท 23 stop ไว้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose start
@@ -302,7 +303,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 4: รอให้ขึ้น Up
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า container วิ่งอยู่ก่อนอ่าน log
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose ps
@@ -321,7 +322,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 5: ดูไฟล์ log จากฝั่ง Windows 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า Hermes เก็บ log เป็นไฟล์ธรรมดาใน `hermes-data\logs` ที่เปิดอ่านได้จาก Windows
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    dir D:\hermes-learn\hermes-data\logs
@@ -331,21 +332,22 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
    ```text
     Directory of D:\hermes-learn\hermes-data\logs
    
-   xx/xx/2026  xx:xx    <DIR>          curator
-   xx/xx/2026  xx:xx    <DIR>          gateways
-   xx/xx/2026  xx:xx    <DIR>          update_receipts
-   xx/xx/2026  xx:xx            45,579 agent.log
-   xx/xx/2026  xx:xx               350 container-boot.log
-   xx/xx/2026  xx:xx                 0 default-plugins.log
-   xx/xx/2026  xx:xx             2,386 errors.log
-   xx/xx/2026  xx:xx             1,516 gateway-exit-diag.log
-   xx/xx/2026  xx:xx             2,930 gateway-shutdown-diag.log
-   xx/xx/2026  xx:xx             9,158 gateway.log
-   xx/xx/2026  xx:xx                 0 gateway_faulthandler.log
+   12/11/26  09:29 AM           107,303 agent.log
+   12/11/26  09:28 AM               700 container-boot.log
+   12/08/26  01:42 PM    <DIR>          curator
+   12/11/26  07:20 AM             4,635 default-plugins.log
+   12/11/26  09:29 AM            17,075 errors.log
+   12/11/26  09:28 AM             3,678 gateway-exit-diag.log
+   12/11/26  07:32 AM             5,760 gateway-shutdown-diag.log
+   12/11/26  09:29 AM            22,341 gateway.log
+   12/08/26  01:42 PM    <DIR>          gateways
+   12/08/26  01:42 PM                 0 gateway_faulthandler.log
+   12/11/26  07:21 AM    <DIR>          update_receipts
+                  8 File(s)        161,492 bytes
    ```
-   - 1. 👀 สังเกต `45,579 agent.log`: จดขนาดไว้ เทียบกับขั้นที่ 33
-   - 2. 👀 สังเกต `2,386 errors.log`: ไฟล์เฉพาะเรื่องผิดปกติ
-   - 3. 👀 สังเกต `9,158 gateway.log`: ไฟล์เฉพาะงานของ gateway
+   - 1. 👀 สังเกต `107,303 agent.log`: จดขนาดไว้ เทียบกับขั้นที่ 33
+   - 2. 👀 สังเกต `17,075 errors.log`: ไฟล์เฉพาะเรื่องผิดปกติ
+   - 3. 👀 สังเกต `22,341 gateway.log`: ไฟล์เฉพาะงานของ gateway
    📋 แปะผลนี้
 6. **ถ้า error:** `File Not Found` = path ผิด ลอง `dir D:\hermes-learn\hermes-data`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\logs\ ↔ /opt/data/logs
@@ -355,7 +357,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 6: ให้ Hermes บอกรายการ log เอง 📋
 
 1. **ทำไปเพื่ออะไร:** รู้จักคำสั่ง `hermes logs` ซึ่งจะใช้ตลอดบท
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes logs list
@@ -363,18 +365,20 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 4. **อธิบาย:** `hermes logs` = ตัวอ่าน log ในตัว Hermes (parser `hermes_cli/subcommands/logs.py:9` `build_logs_parser()` → `cmd_logs()` `hermes_cli/main.py:2486` → `tail_log()` `hermes_cli/logs.py:157`) ทำงานเหมือน `type` + `findstr` แต่รู้จักรูปแบบบรรทัด log ของ Hermes จึงกรองตามระดับ, session, component และเวลาได้ · รันผ่าน shim เป็น user hermes (บท 22) · `list` = แสดงไฟล์ใน `logs/` พร้อมขนาดและเวลาที่แก้ล่าสุด (`list_logs()` `hermes_cli/logs.py:330`) · `~/.` ในหัวข้อ = `HERMES_HOME` คือ `/opt/data` (การแสดง path แบบย่อของ Hermes) · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** 
    ```text
+   ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
    Log files in ~/./logs/:
    
-     agent.log                   44.5KB   just now
-     container-boot.log            350B   just now
-     default-plugins.log             0B   11m ago
-     errors.log                   2.3KB   9m ago
-     gateway-exit-diag.log        1.5KB   just now
-     gateway-shutdown-diag.log    2.9KB   9m ago
-     gateway.log                  8.9KB   9m ago
-     gateway_faulthandler.log        0B   11m ago
+     agent.log                  105.0KB   just now
+     container-boot.log            700B   2m ago
+     default-plugins.log          4.5KB   2h ago
+     errors.log                  16.7KB   1m ago
+     gateway-exit-diag.log        3.6KB   2m ago
+     gateway-shutdown-diag.log    5.6KB   1h ago
+     gateway.log                 21.8KB   1m ago
+     gateway_faulthandler.log        0B   2026-12-08
    ```
-   - 1. 👀 สังเกต `~/./logs/`: `~/.` คือ HERMES_HOME = `/opt/data`
+   - 1. 👀 สังเกต `⚠ install out of sync`: ขึ้นทุกครั้งที่สั่ง `hermes` ผ่าน exec ไม่ต้องแก้ (บท 22)
+   - 2. 👀 สังเกต `~/./logs/`: `~/.` คือ HERMES_HOME = `/opt/data`
    📋 แปะผลนี้
 6. **ถ้า error:** `service "hermes" is not running` = ทำขั้นที่ 3 ก่อน
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes logs (ตัวอ่าน log) → hermes-data\logs\ ↔ /opt/data/logs
@@ -388,27 +392,26 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 7: อ่าน 15 บรรทัดท้ายของ agent.log
 
 1. **ทำไปเพื่ออะไร:** อ่านรูปแบบของหนึ่งบรรทัด log ให้ออก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes logs -n 15
    ```
 4. **อธิบาย:** `hermes logs` = ตัวอ่าน log ในตัว Hermes (parser `hermes_cli/subcommands/logs.py:9` `build_logs_parser()` → `cmd_logs()` `hermes_cli/main.py:2486` → `tail_log()` `hermes_cli/logs.py:157`) ทำงานเหมือน `type` + `findstr` แต่รู้จักรูปแบบบรรทัด log ของ Hermes จึงกรองตามระดับ, session, component และเวลาได้ · รันผ่าน shim เป็น user hermes (บท 22) · ไม่ระบุชื่อไฟล์ = `agent` (ค่าเริ่ม `hermes_cli/subcommands/logs.py:33-37`) · `-n 15` = 15 บรรทัดท้าย (ค่าเริ่ม 50) · **อ่านหนึ่งบรรทัด:** `2026-12-10 04:14:30,622` เวลา (UTC ใน container) · `INFO` ระดับ · `gateway.run` ชื่อ logger = ไฟล์ Python ที่เขียน (`gateway/run.py`) · หลัง `:` = ข้อความ · รูปแบบนี้คือ `_LOG_FORMAT` (`hermes_logging.py:107`) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** บรรทัด `Secret redaction: ENABLED` = Hermes กรองรหัสลับออกจาก log ก่อนเขียนลงไฟล์ (`RedactingFormatter` `agent/redact.py:1949`)
+5. **ผลที่ควรเห็น:** บรรทัดแรกเป็น `⚠ install out of sync` ทุกครั้ง (บท 22) · บรรทัด `WARNING hermes_state: ... cross-VM filesystem (virtiofs/9p ...)` คือ Hermes บอกว่าไม่ใช้ WAL บน bind mount ของ Windows (`sqlite_support.py:662`) เป็นเรื่องปกติ
    ```text
+   ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
    --- ~/./logs/agent.log (last 15) ---
-   2026-12-10 04:14:24,219 INFO hermes_cli.plugins: Plugin discovery complete: 55 found, 53 enabled
-   2026-12-10 04:14:24,376 INFO hermes_cli.gateway_multiplex_mode: Single-profile install: gateway.multiplex_profiles unset, serving the default profile only.
-   2026-12-10 04:14:29,373 INFO gateway.control_socket: Gateway control socket listening at /opt/data/gateway.sock
-   2026-12-10 04:14:30,622 INFO gateway.run: Starting Hermes Gateway...
-   2026-12-10 04:14:30,629 INFO gateway.run: Session storage: /opt/data/sessions
-   2026-12-10 04:14:30,638 INFO gateway.run: Agent budget: max_iterations=500 (agent.max_turns from config.yaml, else the HERMES_MAX_ITERATIONS bridge)
-   2026-12-10 04:14:30,638 INFO gateway.run: Secret redaction: ENABLED (tool output, logs, and chat responses are scrubbed before delivery)
-   2026-12-10 04:14:30,708 INFO gateway.run: Previous gateway exited cleanly — skipping session suspension
-   (… ตัดเหลือ 8 จาก 15 บรรทัด · บรรทัดบนสุดเป็น Plugin '…' registered …)
+   2026-12-11 02:29:07,652 INFO gateway.run: Cron scheduler will tick 1 profile(s): ['default']
+   2026-12-11 02:29:07,683 INFO gateway.run: Gateway housekeeping started (interval=60s)
+   2026-12-11 02:29:07,724 WARNING hermes_state: cron/executions.db: database directory is on a cross-VM filesystem (virtiofs/9p — typical for Docker Desktop / OrbStack / Podman host bind mounts). SQLite WAL shared-memory is not coherent across the VM boundary and can silently corrupt the database, so journal_mode=DELETE is used instead. …
+   2026-12-11 02:29:09,942 WARNING hermes_state: kanban.db (kanban.db): database directory is on a cross-VM filesystem (virtiofs/9p — typical for Docker Desktop / OrbStack / Podman host bind mounts). SQLite WAL shared-memory is not coherent across the VM boundary and can silently corrupt the database, so journal_mode=DELETE is used instead. …
+   2026-12-11 02:29:10,361 INFO hermes_cli.web_server: Mounted plugin API routes: /api/plugins/kanban/
+   2026-12-11 02:30:08,113 INFO hermes_cli.mem_trim: memory trim: reason=messaging gateway housekeeping malloc_trim=1 ...
+   (… ตัดเหลือ 6 จาก 15 บรรทัด)
    ```
-   - 1. 👀 สังเกต `INFO gateway.run: Starting Hermes Gateway...`: อ่านเป็น 4 ส่วน: เวลา · ระดับ · logger · ข้อความ
-   - 2. 👀 สังเกต `Secret redaction: ENABLED`: Hermes ปิดรหัสลับก่อนเขียนลง log
+   - 1. 👀 สังเกต `INFO gateway.run: Cron scheduler`: อ่านเป็น 4 ส่วน: เวลา · ระดับ · logger · ข้อความ
+   - 2. 👀 สังเกต `WARNING hermes_state: cron/executions.db: database directory is on a cross-VM filesystem`: ยืนยันเรื่อง 9p จากบท 20-21: Hermes ไม่เปิด WAL บน bind mount ของ Windows ใช้ `journal_mode=DELETE` แทน เป็นคำเตือนปกติ
 6. **ถ้า error:** บรรทัดไทย/สัญลักษณ์เพี้ยน = ทำขั้นที่ 2
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes logs (ตัวอ่าน log) → logs\agent.log (ทุกเรื่อง, ระดับตาม config)
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
@@ -457,7 +460,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 9: อ่าน gateway.log 📋
 
 1. **ทำไปเพื่ออะไร:** ดูเฉพาะงานของ gateway: เปิด platform, เตรียม model, เตรียม tool
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes logs gateway -n 15
@@ -465,19 +468,19 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 4. **อธิบาย:** `hermes logs` = ตัวอ่าน log ในตัว Hermes (parser `hermes_cli/subcommands/logs.py:9` `build_logs_parser()` → `cmd_logs()` `hermes_cli/main.py:2486` → `tail_log()` `hermes_cli/logs.py:157`) ทำงานเหมือน `type` + `findstr` แต่รู้จักรูปแบบบรรทัด log ของ Hermes จึงกรองตามระดับ, session, component และเวลาได้ · รันผ่าน shim เป็น user hermes (บท 22) · `gateway` = อ่าน `gateway.log` · ไฟล์นี้เปิดเฉพาะเมื่อโปรแกรมรันเป็น gateway (`mode="gateway"`) และรับเฉพาะ logger ที่ขึ้นต้นด้วย `gateway`, `hermes_plugins`, `plugins.platforms` (`COMPONENT_PREFIXES` `hermes_logging.py:330`) · บรรทัดน่าสนใจ: `API server listening on http://127.0.0.1:8642` = platform `api_server` ฟังเฉพาะใน container (บท 72 จะใช้), `Turn machinery warmed ... 19 tool schema(s)` = เตรียม tool ไว้ก่อนมีคนคุย · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** 
    ```text
+   ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
    --- ~/./logs/gateway.log (last 15) ---
-   2026-12-10 04:14:30,622 INFO gateway.run: Starting Hermes Gateway...
-   2026-12-10 04:14:31,083 INFO gateway.run: Connecting to api_server...
-   2026-12-10 04:14:31,104 INFO gateway.platforms.api_server: [Api_Server] API server listening on http://127.0.0.1:8642 (model: hermes-agent)
-   2026-12-10 04:14:31,157 INFO gateway.run: ✓ api_server connected
-   2026-12-10 04:14:31,345 INFO gateway.run: Gateway running with 1 platform(s)
-   2026-12-10 04:14:32,504 INFO gateway.run: Model context warmed: claude-sonnet-5-5 -> 1000000 tokens (detected)
-   2026-12-10 04:14:32,507 INFO gateway.run: Turn machinery warmed in 1.8s (19 tool schema(s) materialized)
-   2026-12-10 04:14:32,543 INFO gateway.run: Press Ctrl+C to stop
-   (… ตัดเหลือ 8 จาก 15 บรรทัด)
+   2026-12-11 02:29:01,106 INFO gateway.run: Secret redaction: ENABLED (tool output, logs, and chat responses are scrubbed before delivery)
+   2026-12-11 02:29:01,690 INFO gateway.platforms.api_server: [Api_Server] API server listening on http://127.0.0.1:8642 (model: hermes-agent)
+   2026-12-11 02:29:01,771 INFO gateway.run: ✓ api_server connected
+   2026-12-11 02:29:02,337 INFO gateway.run: Gateway running with 1 platform(s)
+   2026-12-11 02:29:04,414 INFO gateway.run: Model context warmed: claude-opus-5-5 -> 1000000 tokens (detected)
+   2026-12-11 02:29:04,415 INFO gateway.run: Turn machinery warmed in 3.0s (19 tool schema(s) materialized)
+   (… ตัดเหลือ 6 จาก 15 บรรทัด)
    ```
    - 1. 👀 สังเกต `API server listening on http://127.0.0.1:8642`: platform api_server ฟังเฉพาะใน container
-   - 2. 👀 สังเกต `19 tool schema(s) materialized`: เตรียม tool ไว้ก่อนมีคนคุย
+   - 2. 👀 สังเกต `claude-opus-5-5`: model ที่คุณตั้งไว้
+   - 3. 👀 สังเกต `19 tool schema(s) materialized`: เตรียม tool ไว้ก่อนมีคนคุย
    📋 แปะผลนี้
 6. **ถ้า error:** ไม่มีไฟล์ = gateway ยังไม่เคยเริ่ม ดู `hermes status`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes logs (ตัวอ่าน log) → logs\gateway.log (เฉพาะ gateway)
@@ -491,26 +494,25 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 10: เทียบกับ docker compose logs 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า log ของ Docker (stdout ของ container) คนละอย่างกับไฟล์ log ของ Hermes
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose logs --tail 20 hermes
    ```
 4. **อธิบาย:** `docker compose logs` = อ่านสิ่งที่ process ใน container พิมพ์ออกหน้าจอ (stdout/stderr) ซึ่ง Docker เก็บไว้เอง (บท 11) · `--tail 20` = 20 บรรทัดท้าย · `hermes` = ชื่อ service · **ต่างจาก `hermes logs`:** ที่นี่เห็นแค่ข้อความของ s6, banner และบรรทัด WARNING บางส่วน ไม่เห็นบรรทัด INFO ของ agent loop เลย ส่วนไฟล์ใน `hermes-data\logs` มีครบ · ทำไม WARNING ออกจอด้วย: ยังไม่ยืนยันว่ามาจาก handler ตัวไหน · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ไม่มีบรรทัด `conversation turn` / `API call` · **ใช้ `docker compose logs` ตอน container บูตไม่ขึ้น ใช้ `hermes logs` ตอนอยากรู้ว่า agent ทำอะไร**
+5. **ผลที่ควรเห็น:** ไม่มีบรรทัด `conversation turn` / `API call` · บน Windows จะเห็นคำเตือน 9p ของฐานข้อมูลแต่ละไฟล์ · **ใช้ `docker compose logs` ตอน container บูตไม่ขึ้น ใช้ `hermes logs` ตอนอยากรู้ว่า agent ทำอะไร**
    ```text
-   hermes-1  | s6-rc: info: service main-hermes successfully started
-   hermes-1  | s6-rc: info: service legacy-services successfully started
    hermes-1  | → gateway is now running under s6 supervision (auto-restart on crash,
-   hermes-1  |   dashboard supervised alongside if HERMES_DASHBOARD is set).
    hermes-1  | ┌─────────────────────────────────────────────────────────┐
    hermes-1  | │           ☤ Hermes Gateway Starting...                 │
-   hermes-1  | │  Messaging platforms + cron scheduler                    │
    hermes-1  | └─────────────────────────────────────────────────────────┘
-   (… 20 บรรทัด: s6-rc, คำเตือน pnpm, banner · ไม่มีบรรทัด INFO ของ agent loop เลย)
+   hermes-1  | 2026-12-11 02:28:58,429 WARNING hermes_state: state.db: database directory is on a cross-VM filesystem (virtiofs/9p — typical for Docker Desktop / OrbStack / Podman host bind mounts). SQLite WAL shared-memory is not coherent across the VM boundary and can silently corrupt the database, so journal_mode=DELETE is used instead. …
+   hermes-1  | 2026-12-11 02:29:01,599 WARNING hermes_state: response_store.db: database directory is on a cross-VM filesystem (virtiofs/9p — typical for Docker Desktop / OrbStack / Podman host bind mounts). SQLite WAL shared-memory is not coherent across the VM boundary and can silently corrupt the database, so journal_mode=DELETE is used instead. …
+   hermes-1  | 2026-12-11 02:29:07,724 WARNING hermes_state: cron/executions.db: database directory is on a cross-VM filesystem (virtiofs/9p — typical for Docker Desktop / OrbStack / Podman host bind mounts). SQLite WAL shared-memory is not coherent across the VM boundary and can silently corrupt the database, so journal_mode=DELETE is used instead. …
+   (… 20 บรรทัด · ไม่มีบรรทัด INFO ของ agent loop เลย)
    ```
-   - 1. 👀 สังเกต `hermes-1  |`: นำหน้าด้วยชื่อ service = มาจาก stdout ของ container ไม่ใช่ไฟล์ log
-   - 2. 👀 สังเกต `ไม่มีบรรทัด INFO ของ agent loop เลย`: ต้องใช้ `hermes logs` ถึงจะเห็น
+   - 1. 👀 สังเกต `hermes-1  | → gateway`: นำหน้าด้วยชื่อ service = มาจาก stdout/stderr ของ container
+   - 2. 👀 สังเกต `WARNING hermes_state: state.db`: WARNING ออกจอด้วย แต่ไม่มี INFO ของ agent loop
    📋 แปะผลนี้
 6. **ถ้า error:** ว่าง = container เพิ่ง `down` แล้ว `up` ใหม่ (Docker ล้าง log ของ container เก่า)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → stdout/stderr ของ container (docker compose logs)
@@ -521,7 +523,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 11: กรองตามระดับ: --level WARNING
 
 1. **ทำไปเพื่ออะไร:** ดูเฉพาะบรรทัดที่ระดับ WARNING ขึ้นไปจาก agent.log
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes logs --level WARNING -n 10
@@ -529,14 +531,15 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 4. **อธิบาย:** `hermes logs` = ตัวอ่าน log ในตัว Hermes (parser `hermes_cli/subcommands/logs.py:9` `build_logs_parser()` → `cmd_logs()` `hermes_cli/main.py:2486` → `tail_log()` `hermes_cli/logs.py:157`) ทำงานเหมือน `type` + `findstr` แต่รู้จักรูปแบบบรรทัด log ของ Hermes จึงกรองตามระดับ, session, component และเวลาได้ · รันผ่าน shim เป็น user hermes (บท 22) · `--level WARNING` = แสดงเฉพาะระดับนี้ขึ้นไป (ลำดับ `DEBUG < INFO < WARNING < ERROR < CRITICAL` จาก `_LEVEL_ORDER` `hermes_cli/logs.py:79`) · บรรทัด Traceback ที่ไม่มีระดับจะติดมากับบรรทัดก่อนหน้า · ผลจึงคล้าย `errors.log` แต่กรองจาก `agent.log` · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** 
    ```text
+   ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
    --- ~/./logs/agent.log [level>=WARNING] (last 10) ---
-   2026-12-10 04:04:59,449 WARNING agent.title_generator: Title generation failed: No LLM provider configured ...
-   2026-12-10 04:05:07,051 WARNING agent.prompt_refresh: Prompt refresh epoch read failed (session=local-03a987f7…); reusing the stored prompt.
-   Traceback (most recent call last):
-     ...
-   2026-12-10 04:05:16,101 WARNING gateway.run: Shutdown context: signal=SIGTERM ... parent_name=s6-supervise
+   hermes_cli.gateway_client.GatewayClientError: prompt_refresh_epoch is not on the gateway session yet; nothing was written
+   2026-12-11 00:32:44,504 WARNING gateway.run: Shutdown context: signal=SIGTERM under_systemd=no supervisor=none parent_pid=185 parent_name=s6-supervise loadavg_1m=0.87
+   2026-12-11 02:28:58,429 WARNING hermes_state: state.db: database directory is on a cross-VM filesystem (virtiofs/9p — typical for Docker Desktop / OrbStack / Podman host bind mounts). SQLite WAL shared-memory is not coherent across the VM boundary and can silently corrupt the database, so journal_mode=DELETE is used instead. …
+   (… อีก 4 บรรทัดแบบเดียวกันของ response_store.db, runs_idempotency.db, cron/executions.db, kanban.db)
    ```
-   - 1. 👀 สังเกต `[level>=WARNING]`: ตัวกรองที่ใช้อยู่แสดงในหัวข้อ
+   - 1. 👀 สังเกต `hermes_cli.gateway_client.GatewayClientError`: บรรทัดแรกเป็นท้าย Traceback ที่ติดมากับ WARNING ก่อนหน้า
+   - 2. 👀 สังเกต `WARNING gateway.run: Shutdown context: signal=SIGTERM`: การปิดตามปกติตอน `stop`
 6. **ถ้า error:** `Invalid --level` = พิมพ์ระดับผิด ใช้ตัวใหญ่ `DEBUG`/`INFO`/`WARNING`/`ERROR`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes logs (ตัวอ่าน log) → logs\agent.log (ทุกเรื่อง, ระดับตาม config)
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
@@ -549,22 +552,24 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 12: กรองตามห้อง: --session
 
 1. **ทำไปเพื่ออะไร:** ดูเฉพาะบรรทัดที่เกี่ยวกับห้องแชต (บรรทัดที่มี id ห้อง)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes logs --session local- -n 12
    ```
 4. **อธิบาย:** `hermes logs` = ตัวอ่าน log ในตัว Hermes (parser `hermes_cli/subcommands/logs.py:9` `build_logs_parser()` → `cmd_logs()` `hermes_cli/main.py:2486` → `tail_log()` `hermes_cli/logs.py:157`) ทำงานเหมือน `type` + `findstr` แต่รู้จักรูปแบบบรรทัด log ของ Hermes จึงกรองตามระดับ, session, component และเวลาได้ · รันผ่าน shim เป็น user hermes (บท 22) · `--session local-` = เอาเฉพาะบรรทัดที่มีข้อความ `local-` (หาแบบ substring) ทุกห้องที่ CLI สร้างขึ้นต้นด้วย `local-` (บท 23) จึงได้ทุกห้อง · ใส่ id เต็มจาก `Session:` เพื่อดูห้องเดียว · `[local-…]` หลังระดับคือ session tag ที่ Hermes แทรกเองระหว่างทำงานในห้องนั้น (`_install_session_record_factory()` `hermes_logging.py:263`) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** 
+5. **ผลที่ควรเห็น:** `in=` = token ขาเข้าทั้งหมด, `write=` = token ที่เขียนลง prompt cache (`agent/turn_usage.py:273`) · คำถามแรกของห้องจะ write เกือบทั้งก้อน
    ```text
+   ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
    --- ~/./logs/agent.log [session=local-] (last 12) ---
-   2026-12-10 04:04:59,646 INFO [local-03a987f7…] agent.conversation_loop: Turn ended: reason=text_response(finish_reason=stop) model=claude-sonnet-5-5 api_calls=1/500 ...
-   2026-12-10 04:04:59,660 INFO gateway.run: response ready: platform=local chat=local-03a987f7… session=agent:main:local:dm:local-03a987f7… time=0.6s ...
-   2026-12-10 04:04:59,675 INFO gateway.platforms.base: [Local] Sending response (122 chars) to local-03a987f7…
-   2026-12-10 04:05:07,081 INFO cli: CLI cleanup calling memory shutdown for session local-03a987f7… with 2 message(s)
+   2026-12-11 00:31:41,957 INFO [local-2437432b…] agent.conversation_loop: API call #1: model=claude-opus-5-5 provider=anthropic in=16546 out=152 total=16698 latency=2.8s write=16542 id=msg_011Chtzj…
+   2026-12-11 00:31:42,120 INFO [local-2437432b…] agent.conversation_loop: Turn ended: reason=text_response(finish_reason=stop) model=claude-opus-5-5 api_calls=1/500 ...
+   2026-12-11 00:31:42,275 INFO gateway.run: response ready: platform=local chat=local-2437432b… ... time=7.5s api_calls=1 response=365 chars
+   2026-12-11 00:31:54,422 INFO cli: CLI cleanup calling memory shutdown for session local-2437432b… with 2 message(s)
    (… ตัดเหลือ 4 จาก 12 บรรทัด)
    ```
-   - 1. 👀 สังเกต `[local-03a987f7…]`: session tag: บรรทัดนี้เกิดในห้องนั้น
+   - 1. 👀 สังเกต `in=16546 out=152`: token ขาเข้าทั้งหมด (รวม system prompt + tools) / ขาออก
+   - 2. 👀 สังเกต `write=16542`: token ที่เขียนลง prompt cache ครั้งแรก (`agent/turn_usage.py:273`) ครั้งต่อไปจะอ่านจาก cache ถูกกว่า
 6. **ถ้า error:** ไม่มีผล = ยังไม่เคยคุย (บท 23)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes logs (ตัวอ่าน log) → logs\agent.log (ทุกเรื่อง, ระดับตาม config)
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
@@ -577,7 +582,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 13: กรองตามส่วนของโปรแกรม: --component
 
 1. **ทำไปเพื่ออะไร:** ดูเฉพาะบรรทัดของ agent (ไม่เอา gateway, plugin, cron)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes logs --component agent -n 10
@@ -585,10 +590,11 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 4. **อธิบาย:** `hermes logs` = ตัวอ่าน log ในตัว Hermes (parser `hermes_cli/subcommands/logs.py:9` `build_logs_parser()` → `cmd_logs()` `hermes_cli/main.py:2486` → `tail_log()` `hermes_cli/logs.py:157`) ทำงานเหมือน `type` + `findstr` แต่รู้จักรูปแบบบรรทัด log ของ Hermes จึงกรองตามระดับ, session, component และเวลาได้ · รันผ่าน shim เป็น user hermes (บท 22) · `--component agent` = เฉพาะ logger ที่ขึ้นต้นด้วย `agent`, `run_agent`, `model_tools`, `batch_runner` · component ที่มี: `gateway`, `agent`, `tools`, `cli`, `cron`, `gui` (`COMPONENT_PREFIXES` `hermes_logging.py:330`) · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** cloud เห็น `at http://mock:8080` เพราะ mock ของจริงไม่มีบรรทัดนี้
    ```text
+   ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
    --- ~/./logs/agent.log [component=agent] (last 10) ---
-   2026-12-10 04:14:30,918 INFO run_agent: Loaded environment variables from /opt/data/.env
-   2026-12-10 04:14:31,828 INFO agent.auxiliary_client: Vision auto-detect: using main provider anthropic (claude-sonnet-5-5)
-   2026-12-10 04:14:32,469 INFO agent.model_metadata: Using hardcoded context length 1,000,000 for model 'claude-sonnet-5-5' (...)
+   2026-12-11 00:31:41,957 INFO [local-2437432b…] agent.conversation_loop: API call #1: ... in=16546 out=152 total=16698 latency=2.8s write=16542 ...
+   2026-12-11 00:31:54,117 WARNING agent.prompt_refresh: Prompt refresh epoch read failed (session=local-2437432b…); reusing the stored prompt.
+   2026-12-11 02:29:01,779 INFO run_agent: Loaded environment variables from /opt/data/.env
    (… ตัดเหลือ 3 จาก 10 บรรทัด)
    ```
    - 1. 👀 สังเกต `run_agent:`: logger `run_agent` นับเป็น component agent
@@ -604,7 +610,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 14: กรองตามเวลา: --since
 
 1. **ทำไปเพื่ออะไร:** ดูเฉพาะบรรทัดใน 10 นาทีล่าสุด
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes logs --since 10m -n 10
@@ -612,14 +618,14 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 4. **อธิบาย:** `hermes logs` = ตัวอ่าน log ในตัว Hermes (parser `hermes_cli/subcommands/logs.py:9` `build_logs_parser()` → `cmd_logs()` `hermes_cli/main.py:2486` → `tail_log()` `hermes_cli/logs.py:157`) ทำงานเหมือน `type` + `findstr` แต่รู้จักรูปแบบบรรทัด log ของ Hermes จึงกรองตามระดับ, session, component และเวลาได้ · รันผ่าน shim เป็น user hermes (บท 22) · `--since 10m` = ย้อนหลัง 10 นาที (`m` นาที, `h` ชั่วโมง, `d` วัน · `_parse_since()` `hermes_cli/logs.py:82`) · **เวลาใน log เป็นเวลาใน container (UTC)** ช้ากว่าเวลาไทย 7 ชั่วโมง แต่ `--since` เทียบกับนาฬิกาใน container จึงใช้ได้ถูก · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** 
    ```text
+   ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
    --- ~/./logs/agent.log [since=10m] (last 10) ---
-   2026-12-10 04:14:37,105 INFO gateway.run: Cron scheduler will tick 1 profile(s): ['default']
-   2026-12-10 04:14:37,111 INFO cron.scheduler_provider: In-process cron scheduler started (interval=60s)
-   2026-12-10 04:14:37,118 INFO gateway.run: Gateway housekeeping started (interval=60s)
-   2026-12-10 04:14:39,041 INFO hermes_cli.web_server: Mounted plugin API routes: /api/plugins/kanban/
-   (… ตัดเหลือ 4 จาก 10 บรรทัด)
+   2026-12-11 02:29:10,361 INFO hermes_cli.web_server: Mounted plugin API routes: /api/plugins/kanban/
+   2026-12-11 02:30:08,113 INFO hermes_cli.mem_trim: memory trim: reason=messaging gateway housekeeping malloc_trim=1 ...
+   2026-12-11 02:35:09,139 INFO hermes_cli.mem_trim: memory trim: reason=messaging gateway housekeeping malloc_trim=1 ...
+   (… ตัดเหลือ 3 จาก 10 บรรทัด · mem_trim ขึ้นทุก 60 วินาที)
    ```
-   - 1. 👀 สังเกต `04:14:37`: เวลาใน log เป็น UTC (ช้ากว่าไทย 7 ชั่วโมง)
+   - 1. 👀 สังเกต `02:35:09`: เวลาใน log เป็น UTC (ไทย = 09:35)
 6. **ถ้า error:** ไม่มีผล = ไม่มีอะไรเกิดใน 10 นาที ลอง `--since 1h`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes logs (ตัวอ่าน log) → logs\agent.log (ทุกเรื่อง, ระดับตาม config)
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
@@ -695,7 +701,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 18: [หน้าต่าง 1] ถามแบบที่ต้องใช้ tool 📋
 
 1. **ทำไปเพื่ออะไร:** เห็น agent loop เต็มรูป: model ขอใช้ tool → Hermes รันคำสั่ง → ส่งผลกลับ → model ตอบ **(มีค่าใช้จ่าย: 2 API call)**
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes chat -q "Use the terminal tool to run the date command, then tell me the date." --oneshot
@@ -773,38 +779,39 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 20: ดูแถวของ tool ใน state.db 📋
 
 1. **ทำไปเพื่ออะไร:** เทียบ log กับข้อมูลที่ถูกเก็บ: ข้อความ role `tool` และ assistant ที่ว่างเปล่า
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes python3 - < lab23\peek_state.py
    ```
 4. **อธิบาย:** ใช้สคริปต์ v2 ของบท 23 (ไม่ต้องแก้ไฟล์) · ห้องล่าสุดมี 4 ข้อความ: `#7 user` คำถาม · `#8 assistant` **ว่าง** เพราะ turn นั้น model ตอบเป็นคำขอใช้ tool (เก็บในคอลัมน์ `tool_calls` ไม่ใช่ `content`) · `#9 tool` ผลของคำสั่ง `date` เป็น JSON (`output`, `exit_code`) · `#10 assistant` คำตอบสุดท้าย · `api_call_count 2` ตรงกับ `API call #1`, `#2` ใน log · **วันที่ใน `#9` เป็น UTC** เพราะคำสั่งรันใน container · เปลี่ยนอะไร: ไม่เปลี่ยน (อ่านแบบ `mode=ro`)
-5. **ผลที่ควรเห็น:** เลข `#` ต่อจากของบท 23 (ถ้าบท 23 ทำครบจะเริ่มที่ #7)
+5. **ผลที่ควรเห็น:** `input_tokens` ใน state.db นับเฉพาะส่วนที่ไม่ได้มาจาก prompt cache (Anthropic รายงานแยก `agent/usage_pricing.py:733`) จึงเป็นเลขเล็ก ส่วน `in=` ใน log เป็นยอดรวม · เลข `#` ต่อจากของบท 23 (ถ้าบท 23 ทำครบจะเริ่มที่ #7)
    ```text
    sessions             3
    messages             10
    session_model_usage  3
    system_prompts       4
    --- latest session ---
-   id              local-dad6d020aa1874addd836ff70c04559807cc1d501afe888057eb2ba4b6de9b77
+   id              local-2d746ef243e62201b94d11822d2d70174fde6b13a837f81c9f59a944d64dffa3
    source          oneshot
-   model           claude-sonnet-5-5
+   model           claude-opus-5-5
    provider        anthropic
    message_count   4
-   input_tokens    3000
-   output_tokens   72
+   input_tokens    6
+   output_tokens   81
    api_call_count  2
    end_reason      cli_close
    title           None
    --- messages ---
-   #7 user      Use the terminal tool to run the date command, then tell me
-   #8 assistant
-   #9 tool      {"output": "Thu Dec 10 04:15:09 UTC 2026", "exit_code": 0, "
-   #10 assistant (คำตอบสุดท้าย 60 ตัวอักษรแรก)
+   #7 user      Use the terminal tool to run the date command, then tell me 
+   #8 assistant 
+   #9 tool      {"output": "Fri Dec 11 02:37:49 UTC 2026", "exit_code": 0, "
+   #10 assistant The date command returned Friday, December 11, 2026 (02:37:4
    ```
-   - 1. 👀 สังเกต `#8 assistant`: ว่างเพราะ turn นี้ model ส่งคำขอใช้ tool (เก็บใน `tool_calls`)
-   - 2. 👀 สังเกต `#9 tool`: ผลของคำสั่ง `date` เป็น JSON (เวลา UTC)
-   - 3. 👀 สังเกต `api_call_count  2`: ตรงกับ API call #1, #2 ใน log
+   - 1. 👀 สังเกต `input_tokens    6`: นับเฉพาะ token ที่ไม่ได้มาจาก cache (`agent/usage_pricing.py:733`) ส่วนที่เหลืออยู่ใน cache จึงน้อยมาก
+   - 2. 👀 สังเกต `#8 assistant`: ว่างเพราะ turn นี้ model ส่งคำขอใช้ tool
+   - 3. 👀 สังเกต `#9 tool`: ผลของคำสั่ง `date` (เวลา UTC)
+   - 4. 👀 สังเกต `api_call_count  2`: ตรงกับ API call #1, #2
    📋 แปะผลนี้
 6. **ถ้า error:** `The system cannot find the file specified.` = ไม่มี `lab23\peek_state.py` (ทำบท 23 ขั้นที่ 8, 18 ก่อน)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab23\peek_state.py (v2) → python3 ใน container (อ่านอย่างเดียว) → hermes-data\state.db
@@ -815,7 +822,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 21: ดูระดับ log ปัจจุบัน 📋
 
 1. **ทำไปเพื่ออะไร:** รู้ว่าตอนนี้ agent.log จดละเอียดระดับไหน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes config get logging.level
@@ -823,6 +830,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 4. **อธิบาย:** `hermes config get <key>` = อ่านค่าหนึ่งตัวจาก `config.yaml` (บท 22) · `logging.level` = ระดับขั้นต่ำของ `agent.log` ค่าเริ่ม `INFO` (`hermes_cli/config_defaults.py:1974`) · มีคู่กันคือ `logging.max_size_mb` (5) และ `logging.backup_count` (3) สำหรับหมุนไฟล์ · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** 
    ```text
+   ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
    INFO
    ```
    - 1. 👀 สังเกต `INFO`: ค่าเริ่มต้น
@@ -839,7 +847,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 22: เปลี่ยนเป็น DEBUG 📋
 
 1. **ทำไปเพื่ออะไร:** ให้ agent.log จดละเอียดที่สุด เพื่อดูการคุยกับ API ระดับ HTTP
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes config set logging.level DEBUG
@@ -847,6 +855,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 4. **อธิบาย:** `hermes config set <key> <value>` = เขียนค่าลง `/opt/data/config.yaml` (= `hermes-data\config.yaml`) · `DEBUG` = ระดับต่ำสุด จดทุกอย่างรวมถึงข้อความของไลบรารีภายนอก (เช่น `anthropic._base_client`) · **ยังไม่มีผลทันที:** `setup_logging()` อ่านค่านี้ตอนโปรแกรมเริ่ม และเรียกครั้งที่สองจะไม่ตั้งใหม่ (`hermes_logging.py:381` docstring) gateway ที่รันอยู่จึงยังเป็น INFO จนกว่าจะ restart (กล่องถัดไป) · เปลี่ยนอะไร: `config.yaml` 1 ค่า
 5. **ผลที่ควรเห็น:** 
    ```text
+   ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
    ✓ Set logging.level = DEBUG in /opt/data/config.yaml
    ```
    - 1. 👀 สังเกต `logging.level = DEBUG`: เขียนลง config.yaml แล้ว แต่ยังไม่มีผลจนกว่าจะ restart
@@ -863,7 +872,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 23: ตรวจว่า config.yaml ถูกแก้ 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันจากไฟล์จริงบน Windows ว่าค่าถูกเขียนลงไป
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /n /c:"  level: DEBUG" D:\hermes-learn\hermes-data\config.yaml
@@ -871,9 +880,9 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 4. **อธิบาย:** `findstr` = ค้นข้อความ · `/n` = ใส่เลขบรรทัดหน้าผล · `/c:"  level: DEBUG"` = หาข้อความนี้ทั้งก้อน (มี 2 ช่องว่างหน้า เพราะใน YAML `level` เยื้องอยู่ใต้ `logging:`) · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** เลขบรรทัดของคุณอาจต่างจาก 2165 (ขึ้นกับ config ของคุณ) · บรรทัดเหนือขึ้นไปคือ `logging:`
    ```text
-   2165:  level: DEBUG
+   2213:  level: DEBUG
    ```
-   - 1. 👀 สังเกต `2165:  level: DEBUG`: เลขบรรทัดของคุณอาจต่าง
+   - 1. 👀 สังเกต `2213:  level: DEBUG`: เลขบรรทัดขึ้นกับ config ของแต่ละเครื่อง
    📋 แปะผลนี้
 6. **ถ้า error:** ไม่มีผล = กล่องก่อนหน้าไม่สำเร็จ
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\config.yaml (logging.level)
@@ -883,7 +892,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 24: restart ให้ค่าใหม่มีผล
 
 1. **ทำไปเพื่ออะไร:** ให้ gateway เริ่มใหม่และอ่าน `logging.level: DEBUG`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose restart
@@ -891,8 +900,8 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 4. **อธิบาย:** `restart` = stop แล้ว start container เดิม (บท 11) · gateway ตัวใหม่เรียก `setup_logging()` อ่าน DEBUG แล้วตั้ง handler ของ agent.log เป็น DEBUG · errors.log และ gateway.log ไม่เปลี่ยน (ระดับตายตัวใน `handler_specs`) · เปลี่ยนอะไร: process ใน container เริ่มใหม่ (ไม่สร้าง container ใหม่)
 5. **ผลที่ควรเห็น:** รอราว 30 วินาที แล้วค่อยทำกล่องถัดไป
    ```text
-    Container hermes-learn-hermes-1 Restarting
-    Container hermes-learn-hermes-1 Started
+   [+] Restarting 1/1
+    ✔ Container hermes-learn-hermes-1  Started                1.5s
    ```
    - 1. ✋ ต้องทำ `Started`: รอราว 30 วินาทีก่อนทำกล่องถัดไป
 6. **ถ้า error:** ค้างนาน = ดู `docker compose ps`
@@ -906,7 +915,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 25: ถามหนึ่งคำถามในโหมด DEBUG
 
 1. **ทำไปเพื่ออะไร:** สร้าง turn สั้น ๆ ให้มีบรรทัด DEBUG ให้ดู **(มีค่าใช้จ่าย: 1 API call)**
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes chat -q "Debug test: reply with one word." --oneshot
@@ -914,15 +923,22 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 4. **อธิบาย:** เหมือนบท 23 แต่ตอนนี้ agent.log อยู่ระดับ DEBUG · คำตอบบนจอไม่ต่างจากเดิม สิ่งที่ต่างอยู่ในไฟล์ log · เปลี่ยนอะไร: state.db +1 ห้อง, agent.log โตเร็วขึ้นมาก
 5. **ผลที่ควรเห็น:** ข้อความคำตอบและตัวเลข token ใน cloud มาจาก mock server ของจริงจะต่างไป
    ```text
+   ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
    Query: Debug test: reply with one word.
    
    ────────────────────────────────────────
    ☤ Hermes
-   (คำตอบ 1 คำ · ใน cloud เป็นข้อความจาก mock)
+   OK
    ────────────────────────────────────────
-   …
+   
+   Resume this session with:
+     hermes --resume local-48323aeb64f841ab51549f349cbba41b25e424b75bf0b80e7de63655c40b57e1
+   
+   Session:        local-48323aeb64f841ab51549f349cbba41b25e424b75bf0b80e7de63655c40b57e1
+   Duration:       35s
    Messages:       2 (1 user, 0 tool calls)
    ```
+   - 1. 👀 สังเกต `Duration:       35s`: ช้ากว่าปกติเพราะ gateway เพิ่ง restart และโหมด DEBUG จดเยอะ
 6. **ถ้า error:** ค้าง = gateway ยังเริ่มไม่เสร็จ รอแล้วลองใหม่
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gateway (python, user hermes) → agent loop (ใน gateway) → Anthropic API → logs\agent.log (ทุกเรื่อง, ระดับตาม config)
    - ① **CMD (cmd.exe) → gateway (python, user hermes)** (ส่งคำถาม): CMD (cmd.exe) → gateway (python, user hermes)
@@ -933,7 +949,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 26: นับบรรทัด DEBUG 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า DEBUG เพิ่มปริมาณ log มากแค่ไหน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    find /c " DEBUG " D:\hermes-learn\hermes-data\logs\agent.log
@@ -942,9 +958,9 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 5. **ผลที่ควรเห็น:** cloud ได้ 341 บรรทัดจากคำถามเดียว (+ ช่วง restart) ของจริงอาจมากกว่า
    ```text
    
-   ---------- D:\HERMES-LEARN\HERMES-DATA\LOGS\AGENT.LOG: 341
+   ---------- D:\HERMES-LEARN\HERMES-DATA\LOGS\AGENT.LOG: 421
    ```
-   - 1. 👀 สังเกต `341`: จำนวนบรรทัด DEBUG จากคำถามเดียว
+   - 1. 👀 สังเกต `421`: จำนวนบรรทัด DEBUG จากคำถามเดียว (+ ช่วง restart)
    📋 แปะผลนี้
 6. **ถ้า error:** `File not found` = path ผิด · ได้ 0 = restart ยังไม่เสร็จก่อนถาม หรือ config ไม่ได้เป็น DEBUG (ดูกล่อง 23)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → logs\agent.log (ทุกเรื่อง, ระดับตาม config)
@@ -954,17 +970,16 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 27: ดูคำขอ HTTP ไป Anthropic 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นจังหวะที่ Hermes ส่งคำขอไป API และได้ `200 OK` กลับ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /c:"Sending HTTP Request" /c:"HTTP Response" D:\hermes-learn\hermes-data\logs\agent.log
    ```
 4. **อธิบาย:** `findstr /c:"..." /c:"..."` = เอาบรรทัดที่ตรงข้อความใดข้อความหนึ่ง (บท 23) · สองบรรทัดนี้มาจากไลบรารี `anthropic` (logger `anthropic._base_client`) ซึ่งจดเฉพาะระดับ DEBUG · `"200 OK"` = API ตอบสำเร็จ (ถ้า `401` = key ผิด, `429` = ใช้เกินโควตา) · **⚠ ความเป็นส่วนตัว:** โหมด DEBUG มีบรรทัด `Request options: {... 'json_data': ...}` ที่มี system prompt และข้อความของคุณทั้งก้อน **ห้ามแปะบรรทัดนั้น** · key ไม่อยู่ในบรรทัดนั้น (cloud ค้นแล้วไม่เจอ และ `RedactingFormatter` `agent/redact.py:1949` กรอง secret ก่อนเขียน) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** แปะเฉพาะ 2 บรรทัดนี้ (ตัด `Headers({...})` ท้ายออกได้)
+5. **ผลที่ควรเห็น:** แปะเฉพาะ 2 บรรทัดนี้ และ**ตัด `Headers({...})` ท้ายออก** เพราะมี id ขององค์กรและ workspace ใน Anthropic (ไม่ใช่ key แต่ไม่จำเป็นต้องแชร์)
    ```text
-   2026-12-10 04:16:24,110 DEBUG anthropic._base_client: Sending HTTP Request: POST https://api.anthropic.com/v1/messages
-   2026-12-10 04:16:24,182 DEBUG anthropic._base_client: HTTP Response: POST https://api.anthropic.com/v1/messages "200 OK" Headers({... 'content-type': 'text/event-stream', ...})
-   (cloud เห็น http://mock:8080/v1/messages แทน api.anthropic.com)
+   2026-12-11 02:40:46,732 DEBUG anthropic._base_client: Sending HTTP Request: POST https://api.anthropic.com/v1/messages
+   2026-12-11 02:40:47,585 DEBUG anthropic._base_client: HTTP Response: POST https://api.anthropic.com/v1/messages "200 OK" Headers({'date': ..., 'content-type': 'text/event-stream; charset=utf-8', 'anthropic-ratelimit-unified-status': 'allowed', 'anthropic-ratelimit-unified-5h-utilization': '0.18', 'request-id': 'req_…', ... (ตัดท้าย)})
    ```
    - 1. 👀 สังเกต `Sending HTTP Request: POST https://api.anthropic.com/v1/messages`: จังหวะที่ส่งคำขอไป Anthropic
    - 2. 👀 สังเกต `"200 OK"`: API ตอบสำเร็จ (401 = key ผิด, 429 = เกินโควตา)
@@ -977,7 +992,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 28: คืนค่าเป็น INFO
 
 1. **ทำไปเพื่ออะไร:** ไม่ปล่อย DEBUG ทิ้งไว้: ไฟล์โตเร็วและเก็บบทสนทนาทั้งก้อน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes config set logging.level INFO
@@ -985,6 +1000,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 4. **อธิบาย:** เขียน `logging.level: INFO` ทับ · ยังต้อง restart (กล่องถัดไป) · เปลี่ยนอะไร: `config.yaml` 1 ค่า
 5. **ผลที่ควรเห็น:** 
    ```text
+   ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
    ✓ Set logging.level = INFO in /opt/data/config.yaml
    ```
 6. **ถ้า error:** undo (ถ้าต้องการ DEBUG อีก) = กล่อง 22
@@ -999,7 +1015,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 29: restart อีกครั้ง
 
 1. **ทำไปเพื่ออะไร:** ให้ gateway กลับไปจดระดับ INFO
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose restart
@@ -1007,8 +1023,8 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 4. **อธิบาย:** เหมือนกล่อง 24 · เปลี่ยนอะไร: process ใน container เริ่มใหม่
 5. **ผลที่ควรเห็น:** 
    ```text
-    Container hermes-learn-hermes-1 Restarting
-    Container hermes-learn-hermes-1 Started
+   [+] Restarting 1/1
+    ✔ Container hermes-learn-hermes-1  Started                1.5s
    ```
 6. **ถ้า error:** ค้างนาน = ดู `docker compose ps`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → gateway (python, user hermes) → setup_logging() + RedactingFormatter
@@ -1020,7 +1036,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 30: เข้า shell ใน container
 
 1. **ทำไปเพื่ออะไร:** ดูโฟลเดอร์ log เดียวกันจากฝั่ง Linux
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes sh
@@ -1039,7 +1055,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 31: ดูไฟล์ log จากใน container 📋
 
 1. **ทำไปเพื่ออะไร:** เทียบกับ `dir` กล่อง 5: ไฟล์เดียวกัน ขนาดโตขึ้นหลัง DEBUG
-2. **เปิดที่ไหน:** [Container] อยู่ที่: `ใน container (หลัง docker compose exec hermes sh)` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [Container] อยู่ที่: `ใน container (หลัง docker compose exec hermes sh)` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```sh
    ls -la /opt/data/logs
@@ -1047,22 +1063,22 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 4. **อธิบาย:** `ls -la` = รายการไฟล์แบบละเอียด · `/opt/data/logs` = path ฝั่ง container ของ `D:\hermes-learn\hermes-data\logs` · เจ้าของ `hermes` เพราะ gateway รันเป็น user hermes · `gateway-shutdown-diag.log` เป็น `-rw-------` (อ่านได้เฉพาะ hermes) · **agent.log โตจาก ~45 KB เป็น ~170 KB** หลังคำถามเดียวในโหมด DEBUG · ถ้าไฟล์เกิน 5 MB จะถูกหมุนเป็น `agent.log.1`, `.2`, `.3` (เก็บ 3 ชุด) · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** บน Windows (9p) เจ้าของ/สิทธิ์อาจแสดงต่างจาก cloud
    ```text
-   total 236
-   drwxr-xr-x  5 hermes hermes   4096 Dec 10 04:03 .
-   drwx------ 30 hermes hermes   4096 Dec 10 04:17 ..
-   -rw-r--r--  1 hermes hermes 171690 Dec 10 04:16 agent.log
-   -rw-r--r--  1 hermes hermes    582 Dec 10 04:16 container-boot.log
-   drwxr-xr-x  2 hermes hermes   4096 Dec 10 04:02 curator
-   -rw-r--r--  1 hermes hermes      0 Dec 10 04:02 default-plugins.log
-   -rw-r--r--  1 hermes hermes   2898 Dec 10 04:16 errors.log
-   -rw-r--r--  1 hermes hermes   2708 Dec 10 04:16 gateway-exit-diag.log
-   -rw-------  1 hermes hermes   5950 Dec 10 04:16 gateway-shutdown-diag.log
-   -rw-r--r--  1 hermes hermes  19859 Dec 10 04:16 gateway.log
-   -rw-r--r--  1 hermes hermes      0 Dec 10 04:02 gateway_faulthandler.log
-   drwxr-xr-x  3 hermes hermes   4096 Dec 10 04:02 gateways
-   drwxr-xr-x  2 hermes hermes   4096 Dec 10 04:02 update_receipts
+   total 328
+   drwxr-xr-x 1 hermes hermes   4096 Dec  8 06:49 .
+   drwx------ 1 hermes hermes   4096 Dec 11 02:43 ..
+   -rw-r--r-- 1 hermes hermes 242250 Dec 11 02:43 agent.log
+   -rw-r--r-- 1 hermes hermes    932 Dec 11 02:42 container-boot.log
+   drwxr-xr-x 1 hermes hermes   4096 Dec  8 06:42 curator
+   -rw-r--r-- 1 hermes hermes   4635 Dec 11 00:20 default-plugins.log
+   -rw-r--r-- 1 hermes hermes  20993 Dec 11 02:42 errors.log
+   -rw-r--r-- 1 hermes hermes   4546 Dec 11 02:42 gateway-exit-diag.log
+   -rw------- 1 hermes hermes   8533 Dec 11 02:42 gateway-shutdown-diag.log
+   -rw-r--r-- 1 hermes hermes  29300 Dec 11 02:42 gateway.log
+   -rw-r--r-- 1 hermes hermes      0 Dec  8 06:42 gateway_faulthandler.log
+   drwxr-xr-x 1 hermes hermes   4096 Dec  8 06:42 gateways
+   drwxr-xr-x 1 hermes hermes   4096 Dec 11 00:21 update_receipts
    ```
-   - 1. 👀 สังเกต `171690 Dec 10 04:16 agent.log`: โตจาก ~45 KB เป็น ~170 KB หลังคำถามเดียวในโหมด DEBUG
+   - 1. 👀 สังเกต `242250 Dec 11 02:43 agent.log`: โตจาก ~107 KB เป็น ~242 KB หลังเปิด DEBUG
    📋 แปะผลนี้
 6. **ถ้า error:** `No such file or directory` = พิมพ์ path ผิด (ตัวพิมพ์เล็ก-ใหญ่มีผลใน Linux)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** sh ใน container (root) → hermes-data\logs\ ↔ /opt/data/logs
@@ -1071,7 +1087,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 32: ออกจาก container
 
 1. **ทำไปเพื่ออะไร:** กลับมาที่ CMD
-2. **เปิดที่ไหน:** [Container] อยู่ที่: `ใน container (หลัง docker compose exec hermes sh)` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [Container] อยู่ที่: `ใน container (หลัง docker compose exec hermes sh)` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```sh
    exit
@@ -1088,7 +1104,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 33: ดูขนาด agent.log จากฝั่ง Windows 📋
 
 1. **ทำไปเพื่ออะไร:** ภาพ "หลัง" เทียบกับกล่อง 5
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    dir D:\hermes-learn\hermes-data\logs\agent.log
@@ -1096,12 +1112,12 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 4. **อธิบาย:** `dir <ไฟล์>` = ดูไฟล์เดียว · เปิดอ่านทั้งไฟล์ได้ด้วย `code D:\hermes-learn\hermes-data\logs\agent.log` (VS Code จะอ่านอย่างเดียวได้ ห้ามแก้แล้ว save ขณะ Hermes รัน) · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** 
    ```text
-    Directory of D:\hermes-learn\hermes-data\logs\agent.log
+    Directory of D:\hermes-learn\hermes-data\logs
    
-   xx/xx/2026  xx:xx           171,690 agent.log
-                  1 File(s)        171,690 bytes
+   12/11/26  09:43 AM           248,188 agent.log
+                  1 File(s)        248,188 bytes
    ```
-   - 1. 👀 สังเกต `171,690 agent.log`: เทียบกับขนาดในขั้นที่ 5
+   - 1. 👀 สังเกต `248,188 agent.log`: ใหญ่กว่าขั้นที่ 31 เล็กน้อย เพราะ gateway เขียนต่อระหว่างนั้น
    📋 แปะผลนี้
 6. **ถ้า error:** `File Not Found` = path ผิด
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → logs\agent.log (ทุกเรื่อง, ระดับตาม config)
@@ -1111,7 +1127,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 34: หยุด Hermes
 
 1. **ทำไปเพื่ออะไร:** ปิดให้เรียบร้อยก่อนบทถัดไป (ไม่ลบอะไร)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose stop
@@ -1119,8 +1135,8 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 4. **อธิบาย:** `stop` = หยุด container ไว้ ไม่ลบ (บท 11) · ข้อมูลและ log ใน hermes-data อยู่ครบ · ปิดหน้าต่างที่ 2 ได้ (`exit`) · เปลี่ยนอะไร: container หยุด
 5. **ผลที่ควรเห็น:** 
    ```text
-    Container hermes-learn-hermes-1 Stopping
-    Container hermes-learn-hermes-1 Stopped
+   [+] Stopping 1/1
+    ✔ Container hermes-learn-hermes-1  Stopped                1.2s
    ```
 6. **ถ้า error:** undo: `docker compose start`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)
@@ -1130,18 +1146,18 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 35: ยืนยันว่าหยุดแล้ว 📋
 
 1. **ทำไปเพื่ออะไร:** เห็น STATUS Exited
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose ps -a
    ```
 4. **อธิบาย:** `-a` = รวม container ที่หยุดแล้ว · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** `Exited (0)` = ปิดเรียบร้อย · ถ้าเป็น `Exited (137)` แปะมาด้วย (คำถามค้างจากบท 21-23)
+5. **ผลที่ควรเห็น:** บน Windows ได้ `Exited (137)` ทุกครั้งตั้งแต่บท 21 แม้ `stop` จะเสร็จใน 1.2 วินาที (ยังไม่ยืนยันสาเหตุ) ข้อมูลใน hermes-data ไม่เสียหาย
    ```text
-   NAME                    IMAGE                                          COMMAND                  SERVICE   CREATED        STATUS                     PORTS
-   hermes-learn-hermes-1   nousresearch/hermes-agent:v0.23.6@sha256:0b…   "/opt/hermes/docker/…"   hermes    xx hours ago   Exited (0) 5 seconds ago
+   NAME                    IMAGE                                          COMMAND                  SERVICE   CREATED      STATUS                       PORTS
+   hermes-learn-hermes-1   nousresearch/hermes-agent:v0.23.6@sha256:0b…   "/opt/hermes/docker/…"   hermes    2 days ago   Exited (137) 8 seconds ago
    ```
-   - 1. 👀 สังเกต `Exited (0)`: 0 = ปิดเรียบร้อย ถ้าเป็น 137 แปะกลับมา
+   - 1. 👀 สังเกต `Exited (137)`: บน Windows ได้ 137 ทุกครั้ง แม้ stop จะเสร็จใน 1.2 วินาที (คำถามค้าง)
    📋 แปะผลนี้
 6. **ถ้า error:** ยัง `Up` = รัน `docker compose stop` อีกครั้ง
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)
@@ -1151,7 +1167,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 36: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy` ไม่ใช่ข้าง compose.yaml ของ Hermes
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -1434,11 +1450,10 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 
 ## 11. คำถามค้าง
 
-- ทุกขั้นยังไม่ได้ทดสอบบน Windows · ตัวเลข `in=`/`out=` และจำนวนบรรทัด DEBUG ของจริงยังไม่ทราบ (cloud ใช้ mock)
-- Claude ตัวจริงจะใช้ tool `terminal` ตามคำขอในขั้นที่ 18 ทุกครั้งไหม (ยังไม่ยืนยัน)
+- ขั้นที่ 8 (`hermes logs errors`) และ 15-17, 19 (หน้าต่างที่ 2 + `hermes logs -f` + รอยของ turn) ยังไม่ได้รับผลจาก Windows (ขั้นที่ 18 ทำแล้ว เห็นจากแถว #7-#10 ใน state.db)
+- `Exited (137)` ตอน `stop` บน Windows ได้ทุกครั้ง แม้ stop จะเสร็จใน 1.2 วินาที (ไม่ใช่ timeout 10 วินาที) สาเหตุยังไม่ยืนยัน
 - บรรทัด WARNING ที่ออกทาง `docker compose logs` มาจาก handler ตัวไหน (ยังไม่ยืนยัน)
-- `hermes logs -f` ผ่าน `docker compose exec` บน CMD กด Ctrl+C แล้วหยุดเรียบร้อยไหม (ยังไม่ได้ทดสอบ)
-- การหมุนไฟล์ (rotation) บน 9p ของ Windows ทำงานปกติไหม (ยังไม่ได้ลอง ไฟล์ยังไม่ถึง 5 MB)
+- การหมุนไฟล์ (rotation) บน 9p ของ Windows ทำงานปกติไหม (agent.log ยังไม่ถึง 5 MB)
 
 <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
 ## 12. คำศัพท์ที่ควรรู้

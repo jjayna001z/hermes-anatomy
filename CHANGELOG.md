@@ -2,6 +2,11 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## ไม่ผูก tag: ผลจริงจาก Windows ของบท 24 (2026-12-11)
+
+- บท 24 ผ่านบน Windows (ผู้เรียนแปะผล 2026-12-11): "ผลที่ควรเห็น" ของกล่อง 5-7, 9-14, 20-29, 31, 33-35 เปลี่ยนเป็นผลจริงจาก Windows พร้อมไฮไลต์ใหม่ และเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออก ยกเว้นกล่อง 8, 15-17, 19 ที่ยังไม่ได้รับผล
+- ของใหม่ที่เจอบน Windows: คำเตือน `hermes_state: ... cross-VM filesystem (virtiofs/9p) ... journal_mode=DELETE` ของทุกไฟล์ SQLite (`sqlite_support.py:662`) ทั้งใน agent.log และ `docker compose logs` · `write=` ในบรรทัด `API call` = prompt cache write (`agent/turn_usage.py:273`) · `input_tokens` ใน state.db นับเฉพาะส่วนที่ไม่ได้มาจาก cache (`agent/usage_pricing.py:733`) · `Exited (137)` ตอน stop ยังเกิดทุกครั้ง · กล่อง 27 เตือนให้ตัด `Headers({...})` (มี id องค์กร/workspace)
+
 ## lesson-24: อ่าน log และระดับ debug (2026-12-10)
 
 issue #54 · PR #56 (ต่อจาก PR #55 ของบท 23)
