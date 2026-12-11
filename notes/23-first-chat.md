@@ -4,7 +4,7 @@
 - issue #53 · PR #55 · หน้าเว็บ `site/lessons/23-first-chat.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows ทุกขั้น** · ผลในทุกขั้นเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4, 2026-12-10) กับ image v0.23.6 · **cloud ไม่มี API key จริง** จึงชี้ Hermes ไปที่ mock server เฉพาะตอนทดสอบ: โครงข้อมูล, log, คำขอที่ส่ง เป็นของจริง แต่**ข้อความคำตอบและตัวเลข token เป็นของ mock**
+> **ผ่านบน Windows แล้วทุกขั้น (ผู้เรียนรัน 2026-12-11)** · ผลในทุกขั้นเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4, 2026-12-10) กับ image v0.23.6 · **cloud ไม่มี API key จริง** จึงชี้ Hermes ไปที่ mock server เฉพาะตอนทดสอบ: โครงข้อมูล, log, คำขอที่ส่ง เป็นของจริง แต่**ข้อความคำตอบและตัวเลข token เป็นของ mock**
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก **แปะผลของทุก 📋 รวมในข้อความเดียว** · **ห้ามแปะ API key และเนื้อ `hermes-data\.env`** · เปิด Docker Desktop ให้ Engine running ก่อน
 > **มีค่าใช้จ่าย:** ขั้นที่ 11, 17, 26 เรียก Claude จริง · **ไฟล์ที่สร้างเอง:** `D:\hermes-learn\hermes-docker\lab23\peek_state.py` (v1 ขั้นที่ 8, v2 ขั้นที่ 18)
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
@@ -68,17 +68,135 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/23-first-chat.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b44`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
 
 1. **CMD (cmd.exe) → docker compose (CLI)** (docker compose exec hermes hermes chat -q ...): CMD มี TTY
+   - ▶ ข้อมูลเข้า:
+      ```text
+      คุณพิมพ์ใน CMD:
+      docker compose exec hermes hermes chat -q "Say hello and introduce yourself in one short sentence." --oneshot
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      compose รู้ว่า service hermes อยู่ใน project hermes-learn
+      แล้วขอให้ Engine รันคำสั่งนี้ใน container ที่วิ่งอยู่
+      ```
 2. **docker compose (CLI) → hermes shim (/opt/hermes/bin/hermes)** (exec เข้า container): root → shim → user hermes (บท 22)
+   - ▶ ข้อมูลเข้า:
+      ```text
+      คำขอ exec: cmd=["hermes","chat","-q","Say hello and introduce yourself in one short sentence.","--oneshot"]  user=root  tty=true
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      process ใน container: uid=10000 hermes chat -q "Say hello and introduce yourself in one short sentence." --oneshot
+      (shim สลับจาก root เป็น user hermes ให้)
+      ```
 3. **hermes shim (/opt/hermes/bin/hermes) → hermes chat (ตัว client)** (hermes chat = client): โปรแกรมที่คุณพิมพ์เป็นแค่หน้าจอ ตัวที่คุยกับ Claude จริงคือ gateway ที่รันอยู่เบื้องหลังตลอด · *เปรียบเทียบ:* เหมือนพนักงานหน้าร้านที่รับออร์เดอร์ ส่วนเชฟอยู่ในครัว
+   - ▶ ข้อมูลเข้า:
+      ```text
+      argv: -q "Say hello and introduce yourself in one short sentence." --oneshot
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      งานที่ client เตรียมส่ง: text="Say hello and introduce yourself in one short sentence.", source="oneshot"
+      (client ไม่เรียก model เอง)
+      ```
 4. **hermes chat (ตัว client) → gateway.sock + websocket 127.0.0.1** (ขอ ticket ทาง gateway.sock): `_session_ticket()` `gateway_client.py:288`
+   - ▶ ข้อมูลเข้า:
+      ```text
+      ทาง gateway.sock:
+      {"protocol": 1, "id": 1, "verb": "session-ticket", "params": {"purpose": "interactive", …}}
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      ได้ ticket กลับมา แล้วใช้เปิด websocket ไปที่ 127.0.0.1 (ข้างใน container เท่านั้น)
+      ```
 5. **gateway.sock + websocket 127.0.0.1 → gateway (python, user hermes)** (websocket: session.create + prompt.submit): `tui_gateway/methods_prompt.py:856`
+   - ▶ ข้อมูลเข้า:
+      ```text
+      RPC 1: session.create {"source": "oneshot"}
+      RPC 2: prompt.submit {"text": "Say hello and introduce yourself in one short sentence."}
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      gateway สร้างห้อง id = local-8d2f5bc9…
+      แล้วรับข้อความเข้าคิวของห้องนั้น
+      ```
 6. **gateway (python, user hermes) → agent loop (AIAgent ใน gateway)** (AIAgent.run_conversation()): `run_agent.py:216`, `agent/conversation_loop.py:1820`
+   - ▶ ข้อมูลเข้า:
+      ```text
+      ข้อความใหม่ 1 ก้อน + ประวัติของห้อง (ยังว่าง)
+      history = []
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      agent loop เริ่ม turn: log
+      conversation turn: session=local-8d2f5bc9… ... history=0 msg='Say hello and introduce yourself in one short sentence.'
+      ```
 7. **agent loop (AIAgent ใน gateway) → Anthropic API (api.anthropic.com)** (POST /v1/messages): ทุกคำถาม Hermes ส่งกฎการทำงาน (system prompt) รายการเครื่องมือ และประวัติทั้งห้องไปให้ model ใหม่ทั้งหมด model ไม่จำอะไรข้ามครั้ง · *เปรียบเทียบ:* เหมือนส่งแฟ้มคดีทั้งแฟ้มให้ที่ปรึกษาอ่านทุกครั้งที่ถามคำถามใหม่
+   - ▶ ข้อมูลเข้า:
+      ```text
+      POST /v1/messages
+      {"model": "claude-sonnet-5-5", "system": [2 ก้อน], "tools": [18 ตัว],
+       "messages": [{"role": "user", "content": "Say hello and introduce yourself in one short sentence."}], "stream": true}
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      Anthropic ตอบกลับเป็น stream ทีละชิ้น (text delta) จนจบด้วย stop_reason = end_turn
+      ```
 8. **Anthropic API (api.anthropic.com) → agent loop (AIAgent ใน gateway)** (คำตอบ (stream)): Anthropic API (api.anthropic.com) → agent loop (AIAgent ใน gateway)
+   - ▶ ข้อมูลเข้า:
+      ```text
+      ข้อความที่ stream กลับมา:
+      สวัสดีครับ ผมคือ Hermes (คำตอบนี้มาจาก mock server ใน cloud) …
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      log: API call #1: ... in=1500 out=42
+      log: Turn ended: reason=text_response(finish_reason=stop) api_calls=1/500
+      (ตัวเลขเป็นของ mock)
+      ```
 9. **agent loop (AIAgent ใน gateway) → hermes-data\state.db ↔ /opt/data/state.db** (sessions + messages + usage): ทุกห้องและทุกข้อความถูกจดลง state.db ทันที ครั้งหน้าที่คุยต่อ Hermes อ่านจากที่นี่ไปส่งให้ model · *เปรียบเทียบ:* เหมือนสมุดบันทึกการประชุม ครั้งหน้าเปิดอ่านต่อจากหน้าที่ค้างไว้
+   - ▶ ข้อมูลเข้า:
+      ```text
+      ข้อความ 2 ก้อนของ turn นี้:
+      user: "Say hello and introduce yourself in one short sentence."
+      assistant: "สวัสดีครับ ผมคือ Hermes (คำตอบนี้มาจาก mock server ใน cloud) …"
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      state.db: sessions +1 (source=oneshot) · messages +2 (#1 user, #2 assistant)
+      session_model_usage +1 · system_prompts +2
+      ```
 10. **agent loop (AIAgent ใน gateway) → hermes-data\logs\agent.log** (log ของ turn): `agent/turn_context.py:1278`, `turn_usage.py:280`
+   - ▶ ข้อมูลเข้า:
+      ```text
+      เหตุการณ์ของ turn: เริ่ม → เรียก model → จบ → ส่งคำตอบ
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      agent.log +4 บรรทัด: conversation turn / API call #1 / Turn ended / response ready
+      ```
 11. **python3 ใน container (อ่านอย่างเดียว) → hermes-data\state.db ↔ /opt/data/state.db** (peek_state.py อ่านแบบ ro): สคริปต์ของคุณ
+   - ▶ ข้อมูลเข้า:
+      ```text
+      สคริปต์ peek_state.py: SELECT COUNT(*) FROM sessions / messages / …
+      (เปิดแบบ mode=ro)
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      sessions             1
+      messages             2
+      session_model_usage  1
+      system_prompts       2
+      ```
 12. **hermes-data\state.db ↔ /opt/data/state.db → hermes-data\exports\*.jsonl** (sessions export → JSONL): `sessions_cmd.py:415`
+   - ▶ ข้อมูลเข้า:
+      ```text
+      hermes sessions export /opt/data/exports/ --source oneshot
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      ไฟล์ hermes-data\exports\hermes_session_local-8d2f5bc9….jsonl
+      1 บรรทัด = 1 ห้อง: {"id": "local-8d2f5bc9…", "source": "oneshot", "messages": [ … ]}
+      ```
 
 ## 4. รูปแบบข้อมูล
 
@@ -115,7 +233,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** ทุกคำสั่ง `docker compose` ของบทนี้ต้องรันข้าง `compose.yaml` ของ Hermes
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -132,7 +250,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 2: ให้ CMD แสดง UTF-8 (ภาษาไทยและสัญลักษณ์)
 
 1. **ทำไปเพื่ออะไร:** ให้คำตอบภาษาไทยและเครื่องหมาย ✓ ☤ ของ Hermes ขึ้นจอถูก (บท 21 เห็น ✓ กลายเป็น `Γ£ô`)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    chcp 65001
@@ -149,7 +267,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 3: เริ่ม Hermes ที่บท 22 stop ไว้
 
 1. **ทำไปเพื่ออะไร:** ปลุก container เดิมที่มี key ของบท 22 อยู่แล้ว
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose start
@@ -160,6 +278,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
     Container hermes-learn-hermes-1 Starting
     Container hermes-learn-hermes-1 Started
    ```
+   - 1. 👀 สังเกต `Started`: container กลับมาวิ่งแล้ว (ไม่ได้สร้างใหม่)
 6. **ถ้า error:** `has no container to start` = เคย `down` ไปแล้ว ใช้ `docker compose up -d` (ข้อมูลใน hermes-data ยังอยู่) · `error during connect` = เปิด Docker Desktop ให้ขึ้น Engine running ก่อน · undo: `docker compose stop`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → s6-overlay /init (PID 1) → gateway (python, user hermes)
    - ① **CMD (cmd.exe) → docker compose (CLI)** (สั่งเริ่ม): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
@@ -170,7 +289,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 4: รอให้ขึ้น Up
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า container วิ่งอยู่ก่อนคุย
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose ps
@@ -181,6 +300,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
    NAME                    IMAGE                                          COMMAND                  SERVICE   CREATED        STATUS          PORTS
    hermes-learn-hermes-1   nousresearch/hermes-agent:v0.23.6@sha256:0b…   "/opt/hermes/docker/…"   hermes    xx hours ago   Up 30 seconds
    ```
+   - 1. 👀 สังเกต `Up 30 seconds`: ต้องขึ้นต้นด้วย `Up` ถึงจะคุยได้ ถ้าเป็น `Restarting` ให้ดู log ก่อน
 6. **ถ้า error:** ไม่มีแถว / `Restarting` = ดู `docker compose logs --tail 50` แล้วแปะกลับมา
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)
    - ① **CMD (cmd.exe) → docker compose (CLI)** (ขอรายการ): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
@@ -189,7 +309,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 5: เช็กว่ามี provider ก่อนคุย 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันผลของบท 22: provider เชื่อมแล้ว และ gateway วิ่งอยู่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes status
@@ -204,6 +324,8 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
      Platforms:    api_server
      Jobs:         0
    ```
+   - 1. 👀 สังเกต `Provider:     Anthropic`: provider ที่ตั้งไว้ในบท 22
+   - 2. 👀 สังเกต `✓ running`: gateway ต้องวิ่งอยู่ เพราะ `hermes chat` ส่งงานให้ gateway ทำ
    📋 แปะผลนี้
 6. **ถ้า error:** `Providers: none connected` = key ยังไม่เข้า กลับไปบท 22 กล่อง 15 · `Gateway: ✗` = แปะ `docker compose logs --tail 50`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\config.yaml
@@ -217,7 +339,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 6: ดูไฟล์ state.db ก่อนคุย 📋
 
 1. **ทำไปเพื่ออะไร:** บันทึกภาพ "ก่อน": ขนาดและไฟล์ข้าง ๆ ของฐานข้อมูลการสนทนา
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    dir D:\hermes-learn\hermes-data\state.db*
@@ -231,6 +353,8 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
    xx/xx/2026  xx:xx                 0 state.db.fts_rebuild.lock
    xx/xx/2026  xx:xx                 0 state.db.quarantine.lock
    ```
+   - 1. 👀 สังเกต `434,176 state.db`: จดขนาดนี้ไว้ เทียบกับขั้นที่ 29
+   - 2. 👀 สังเกต `state.db.fts_rebuild.lock`: มีแค่ไฟล์ `.lock` ไม่มี `state.db-wal` เพราะ Windows ใช้ 9p
    📋 แปะผลนี้
 6. **ถ้า error:** `File Not Found` = Hermes ยังไม่เคยบูต (บท 21) หรือ path ผิด ลอง `dir D:\hermes-learn\hermes-data` · เห็น `state.db-wal` บน Windows = แปะกลับมา (ไม่ตรงกับโค้ด)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\state.db ↔ /opt/data/state.db
@@ -240,7 +364,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 7: สร้างโฟลเดอร์ lab23
 
 1. **ทำไปเพื่ออะไร:** ที่เก็บสคริปต์ส่องฐานข้อมูลของบทนี้ (อยู่นอก hermes-data จึงไม่ปนกับข้อมูลของ Hermes)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir lab23
@@ -254,7 +378,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 8: เขียน peek_state.py v1
 
 1. **ทำไปเพื่ออะไร:** สคริปต์ Python สั้น ๆ นับแถวในตารางหลักของ state.db (เปิดแบบอ่านอย่างเดียว)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab23\peek_state.py
@@ -297,7 +421,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 9: รันสคริปต์: นับแถวก่อนคุย 📋
 
 1. **ทำไปเพื่ออะไร:** บันทึกภาพ "ก่อน" ของ state.db: ทุกตารางยังเป็น 0
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes python3 - < lab23\peek_state.py
@@ -310,6 +434,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
    session_model_usage  0
    system_prompts       0
    ```
+   - 1. 👀 สังเกต `sessions             0`: ยังไม่มีห้องแชตเลย ทุกตารางเป็น 0
    📋 แปะผลนี้
 6. **ถ้า error:** `The system cannot find the file specified.` = ไม่ได้อยู่ที่ `hermes-docker` หรือยังไม่ได้ Ctrl+S · `no such table: session_model_usage` = state.db ยังเป็น schema เก่า แปะกลับมา · `unable to open database file` = path ในบรรทัด 5 พิมพ์ผิด · `the input device is not a TTY` = ลืม `-T`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab23\peek_state.py (บน D:) → docker compose (CLI) → Docker Engine (WSL2) → python3 ใน container (อ่านอย่างเดียว) → hermes-data\state.db ↔ /opt/data/state.db
@@ -323,7 +448,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 10: ถาม Hermes เอง: มีกี่ห้องแชต 📋
 
 1. **ทำไปเพื่ออะไร:** เทียบตัวเลขจากสคริปต์กับเครื่องมือในตัวของ Hermes
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes sessions stats
@@ -335,6 +460,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
    Total messages: 0
    Database size: 0.4 MB
    ```
+   - 1. 👀 สังเกต `Total sessions: 0`: ตรงกับที่สคริปต์นับได้
    📋 แปะผลนี้
 6. **ถ้า error:** ตัวเลขไม่เป็น 0 = เคยคุยมาก่อน ไม่เป็นไร จดตัวเลขไว้แล้วดูว่าเพิ่มเท่าไรหลังขั้นที่ 11
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db ↔ /opt/data/state.db
@@ -348,7 +474,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 11: คุยครั้งแรก (one-shot) 📋
 
 1. **ทำไปเพื่ออะไร:** ส่งคำถามเดียวให้ Claude ผ่าน Hermes แล้วจบ **(มีค่าใช้จ่ายจริงครั้งแรก ราวไม่กี่สตางค์ต่อคำถาม ยังไม่ยืนยันตัวเลข)**
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes chat -q "Say hello and introduce yourself in one short sentence." --oneshot
@@ -370,6 +496,8 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
    Duration:       5s
    Messages:       2 (1 user, 0 tool calls)
    ```
+   - 1. 👀 สังเกต `Session:        local-8d2f5bc95b13da85ab711fac59596614124c072b1f8698a752ac261a3ae8181c`: id ของห้อง ขึ้นต้นด้วย `local-` ใช้กับ `--resume`
+   - 2. 👀 สังเกต `Messages:       2 (1 user, 0 tool calls)`: 1 คำถาม = 2 ข้อความ (ของคุณ + ของ Claude) และไม่ได้ใช้ tool
    📋 แปะผลนี้
 6. **ถ้า error:** `401` / `authentication_error` / `invalid x-api-key` = key ผิดหรือถูกลบ ทำบท 22 กล่อง 14-15 ใหม่ (ห้ามแปะ key) · `credit balance is too low` / `billing` = เติมเครดิตที่ Console · `429` / `rate_limit` = เรียกถี่เกิน รอ 1 นาทีแล้วลองใหม่ · `Gateway ... unavailable` / ค้างนาน = gateway ไม่วิ่ง ดู `docker compose ps` แล้วแปะ `docker compose logs --tail 50` · undo: ลบห้องนี้ด้วย `hermes sessions delete <id>` (ยังไม่ได้ทดสอบ) ค่าใช้จ่ายย้อนไม่ได้
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes chat (ตัว client) → gateway.sock + websocket 127.0.0.1 → gateway (python, user hermes) → agent loop (AIAgent ใน gateway) → Anthropic API (api.anthropic.com) → hermes-data\state.db ↔ /opt/data/state.db
@@ -388,7 +516,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 12: นับอีกครั้งหลังคุย 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่าคำถามเดียว = 1 session + 2 ข้อความ (คำถาม + คำตอบ)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes sessions stats
@@ -400,6 +528,8 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
    Total messages: 2
    Database size: 0.4 MB
    ```
+   - 1. 👀 สังเกต `Total sessions: 1`: คำถามเดียวสร้างห้องใหม่ 1 ห้อง
+   - 2. 👀 สังเกต `Total messages: 2`: ข้อความ 2 ก้อนถูกจดลง state.db
    📋 แปะผลนี้
 6. **ถ้า error:** ยังเป็น 0 = ขั้นที่ 11 ไม่สำเร็จ ดู error ของขั้นนั้น
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db ↔ /opt/data/state.db
@@ -413,7 +543,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 13: รายการห้องแชต (ค่าเริ่มต้น)
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า `sessions list` ซ่อนห้องแบบ one-shot
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes sessions list
@@ -423,6 +553,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
    ```text
    No sessions found.
    ```
+   - 1. 👀 สังเกต `No sessions found.`: ไม่ใช่ว่าหาย แต่ห้อง `oneshot` ถูกซ่อนไว้โดยค่าเริ่มต้น
 6. **ถ้า error:** เห็นห้องแล้ว = ไม่ได้ใช้ `--oneshot` ในขั้นที่ 11 (ห้องเป็นแบบคุยต่อได้) ไม่เป็นไร
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db ↔ /opt/data/state.db
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): อยู่ที่ `hermes-docker` compose จึงรู้ว่าหมายถึง project `hermes-learn`
@@ -435,7 +566,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 14: รายการห้องแชตทั้งหมด 📋
 
 1. **ทำไปเพื่ออะไร:** ให้เห็นห้อง one-shot พร้อมคอลัมน์ `Src`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes sessions list --all
@@ -447,6 +578,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
    ──────────────────────────────────────────────────────────────────────────────────────────────
    Say hello and introduce yourself in    hermes             just now      oneshot          local-8d2f5bc95b13da85ab711fac59596614124c072b1f8698a752ac261a3ae8181c
    ```
+   - 1. 👀 สังเกต `oneshot`: คอลัมน์ `Src` บอกว่าห้องนี้มาจาก `--oneshot`
    📋 แปะผลนี้
 6. **ถ้า error:** ตัวหนังสือในตารางเหลื่อม = หน้าต่าง CMD แคบ ขยายหน้าต่างแล้วรันใหม่
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db ↔ /opt/data/state.db
@@ -460,7 +592,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 15: รันสคริปต์อีกครั้ง: หลังคุย 📋
 
 1. **ทำไปเพื่ออะไร:** เทียบกับขั้นที่ 9: ตารางไหนเพิ่มเท่าไร
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes python3 - < lab23\peek_state.py
@@ -473,6 +605,8 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
    session_model_usage  1
    system_prompts       2
    ```
+   - 1. 👀 สังเกต `messages             2`: ตรงกับ `Messages: 2` ในขั้นที่ 11
+   - 2. 👀 สังเกต `system_prompts       2`: system prompt ถูกเก็บแยก ใช้ซ้ำด้วย hash
    📋 แปะผลนี้
 6. **ถ้า error:** `database is locked` = gateway กำลังเขียนพอดี รอ 2 วินาทีแล้วรันใหม่
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab23\peek_state.py (บน D:) → docker compose (CLI) → Docker Engine (WSL2) → python3 ใน container (อ่านอย่างเดียว) → hermes-data\state.db ↔ /opt/data/state.db
@@ -486,7 +620,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 16: ดูรอยการทำงานใน agent.log 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่าใครคุยกับ Claude จริง: บรรทัด log มาจาก agent loop และ `gateway.run`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /c:"conversation turn" /c:"API call #" /c:"Turn ended" /c:"response ready" D:\hermes-learn\hermes-data\logs\agent.log
@@ -499,6 +633,9 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
    2026-12-10 04:04:16,156 INFO [local-8d2f5bc9…] agent.conversation_loop: Turn ended: reason=text_response(finish_reason=stop) model=claude-sonnet-5-5 api_calls=1/500 budget=1/500 tool_turns=0 ...
    2026-12-10 04:04:16,194 INFO gateway.run: response ready: platform=local chat=local-8d2f5bc9… session=agent:main:local:dm:local-8d2f5bc9… time=2.1s api_calls=1 response=... chars
    ```
+   - 1. 👀 สังเกต `history=0`: turn แรก ยังไม่มีประวัติให้ส่ง
+   - 2. 👀 สังเกต `in=1500 out=42`: token ขาเข้า/ขาออก ของจริงจะเป็นหลักพัน-หมื่น (ตัวเลขนี้ของ mock)
+   - 3. 👀 สังเกต `gateway.run: response ready`: บรรทัดนี้มาจาก gateway ยืนยันว่า gateway เป็นคนคุยกับ Claude
    📋 แปะผลนี้
 6. **ถ้า error:** ไม่เจออะไร = ขั้นที่ 11 ไม่สำเร็จ หรือพิมพ์ path ผิด · เจอแต่ `API call` ซ้ำหลายบรรทัด = Hermes retry หลัง error ดู `type D:\hermes-learn\hermes-data\logs\errors.log`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\logs\agent.log
@@ -508,7 +645,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 17: คุยต่อในห้องเดิม (resume) 📋
 
 1. **ทำไปเพื่ออะไร:** พิสูจน์ว่าความจำของบทสนทนาอยู่ใน state.db: Hermes ส่งประวัติทั้งห้องไปให้ Claude ใหม่ทุกครั้ง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes chat --resume latest -q "What did I ask you a moment ago?" --oneshot
@@ -530,6 +667,8 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
    Duration:       2s
    Messages:       4 (2 user, 0 tool calls)
    ```
+   - 1. 👀 สังเกต `↻ Resumed session`: กลับเข้าห้องเดิม ไม่ได้เปิดห้องใหม่
+   - 2. 👀 สังเกต `Messages:       4 (2 user, 0 tool calls)`: ห้องเดิมโตจาก 2 เป็น 4 ข้อความ
    📋 แปะผลนี้
 6. **ถ้า error:** `No session to resume` = ยังไม่มีห้อง (ขั้นที่ 11 ไม่สำเร็จ) · ได้ห้องผิด = ใส่ id จากขั้นที่ 11 แทน `latest`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes chat (ตัว client) → gateway.sock + websocket 127.0.0.1 → gateway (python, user hermes) → agent loop (AIAgent ใน gateway) → Anthropic API (api.anthropic.com) → hermes-data\state.db ↔ /opt/data/state.db
@@ -548,7 +687,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 18: แก้ peek_state.py เป็น v2
 
 1. **ทำไปเพื่ออะไร:** ให้สคริปต์พิมพ์ห้องล่าสุดและข้อความทุกแถวในห้อง (ไม่ใช่แค่นับ)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab23\peek_state.py
@@ -635,7 +774,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 19: รัน v2: ดูข้างในห้อง 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นแถวจริงของห้องและข้อความ 4 แถวที่ Hermes จะส่งไปให้ Claude ครั้งถัดไป
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes python3 - < lab23\peek_state.py
@@ -664,6 +803,10 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
    #3 user      What did I ask you a moment ago?
    #4 assistant (คำตอบที่สอง 60 ตัวอักษรแรก)
    ```
+   - 1. 👀 สังเกต `source          oneshot`: ห้องนี้มาจาก `--oneshot`
+   - 2. 👀 สังเกต `api_call_count  2`: เรียก model 2 ครั้ง (ครั้งละคำถาม)
+   - 3. 👀 สังเกต `title           None`: ห้อง one-shot ไม่มีชื่อ
+   - 4. 👀 สังเกต `#3 user      What did I ask you a moment ago?`: คำถามที่สองต่อท้ายในห้องเดิม
    📋 แปะผลนี้
 6. **ถ้า error:** `IndentationError` = แก้ย่อหน้าตามขั้นที่ 18 · `(no session yet)` = ไม่มีห้อง ดูขั้นที่ 11
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab23\peek_state.py (บน D:) → docker compose (CLI) → Docker Engine (WSL2) → python3 ใน container (อ่านอย่างเดียว) → hermes-data\state.db ↔ /opt/data/state.db
@@ -677,7 +820,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 20: ส่งออกห้องเป็นไฟล์ JSONL 📋
 
 1. **ทำไปเพื่ออะไร:** ได้สำเนาที่เปิดอ่านบน Windows ได้ เห็นทุก field ของห้องและข้อความ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes sessions export /opt/data/exports/ --source oneshot
@@ -687,6 +830,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
    ```text
    Exported 1 sessions to /opt/data/exports/hermes_session_local-8d2f5bc95b13da85ab711fac59596614124c072b1f8698a752ac261a3ae8181c.jsonl
    ```
+   - 1. 👀 สังเกต `hermes_session_`: ชื่อไฟล์มี id ของห้อง (ถ้ามีหลายห้องจะเป็น `hermes_sessions.jsonl`)
    📋 แปะผลนี้
 6. **ถ้า error:** `FileNotFoundError: ... /opt/data/exports/...` = ลืม `/` ท้าย path · `Exported 0 sessions` = ไม่มีห้อง oneshot ลองไม่ใส่ `--source` · ได้ไฟล์ชื่อ `hermes_sessions.jsonl` แทน = มีห้อง oneshot มากกว่า 1 ห้อง (เช่นเคยลองมาก่อน) Hermes รวมทุกห้องไว้ไฟล์เดียว (`sessions_cmd.py:545`) ใช้ไฟล์นั้นต่อได้ · undo: `rmdir /s D:\hermes-learn\hermes-data\exports`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\exports\*.jsonl
@@ -700,7 +844,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 21: ดูไฟล์ที่ได้จากฝั่ง Windows
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่าไฟล์ที่ container เขียนโผล่บน D: ทันที (bind mount)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    dir D:\hermes-learn\hermes-data\exports
@@ -721,7 +865,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 22: เปิดไฟล์ export ใน VS Code 📋
 
 1. **ทำไปเพื่ออะไร:** อ่านรูปแบบข้อมูลของห้องแชตแบบเต็ม (ทุก field)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\exports
@@ -742,7 +886,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 23: เข้า shell ใน container
 
 1. **ทำไปเพื่ออะไร:** ดูไฟล์ชุดเดียวกันจากฝั่ง Linux ใน container
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes sh
@@ -761,7 +905,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 24: ดู state.db และ exports จากใน container 📋
 
 1. **ทำไปเพื่ออะไร:** เทียบกับ `dir` ฝั่ง Windows: ไฟล์เดียวกัน แต่เห็นเจ้าของและสิทธิ์แบบ Linux
-2. **เปิดที่ไหน:** [Container] อยู่ที่: `ใน container (หลัง docker compose exec hermes sh)` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [Container] อยู่ที่: `ใน container (หลัง docker compose exec hermes sh)` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```sh
    ls -la /opt/data/state.db* /opt/data/exports
@@ -776,6 +920,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
    /opt/data/exports:
    -rw-rw-rw- 1 hermes hermes 50352 Dec 10 04:04 hermes_session_local-8d2f5bc9….jsonl
    ```
+   - 1. 👀 สังเกต `-rw-------`: อ่านเขียนได้เฉพาะ user hermes เพราะมีบทสนทนาของคุณ
    📋 แปะผลนี้
 6. **ถ้า error:** `ls: cannot access` = ยังไม่ได้ export (ขั้นที่ 20)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** sh ใน container (root) → hermes-data ↔ /opt/data (bind)
@@ -784,7 +929,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 25: ออกจาก container
 
 1. **ทำไปเพื่ออะไร:** กลับมาที่ CMD
-2. **เปิดที่ไหน:** [Container] อยู่ที่: `ใน container (หลัง docker compose exec hermes sh)` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [Container] อยู่ที่: `ใน container (หลัง docker compose exec hermes sh)` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```sh
    exit
@@ -801,7 +946,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 26: คุยแบบโต้ตอบ (interactive) 📋
 
 1. **ทำไปเพื่ออะไร:** ลองหน้าจอคุยเต็มของ Hermes แล้วดูว่าห้องแบบนี้ต่างจาก one-shot ยังไง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes chat
@@ -833,6 +978,11 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
    Duration:       13s
    Messages:       2 (1 user, 0 tool calls)
    ```
+   - 1. ✋ ต้องทำ `→ (●) No thanks`: กด **Enter** เพื่อเลือก No thanks (ค่าเริ่มต้น ไม่ส่งสถิติ)
+   - 2. 👀 สังเกต `19 tools · 40 skills`: จำนวน tool และ skill ที่ agent ใช้ได้
+   - 3. ✋ ต้องทำ `❯ Tell me one fun fact about the Greek god Hermes.`: พิมพ์คำถามนี้หลัง `❯` แล้วกด Enter
+   - 4. ✋ ต้องทำ `❯ /exit`: พิมพ์ `/exit` แล้วกด Enter เพื่อปิดห้อง
+   - 5. 👀 สังเกต `Title:          Tell me one fun fact about the Greek god Hermes.`: ห้องแบบโต้ตอบมีชื่อ (ห้อง one-shot ไม่มี)
    📋 แปะผลนี้
 6. **ถ้า error:** พิมพ์แล้วไม่มีอะไรขึ้น = ยังอยู่ที่คำถาม telemetry กด Enter ก่อน · ตัวอักษร/กรอบเพี้ยน = ทำขั้นที่ 2 (`chcp 65001`) หรือใช้ Windows Terminal · ค้างตอนออก = รอ `Shutting down… (finalizing session)` จบ (ไม่กี่วินาที)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes chat (ตัว client) → คำถาม Help improve Hermes? → gateway.sock + websocket 127.0.0.1 → gateway (python, user hermes) → agent loop (AIAgent ใน gateway) → Anthropic API (api.anthropic.com) → hermes-data\state.db ↔ /opt/data/state.db
@@ -851,7 +1001,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 27: รายการห้องแชต (ค่าเริ่มต้น) อีกครั้ง 📋
 
 1. **ทำไปเพื่ออะไร:** ห้องแบบโต้ตอบโผล่ใน list โดยไม่ต้องใส่ `--all`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes sessions list
@@ -863,6 +1013,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
    ──────────────────────────────────────────────────────────────────────────────
    Tell me one fun fact about   hermes             just now      local-03a987f73b2e6ace67c799e62b27c31325e303d49f5d951f937093876e2c0c08
    ```
+   - 1. 👀 สังเกต `Tell me one fun fact about`: ห้องแบบโต้ตอบขึ้นใน `sessions list` โดยไม่ต้องใส่ `--all`
    📋 แปะผลนี้
 6. **ถ้า error:** ยัง `No sessions found.` = ขั้นที่ 26 ยังไม่ได้พิมพ์คำถาม (ห้องว่างถูกซ่อน)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db ↔ /opt/data/state.db
@@ -876,7 +1027,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 28: รัน v2 อีกครั้ง: เทียบสองแบบ 📋
 
 1. **ทำไปเพื่ออะไร:** เห็น `source = local` และ `title` ของห้องแบบโต้ตอบ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes python3 - < lab23\peek_state.py
@@ -903,6 +1054,9 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
    #5 user      Tell me one fun fact about the Greek god Hermes.
    #6 assistant (คำตอบ 60 ตัวอักษรแรก)
    ```
+   - 1. 👀 สังเกต `source          local`: ห้องแบบโต้ตอบมี source = `local`
+   - 2. 👀 สังเกต `title           Tell me one fun fact about the Greek god Hermes.`: มีชื่อห้อง
+   - 3. 👀 สังเกต `#5 user`: เลขข้อความต่อจากห้องก่อน (ทุกห้องอยู่ตารางเดียวกัน)
    📋 แปะผลนี้
 6. **ถ้า error:** ห้องล่าสุดยังเป็น oneshot = ขั้นที่ 26 ไม่ได้ส่งข้อความ
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab23\peek_state.py (บน D:) → docker compose (CLI) → Docker Engine (WSL2) → python3 ใน container (อ่านอย่างเดียว) → hermes-data\state.db ↔ /opt/data/state.db
@@ -916,7 +1070,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 29: ดูไฟล์ state.db หลังคุย 📋
 
 1. **ทำไปเพื่ออะไร:** ภาพ "หลัง" เทียบกับขั้นที่ 6
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    dir D:\hermes-learn\hermes-data\state.db*
@@ -939,7 +1093,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 30: หยุด Hermes
 
 1. **ทำไปเพื่ออะไร:** ปิดให้เรียบร้อยก่อนบท 24 (ไม่ลบ container)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose stop
@@ -960,7 +1114,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 31: ยืนยันว่าหยุดแล้ว 📋
 
 1. **ทำไปเพื่ออะไร:** เห็น STATUS Exited และเลขรหัสจบ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose ps -a
@@ -971,6 +1125,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
    NAME                    IMAGE                                          COMMAND                  SERVICE   CREATED        STATUS                     PORTS
    hermes-learn-hermes-1   nousresearch/hermes-agent:v0.23.6@sha256:0b…   "/opt/hermes/docker/…"   hermes    xx hours ago   Exited (0) 5 seconds ago
    ```
+   - 1. 👀 สังเกต `Exited (0)`: 0 = ปิดเรียบร้อย ถ้าเป็น 137 แปะกลับมา
    📋 แปะผลนี้
 6. **ถ้า error:** ยัง `Up` = รัน `docker compose stop` อีกครั้ง
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)
@@ -980,7 +1135,7 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 #### ขั้นที่ 32: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy` ไม่ใช่ข้าง compose.yaml ของ Hermes
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -1263,11 +1418,11 @@ CMD: docker compose exec hermes hermes chat -q "..." --oneshot
 
 ## 11. คำถามค้าง
 
-- ทุกขั้นยังไม่ได้ทดสอบบน Windows · คำตอบ ตัวเลข token และ `in=` ใน log ของจริงยังไม่ทราบ (cloud ใช้ mock)
+- ผ่านบน Windows แล้วทุกขั้น (2026-12-11) แต่ยังไม่ได้เก็บ output จริง: ตัวเลข token และ `in=` ใน log ของจริงยังไม่ทราบ (ตัวอย่างในบทเป็นของ mock)
 - ห้องแบบโต้ตอบ: ของจริงจะมีการเรียก model เพิ่มเพื่อตั้งชื่อห้อง (title generation) ไหม และชื่อเป็นอะไร (cloud ตั้งไม่ได้เพราะ mock: `Title generation failed` ใน errors.log)
 - `chcp 65001` + ภาษาไทยใน `-q` ผ่าน `docker compose exec` บน CMD ยังไม่ได้ทดสอบ
 - `system_prompts` เพิ่มทีละ 2 แถวต่อห้อง และห้องแบบโต้ตอบได้ hash ต่างจาก one-shot: ต่างกันตรงไหนยังไม่ยืนยัน
-- `Exited (137)` ตอน `stop` บน Windows (บท 21-22) ยังรอผลขั้นที่ 31
+- `Exited (137)` ตอน `stop` บน Windows (บท 21-22): ยังไม่ได้รับเลขจริงของขั้นที่ 31
 
 <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
 ## 12. คำศัพท์ที่ควรรู้

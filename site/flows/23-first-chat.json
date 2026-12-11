@@ -1,6 +1,6 @@
 {
   "title": "คุยครั้งแรก: hermes chat (client) → gateway → agent loop → Anthropic API → state.db",
-  "intro": "ผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4, 2026-12-10) กับ image nousresearch/hermes-agent:v0.23.6 · model ตอบผ่าน mock server แทน Anthropic (ไม่มี key จริงใน cloud) · ยังไม่ได้ทดสอบบน Windows",
+  "intro": "ผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4, 2026-12-10) กับ image nousresearch/hermes-agent:v0.23.6 · model ตอบผ่าน mock server แทน Anthropic (ไม่มี key จริงใน cloud) · ผู้เรียนรันผ่านบน Windows แล้ว 2026-12-11",
   "nodes": [
     {
       "id": "cmd",
@@ -79,6 +79,10 @@
       "payload": {
         "title": "คำสั่ง",
         "body": "docker compose exec hermes hermes chat -q \"Say hello ...\" --oneshot"
+      },
+      "io": {
+        "in": "คุณพิมพ์ใน CMD:\ndocker compose exec hermes hermes chat -q \"Say hello and introduce yourself in one short sentence.\" --oneshot",
+        "out": "compose รู้ว่า service hermes อยู่ใน project hermes-learn\nแล้วขอให้ Engine รันคำสั่งนี้ใน container ที่วิ่งอยู่"
       }
     },
     {
@@ -89,6 +93,10 @@
       "payload": {
         "title": "process",
         "body": "uid=10000 hermes chat"
+      },
+      "io": {
+        "in": "คำขอ exec: cmd=[\"hermes\",\"chat\",\"-q\",\"Say hello and introduce yourself in one short sentence.\",\"--oneshot\"]  user=root  tty=true",
+        "out": "process ใน container: uid=10000 hermes chat -q \"Say hello and introduce yourself in one short sentence.\" --oneshot\n(shim สลับจาก root เป็น user hermes ให้)"
       }
     },
     {
@@ -101,7 +109,11 @@
         "body": "รับข้อความ แสดงผล ไม่เรียก model เอง"
       },
       "simple": "โปรแกรมที่คุณพิมพ์เป็นแค่หน้าจอ ตัวที่คุยกับ Claude จริงคือ gateway ที่รันอยู่เบื้องหลังตลอด",
-      "analogy": "เหมือนพนักงานหน้าร้านที่รับออร์เดอร์ ส่วนเชฟอยู่ในครัว"
+      "analogy": "เหมือนพนักงานหน้าร้านที่รับออร์เดอร์ ส่วนเชฟอยู่ในครัว",
+      "io": {
+        "in": "argv: -q \"Say hello and introduce yourself in one short sentence.\" --oneshot",
+        "out": "งานที่ client เตรียมส่ง: text=\"Say hello and introduce yourself in one short sentence.\", source=\"oneshot\"\n(client ไม่เรียก model เอง)"
+      }
     },
     {
       "from": "chat",
@@ -111,6 +123,10 @@
       "payload": {
         "title": "verb",
         "body": "session-ticket"
+      },
+      "io": {
+        "in": "ทาง gateway.sock:\n{\"protocol\": 1, \"id\": 1, \"verb\": \"session-ticket\", \"params\": {\"purpose\": \"interactive\", …}}",
+        "out": "ได้ ticket กลับมา แล้วใช้เปิด websocket ไปที่ 127.0.0.1 (ข้างใน container เท่านั้น)"
       }
     },
     {
@@ -121,6 +137,10 @@
       "payload": {
         "title": "RPC",
         "body": "prompt.submit {text: ...}"
+      },
+      "io": {
+        "in": "RPC 1: session.create {\"source\": \"oneshot\"}\nRPC 2: prompt.submit {\"text\": \"Say hello and introduce yourself in one short sentence.\"}",
+        "out": "gateway สร้างห้อง id = local-8d2f5bc9…\nแล้วรับข้อความเข้าคิวของห้องนั้น"
       }
     },
     {
@@ -131,6 +151,10 @@
       "payload": {
         "title": "log",
         "body": "conversation turn: ... history=0"
+      },
+      "io": {
+        "in": "ข้อความใหม่ 1 ก้อน + ประวัติของห้อง (ยังว่าง)\nhistory = []",
+        "out": "agent loop เริ่ม turn: log\nconversation turn: session=local-8d2f5bc9… ... history=0 msg='Say hello and introduce yourself in one short sentence.'"
       }
     },
     {
@@ -143,7 +167,11 @@
         "body": "model, system[2], tools[18], messages[1], stream=true"
       },
       "simple": "ทุกคำถาม Hermes ส่งกฎการทำงาน (system prompt) รายการเครื่องมือ และประวัติทั้งห้องไปให้ model ใหม่ทั้งหมด model ไม่จำอะไรข้ามครั้ง",
-      "analogy": "เหมือนส่งแฟ้มคดีทั้งแฟ้มให้ที่ปรึกษาอ่านทุกครั้งที่ถามคำถามใหม่"
+      "analogy": "เหมือนส่งแฟ้มคดีทั้งแฟ้มให้ที่ปรึกษาอ่านทุกครั้งที่ถามคำถามใหม่",
+      "io": {
+        "in": "POST /v1/messages\n{\"model\": \"claude-sonnet-5-5\", \"system\": [2 ก้อน], \"tools\": [18 ตัว],\n \"messages\": [{\"role\": \"user\", \"content\": \"Say hello and introduce yourself in one short sentence.\"}], \"stream\": true}",
+        "out": "Anthropic ตอบกลับเป็น stream ทีละชิ้น (text delta) จนจบด้วย stop_reason = end_turn"
+      }
     },
     {
       "from": "api",
@@ -153,6 +181,10 @@
       "payload": {
         "title": "log",
         "body": "API call #1 ... Turn ended: reason=text_response"
+      },
+      "io": {
+        "in": "ข้อความที่ stream กลับมา:\nสวัสดีครับ ผมคือ Hermes (คำตอบนี้มาจาก mock server ใน cloud) …",
+        "out": "log: API call #1: ... in=1500 out=42\nlog: Turn ended: reason=text_response(finish_reason=stop) api_calls=1/500\n(ตัวเลขเป็นของ mock)"
       }
     },
     {
@@ -165,7 +197,11 @@
         "body": "sessions +1 · messages +2 · session_model_usage +1 · system_prompts +2"
       },
       "simple": "ทุกห้องและทุกข้อความถูกจดลง state.db ทันที ครั้งหน้าที่คุยต่อ Hermes อ่านจากที่นี่ไปส่งให้ model",
-      "analogy": "เหมือนสมุดบันทึกการประชุม ครั้งหน้าเปิดอ่านต่อจากหน้าที่ค้างไว้"
+      "analogy": "เหมือนสมุดบันทึกการประชุม ครั้งหน้าเปิดอ่านต่อจากหน้าที่ค้างไว้",
+      "io": {
+        "in": "ข้อความ 2 ก้อนของ turn นี้:\nuser: \"Say hello and introduce yourself in one short sentence.\"\nassistant: \"สวัสดีครับ ผมคือ Hermes (คำตอบนี้มาจาก mock server ใน cloud) …\"",
+        "out": "state.db: sessions +1 (source=oneshot) · messages +2 (#1 user, #2 assistant)\nsession_model_usage +1 · system_prompts +2"
+      }
     },
     {
       "from": "loop",
@@ -175,6 +211,10 @@
       "payload": {
         "title": "log",
         "body": "conversation turn / API call #1 / Turn ended / response ready"
+      },
+      "io": {
+        "in": "เหตุการณ์ของ turn: เริ่ม → เรียก model → จบ → ส่งคำตอบ",
+        "out": "agent.log +4 บรรทัด: conversation turn / API call #1 / Turn ended / response ready"
       }
     },
     {
@@ -185,6 +225,10 @@
       "payload": {
         "title": "SQL",
         "body": "SELECT COUNT(*) ..."
+      },
+      "io": {
+        "in": "สคริปต์ peek_state.py: SELECT COUNT(*) FROM sessions / messages / …\n(เปิดแบบ mode=ro)",
+        "out": "sessions             1\nmessages             2\nsession_model_usage  1\nsystem_prompts       2"
       }
     },
     {
@@ -195,6 +239,10 @@
       "payload": {
         "title": "ไฟล์",
         "body": "exports/hermes_session_local-….jsonl"
+      },
+      "io": {
+        "in": "hermes sessions export /opt/data/exports/ --source oneshot",
+        "out": "ไฟล์ hermes-data\\exports\\hermes_session_local-8d2f5bc9….jsonl\n1 บรรทัด = 1 ห้อง: {\"id\": \"local-8d2f5bc9…\", \"source\": \"oneshot\", \"messages\": [ … ]}"
       }
     }
   ],
@@ -225,7 +273,7 @@
         }
       ],
       "title": "ขั้น 1: เข้าโฟลเดอร์ hermes-docker",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b02": {
       "nodes": [
@@ -242,7 +290,7 @@
           "label": "เปลี่ยน code page",
           "explain": "CMD แปลง byte ที่ได้จากโปรแกรมเป็นตัวอักษรด้วยตาราง UTF-8",
           "payload": {
-            "title": "ผลจริง (ยังไม่ได้ทดสอบบน Windows)",
+            "title": "ผลจริง",
             "body": "Active code page: 65001"
           },
           "simple": "โปรแกรมส่งตัวอักษรมาเป็นตัวเลข CMD ต้องรู้ว่าใช้ตารางไหนแปลงกลับ ถ้าใช้ผิดตาราง ภาษาไทยกับสัญลักษณ์จะเพี้ยน",
@@ -250,7 +298,7 @@
         }
       ],
       "title": "ขั้น 2: ให้ CMD แสดง UTF-8 (ภาษาไทยและสัญลักษณ์)",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b03": {
       "nodes": [
@@ -324,7 +372,7 @@
         }
       ],
       "title": "ขั้น 3: เริ่ม Hermes ที่บท 22 stop ไว้",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b04": {
       "nodes": [
@@ -367,7 +415,7 @@
         }
       ],
       "title": "ขั้น 4: รอให้ขึ้น Up",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b05": {
       "nodes": [
@@ -466,7 +514,7 @@
         }
       ],
       "title": "ขั้น 5: เช็กว่ามี provider ก่อนคุย",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b06": {
       "nodes": [
@@ -512,7 +560,7 @@
         }
       ],
       "title": "ขั้น 6: ดูไฟล์ state.db ก่อนคุย",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b07": {
       "nodes": [
@@ -540,7 +588,7 @@
         }
       ],
       "title": "ขั้น 7: สร้างโฟลเดอร์ lab23",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b08": {
       "nodes": [
@@ -583,7 +631,7 @@
         }
       ],
       "title": "ขั้น 8: เขียน peek_state.py v1",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b09": {
       "nodes": [
@@ -687,7 +735,7 @@
         }
       ],
       "title": "ขั้น 9: รันสคริปต์: นับแถวก่อนคุย",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b10": {
       "nodes": [
@@ -787,7 +835,7 @@
         }
       ],
       "title": "ขั้น 10: ถาม Hermes เอง: มีกี่ห้องแชต",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b11": {
       "nodes": [
@@ -963,7 +1011,7 @@
         }
       ],
       "title": "ขั้น 11: คุยครั้งแรก (one-shot)",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b12": {
       "nodes": [
@@ -1063,7 +1111,7 @@
         }
       ],
       "title": "ขั้น 12: นับอีกครั้งหลังคุย",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b13": {
       "nodes": [
@@ -1163,7 +1211,7 @@
         }
       ],
       "title": "ขั้น 13: รายการห้องแชต (ค่าเริ่มต้น)",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b14": {
       "nodes": [
@@ -1263,7 +1311,7 @@
         }
       ],
       "title": "ขั้น 14: รายการห้องแชตทั้งหมด",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b15": {
       "nodes": [
@@ -1367,7 +1415,7 @@
         }
       ],
       "title": "ขั้น 15: รันสคริปต์อีกครั้ง: หลังคุย",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b16": {
       "nodes": [
@@ -1412,7 +1460,7 @@
         }
       ],
       "title": "ขั้น 16: ดูรอยการทำงานใน agent.log",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b17": {
       "nodes": [
@@ -1588,7 +1636,7 @@
         }
       ],
       "title": "ขั้น 17: คุยต่อในห้องเดิม (resume)",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b18": {
       "nodes": [
@@ -1631,7 +1679,7 @@
         }
       ],
       "title": "ขั้น 18: แก้ peek_state.py เป็น v2",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b19": {
       "nodes": [
@@ -1735,7 +1783,7 @@
         }
       ],
       "title": "ขั้น 19: รัน v2: ดูข้างในห้อง",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b20": {
       "nodes": [
@@ -1834,7 +1882,7 @@
         }
       ],
       "title": "ขั้น 20: ส่งออกห้องเป็นไฟล์ JSONL",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b21": {
       "nodes": [
@@ -1877,7 +1925,7 @@
         }
       ],
       "title": "ขั้น 21: ดูไฟล์ที่ได้จากฝั่ง Windows",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b22": {
       "nodes": [
@@ -1922,7 +1970,7 @@
         }
       ],
       "title": "ขั้น 22: เปิดไฟล์ export ใน VS Code",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b23": {
       "nodes": [
@@ -1980,7 +2028,7 @@
         }
       ],
       "title": "ขั้น 23: เข้า shell ใน container",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b24": {
       "nodes": [
@@ -2008,7 +2056,7 @@
         }
       ],
       "title": "ขั้น 24: ดู state.db และ exports จากใน container",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b25": {
       "nodes": [
@@ -2036,7 +2084,7 @@
         }
       ],
       "title": "ขั้น 25: ออกจาก container",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b26": {
       "nodes": [
@@ -2217,7 +2265,7 @@
         }
       ],
       "title": "ขั้น 26: คุยแบบโต้ตอบ (interactive)",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b27": {
       "nodes": [
@@ -2317,7 +2365,7 @@
         }
       ],
       "title": "ขั้น 27: รายการห้องแชต (ค่าเริ่มต้น) อีกครั้ง",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b28": {
       "nodes": [
@@ -2421,7 +2469,7 @@
         }
       ],
       "title": "ขั้น 28: รัน v2 อีกครั้ง: เทียบสองแบบ",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b29": {
       "nodes": [
@@ -2465,7 +2513,7 @@
         }
       ],
       "title": "ขั้น 29: ดูไฟล์ state.db หลังคุย",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b30": {
       "nodes": [
@@ -2539,7 +2587,7 @@
         }
       ],
       "title": "ขั้น 30: หยุด Hermes",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b31": {
       "nodes": [
@@ -2582,7 +2630,7 @@
         }
       ],
       "title": "ขั้น 31: ยืนยันว่าหยุดแล้ว",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b32": {
       "nodes": [
@@ -2610,7 +2658,7 @@
         }
       ],
       "title": "ขั้น 32: กลับไปที่ repo บทเรียน",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-10 (คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b33": {
       "nodes": [
