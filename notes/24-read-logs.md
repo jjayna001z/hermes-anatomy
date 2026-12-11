@@ -4,7 +4,7 @@
 - issue #54 · PR #56 · หน้าเว็บ `site/lessons/24-read-logs.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ผ่านบน Windows แล้ว (2026-12-11) ยกเว้นขั้นที่ 8, 15-17, 19** · ผลที่ควรเห็นใช้ผลจริงจาก Windows · ผลในทุกขั้นเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4, 2026-12-10) กับ image v0.23.6 · **cloud ไม่มี API key จริง** จึงชี้ Hermes ไปที่ mock server เฉพาะตอนทดสอบ: ชื่อไฟล์ รูปแบบบรรทัด และลำดับ log เป็นของจริง แต่**คำตอบ ตัวเลข token และบรรทัดเตือนบางบรรทัดเกิดจาก mock**
+> **ผ่านบน Windows แล้วทุกขั้น (2026-12-11)** · ขั้นที่ 8, 15-17, 19 ยังแสดงผลจาก cloud · ผลที่ควรเห็นใช้ผลจริงจาก Windows · ผลในทุกขั้นเป็น**ผลจริงจาก cloud** (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4, 2026-12-10) กับ image v0.23.6 · **cloud ไม่มี API key จริง** จึงชี้ Hermes ไปที่ mock server เฉพาะตอนทดสอบ: ชื่อไฟล์ รูปแบบบรรทัด และลำดับ log เป็นของจริง แต่**คำตอบ ตัวเลข token และบรรทัดเตือนบางบรรทัดเกิดจาก mock**
 > ขั้นที่มี 📋 ขอแค่บรรทัดที่บอก **แปะผลของทุก 📋 รวมในข้อความเดียว** · **ห้ามแปะ API key, เนื้อ `hermes-data\.env` และบรรทัด `Request options` ของโหมด DEBUG** · เปิด Docker Desktop ให้ Engine running ก่อน
 > **มีค่าใช้จ่าย:** ขั้นที่ 18 (2 API call) และ 25 · **ต้องทำบท 23 ก่อน** (ใช้ `lab23\peek_state.py` v2)
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
@@ -424,7 +424,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 8: อ่าน errors.log 📋
 
 1. **ทำไปเพื่ออะไร:** ดูเฉพาะเรื่องที่ Hermes เห็นว่าผิดปกติ (WARNING ขึ้นไป)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes logs errors -n 20
@@ -638,7 +638,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 15: เปิดหน้าต่าง CMD ที่ 2
 
 1. **ทำไปเพื่ออะไร:** ใช้หน้าต่างหนึ่งเฝ้า log สด อีกหน้าต่างพิมพ์คำถาม
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    start "hermes-logs" cmd /k "cd /d D:\hermes-learn\hermes-docker"
@@ -657,7 +657,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 16: [หน้าต่าง 2] ตั้ง UTF-8
 
 1. **ทำไปเพื่ออะไร:** หน้าต่างใหม่ยังเป็น code page เดิม ต้องตั้งอีกครั้ง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker (หน้าต่าง hermes-logs)` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker (หน้าต่าง hermes-logs)` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    chcp 65001
@@ -674,7 +674,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 17: [หน้าต่าง 2] เฝ้า agent.log สด
 
 1. **ทำไปเพื่ออะไร:** ให้บรรทัด log ใหม่ไหลขึ้นจอทันทีที่ Hermes เขียน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker (หน้าต่าง hermes-logs)` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker (หน้าต่าง hermes-logs)` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes logs -f
@@ -744,7 +744,7 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 #### ขั้นที่ 19: [หน้าต่าง 2] หยุดเฝ้า แล้วดึงรอยของ turn นี้ 📋
 
 1. **ทำไปเพื่ออะไร:** อ่านบรรทัดที่เพิ่งไหลขึ้นในหน้าต่างที่ 2 แล้วหยุดการเฝ้า และดึงเฉพาะบรรทัดสำคัญมาแปะ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker (หน้าต่าง hermes-logs)` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker (หน้าต่าง hermes-logs)` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /c:"ws accepted" /c:"inbound message" /c:"conversation turn" /c:"API call #" /c:"tool terminal completed" /c:"Turn ended" /c:"response ready" /c:"ws closed" D:\hermes-learn\hermes-data\logs\agent.log
@@ -1450,7 +1450,6 @@ tui_gateway.ws: ws closed ...                         tui_gateway/ws.py:768
 
 ## 11. คำถามค้าง
 
-- ขั้นที่ 8 (`hermes logs errors`) และ 15-17, 19 (หน้าต่างที่ 2 + `hermes logs -f` + รอยของ turn) ยังไม่ได้รับผลจาก Windows (ขั้นที่ 18 ทำแล้ว เห็นจากแถว #7-#10 ใน state.db)
 - `Exited (137)` ตอน `stop` บน Windows ได้ทุกครั้ง แม้ stop จะเสร็จใน 1.2 วินาที (ไม่ใช่ timeout 10 วินาที) สาเหตุยังไม่ยืนยัน
 - บรรทัด WARNING ที่ออกทาง `docker compose logs` มาจาก handler ตัวไหน (ยังไม่ยืนยัน)
 - การหมุนไฟล์ (rotation) บน 9p ของ Windows ทำงานปกติไหม (agent.log ยังไม่ถึง 5 MB)
