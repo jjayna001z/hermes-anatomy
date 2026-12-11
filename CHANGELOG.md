@@ -2,6 +2,18 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-23: คุยกับ Hermes ครั้งแรก แล้วเทียบ state.db ก่อน-หลัง (2026-12-10)
+
+issue #53 · PR #55
+
+- หน้า `site/lessons/23-first-chat.html` และ `notes/23-first-chat.md` 32 กล่อง lab + 12 กล่อง GitHub: `chcp 65001`, `start`, `hermes status`, `dir state.db*` ก่อน/หลัง, สร้าง `lab23\peek_state.py` v1 → v2 เอง (อ่าน state.db แบบ `mode=ro` ผ่าน `python3 - <`), `sessions stats`, คุย `--oneshot`, `sessions list` / `--all`, `findstr` agent.log, `--resume latest`, `sessions export` → JSONL, `ls -la` ใน container, คุยแบบโต้ตอบ (`/exit`, คำถาม telemetry), `stop`
+- หัวใจของบท: `hermes chat` เป็น client ของ gateway (`hermes_cli/gateway_chat.py:1` "never AIAgent") ขอ ticket ทาง `gateway.sock` แล้วต่อ websocket · agent loop (`AIAgent`, `run_conversation()`) อยู่ใน gateway · ความจำ = แถวใน state.db ที่ส่งไปใหม่ทุก turn (`history=N`)
+- ตาราง state.db 4 ตัว (`sessions`, `messages`, `session_model_usage`, `system_prompts`, schema 34) + คำขอจริงที่ส่งไป `/v1/messages` (system 2 ก้อน, tools 18 ตัว, thinking adaptive)
+- ทดสอบจริงใน cloud (Docker Engine 29.9.3, Compose v5.7.1, ext4) กับ image v0.23.6 โดยชี้ `ANTHROPIC_BASE_URL` ไปที่ mock server (ไม่มี key จริง): โครงข้อมูล, log, คำขอเป็นของจริง แต่ข้อความคำตอบและตัวเลข token เป็นของ mock
+- อ้างอิง upstream: `hermes_cli/_parser.py:235`, `:239`, `:250`, `cli.py:848`, `hermes_cli/gateway_chat.py:164`, `:185`, `:246`, `:364`, `hermes_cli/gateway_client.py:260`, `:288`, `:334`, `tui_gateway/methods_prompt.py:856`, `run_agent.py:216`, `agent/conversation_loop.py:1820`, `hermes_state.py:312`, `:420`, `persistence/sqlite/_schema_ddl.py:87`, `hermes_cli/sessions_cmd.py:338`, `:415`, `:545`, `sqlite_support.py:423`
+- คำศัพท์ 9 คำ (session, one-shot, client กับ gateway, model ไม่มีความจำ, token ของ model, stdin และ `<`, `mode=ro`, JSONL, code page) · quiz 5 ข้อ · `lessons.json`: บท 23 เป็น done (shell: cmd, container)
+- ทุกกล่องของบท 23 ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-22: setup wizard, API key และ .env สองไฟล์ (2026-12-09)
 
 issue #51 · PR #52
