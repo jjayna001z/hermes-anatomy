@@ -1,0 +1,3102 @@
+{
+  "title": "dashboard: s6 → hermes dashboard (0.0.0.0:9119) → auth gate → provider basic → เบราว์เซอร์ที่ 127.0.0.1:9119",
+  "intro": "ผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1 บน Linux ext4, 2026-12-11) กับ image nousresearch/hermes-agent:v0.23.6 · บทนี้ไม่เรียก model จึงไม่ต้องใช้ API key · ยังไม่ได้ทดสอบบน Windows",
+  "nodes": [
+    {
+      "id": "br",
+      "label": "เบราว์เซอร์ (Edge/Chrome)",
+      "zone": "host"
+    },
+    {
+      "id": "curl",
+      "label": "curl.exe (Windows)",
+      "zone": "host",
+      "role": "คนลองเคาะประตูร้านแล้วฟังว่ามีใครตอบไหม"
+    },
+    {
+      "id": "pf",
+      "label": "Docker Desktop port forward 127.0.0.1:9119",
+      "zone": "vm",
+      "role": "ประตูหน้าบ้านที่เปิดให้เฉพาะคนในบ้าน แล้วต่อทางเดินไปห้องในตู้คอนเทนเนอร์"
+    },
+    {
+      "id": "dash",
+      "label": "hermes dashboard (uvicorn 0.0.0.0:9119)",
+      "zone": "container",
+      "role": "พนักงานหน้าเคาน์เตอร์ที่ตอบคำถามเรื่องร้านผ่านหน้าเว็บ"
+    },
+    {
+      "id": "gate",
+      "label": "auth gate (_configure_auth_gate)",
+      "zone": "container",
+      "role": "ยามหน้าประตู: ถ้าประตูเปิดสู่ข้างนอก ต้องมีระบบตรวจบัตรก่อน ไม่มีระบบตรวจบัตร = ไม่เปิดร้าน"
+    },
+    {
+      "id": "basic",
+      "label": "dashboard_auth/basic (username/password)",
+      "zone": "container",
+      "role": "ระบบตรวจบัตรแบบรหัสผ่าน: เทียบรหัส แล้วออกบัตรผ่านที่เซ็นชื่อไว้"
+    },
+    {
+      "id": "slot",
+      "label": "s6 slot dashboard (run + finish)",
+      "zone": "container",
+      "role": "หัวหน้ากะที่คอยปลุกพนักงานหน้าเคาน์เตอร์ ถ้าพนักงานบอกว่าเปิดไม่ได้เพราะกติกา ก็ไม่ปลุกซ้ำ"
+    },
+    {
+      "id": "envf",
+      "label": "hermes-data\\.env ↔ /opt/data/.env",
+      "zone": "volume",
+      "role": "สมุดรหัสส่วนตัวของ Hermes"
+    },
+    {
+      "id": "state",
+      "label": "hermes-data\\state.db + logs + config",
+      "zone": "volume"
+    },
+    {
+      "id": "aud",
+      "label": "logs\\dashboard-auth.log",
+      "zone": "volume",
+      "role": "สมุดลงชื่อเข้าออกของยาม"
+    }
+  ],
+  "steps": [
+    {
+      "from": "slot",
+      "to": "dash",
+      "label": "s6 เริ่ม hermes dashboard",
+      "explain": "<code>docker/s6-rc.d/dashboard/run</code> เปิดเมื่อ <code>HERMES_DASHBOARD=1</code> ที่ <code>0.0.0.0:9119</code>",
+      "payload": {
+        "title": "process",
+        "body": "s6-setuidgid hermes hermes dashboard --host 0.0.0.0 --port 9119 --no-open"
+      },
+      "simple": "dashboard คือโปรแกรมตัวที่สองใน container เดียวกับ gateway เป็นหน้าเว็บสำหรับดูและแก้ Hermes",
+      "analogy": "เหมือนเคาน์เตอร์บริการที่ตั้งอยู่ในร้านเดียวกับครัว",
+      "io": {
+        "in": "compose.yaml v4: HERMES_DASHBOARD: \"1\"",
+        "out": "process hermes dashboard ฟัง 0.0.0.0:9119 ใน container"
+      }
+    },
+    {
+      "from": "dash",
+      "to": "gate",
+      "label": "ก่อนเปิด port ถามยาม",
+      "explain": "<code>_configure_auth_gate()</code> <code>hermes_cli/web_server.py:1002</code> · host 0.0.0.0 ไม่ใช่ loopback → ต้องมี provider",
+      "payload": {
+        "title": "host",
+        "body": "0.0.0.0"
+      },
+      "simple": "เปิดที่ 0.0.0.0 = รับจากทุกทาง Hermes จึงบังคับต้องมีระบบ login ไม่มี = ไม่เปิด (exit 78)",
+      "analogy": "ประตูออกถนนต้องมียาม",
+      "io": {
+        "in": "host=0.0.0.0 · providers=[] (ยังไม่ตั้งรหัส)",
+        "out": "Refusing to bind dashboard to 0.0.0.0 ... → exit 78 → s6 จอดช่อง (down, exitcode 78)"
+      }
+    },
+    {
+      "from": "envf",
+      "to": "basic",
+      "label": "provider basic อ่าน username/password/secret",
+      "explain": "<code>_settings()</code> <code>plugins/dashboard_auth/basic/__init__.py:334</code>",
+      "payload": {
+        "title": ".env (ชื่อเท่านั้น)",
+        "body": "HERMES_DASHBOARD_BASIC_AUTH_USERNAME\nHERMES_DASHBOARD_BASIC_AUTH_PASSWORD\nHERMES_DASHBOARD_BASIC_AUTH_SECRET"
+      },
+      "io": {
+        "in": "hermes-data\\.env 3 บรรทัด (USERNAME, PASSWORD, SECRET)",
+        "out": "provider basic: username=learner, hash scrypt ของรหัส (ในหน่วยความจำ), กุญแจเซ็น cookie"
+      }
+    },
+    {
+      "from": "basic",
+      "to": "gate",
+      "label": "ลงทะเบียน provider → gate เปิด",
+      "explain": "dashboard_auth/basic (username/password) → auth gate (_configure_auth_gate)",
+      "payload": {
+        "title": "log",
+        "body": "Dashboard binding to 0.0.0.0 with auth gate enabled. Providers: basic"
+      },
+      "io": {
+        "in": "providers=[basic]",
+        "out": "Dashboard binding to 0.0.0.0 with auth gate enabled. Providers: basic"
+      }
+    },
+    {
+      "from": "br",
+      "to": "pf",
+      "label": "เบราว์เซอร์เปิด 127.0.0.1:9119",
+      "explain": "Docker Desktop ฟังที่ 127.0.0.1 ของ Windows เท่านั้น",
+      "payload": {
+        "title": "HTTP",
+        "body": "GET http://127.0.0.1:9119/"
+      },
+      "io": {
+        "in": "พิมพ์ http://127.0.0.1:9119 ในเบราว์เซอร์",
+        "out": "TCP ถึง Docker Desktop ที่ 127.0.0.1:9119 (เครื่องอื่นเข้าไม่ได้)"
+      }
+    },
+    {
+      "from": "pf",
+      "to": "dash",
+      "label": "ส่งต่อเข้า container",
+      "explain": "คำขอมาจาก IP ของ Docker (172.x)",
+      "payload": {
+        "title": "peer",
+        "body": "172.18.0.1 → :9119"
+      },
+      "io": {
+        "in": "การเชื่อมต่อจาก Windows",
+        "out": "dashboard ใน container เห็นคำขอจาก 172.18.0.1"
+      }
+    },
+    {
+      "from": "dash",
+      "to": "br",
+      "label": "ไม่มี cookie → 302 /login",
+      "explain": "hermes dashboard (uvicorn 0.0.0.0:9119) → เบราว์เซอร์ (Edge/Chrome)",
+      "payload": {
+        "title": "คำตอบ",
+        "body": "302 location: /login?next=%2F"
+      },
+      "io": {
+        "in": "GET / ไม่มี cookie",
+        "out": "302 Found · location: /login?next=%2F"
+      }
+    },
+    {
+      "from": "br",
+      "to": "basic",
+      "label": "POST /auth/password-login",
+      "explain": "<code>hermes_cli/dashboard_auth/routes.py:568</code>",
+      "payload": {
+        "title": "JSON",
+        "body": "{\"provider\":\"basic\",\"username\":\"learner\",\"password\":\"••••\"}"
+      },
+      "io": {
+        "in": "{\"provider\":\"basic\",\"username\":\"learner\",\"password\":\"••••\"}",
+        "out": "รหัสถูก → Session(user_id=learner) · รหัสผิด → 401 Invalid credentials"
+      }
+    },
+    {
+      "from": "basic",
+      "to": "br",
+      "label": "ออก cookie ที่เซ็นด้วย secret",
+      "explain": "dashboard_auth/basic (username/password) → เบราว์เซอร์ (Edge/Chrome)",
+      "payload": {
+        "title": "Set-Cookie",
+        "body": "hermes_session_at / hermes_session_rt / hermes_session_provider"
+      },
+      "io": {
+        "in": "Session ของ learner",
+        "out": "Set-Cookie: hermes_session_at (12 ชม.), hermes_session_rt (30 วัน), hermes_session_provider=basic"
+      }
+    },
+    {
+      "from": "basic",
+      "to": "aud",
+      "label": "จดลงสมุด",
+      "explain": "dashboard_auth/basic (username/password) → logs\\dashboard-auth.log",
+      "payload": {
+        "title": "dashboard-auth.log",
+        "body": "{\"event\":\"login_success\",\"user_id\":\"learner\",\"ip\":\"172.18.0.1\"}"
+      },
+      "io": {
+        "in": "ผล login",
+        "out": "{\"ts\":\"...\",\"event\":\"login_success\",\"provider\":\"basic\",\"user_id\":\"learner\",\"ip\":\"172.18.0.1\"}"
+      }
+    },
+    {
+      "from": "dash",
+      "to": "state",
+      "label": "หน้าเว็บอ่านไฟล์ชุดเดียวกับ hermes-data",
+      "explain": "hermes dashboard (uvicorn 0.0.0.0:9119) → hermes-data\\state.db + logs + config",
+      "payload": {
+        "title": "อ่าน",
+        "body": "state.db (SESSIONS) · logs\\*.log (LOGS) · .env (KEYS, ปิดค่า)"
+      },
+      "io": {
+        "in": "GET /api/sessions + cookie",
+        "out": "รายการ session จาก state.db · หน้า LOGS อ่าน agent.log · หน้า KEYS แสดง «redacted:a1b2...e1f2»"
+      }
+    },
+    {
+      "from": "curl",
+      "to": "dash",
+      "label": "curl ไม่มี cookie",
+      "explain": "<code>/api/status</code> เปิดให้ทุกคน · <code>/api/sessions</code> = 401",
+      "payload": {
+        "title": "ผล",
+        "body": "/api/status → 200 (version, auth_required)\n/api/sessions → 401 no_cookie"
+      },
+      "io": {
+        "in": "curl ไม่มี cookie",
+        "out": "/api/status → 200 {\"version\":\"0.23.6\",\"auth_required\":true,...}\n/api/sessions → 401 {\"reason\":\"no_cookie\"}"
+      }
+    }
+  ],
+  "flows": {
+    "b01": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs",
+          "label": "D:\\hermes-learn\\hermes-docker",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs",
+          "label": "เปลี่ยนโฟลเดอร์ปัจจุบัน",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-docker",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-docker>"
+          }
+        }
+      ],
+      "title": "ขั้น 1: เข้าโฟลเดอร์ hermes-docker",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b02": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cmd",
+          "label": "เปลี่ยน code page",
+          "explain": "เคยอธิบายแล้วในบท 23",
+          "payload": {
+            "title": "ผล",
+            "body": "Active code page: 65001"
+          }
+        }
+      ],
+      "title": "ขั้น 2: ให้ CMD แสดง UTF-8",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b03": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "s6",
+          "label": "s6-overlay /init (PID 1)",
+          "zone": "container",
+          "role": "ผู้จัดการกะ: เปิดร้าน เรียกพนักงานตามลำดับ และคอยดูว่าใครล้ม"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "สั่งเริ่ม",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose start"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "start container เดิม",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-learn-hermes-1 Starting\n Container hermes-learn-hermes-1 Started"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "s6",
+          "label": "/init เริ่มใหม่",
+          "explain": "s6 เปิดช่อง (slot) ของ <code>main-hermes</code> และ <code>dashboard</code> ทุกครั้ง (บท 18)",
+          "payload": {
+            "title": "service",
+            "body": "main-hermes · dashboard · profile-gateways"
+          }
+        }
+      ],
+      "title": "ขั้น 3: เริ่ม Hermes",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b04": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "ขอรายการ",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose ps"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "ตอบสถานะ",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "NAME                    IMAGE                                          COMMAND                  SERVICE   CREATED       STATUS          PORTS\nhermes-learn-hermes-1   nousresearch/hermes-agent:v0.23.6@sha256:0b…   \"/opt/hermes/docker/…\"   hermes    xx days ago   Up 35 seconds"
+          }
+        }
+      ],
+      "title": "ขั้น 4: ดู PORTS ก่อนแก้",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b05": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "curl",
+          "label": "curl.exe (Windows)",
+          "zone": "host",
+          "role": "คนลองเคาะประตูร้านแล้วฟังว่ามีใครตอบไหม"
+        },
+        {
+          "id": "pf",
+          "label": "Docker Desktop port forward 127.0.0.1:9119",
+          "zone": "vm",
+          "role": "ประตูหน้าบ้านที่เปิดให้เฉพาะคนในบ้าน แล้วต่อทางเดินไปห้องในตู้คอนเทนเนอร์"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "curl",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "ใน CMD คำว่า <code>curl</code> = <code>C:\\Windows\\System32\\curl.exe</code> (มีมากับ Windows 10/11)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "curl -sS -m 5 http://127.0.0.1:9119/api/status"
+          }
+        },
+        {
+          "from": "curl",
+          "to": "pf",
+          "label": "ต่อ 127.0.0.1:9119",
+          "explain": "ยังไม่มีใคร publish port นี้ Windows จึงปฏิเสธทันที",
+          "payload": {
+            "title": "TCP",
+            "body": "SYN → 127.0.0.1:9119 → RST (ไม่มีใครฟัง)"
+          },
+          "simple": "port คือหมายเลขห้องของโปรแกรมบนเครื่อง ถ้าไม่มีโปรแกรมไหนนั่งรอที่ห้อง 9119 การเคาะจะถูกปฏิเสธทันที",
+          "analogy": "เหมือนกดกริ่งห้องที่ไม่มีคนเช่า"
+        },
+        {
+          "from": "pf",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "Docker Desktop port forward 127.0.0.1:9119 → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "curl: (7) Failed to connect to 127.0.0.1 port 9119 after 0 ms: Couldn't connect to server"
+          }
+        }
+      ],
+      "title": "ขั้น 5: ลองเคาะ port 9119 จาก Windows (ก่อนเปิด)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b06": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "slot",
+          "label": "s6 slot dashboard (run + finish)",
+          "zone": "container",
+          "role": "หัวหน้ากะที่คอยปลุกพนักงานหน้าเคาน์เตอร์ ถ้าพนักงานบอกว่าเปิดไม่ได้เพราะกติกา ก็ไม่ปลุกซ้ำ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes /command/s6-svstat /run/service/dashboard"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "slot",
+          "label": "อ่านสถานะช่อง dashboard ของ s6",
+          "explain": "<code>s6-svstat</code> อ่านสถานะจาก <code>/run/service/dashboard</code> (ไม่ผ่าน shim เพราะไม่ใช่คำสั่ง hermes)",
+          "payload": {
+            "title": "path",
+            "body": "/run/service/dashboard  (run = docker/s6-rc.d/dashboard/run)"
+          },
+          "simple": "ใน container มีช่องรอ dashboard อยู่แล้ว เหมือนโต๊ะที่จัดไว้ แต่สคริปต์เปิดร้านเห็นว่าไม่มีคำสั่งให้เปิด จึงลุกออกทันทีและบอกหัวหน้ากะว่าไม่ต้องเรียกซ้ำ",
+          "analogy": "เหมือนโต๊ะหน้าเคาน์เตอร์ที่ว่าง เพราะยังไม่มีใครได้รับมอบหมายให้นั่ง"
+        },
+        {
+          "from": "slot",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "s6 slot dashboard (run + finish) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "down (exitcode 0) 30 seconds, normally up, ready 30 seconds"
+          }
+        }
+      ],
+      "title": "ขั้น 6: ดูช่อง dashboard ของ s6",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b07": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "cy",
+          "label": "hermes-docker\\compose.yaml (v4)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "เปิดไฟล์",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code compose.yaml"
+          }
+        },
+        {
+          "from": "code",
+          "to": "cy",
+          "label": "วาง v4 แล้วบันทึก",
+          "explain": "VS Code → hermes-docker\\compose.yaml (v4)",
+          "payload": {
+            "title": "บรรทัดที่เพิ่ม",
+            "body": "HERMES_DASHBOARD: \"1\"\nports:\n  - \"127.0.0.1:9119:9119\""
+          },
+          "simple": "เราเพิ่มสองอย่าง: บอก Hermes ให้เปิดหน้าเว็บจัดการ และบอก Docker ให้เจาะช่องจาก Windows เข้าไปถึงหน้าเว็บนั้น โดยช่องนี้รับเฉพาะคนในเครื่องเราเอง",
+          "analogy": "เหมือนเปิดเคาน์เตอร์บริการในร้าน แล้วติดประตูที่เปิดได้จากในบ้านเท่านั้น"
+        }
+      ],
+      "title": "ขั้น 7: เขียน compose.yaml v4: เปิด dashboard และ port",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b08": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "cy",
+          "label": "hermes-docker\\compose.yaml (v4)",
+          "zone": "host"
+        },
+        {
+          "id": "cenv",
+          "label": "hermes-docker\\.env (ของ compose)",
+          "zone": "host",
+          "role": "ใบสั่งงานช่าง: บอกว่าใช้ image ไหน เก็บของที่ไหน"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "ขอดูไฟล์หลังแทนค่า",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose config"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "cy",
+          "label": "อ่าน compose.yaml v4",
+          "explain": "docker compose (CLI) → hermes-docker\\compose.yaml (v4)",
+          "payload": {
+            "title": "ports แบบสั้น",
+            "body": "\"127.0.0.1:9119:9119\""
+          }
+        },
+        {
+          "from": "cli",
+          "to": "cenv",
+          "label": "อ่าน .env ของ compose",
+          "explain": "แทน <code>${HERMES_IMAGE}</code> และ <code>${HERMES_DATA}</code> (บท 20)",
+          "payload": {
+            "title": "ผล ports แบบยาว",
+            "body": "host_ip: 127.0.0.1\npublished: \"9119\"\ntarget: 9119"
+          }
+        },
+        {
+          "from": "cenv",
+          "to": "cmd",
+          "label": "แสดงผล",
+          "explain": "hermes-docker\\.env (ของ compose) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud (ตัด)",
+            "body": "name: hermes-learn\nservices:\n  hermes:\n    ...\n    environment:\n      HERMES_DASHBOARD: \"1\"\n      HERMES_TIMEZONE: Asia/Bangkok\n    ...\n    ports:\n      - mode: ingress\n        host_ip: 127.0.0.1\n        target: 9119\n        published: \"9119\"\n        protocol: tcp\n    restart: unless-stopped\n    volumes:\n      - type: bind\n        source: D:\\hermes-learn\\hermes-data\n        target: /opt/data\n(ตัดเหลือส่วนที่เกี่ยว)"
+          }
+        }
+      ],
+      "title": "ขั้น 8: ตรวจว่า compose อ่าน v4 ถูก",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b09": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "s6",
+          "label": "s6-overlay /init (PID 1)",
+          "zone": "container",
+          "role": "ผู้จัดการกะ: เปิดร้าน เรียกพนักงานตามลำดับ และคอยดูว่าใครล้ม"
+        },
+        {
+          "id": "slot",
+          "label": "s6 slot dashboard (run + finish)",
+          "zone": "container",
+          "role": "หัวหน้ากะที่คอยปลุกพนักงานหน้าเคาน์เตอร์ ถ้าพนักงานบอกว่าเปิดไม่ได้เพราะกติกา ก็ไม่ปลุกซ้ำ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "สั่ง up",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "ลบ container เก่า สร้างใหม่",
+          "explain": "env ใหม่ + port binding ใหม่",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-learn-hermes-1 Recreate\n Container hermes-learn-hermes-1 Recreated\n Container hermes-learn-hermes-1 Starting\n Container hermes-learn-hermes-1 Started"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "s6",
+          "label": "/init บูต",
+          "explain": "Docker Engine (WSL2) → s6-overlay /init (PID 1)",
+          "payload": {
+            "title": "process",
+            "body": "PID 1 s6-svscan"
+          }
+        },
+        {
+          "from": "s6",
+          "to": "slot",
+          "label": "เริ่ม service dashboard",
+          "explain": "คราวนี้ <code>HERMES_DASHBOARD=1</code> สคริปต์ run จึงไปต่อ (<code>docker/s6-rc.d/dashboard/run:53-54</code>)",
+          "payload": {
+            "title": "process",
+            "body": "s6-setuidgid hermes hermes dashboard --host 0.0.0.0 --port 9119 --no-open"
+          }
+        }
+      ],
+      "title": "ขั้น 9: สร้าง container ใหม่ตาม v4",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b10": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "pf",
+          "label": "Docker Desktop port forward 127.0.0.1:9119",
+          "zone": "vm",
+          "role": "ประตูหน้าบ้านที่เปิดให้เฉพาะคนในบ้าน แล้วต่อทางเดินไปห้องในตู้คอนเทนเนอร์"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "ขอรายการ",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose ps"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "ถามสถานะ",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "GET /containers/json"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "pf",
+          "label": "port binding ของ container",
+          "explain": "Docker Engine (WSL2) → Docker Desktop port forward 127.0.0.1:9119",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "127.0.0.1:9119->9119/tcp"
+          }
+        }
+      ],
+      "title": "ขั้น 10: ดู PORTS หลังแก้",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b11": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "dash",
+          "label": "hermes dashboard (uvicorn 0.0.0.0:9119)",
+          "zone": "container",
+          "role": "พนักงานหน้าเคาน์เตอร์ที่ตอบคำถามเรื่องร้านผ่านหน้าเว็บ"
+        },
+        {
+          "id": "gate",
+          "label": "auth gate (_configure_auth_gate)",
+          "zone": "container",
+          "role": "ยามหน้าประตู: ถ้าประตูเปิดสู่ข้างนอก ต้องมีระบบตรวจบัตรก่อน ไม่มีระบบตรวจบัตร = ไม่เปิดร้าน"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "ขอ log ของ container",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose logs --tail 25"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "อ่าน stdout/stderr ที่ Engine เก็บ",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "GET /containers/hermes-learn-hermes-1/logs?tail=25"
+          }
+        },
+        {
+          "from": "dash",
+          "to": "gate",
+          "label": "ก่อนเปิด port ถามยาม",
+          "explain": "<code>cmd_dashboard()</code> <code>hermes_cli/main.py:2419</code> โหลด plugin ก่อน (<code>:2374-2385</code>) แล้ว <code>start_server</code> เรียก <code>_configure_auth_gate()</code> <code>hermes_cli/web_server.py:1002</code>",
+          "payload": {
+            "title": "host",
+            "body": "0.0.0.0"
+          },
+          "simple": "dashboard จะเปิดที่ 0.0.0.0 ซึ่งแปลว่ารับจากทุกทาง ไม่ใช่แค่ในเครื่อง Hermes จึงบังคับว่าต้องมีระบบ login ก่อน ถ้าไม่มีก็ไม่เปิดเลย (fail closed)",
+          "analogy": "เหมือนร้านที่ตั้งกฎว่าถ้าประตูเปิดออกถนน ต้องมียามตรวจบัตร ไม่มียามวันไหน = วันนั้นไม่เปิดร้าน"
+        },
+        {
+          "from": "gate",
+          "to": "eng",
+          "label": "ไม่มี provider → พิมพ์เหตุผลออก stderr",
+          "explain": "<code>should_require_auth()</code> <code>hermes_cli/web_server_boundary.py:137</code> = host ไม่ใช่ <code>localhost</code>/<code>127.0.0.1</code>/<code>::1</code> (<code>:18</code>) · <code>list_providers()</code> ว่าง → <code>DashboardAuthRefusal</code> (<code>web_server.py:1058</code>)",
+          "payload": {
+            "title": "stderr",
+            "body": "Refusing to bind dashboard to 0.0.0.0 — ..."
+          }
+        },
+        {
+          "from": "eng",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "Docker Engine (WSL2) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "hermes-1  | s6-rc: info: service dashboard: starting\nhermes-1  | s6-rc: info: service dashboard successfully started\n(… banner ของ gateway …)\nhermes-1  | Refusing to bind dashboard to 0.0.0.0 — the auth gate engages on non-loopback binds (0.0.0.0), but no auth providers are registered.\nhermes-1  |\nhermes-1  | Configure an auth provider before exposing the dashboard:\nhermes-1  |   • Password: set dashboard.basic_auth.username + password_hash in config.yaml\nhermes-1  |     (hash with: python -c \"from plugins.dashboard_auth.basic import hash_password; print(hash_password('your-password'))\")\nhermes-1  |   • OAuth: run `hermes dashboard register` (Nous Portal) or install a DashboardAuthProvider plugin.\nhermes-1  |   • Deployment token: provision HERMES_DASHBOARD_SESSION_TOKEN (...)\nhermes-1  | There is no unauthenticated public-dashboard option. For local-only use, bind 127.0.0.1 and leave dashboard.public_url unset; ..."
+          }
+        }
+      ],
+      "title": "ขั้น 11: อ่านคำปฏิเสธของ dashboard",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b12": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "slot",
+          "label": "s6 slot dashboard (run + finish)",
+          "zone": "container",
+          "role": "หัวหน้ากะที่คอยปลุกพนักงานหน้าเคาน์เตอร์ ถ้าพนักงานบอกว่าเปิดไม่ได้เพราะกติกา ก็ไม่ปลุกซ้ำ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes /command/s6-svstat /run/service/dashboard"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "slot",
+          "label": "อ่านสถานะช่อง dashboard ของ s6",
+          "explain": "<code>s6-svstat</code> อ่านสถานะจาก <code>/run/service/dashboard</code> (ไม่ผ่าน shim เพราะไม่ใช่คำสั่ง hermes)",
+          "payload": {
+            "title": "path",
+            "body": "/run/service/dashboard  (run = docker/s6-rc.d/dashboard/run)"
+          },
+          "simple": "รหัสออก 78 คือรหัสตกลงกันว่า \"ปัญหาอยู่ที่การตั้งค่า เปิดใหม่กี่รอบก็พังแบบเดิม\" ผู้ดูแล (s6) จึงหยุดปลุก ไม่วนเปิดปิดเป็นพันรอบ",
+          "analogy": "เหมือนพนักงานบอกหัวหน้ากะว่า \"กุญแจตู้หาย เรียกผมกี่รอบก็เปิดไม่ได้\" หัวหน้าเลยไม่เรียกซ้ำจนกว่าจะเปลี่ยนกะ"
+        },
+        {
+          "from": "slot",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "s6 slot dashboard (run + finish) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "down (exitcode 78) 34 seconds, normally up, ready 34 seconds"
+          }
+        }
+      ],
+      "title": "ขั้น 12: ดูรหัสออก 78 ของช่อง dashboard",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b13": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "curl",
+          "label": "curl.exe (Windows)",
+          "zone": "host",
+          "role": "คนลองเคาะประตูร้านแล้วฟังว่ามีใครตอบไหม"
+        },
+        {
+          "id": "pf",
+          "label": "Docker Desktop port forward 127.0.0.1:9119",
+          "zone": "vm",
+          "role": "ประตูหน้าบ้านที่เปิดให้เฉพาะคนในบ้าน แล้วต่อทางเดินไปห้องในตู้คอนเทนเนอร์"
+        },
+        {
+          "id": "dash",
+          "label": "hermes dashboard (uvicorn 0.0.0.0:9119)",
+          "zone": "container",
+          "role": "พนักงานหน้าเคาน์เตอร์ที่ตอบคำถามเรื่องร้านผ่านหน้าเว็บ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "curl",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "ใน CMD คำว่า <code>curl</code> = <code>C:\\Windows\\System32\\curl.exe</code> (มีมากับ Windows 10/11)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "curl -sS -m 5 http://127.0.0.1:9119/api/status"
+          }
+        },
+        {
+          "from": "curl",
+          "to": "pf",
+          "label": "ต่อ 127.0.0.1:9119 ได้",
+          "explain": "Docker Desktop รับไว้",
+          "payload": {
+            "title": "TCP",
+            "body": "connect 127.0.0.1:9119 ✓"
+          }
+        },
+        {
+          "from": "pf",
+          "to": "dash",
+          "label": "ส่งต่อเข้า container :9119",
+          "explain": "ไม่มี dashboard (จอดด้วย 78) จึงไม่มีใครรับ",
+          "payload": {
+            "title": "TCP",
+            "body": "→ 172.18.0.x:9119 → RST"
+          },
+          "simple": "ประตูฝั่ง Windows เปิดแล้ว แต่ทางเดินไปจบที่ห้องว่าง Docker เลยต้องวางสาย",
+          "analogy": "เหมือนพนักงานต้อนรับรับสายแล้วโอนไปโต๊ะที่ไม่มีคนนั่ง"
+        },
+        {
+          "from": "dash",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "hermes dashboard (uvicorn 0.0.0.0:9119) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "curl: (56) Recv failure: Connection reset by peer"
+          }
+        }
+      ],
+      "title": "ขั้น 13: ลองเคาะ port 9119 อีกครั้ง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b14": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "py",
+          "label": "python3 ใน container",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes python3 -c \"import secrets; print(secrets.token_hex(12))\""
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "py",
+          "label": "สุ่มด้วย secrets",
+          "explain": "ไม่ผ่าน shim (ไม่ใช่คำสั่ง hermes)",
+          "payload": {
+            "title": "ผล",
+            "body": "a1b2c3d4e5f6a7b8c9d0e1f2"
+          }
+        },
+        {
+          "from": "py",
+          "to": "cmd",
+          "label": "พิมพ์ออกจอ",
+          "explain": "python3 ใน container → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผล",
+            "body": "a1b2c3d4e5f6a7b8c9d0e1f2"
+          }
+        }
+      ],
+      "title": "ขั้น 14: สุ่มรหัสผ่านให้ dashboard",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b15": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "envf",
+          "label": "hermes-data\\.env ↔ /opt/data/.env",
+          "zone": "volume",
+          "role": "สมุดรหัสส่วนตัวของ Hermes"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes config set HERMES_DASHBOARD_BASIC_AUTH_USERNAME learner"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes config set ...USERNAME learner"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:71</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes config set ...USERNAME learner"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "envf",
+          "label": "เขียนต่อท้าย .env",
+          "explain": "HERMES_DASHBOARD_BASIC_AUTH_USERNAME=learner",
+          "payload": {
+            "title": "อ่าน",
+            "body": "HERMES_DASHBOARD_BASIC_AUTH_USERNAME=learner"
+          }
+        },
+        {
+          "from": "envf",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "✓ Set HERMES_DASHBOARD_BASIC_AUTH_USERNAME in /opt/data/.env"
+          }
+        }
+      ],
+      "title": "ขั้น 15: ตั้ง username ของ dashboard",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b16": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "envf",
+          "label": "hermes-data\\.env ↔ /opt/data/.env",
+          "zone": "volume",
+          "role": "สมุดรหัสส่วนตัวของ Hermes"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes config set HERMES_DASHBOARD_BASIC_AUTH_PASSWORD ••••"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes config set ...PASSWORD ••••"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:71</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes config set ...PASSWORD ••••"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "envf",
+          "label": "เขียนต่อท้าย .env",
+          "explain": "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=•••• (ไม่แสดง)",
+          "payload": {
+            "title": "อ่าน",
+            "body": "HERMES_DASHBOARD_BASIC_AUTH_PASSWORD=•••• (ไม่แสดง)"
+          }
+        },
+        {
+          "from": "envf",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "✓ Set HERMES_DASHBOARD_BASIC_AUTH_PASSWORD in /opt/data/.env"
+          }
+        }
+      ],
+      "title": "ขั้น 16: ตั้งรหัสผ่านของ dashboard",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b17": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "sh",
+          "label": "sh ใน container (root)",
+          "zone": "container"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "envf",
+          "label": "hermes-data\\.env ↔ /opt/data/.env",
+          "zone": "volume",
+          "role": "สมุดรหัสส่วนตัวของ Hermes"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes sh -c \"hermes config set ...SECRET $(python3 -c '...')\""
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec sh",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec  cmd=[sh, -c, ...]"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "sh",
+          "label": "sh แทนค่า $(...)",
+          "explain": "รัน python3 ได้ข้อความ 64 ตัวแล้ววางแทนที่",
+          "payload": {
+            "title": "หลังแทนค่า",
+            "body": "hermes config set HERMES_DASHBOARD_BASIC_AUTH_SECRET 9c1e…(64 ตัว)"
+          },
+          "simple": "เครื่องหมาย $( ) คือให้ shell ทำงานย่อยก่อน แล้วเอาผลมาเติมในช่องว่าง ค่าสุ่มจึงไปถึงไฟล์โดยไม่ผ่านตาเรา",
+          "analogy": "เหมือนให้เครื่องพิมพ์บัตรพิมพ์รหัสใส่ซองปิดผนึกส่งตรงถึงตู้ ไม่ผ่านมือคนกลาง"
+        },
+        {
+          "from": "sh",
+          "to": "shim",
+          "label": "เรียก hermes",
+          "explain": "shim สลับเป็น user hermes (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes config set ..."
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "config set",
+          "explain": "hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)",
+          "payload": {
+            "title": "process",
+            "body": "hermes config set HERMES_DASHBOARD_BASIC_AUTH_SECRET ••••"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "envf",
+          "label": "เขียนต่อท้าย .env",
+          "explain": "hermes (CLI ใน container) → hermes-data\\.env ↔ /opt/data/.env",
+          "payload": {
+            "title": "บรรทัดใหม่",
+            "body": "HERMES_DASHBOARD_BASIC_AUTH_SECRET=•••• (ไม่แสดง)"
+          }
+        },
+        {
+          "from": "envf",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "hermes-data\\.env ↔ /opt/data/.env → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "✓ Set HERMES_DASHBOARD_BASIC_AUTH_SECRET in /opt/data/.env"
+          }
+        }
+      ],
+      "title": "ขั้น 17: ตั้งกุญแจเซ็นบัตรผ่าน (secret)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b18": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "sh",
+          "label": "sh ใน container (root)",
+          "zone": "container"
+        },
+        {
+          "id": "envf",
+          "label": "hermes-data\\.env ↔ /opt/data/.env",
+          "zone": "volume",
+          "role": "สมุดรหัสส่วนตัวของ Hermes"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes sh -c \"grep -n ^HERMES_DASHBOARD /opt/data/.env | cut -d= -f1\""
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec sh",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST .../exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "sh",
+          "label": "grep | cut",
+          "explain": "Docker Engine (WSL2) → sh ใน container (root)",
+          "payload": {
+            "title": "pipeline",
+            "body": "grep -n ^HERMES_DASHBOARD /opt/data/.env | cut -d= -f1"
+          }
+        },
+        {
+          "from": "sh",
+          "to": "envf",
+          "label": "อ่าน .env",
+          "explain": "sh ใน container (root) → hermes-data\\.env ↔ /opt/data/.env",
+          "payload": {
+            "title": "อ่าน",
+            "body": "/opt/data/.env"
+          }
+        },
+        {
+          "from": "envf",
+          "to": "cmd",
+          "label": "เฉพาะชื่อ",
+          "explain": "hermes-data\\.env ↔ /opt/data/.env → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "544:HERMES_DASHBOARD_BASIC_AUTH_USERNAME\n545:HERMES_DASHBOARD_BASIC_AUTH_PASSWORD\n546:HERMES_DASHBOARD_BASIC_AUTH_SECRET"
+          }
+        }
+      ],
+      "title": "ขั้น 18: เช็กชื่อตัวแปรที่เพิ่ม (ไม่เอาค่า)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b19": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "slot",
+          "label": "s6 slot dashboard (run + finish)",
+          "zone": "container",
+          "role": "หัวหน้ากะที่คอยปลุกพนักงานหน้าเคาน์เตอร์ ถ้าพนักงานบอกว่าเปิดไม่ได้เพราะกติกา ก็ไม่ปลุกซ้ำ"
+        },
+        {
+          "id": "dash",
+          "label": "hermes dashboard (uvicorn 0.0.0.0:9119)",
+          "zone": "container",
+          "role": "พนักงานหน้าเคาน์เตอร์ที่ตอบคำถามเรื่องร้านผ่านหน้าเว็บ"
+        },
+        {
+          "id": "loader",
+          "label": "load_hermes_dotenv()",
+          "zone": "container",
+          "role": "คนอ่านสมุดรหัสให้ทุกโปรแกรมก่อนเริ่มงาน"
+        },
+        {
+          "id": "envf",
+          "label": "hermes-data\\.env ↔ /opt/data/.env",
+          "zone": "volume",
+          "role": "สมุดรหัสส่วนตัวของ Hermes"
+        },
+        {
+          "id": "basic",
+          "label": "dashboard_auth/basic (username/password)",
+          "zone": "container",
+          "role": "ระบบตรวจบัตรแบบรหัสผ่าน: เทียบรหัส แล้วออกบัตรผ่านที่เซ็นชื่อไว้"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "สั่ง restart",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose restart"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "stop + start",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-learn-hermes-1 Restarting\n Container hermes-learn-hermes-1 Started"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "slot",
+          "label": "s6 เริ่มช่อง dashboard",
+          "explain": "Docker Engine (WSL2) → s6 slot dashboard (run + finish)",
+          "payload": {
+            "title": "process",
+            "body": "hermes dashboard --host 0.0.0.0 --port 9119 --no-open"
+          }
+        },
+        {
+          "from": "slot",
+          "to": "dash",
+          "label": "เริ่ม hermes dashboard",
+          "explain": "s6 slot dashboard (run + finish) → hermes dashboard (uvicorn 0.0.0.0:9119)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes dashboard"
+          }
+        },
+        {
+          "from": "dash",
+          "to": "loader",
+          "label": "โหลด .env",
+          "explain": "เหมือนทุกคำสั่ง hermes (บท 22)",
+          "payload": {
+            "title": "อ่าน",
+            "body": "/opt/data/.env → os.environ"
+          }
+        },
+        {
+          "from": "loader",
+          "to": "envf",
+          "label": "อ่าน 3 ตัวแปรใหม่",
+          "explain": "load_hermes_dotenv() → hermes-data\\.env ↔ /opt/data/.env",
+          "payload": {
+            "title": "ตัวแปร",
+            "body": "HERMES_DASHBOARD_BASIC_AUTH_USERNAME / _PASSWORD / _SECRET"
+          }
+        },
+        {
+          "from": "dash",
+          "to": "basic",
+          "label": "discover_plugins() → register()",
+          "explain": "<code>hermes_cli/main.py:2374-2385</code> → <code>register()</code> <code>plugins/dashboard_auth/basic/__init__.py:390</code>",
+          "payload": {
+            "title": "log",
+            "body": "dashboard-auth-basic: registered password provider (username=learner)"
+          },
+          "simple": "ระบบ login เป็น plugin ที่มากับ Hermes จะลงทะเบียนตัวเองก็ต่อเมื่อเจอ username และรหัสผ่าน พอลงทะเบียนแล้ว ยามหน้าประตูจึงมีวิธีตรวจบัตร",
+          "analogy": "เหมือนบริษัท รปภ. ส่งยามมาประจำเมื่อได้รับรายชื่อพนักงานแล้ว"
+        }
+      ],
+      "title": "ขั้น 19: restart เพื่อปลุก dashboard ที่ถูกจอด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b20": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "slot",
+          "label": "s6 slot dashboard (run + finish)",
+          "zone": "container",
+          "role": "หัวหน้ากะที่คอยปลุกพนักงานหน้าเคาน์เตอร์ ถ้าพนักงานบอกว่าเปิดไม่ได้เพราะกติกา ก็ไม่ปลุกซ้ำ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes /command/s6-svstat /run/service/dashboard"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "slot",
+          "label": "อ่านสถานะช่อง dashboard ของ s6",
+          "explain": "<code>s6-svstat</code> อ่านสถานะจาก <code>/run/service/dashboard</code> (ไม่ผ่าน shim เพราะไม่ใช่คำสั่ง hermes)",
+          "payload": {
+            "title": "path",
+            "body": "/run/service/dashboard  (run = docker/s6-rc.d/dashboard/run)"
+          }
+        },
+        {
+          "from": "slot",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "s6 slot dashboard (run + finish) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "up (pid 164 pgid 164) 40 seconds"
+          }
+        }
+      ],
+      "title": "ขั้น 20: ดูช่อง dashboard อีกครั้ง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b21": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "alog",
+          "label": "logs\\agent.log",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "findstr",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "findstr /c:\"Dashboard binding\" ...\\agent.log"
+          }
+        },
+        {
+          "from": "win",
+          "to": "alog",
+          "label": "อ่านไฟล์บน D:",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์ผ่าน bind mount (ไฟล์เดียวกับใน <code>/opt/data</code>)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "2026-12-11 03:27:40,986 INFO hermes_cli.web_server: Dashboard binding to 0.0.0.0 with auth gate enabled. Providers: basic"
+          }
+        }
+      ],
+      "title": "ขั้น 21: หาบรรทัดยืนยันใน agent.log",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b22": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "curl",
+          "label": "curl.exe (Windows)",
+          "zone": "host",
+          "role": "คนลองเคาะประตูร้านแล้วฟังว่ามีใครตอบไหม"
+        },
+        {
+          "id": "pf",
+          "label": "Docker Desktop port forward 127.0.0.1:9119",
+          "zone": "vm",
+          "role": "ประตูหน้าบ้านที่เปิดให้เฉพาะคนในบ้าน แล้วต่อทางเดินไปห้องในตู้คอนเทนเนอร์"
+        },
+        {
+          "id": "dash",
+          "label": "hermes dashboard (uvicorn 0.0.0.0:9119)",
+          "zone": "container",
+          "role": "พนักงานหน้าเคาน์เตอร์ที่ตอบคำถามเรื่องร้านผ่านหน้าเว็บ"
+        },
+        {
+          "id": "gate",
+          "label": "auth gate (_configure_auth_gate)",
+          "zone": "container",
+          "role": "ยามหน้าประตู: ถ้าประตูเปิดสู่ข้างนอก ต้องมีระบบตรวจบัตรก่อน ไม่มีระบบตรวจบัตร = ไม่เปิดร้าน"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "curl",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "ใน CMD คำว่า <code>curl</code> = <code>C:\\Windows\\System32\\curl.exe</code> (มีมากับ Windows 10/11)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "curl -si http://127.0.0.1:9119/"
+          }
+        },
+        {
+          "from": "curl",
+          "to": "pf",
+          "label": "ต่อ 127.0.0.1:9119",
+          "explain": "curl.exe (Windows) → Docker Desktop port forward 127.0.0.1:9119",
+          "payload": {
+            "title": "HTTP",
+            "body": "GET / HTTP/1.1\nHost: 127.0.0.1:9119"
+          }
+        },
+        {
+          "from": "pf",
+          "to": "dash",
+          "label": "ส่งต่อเข้า container",
+          "explain": "dashboard เห็นคำขอมาจาก IP ของ Docker (172.x) ไม่ใช่ 127.0.0.1",
+          "payload": {
+            "title": "peer",
+            "body": "172.18.0.1 → 0.0.0.0:9119"
+          }
+        },
+        {
+          "from": "dash",
+          "to": "gate",
+          "label": "middleware ตรวจ cookie",
+          "explain": "<code>_dashboard_auth_gate</code> <code>hermes_cli/web_server.py:457</code> · ไม่มี cookie → ส่งไปหน้า login",
+          "payload": {
+            "title": "คำตอบ",
+            "body": "302 → /login?next=%2F"
+          },
+          "simple": "ทุกคำขอต้องผ่านยามก่อน ยามดูว่ามีบัตรผ่าน (cookie) ไหม ไม่มีก็ชี้ไปที่โต๊ะลงทะเบียน",
+          "analogy": "เหมือนยามที่บอกว่า \"แลกบัตรที่โต๊ะนั้นก่อนนะครับ\""
+        },
+        {
+          "from": "gate",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "auth gate (_configure_auth_gate) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "HTTP/1.1 302 Found\ndate: Fri, 11 Dec 2026 03:28:44 GMT\nserver: uvicorn\ncontent-length: 0\nlocation: /login?next=%2F\nvary: Origin"
+          }
+        }
+      ],
+      "title": "ขั้น 22: เคาะหน้าแรกด้วย curl",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b23": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "curl",
+          "label": "curl.exe (Windows)",
+          "zone": "host",
+          "role": "คนลองเคาะประตูร้านแล้วฟังว่ามีใครตอบไหม"
+        },
+        {
+          "id": "pf",
+          "label": "Docker Desktop port forward 127.0.0.1:9119",
+          "zone": "vm",
+          "role": "ประตูหน้าบ้านที่เปิดให้เฉพาะคนในบ้าน แล้วต่อทางเดินไปห้องในตู้คอนเทนเนอร์"
+        },
+        {
+          "id": "dash",
+          "label": "hermes dashboard (uvicorn 0.0.0.0:9119)",
+          "zone": "container",
+          "role": "พนักงานหน้าเคาน์เตอร์ที่ตอบคำถามเรื่องร้านผ่านหน้าเว็บ"
+        },
+        {
+          "id": "gate",
+          "label": "auth gate (_configure_auth_gate)",
+          "zone": "container",
+          "role": "ยามหน้าประตู: ถ้าประตูเปิดสู่ข้างนอก ต้องมีระบบตรวจบัตรก่อน ไม่มีระบบตรวจบัตร = ไม่เปิดร้าน"
+        },
+        {
+          "id": "aud",
+          "label": "logs\\dashboard-auth.log",
+          "zone": "volume",
+          "role": "สมุดลงชื่อเข้าออกของยาม"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "curl",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "ใน CMD คำว่า <code>curl</code> = <code>C:\\Windows\\System32\\curl.exe</code> (มีมากับ Windows 10/11)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "curl -s http://127.0.0.1:9119/api/sessions"
+          }
+        },
+        {
+          "from": "curl",
+          "to": "pf",
+          "label": "GET /api/sessions",
+          "explain": "curl.exe (Windows) → Docker Desktop port forward 127.0.0.1:9119",
+          "payload": {
+            "title": "HTTP",
+            "body": "GET /api/sessions"
+          }
+        },
+        {
+          "from": "pf",
+          "to": "dash",
+          "label": "ส่งต่อ",
+          "explain": "Docker Desktop port forward 127.0.0.1:9119 → hermes dashboard (uvicorn 0.0.0.0:9119)",
+          "payload": {
+            "title": "peer",
+            "body": "172.18.0.1"
+          }
+        },
+        {
+          "from": "dash",
+          "to": "gate",
+          "label": "ตรวจ cookie",
+          "explain": "ไม่มี → 401 และจด audit",
+          "payload": {
+            "title": "คำตอบ",
+            "body": "401 {\"error\":\"unauthenticated\",\"detail\":\"Unauthorized\",\"reason\":\"no_cookie\",\"login_url\":\"/login\"}"
+          }
+        },
+        {
+          "from": "gate",
+          "to": "aud",
+          "label": "จดลงสมุด",
+          "explain": "<code>hermes_cli/dashboard_auth/audit.py:63</code>",
+          "payload": {
+            "title": "บรรทัดใหม่",
+            "body": "{\"event\":\"session_rejected\",\"reason\":\"no_cookie\",\"path\":\"/api/sessions\",\"ip\":\"172.18.0.1\"}"
+          }
+        },
+        {
+          "from": "aud",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "logs\\dashboard-auth.log → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "{\"error\":\"unauthenticated\",\"detail\":\"Unauthorized\",\"reason\":\"no_cookie\",\"login_url\":\"/login\"}"
+          }
+        }
+      ],
+      "title": "ขั้น 23: ขอรายการ session โดยไม่ login",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b24": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "curl",
+          "label": "curl.exe (Windows)",
+          "zone": "host",
+          "role": "คนลองเคาะประตูร้านแล้วฟังว่ามีใครตอบไหม"
+        },
+        {
+          "id": "pf",
+          "label": "Docker Desktop port forward 127.0.0.1:9119",
+          "zone": "vm",
+          "role": "ประตูหน้าบ้านที่เปิดให้เฉพาะคนในบ้าน แล้วต่อทางเดินไปห้องในตู้คอนเทนเนอร์"
+        },
+        {
+          "id": "dash",
+          "label": "hermes dashboard (uvicorn 0.0.0.0:9119)",
+          "zone": "container",
+          "role": "พนักงานหน้าเคาน์เตอร์ที่ตอบคำถามเรื่องร้านผ่านหน้าเว็บ"
+        },
+        {
+          "id": "gate",
+          "label": "auth gate (_configure_auth_gate)",
+          "zone": "container",
+          "role": "ยามหน้าประตู: ถ้าประตูเปิดสู่ข้างนอก ต้องมีระบบตรวจบัตรก่อน ไม่มีระบบตรวจบัตร = ไม่เปิดร้าน"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "curl",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "ใน CMD คำว่า <code>curl</code> = <code>C:\\Windows\\System32\\curl.exe</code> (มีมากับ Windows 10/11)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "curl -s http://127.0.0.1:9119/api/status"
+          }
+        },
+        {
+          "from": "curl",
+          "to": "pf",
+          "label": "GET /api/status",
+          "explain": "curl.exe (Windows) → Docker Desktop port forward 127.0.0.1:9119",
+          "payload": {
+            "title": "HTTP",
+            "body": "GET /api/status"
+          }
+        },
+        {
+          "from": "pf",
+          "to": "dash",
+          "label": "ส่งต่อ",
+          "explain": "Docker Desktop port forward 127.0.0.1:9119 → hermes dashboard (uvicorn 0.0.0.0:9119)",
+          "payload": {
+            "title": "peer",
+            "body": "172.18.0.1"
+          }
+        },
+        {
+          "from": "dash",
+          "to": "gate",
+          "label": "เช็กรายการ public",
+          "explain": "path อยู่ใน <code>PUBLIC_API_PATHS</code> → ผ่านโดยไม่ต้องมี cookie",
+          "payload": {
+            "title": "ผล",
+            "body": "pass-through"
+          }
+        },
+        {
+          "from": "gate",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "auth gate (_configure_auth_gate) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "{\"version\":\"0.23.6\",\"release_date\":\"2026.9.24\",\"import_keep_host\":1,\"config_version\":56,\"latest_config_version\":56,\"can_update_hermes\":false,\"gateway_running\":true,\"gateway_state\":\"running\", ... ,\"auth_required\":true,\"auth_providers\":[\"basic\"], ... ,\"overall\":\"ok\", ...}\n(จริงเป็นบรรทัดเดียวยาว ~1,600 ตัวอักษร)"
+          }
+        }
+      ],
+      "title": "ขั้น 24: ขอสถานะ (endpoint ที่เปิดให้ทุกคน)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b25": {
+      "nodes": [
+        {
+          "id": "br",
+          "label": "เบราว์เซอร์ (Edge/Chrome)",
+          "zone": "host"
+        },
+        {
+          "id": "pf",
+          "label": "Docker Desktop port forward 127.0.0.1:9119",
+          "zone": "vm",
+          "role": "ประตูหน้าบ้านที่เปิดให้เฉพาะคนในบ้าน แล้วต่อทางเดินไปห้องในตู้คอนเทนเนอร์"
+        },
+        {
+          "id": "dash",
+          "label": "hermes dashboard (uvicorn 0.0.0.0:9119)",
+          "zone": "container",
+          "role": "พนักงานหน้าเคาน์เตอร์ที่ตอบคำถามเรื่องร้านผ่านหน้าเว็บ"
+        },
+        {
+          "id": "gate",
+          "label": "auth gate (_configure_auth_gate)",
+          "zone": "container",
+          "role": "ยามหน้าประตู: ถ้าประตูเปิดสู่ข้างนอก ต้องมีระบบตรวจบัตรก่อน ไม่มีระบบตรวจบัตร = ไม่เปิดร้าน"
+        },
+        {
+          "id": "basic",
+          "label": "dashboard_auth/basic (username/password)",
+          "zone": "container",
+          "role": "ระบบตรวจบัตรแบบรหัสผ่าน: เทียบรหัส แล้วออกบัตรผ่านที่เซ็นชื่อไว้"
+        },
+        {
+          "id": "aud",
+          "label": "logs\\dashboard-auth.log",
+          "zone": "volume",
+          "role": "สมุดลงชื่อเข้าออกของยาม"
+        }
+      ],
+      "steps": [
+        {
+          "from": "br",
+          "to": "pf",
+          "label": "GET / → 302 → /login",
+          "explain": "เบราว์เซอร์ (Edge/Chrome) → Docker Desktop port forward 127.0.0.1:9119",
+          "payload": {
+            "title": "HTTP",
+            "body": "GET /login?next=%2F → 200 (หน้า login)"
+          }
+        },
+        {
+          "from": "br",
+          "to": "dash",
+          "label": "POST /auth/password-login",
+          "explain": "เบราว์เซอร์ (Edge/Chrome) → hermes dashboard (uvicorn 0.0.0.0:9119)",
+          "payload": {
+            "title": "JSON",
+            "body": "{\"provider\":\"basic\",\"username\":\"learner\",\"password\":\"wrong-password\",\"next\":\"/\"}"
+          }
+        },
+        {
+          "from": "dash",
+          "to": "basic",
+          "label": "complete_password_login()",
+          "explain": "<code>_verify_password()</code> scrypt เทียบกับ hash ในหน่วยความจำ",
+          "payload": {
+            "title": "ผล",
+            "body": "InvalidCredentialsError"
+          },
+          "simple": "Hermes ไม่ได้เก็บรหัสตรง ๆ ในหน่วยความจำ แต่เก็บผลแปลงทางเดียว (hash) แล้วแปลงรหัสที่พิมพ์มาด้วยวิธีเดียวกันมาเทียบ",
+          "analogy": "เหมือนเทียบลายนิ้วมือ ไม่ต้องเก็บนิ้วจริงไว้"
+        },
+        {
+          "from": "basic",
+          "to": "aud",
+          "label": "จด login_failure",
+          "explain": "dashboard_auth/basic (username/password) → logs\\dashboard-auth.log",
+          "payload": {
+            "title": "บรรทัดใหม่",
+            "body": "{\"event\":\"login_failure\",\"provider\":\"basic\",\"reason\":\"invalid_credentials\",\"ip\":\"172.18.0.1\"}"
+          }
+        },
+        {
+          "from": "dash",
+          "to": "br",
+          "label": "401",
+          "explain": "hermes dashboard (uvicorn 0.0.0.0:9119) → เบราว์เซอร์ (Edge/Chrome)",
+          "payload": {
+            "title": "คำตอบ",
+            "body": "{\"detail\":\"Invalid credentials\"}"
+          }
+        }
+      ],
+      "title": "ขั้น 25: เปิด dashboard ในเบราว์เซอร์ แล้วลองรหัสผิด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b26": {
+      "nodes": [
+        {
+          "id": "br",
+          "label": "เบราว์เซอร์ (Edge/Chrome)",
+          "zone": "host"
+        },
+        {
+          "id": "dash",
+          "label": "hermes dashboard (uvicorn 0.0.0.0:9119)",
+          "zone": "container",
+          "role": "พนักงานหน้าเคาน์เตอร์ที่ตอบคำถามเรื่องร้านผ่านหน้าเว็บ"
+        },
+        {
+          "id": "basic",
+          "label": "dashboard_auth/basic (username/password)",
+          "zone": "container",
+          "role": "ระบบตรวจบัตรแบบรหัสผ่าน: เทียบรหัส แล้วออกบัตรผ่านที่เซ็นชื่อไว้"
+        },
+        {
+          "id": "state",
+          "label": "hermes-data\\state.db + logs + config",
+          "zone": "volume"
+        },
+        {
+          "id": "aud",
+          "label": "logs\\dashboard-auth.log",
+          "zone": "volume",
+          "role": "สมุดลงชื่อเข้าออกของยาม"
+        }
+      ],
+      "steps": [
+        {
+          "from": "br",
+          "to": "dash",
+          "label": "POST /auth/password-login (รหัสถูก)",
+          "explain": "เบราว์เซอร์ (Edge/Chrome) → hermes dashboard (uvicorn 0.0.0.0:9119)",
+          "payload": {
+            "title": "JSON",
+            "body": "{\"provider\":\"basic\",\"username\":\"learner\",\"password\":\"••••\",\"next\":\"/\"}"
+          }
+        },
+        {
+          "from": "dash",
+          "to": "basic",
+          "label": "ตรวจรหัส → ออกบัตร",
+          "explain": "<code>_mint_session()</code> แล้ว <code>_set_session</code>",
+          "payload": {
+            "title": "Set-Cookie",
+            "body": "hermes_session_at=<payload>.<ลายเซ็น>; HttpOnly\nhermes_session_rt=...; HttpOnly\nhermes_session_provider=basic"
+          },
+          "simple": "บัตรผ่านคือข้อความที่บอกว่าเราเป็นใครและหมดอายุเมื่อไร แล้วเซ็นด้วยกุญแจลับ ถ้าใครแก้ข้อความ ลายเซ็นจะไม่ตรง Hermes จึงไม่ต้องจำบัตรไว้ในฐานข้อมูล",
+          "analogy": "เหมือนบัตรเข้างานที่มีตราประทับนูน ปลอมตัวหนังสือได้แต่ปลอมตราไม่ได้"
+        },
+        {
+          "from": "basic",
+          "to": "aud",
+          "label": "จด login_success",
+          "explain": "dashboard_auth/basic (username/password) → logs\\dashboard-auth.log",
+          "payload": {
+            "title": "บรรทัดใหม่",
+            "body": "{\"event\":\"login_success\",\"provider\":\"basic\",\"user_id\":\"learner\",...}"
+          }
+        },
+        {
+          "from": "br",
+          "to": "dash",
+          "label": "GET /api/sessions (มี cookie)",
+          "explain": "เบราว์เซอร์ (Edge/Chrome) → hermes dashboard (uvicorn 0.0.0.0:9119)",
+          "payload": {
+            "title": "HTTP",
+            "body": "Cookie: hermes_session_at=..."
+          }
+        },
+        {
+          "from": "dash",
+          "to": "state",
+          "label": "อ่าน state.db / logs / .env",
+          "explain": "ไฟล์เดียวกับใน hermes-data",
+          "payload": {
+            "title": "ผลบนจอ",
+            "body": "SESSIONS: ห้องแชตจาก state.db (ของคุณควรเห็น session ของบท 23-24)\nLOGS: FILE = AGENT / ERRORS / GATEWAY · LEVEL · COMPONENT · LINES 50/100/200/500\n      แสดง agent.log ตัวเดียวกับที่ใช้ hermes logs ในบท 24\nKEYS: HERMES_DASHBOARD_BASIC_AUTH_PASSWORD  «redacted:a1b2...e1f2»  (เห็นแค่ 4 ตัวหน้า 4 ตัวหลัง)"
+          }
+        }
+      ],
+      "title": "ขั้น 26: login ด้วยรหัสจริง แล้วเดินดู 3 หน้า",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b27": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "aud",
+          "label": "logs\\dashboard-auth.log",
+          "zone": "volume",
+          "role": "สมุดลงชื่อเข้าออกของยาม"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "type",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "type ...\\logs\\dashboard-auth.log"
+          }
+        },
+        {
+          "from": "win",
+          "to": "aud",
+          "label": "อ่านไฟล์บน D:",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์ผ่าน bind mount (ไฟล์เดียวกับใน <code>/opt/data</code>)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "{\"ts\":\"2026-12-11T03:28:15.398391+00:00\",\"event\":\"session_rejected\",\"reason\":\"no_cookie\",\"path\":\"/api/sessions\",\"ip\":\"172.18.0.1\"}\n{\"ts\":\"2026-12-11T03:28:25.615750+00:00\",\"event\":\"login_failure\",\"provider\":\"basic\",\"reason\":\"invalid_credentials\",\"ip\":\"172.18.0.1\"}\n{\"ts\":\"2026-12-11T03:28:27.179669+00:00\",\"event\":\"login_success\",\"provider\":\"basic\",\"user_id\":\"learner\",\"email\":\"\",\"org_id\":\"\",\"ip\":\"172.18.0.1\"}"
+          },
+          "simple": "ระบบรักษาความปลอดภัยที่ดีต้องจดว่าใครพยายามเข้าเมื่อไร สำเร็จหรือไม่ ไฟล์นี้ทำหน้าที่นั้น และเขียนแบบ JSON ทีละบรรทัดให้โปรแกรมอื่นอ่านต่อได้",
+          "analogy": "เหมือนสมุดลงชื่อเข้าออกที่ป้อมยาม"
+        }
+      ],
+      "title": "ขั้น 27: อ่านสมุดลงชื่อของยาม",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b28": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "net",
+          "label": "netstat (Windows)",
+          "zone": "host"
+        },
+        {
+          "id": "pf",
+          "label": "Docker Desktop port forward 127.0.0.1:9119",
+          "zone": "vm",
+          "role": "ประตูหน้าบ้านที่เปิดให้เฉพาะคนในบ้าน แล้วต่อทางเดินไปห้องในตู้คอนเทนเนอร์"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "net",
+          "label": "netstat | findstr",
+          "explain": "CMD (cmd.exe) → netstat (Windows)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "netstat -ano | findstr :9119"
+          }
+        },
+        {
+          "from": "net",
+          "to": "pf",
+          "label": "อ่านตาราง port ของ Windows",
+          "explain": "Docker Desktop เป็นคนฟัง port นี้แทน container",
+          "payload": {
+            "title": "ผล (ตัวอย่าง)",
+            "body": "  TCP    127.0.0.1:9119         0.0.0.0:0              LISTENING       12345\n(ตัวอย่าง: cloud เป็น Linux ไม่มี netstat แบบ Windows · เลขท้าย = PID ของ Docker Desktop)"
+          }
+        }
+      ],
+      "title": "ขั้น 28: เช็กว่า Windows เปิด 9119 แค่ที่ 127.0.0.1",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b29": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "ถาม",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose port hermes 9119"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "อ่าน port binding",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "127.0.0.1:9119"
+          }
+        }
+      ],
+      "title": "ขั้น 29: ให้ compose บอกว่า 9119 ไปทางไหน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b30": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "s6",
+          "label": "s6-overlay /init (PID 1)",
+          "zone": "container",
+          "role": "ผู้จัดการกะ: เปิดร้าน เรียกพนักงานตามลำดับ และคอยดูว่าใครล้ม"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "สั่งหยุด",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose stop"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "SIGTERM",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-learn-hermes-1 Stopping\n Container hermes-learn-hermes-1 Stopped"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "s6",
+          "label": "s6 ปิด gateway และ dashboard",
+          "explain": "Docker Engine (WSL2) → s6-overlay /init (PID 1)",
+          "payload": {
+            "title": "service",
+            "body": "dashboard: stopping · main-hermes: stopping"
+          }
+        }
+      ],
+      "title": "ขั้น 30: หยุด Hermes",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b31": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "ขอรายการ",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose ps -a"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "ตอบสถานะ",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "NAME                    IMAGE                                          COMMAND                  SERVICE   CREATED         STATUS                     PORTS\nhermes-learn-hermes-1   nousresearch/hermes-agent:v0.23.6@sha256:0b…   \"/opt/hermes/docker/…\"   hermes    2 minutes ago   Exited (0) 3 seconds ago"
+          }
+        }
+      ],
+      "title": "ขั้น 31: ยืนยันว่าหยุดเรียบร้อย",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b32": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "D:\\hermes-learn\\hermes-anatomy",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "repo",
+          "label": "เปลี่ยนโฟลเดอร์ปัจจุบัน",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-anatomy",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-anatomy>"
+          }
+        }
+      ],
+      "title": "ขั้น 32: กลับไปที่ repo บทเรียน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-11 · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b33": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr checkout 59"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ถามว่า PR นี้อยู่ branch ไหน แล้ว fetch commit",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "branch claude/project-thread-uu8zyx"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "สร้าง branch ในเครื่องแล้วสลับไป",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "branch claude/project-thread-uu8zyx"
+          }
+        }
+      ],
+      "title": "ขั้น 33: ดึง branch ของ PR มาดูบนเครื่อง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b34": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli2",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "web",
+          "label": "container hermes-anatomy-web-1",
+          "zone": "container"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy (bind mount /repo)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli2",
+          "label": "อ่าน compose.yaml ของ repo",
+          "explain": "project <code>hermes-anatomy</code> service <code>web</code> (บท 09) คนละ project กับ <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli2",
+          "to": "eng",
+          "label": "สร้าง + เริ่ม container",
+          "explain": "image <code>node:22-alpine</code> ที่ล็อก digest · publish <code>127.0.0.1:8080</code>",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-anatomy-web-1 Started"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "web",
+          "label": "รัน node scripts/serve.mjs",
+          "explain": "server อ่านไฟล์เว็บจาก <code>/repo/site</code>",
+          "payload": {
+            "title": "process",
+            "body": "node scripts/serve.mjs  (PORT=8080)"
+          }
+        },
+        {
+          "from": "web",
+          "to": "repo",
+          "label": "อ่านไฟล์บทนี้",
+          "explain": "bind mount <code>.:/repo:ro</code> อ่านอย่างเดียว",
+          "payload": {
+            "title": "ไฟล์ที่ถูกอ่าน",
+            "body": "/repo/site/lessons/25-dashboard.html\n/repo/site/flows/25-dashboard.json"
+          }
+        }
+      ],
+      "title": "ขั้น 34: เปิดเว็บบทเรียนดูบท 25",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b35": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git pull"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ขอ commit ใหม่ของ branch",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Fast-forward"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "fast-forward branch ในเครื่อง",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Fast-forward"
+          }
+        }
+      ],
+      "title": "ขั้น 35: ดึง commit ที่แก้ตามผลจริงของคุณ",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b36": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr checks 59"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "อ่านสถานะ check ของ PR",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "build  pass"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "แค่แสดงผล",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "build  pass"
+          }
+        }
+      ],
+      "title": "ขั้น 36: เช็ก build ของ PR",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b37": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr merge 59 --merge"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สร้าง merge commit บน main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Merged #59"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ยังไม่เปลี่ยนจนกว่าจะ pull",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Merged #59"
+          }
+        }
+      ],
+      "title": "ขั้น 37: merge บท 25",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b38": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git switch main"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Switched to branch 'main'"
+          }
+        }
+      ],
+      "title": "ขั้น 38: กลับ main",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b39": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git pull"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ดึง merge commit",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Fast-forward"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "main ในเครื่องตรงกับ GitHub",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Fast-forward"
+          }
+        }
+      ],
+      "title": "ขั้น 39: ดึง main ล่าสุด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b40": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git submodule update --init"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "upstream/hermes-agent อยู่ที่ a6d60eda",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "(ไม่มี output)"
+          }
+        }
+      ],
+      "title": "ขั้น 40: ให้ submodule ตรงหมุด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b41": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git log --oneline -5"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "อ่านอย่างเดียว",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "xxxxxxx Merge pull request #59 ..."
+          }
+        }
+      ],
+      "title": "ขั้น 41: เช็กว่า merge ลงเครื่องแล้ว",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b42": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh release create lesson-25 --target main --title \"Lesson 25\" --generate-notes"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สร้าง tag lesson-25 ที่ main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "releases/tag/lesson-25"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ไม่เปลี่ยน",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "releases/tag/lesson-25"
+          }
+        }
+      ],
+      "title": "ขั้น 42: ติด tag lesson-25",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b43": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สั่ง workflow pages บน main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "build /, /v/00/ ... /v/25/"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ไม่เปลี่ยน",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "build /, /v/00/ ... /v/25/"
+          }
+        }
+      ],
+      "title": "ขั้น 43: build เว็บและ /v/25/",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b44": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli2",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "web",
+          "label": "container hermes-anatomy-web-1",
+          "zone": "container"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy (bind mount /repo)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli2",
+          "label": "สั่งปิด project",
+          "explain": "ที่ root ของ repo (ไม่ใช่ hermes-docker)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose down"
+          }
+        },
+        {
+          "from": "cli2",
+          "to": "eng",
+          "label": "หยุด + ลบ container และ network",
+          "explain": "ไฟล์ใน repo ไม่หาย (bind mount) · Hermes ของ project <code>hermes-learn</code> ไม่ถูกแตะ",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-anatomy-web-1 Removed\n Network hermes-anatomy_default Removed"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "web",
+          "label": "container หาย",
+          "explain": "เว็บที่ 127.0.0.1:8080 ปิด",
+          "payload": {
+            "title": "สถานะ",
+            "body": "docker compose ps → ว่าง"
+          }
+        }
+      ],
+      "title": "ขั้น 44: ปิดเว็บบทเรียน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    }
+  }
+}

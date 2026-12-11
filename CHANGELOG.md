@@ -2,6 +2,18 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-25: dashboard ที่ 127.0.0.1:9119 และ auth gate (2026-12-11)
+
+issue #57 · PR #59
+
+- หน้า `site/lessons/25-dashboard.html` และ `notes/25-dashboard.md` 32 กล่อง lab + 12 กล่อง GitHub: เคาะ 9119 ก่อนเปิด (`curl.exe` (7)), `s6-svstat` ช่อง dashboard, compose.yaml v4 (`HERMES_DASHBOARD: "1"` + `ports: "127.0.0.1:9119:9119"` พร้อม diff จาก v3), `up -d`, อ่านคำปฏิเสธ `Refusing to bind dashboard to 0.0.0.0` + `down (exitcode 78)`, สุ่มรหัสด้วย `secrets.token_hex`, `hermes config set HERMES_DASHBOARD_BASIC_AUTH_USERNAME / _PASSWORD / _SECRET`, `restart`, `Dashboard binding ... Providers: basic`, curl 302 `/login` / 401 `no_cookie` / `/api/status`, login ในเบราว์เซอร์ (รหัสผิด + รหัสจริง), `dashboard-auth.log`, `netstat` + `docker compose port`
+- anatomy: ช่อง s6 `dashboard` อ่าน `HERMES_DASHBOARD` และฟัง 0.0.0.0:9119 · `_configure_auth_gate()` ปิดทางทุก bind ที่ไม่ใช่ loopback ถ้าไม่มี provider จะโยน `DashboardAuthRefusal` → exit 78 → s6 จอดช่อง · provider `basic` อ่านจาก env, hash ด้วย scrypt, cookie 12 ชม./30 วัน เซ็นด้วย SECRET · audit log เป็น JSONL
+- docs ขัดกับโค้ด: `website/docs/user-guide/docker.md:143` บอกว่าด่านทำงานเมื่อ bind ไม่ใช่ loopback **และ** มี provider แต่โค้ดปฏิเสธเลยถ้าไม่มี provider (ถือโค้ด) · ปิดข้อสังเกตบท 18 เรื่อง `--insecure` ไม่มีผล
+- อ้างอิง upstream: `docker/s6-rc.d/dashboard/run:9`, `:28`, `:42`, `:53`, `docker/s6-rc.d/dashboard/finish:25`, `hermes_cli/main.py:2381`, `:2419`, `hermes_cli/main_dashboard.py:782`, `:792`, `gateway/restart.py:17`, `hermes_cli/web_server.py:889`, `:1002`, `:1058`, `:1060`, `hermes_cli/web_server_boundary.py:18`, `:137`, `plugins/dashboard_auth/basic/__init__.py:39`, `:60`, `:295`, `:334`, `:390`, `hermes_cli/dashboard_auth/routes.py:568`, `public_paths.py:9`, `audit.py:63`
+- ทดสอบจริงใน cloud กับ image v0.23.6 (ไม่มี key จริง) · คำศัพท์ 7 คำ · quiz 5 ข้อ · `lessons.json`: บท 25 เป็น done (shell: cmd)
+- prompt ทำคลิปสรุปด้วย NotebookLM (ผู้เรียนขอ) ทำเฉพาะแต่ละบท: `notes/notebooklm/22-setup-wizard-prompt.md`, `23-first-chat-prompt.md`, `24-read-logs-prompt.md`, `25-dashboard-prompt.md` (ต่อไปทุกบทมีไฟล์นี้)
+- ทุกกล่องของบท 25 ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-24: อ่าน log และระดับ debug (2026-12-10)
 
 issue #54 · PR #56 (ต่อจาก PR #55 ของบท 23)
