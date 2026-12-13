@@ -1,6 +1,6 @@
 # บท 27: สรุป phase 2: 1 prompt เดินทางยังไงจนได้คำตอบ
 
-> Phase 2 · สรุปท้าย phase · [issue #61](https://github.com/jjayna001z/hermes-anatomy/issues/61) · หน้าเว็บ `site/lessons/27-prompt-journey.html`
+> Phase 2 · สรุปท้าย phase · [issue #61](https://github.com/jjayna001z/hermes-anatomy/issues/61) · [PR #62](https://github.com/jjayna001z/hermes-anatomy/pull/62) · หน้าเว็บ `site/lessons/27-prompt-journey.html`
 > หน้านี้ไม่มีคำสั่งให้รัน ใช้ผลจริงจากบท 23-24 · ทุกโค้ดอ้างที่ commit `a6d60eda` ของ `upstream/hermes-agent`
 
 ## คำตอบสั้นที่สุด
