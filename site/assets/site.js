@@ -444,6 +444,78 @@
     }).catch(function (e) { el.textContent = "โหลด diagram ไม่ได้: " + e.message; });
   }
 
+  // ---------- ภาพเดียวจบ (หน้าสรุป phase แบบเรื่องเล่า) ----------
+  // <div class="journey"> มี svg ที่มี g.st[data-st] (สถานี) + circle.packet และ <script type="application/json" class="j-data">
+  // j-data = [{st, via:[สถานีที่วิ่งผ่าน], title, what, like, carry}] · prefers-reduced-motion: ก้อนข้อมูลกระโดดไปเลย ไม่เล่นอัตโนมัติ
+  function journey(el) {
+    var S;
+    try { S = JSON.parse(el.querySelector("script.j-data").textContent); } catch (e) { return; }
+    var svg = el.querySelector("svg"), pk = svg.querySelector(".packet");
+    var pos = {};
+    svg.querySelectorAll("g.st").forEach(function (g) {
+      var c = g.querySelector("circle");
+      pos[g.dataset.st] = { x: +c.getAttribute("cx"), y: +c.getAttribute("cy") };
+    });
+    var cap = el.querySelector(".caption"), cnt = el.querySelector(".count");
+    var idx = 0, timer = null, anim = null;
+    function setP(p) { pk.setAttribute("cx", p.x); pk.setAttribute("cy", p.y); }
+    function show(i) {
+      var s = S[i];
+      svg.querySelectorAll("g.st").forEach(function (g) {
+        var on = g.dataset.st === String(s.st);
+        g.classList.toggle("on", on);
+        g.setAttribute("aria-current", on ? "step" : "false");
+      });
+      S.slice(0, i + 1).forEach(function (x) { var g = svg.querySelector("g.st[data-st=\"" + x.st + "\"]"); if (g) g.classList.add("seen"); });
+      cap.innerHTML = "<div class=\"c-title\">ขั้น " + (i + 1) + "/" + S.length + " · " + esc(s.title) + "</div>" +
+        "<div><span class=\"k\">เกิดอะไรขึ้น</span>" + esc(s.what) + "</div>" +
+        "<div class=\"c-like\"><span class=\"k\">🍜 ในร้านอาหาร</span>" + esc(s.like) + "</div>" +
+        "<div class=\"c-carry\"><span class=\"k\">ของที่ถืออยู่ในมือตอนนี้ (ของจริง)</span><pre>" + esc(s.carry) + "</pre></div>";
+      cnt.textContent = (i + 1) + " / " + S.length;
+    }
+    function go(i, animate) {
+      if (anim) cancelAnimationFrame(anim);
+      var prev = S[idx], s = S[i];
+      var pts = (animate && !REDUCED && i === idx + 1 ? [prev.st].concat(s.via || [], [s.st]) : [s.st]).map(function (k) { return pos[k]; });
+      idx = i;
+      show(i);
+      if (pts.length < 2) { setP(pts[0]); return; }
+      var seg = [], total = 0;
+      for (var j = 1; j < pts.length; j++) { var d = Math.hypot(pts[j].x - pts[j - 1].x, pts[j].y - pts[j - 1].y); seg.push(d); total += d; }
+      var dur = Math.min(1800, 300 + total * 1.6), t0 = null;
+      anim = requestAnimationFrame(function f(ts) {
+        if (t0 === null) t0 = ts;
+        var r = Math.min(1, (ts - t0) / dur), want = r * total, k = 0;
+        while (k < seg.length - 1 && want > seg[k]) { want -= seg[k]; k++; }
+        var a = pts[k], b = pts[k + 1], u = seg[k] ? Math.min(1, want / seg[k]) : 1;
+        setP({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
+        if (r < 1) anim = requestAnimationFrame(f);
+      });
+    }
+    var playBtn = el.querySelector("[data-act=play]");
+    function stop() { clearInterval(timer); timer = null; playBtn.textContent = "▶ เล่น"; }
+    function play() {
+      if (idx >= S.length - 1) { svg.querySelectorAll("g.st").forEach(function (g) { g.classList.remove("seen"); }); go(0, false); }
+      playBtn.textContent = "⏸ หยุด";
+      timer = setInterval(function () { if (idx >= S.length - 1) return stop(); go(idx + 1, true); }, REDUCED ? 4500 : 3400);
+    }
+    el.querySelector(".controls").addEventListener("click", function (ev) {
+      var act = ev.target.dataset && ev.target.dataset.act;
+      if (!act) return;
+      if (act === "play") return timer ? stop() : play();
+      stop();
+      if (act === "reset") { svg.querySelectorAll("g.st").forEach(function (g) { g.classList.remove("seen"); }); go(0, false); }
+      if (act === "prev" && idx > 0) go(idx - 1, false);
+      if (act === "next" && idx < S.length - 1) go(idx + 1, true);
+    });
+    svg.querySelectorAll("g.st").forEach(function (g) {
+      function pick() { stop(); for (var i = 0; i < S.length; i++) if (String(S[i].st) === g.dataset.st) return go(i, false); }
+      g.addEventListener("click", pick);
+      g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pick(); } });
+    });
+    go(0, false);
+  }
+
   // ---------- กล่องคำสั่ง ----------
   var SHELLS = { cmd: "CMD", powershell: "PowerShell", container: "Container", ui: "Docker Desktop UI", browser: "เบราว์เซอร์" };
   function cmdBox(el) {
@@ -594,6 +666,7 @@
     document.querySelectorAll("a.code-ref").forEach(codeRef);
     document.querySelectorAll("ul.checklist").forEach(checklist);
     document.querySelectorAll(".quiz").forEach(quiz);
+    document.querySelectorAll(".journey").forEach(journey);
     // หน้าที่มี <main data-step-flows> ใช้ diagram การทำงานของโปรแกรมแบบ static ทุกอัน บทก่อนหน้ายังใช้ data-flow แบบเดิม
     var seq = !!document.querySelector("main[data-step-flows]");
     document.querySelectorAll(".flow[data-src]").forEach(seq ? seqFlow : flow);

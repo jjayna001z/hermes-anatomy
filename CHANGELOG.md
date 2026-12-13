@@ -2,6 +2,17 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-27: สรุป phase 2 — 1 prompt เดินทางยังไงจนได้คำตอบ (2026-12-13)
+
+issue #61 · PR (เลขอยู่ใน PR)
+
+- หน้าสรุปแบบใหม่ (ผู้เรียนขอให้ต่างจากบทปกติและย่อยง่ายที่สุด) `site/lessons/27-prompt-journey.html` + `notes/27-prompt-journey.md`: ไม่มีกล่องคำสั่ง ไม่ใช้โครง diagram/6 ส่วน · hero คำตอบสั้น → **ภาพเดียวจบ** (แผนที่ SVG 9 สถานีในกรอบ Windows / Docker Desktop / container / hermes-data / อินเทอร์เน็ต ก้อนข้อมูลวิ่ง 10 ขั้น ปุ่ม เริ่มใหม่/ย้อน/เล่น/ถัดไป กดวงกลมเพื่อกระโดด) → การ์ด 9 สถานี (โปรแกรมทำอะไร คู่ 🍜 ร้านอาหาร + ของที่ถือในมือ + ลิงก์โค้ด) → วงวน tool (ถามธรรมดา vs ใช้ tool) → หลักฐานใน agent.log → phase 2 ทั้ง 7 บท → จำ 3 ข้อ → checklist + quiz 4 ข้อ
+- คำเปรียบเทียบเดียวตลอดหน้า: ร้านอาหาร (ลูกค้า, ยาม=shim, พนักงานรับออเดอร์=`hermes chat`, ผู้จัดการ=gateway, เชฟ=agent loop, ที่ปรึกษาทางโทรศัพท์=Claude, ลูกมือ=tool, สมุดบัญชี=state.db, กล้องวงจรปิด=agent.log)
+- `site.js`: `journey()` สำหรับ `.journey` (prefers-reduced-motion = ก้อนข้อมูลกระโดด ไม่วิ่ง) · `style.css`: ส่วน "หน้าสรุป phase แบบเรื่องเล่า" (`main.story`) ใช้ซ้ำกับสรุป phase ต่อไปได้ · check.mjs ไม่ต้องแก้ (หน้าไม่มี `data-step-flows` และไม่มีกล่องคำสั่ง)
+- ข้อสังเกตจากการตรวจ: ในโค้ด `prompt.submit` วิ่ง `tui_gateway/prompt_turn.py` → `run_conversation()` และตอบกลับด้วย `message.complete` (`:1223`) ส่วนบรรทัด log `inbound message` / `response ready` ที่เห็นจริงในบท 24 มาจาก `gateway/run_turn.py:172` / `gateway/run_turn_persistence.py:164` ซึ่งเป็นทางของ messaging platform → **ยังไม่ยืนยัน**ว่า turn ของ `hermes chat` ผ่านโค้ดนั้นจุดไหน (notes บท 24 บรรทัด 50 ผูกสองจุดนี้ไว้ ยังไม่แก้)
+- อ้างอิง upstream: `hermes_cli/_parser.py:239`, `docker/hermes-exec-shim.sh:3`, `:23`, `hermes_cli/gateway_chat.py:1`, `:246`, `hermes_cli/gateway_client.py:288`, `:334`, `hermes_cli/gateway_chat_view.py:355`, `tui_gateway/ws.py:656`, `:768`, `tui_gateway/methods_prompt.py:856`, `tui_gateway/prompt_turn.py:830`, `:1181`, `:1223`, `agent/conversation_loop.py:1762`, `:1800`, `:1820`, `agent/turn_context.py:1278`, `agent/system_prompt.py:838`, `agent/prompt_builder.py:1523`, `agent/anthropic_message_convert.py:761`, `agent/anthropic_adapter.py:718`, `agent/turn_usage.py:280`, `agent/tool_executor.py:1134`, `tools/terminal_tool.py:1394`, `agent/turn_finalizer.py:384`, `:767`, `agent/session_persistence.py:512`, `hermes_state.py:420`, `hermes_logging.py:3`
+- คำศัพท์ 4 คำ (agent loop, system prompt, turn, websocket) · `lessons.json`: บท 27 เป็น done (ไม่มี shell)
+
 ## lesson-26: อัปเดต/ย้อนเวอร์ชัน image และ backup hermes-data (2026-12-11)
 
 issue #58 · PR #60 (ต่อจาก PR #59 ของบท 25)
