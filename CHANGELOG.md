@@ -352,3 +352,17 @@ issue #3 · PR #4
 - issue template, PR template, labels (`lesson`, `phase:0-6`, `anatomy:*`, `shell:*`), milestones Phase 0-6
 - `.gitignore` กัน `.env` และ `hermes-data/`, `.gitattributes` เก็บไฟล์เป็น LF
 - `notes/00-lesson-site.md`
+
+## การปรับแผนคอร์ส (ไม่ใช่บท ไม่มี tag)
+
+### 2026-12-13: เพิ่มบท A2A และ Agents, ย้ายบท 54 กับ 71 ขึ้นมาเรียนก่อน
+
+ที่มา: รีวิวคอร์สที่ผู้เรียนแนบมา (เป้าหมายหลักคือเขียน plugin ให้ agent ของคนละเจ้าของคุยกัน)
+
+- `lessons.json`: เพิ่มบท **73 A2A และ Agents** (`a2a-agents`, phase 7) ต่อจากบท 72 · บทเดิม 73 (Memory และ state) → **74**, บทเดิม 74 (Security/multi-user) → **75** (ยังเป็นแผน ไม่มี issue/PR จึงเปลี่ยนเลขได้)
+- `lessons.json`: เพิ่ม `tracks` (บทที่ย้ายขึ้นมาเรียนก่อน phase หนึ่ง) ใส่ track `plugin-first` = บท 54 (hooks และ plugins) และ 71 (จุดต่อขยาย) เรียนก่อน Phase 3 · เลขบทและ phase เดิมไม่เปลี่ยน
+- หน้า Timeline (`site.js` `timeline()`): ไล่ลำดับเรียนตาม `tracks` แล้ว "บทถัดไป" ถัดจากบท 26/27 จึงเป็นบท 54 · หมวด "เรียนก่อน: hooks/plugins และจุดต่อขยาย" ขึ้นก่อน Phase 3 และในหมวด phase เดิมมีบรรทัด "ย้ายไปเรียนก่อน"
+- `anatomy.json`: เพิ่มชิ้น `a2a` ("A2A · Agents" ใน container hermes) และชิ้นภายนอก "agent ของคนอื่น (A2A peer)" พร้อมเส้น A2A JSON-RPC
+- `check.mjs`: ตรวจ `tracks` (บทต้องมีจริง, `before_phase` ต้องมีใน phases, บทหนึ่งอยู่ได้ track เดียว)
+- อ้างอิง upstream (a6d60eda, v0.23.6) ว่ามีของจริงที่บท 73 จะสอน: `plugins/platforms/a2a/__init__.py:97` (`register()` เรียก `ctx.register_platform(name="a2a", ...)` ที่ `:107`), `plugins/platforms/a2a/tools.py:361` (`register_tools()`), `plugins/platforms/a2a/protocol.py:41` (`A2A_MAX_PINGPONG_TURNS`), `hermes_cli/plugins_context.py:643` (`register_platform`), `tools/message_agent_tool.py:26`, `gateway/bot_loop_guard.py`, `hermes_cli/main.py:3097` (`build_peer_parser`)
+- ยังไม่ทำในรอบนี้: อัปเดต submodule เป็น v1.0.x (ต้องถามผู้เรียนก่อน) และแผนที่ anatomy หน้าแรกที่รีวิวบอกว่าไม่แสดงผล
