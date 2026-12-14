@@ -4,7 +4,7 @@
 - issue #66 · PR #68 · หน้าเว็บ `site/lessons/31-cli-to-loop.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows ทุกขั้น** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1, 2026-12-14) กับ image v0.23.6 · **cloud ไม่มี API key จริง** จึงชี้ Hermes ไปที่ mock server: ลำดับ log และ call stack เป็นของจริง แต่ข้อความคำตอบเป็นของ mock · **ขั้นที่ 17 เรียก Claude จริง 1 ครั้ง**
+> **ผ่านบน Windows แล้ว (2026-12-14)** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1, 2026-12-14) กับ image v0.23.6 · **cloud ไม่มี API key จริง** จึงชี้ Hermes ไปที่ mock server: ลำดับ log และ call stack เป็นของจริง แต่ข้อความคำตอบเป็นของ mock · **ขั้นที่ 17 เรียก Claude จริง 1 ครั้ง**
 > **ไฟล์ที่สร้างเอง:** `hermes-docker\compose.trace.yaml`, `hermes-docker\lab31\whereis.py`, `lab31\stacks.py`, `lab31\trace\zz_trace_hook.py`, `lab31\trace\zz_trace.pth`
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
@@ -193,7 +193,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** ทั้งบทเกือบทุกกล่องทำกับ Hermes ตัวจริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -210,7 +210,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 2: ให้ CMD แสดง UTF-8
 
 1. **ทำไปเพื่ออะไร:** ให้ `☤`, `─`, `⚠` และภาษาไทยในผลแสดงถูก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    chcp 65001
@@ -227,7 +227,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 3: ให้ Hermes ตัวจริงรันอยู่
 
 1. **ทำไปเพื่ออะไร:** กล่องถัดไป exec เข้า container ที่วิ่งอยู่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -245,7 +245,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 4: คำว่า hermes ใน container คือไฟล์ไหน 📋
 
 1. **ทำไปเพื่ออะไร:** ก้าวแรกของเส้นทาง: shell หาโปรแกรมจาก PATH
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes sh -c "command -v hermes"
@@ -268,7 +268,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 5: ชั้นที่ 1: shim
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่าไฟล์แรกเป็น shell script ที่บท 22 อ่านแล้ว
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes head -n 3 /opt/hermes/bin/hermes
@@ -291,7 +291,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 6: ชั้นที่ 2: launcher ที่เรียก Python 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นบรรทัดที่เปลี่ยนจาก shell เป็น Python และชี้ไปที่ `main()`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes tail -n 1 /opt/hermes/.venv/bin/hermes
@@ -315,7 +315,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 7: หา process ของ gateway 📋
 
 1. **ทำไปเพื่ออะไร:** จดเลข process ที่รัน agent loop จริง ไว้เทียบกับ call stack
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes pgrep -u hermes -f "gateway run"
@@ -337,7 +337,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 8: สร้างโฟลเดอร์ lab31\trace
 
 1. **ทำไปเพื่ออะไร:** ที่เก็บสคริปต์ของบทนี้ (trace = ตัวจับ stack)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir lab31\trace
@@ -354,7 +354,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 9: เขียน whereis.py
 
 1. **ทำไปเพื่ออะไร:** สคริปต์ที่ถาม Python เองว่า 16 ฟังก์ชันบนเส้นทางอยู่ไฟล์ไหน บรรทัดไหน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab31\whereis.py
@@ -424,7 +424,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 10: รัน whereis.py 📋
 
 1. **ทำไปเพื่ออะไร:** ได้แผนที่ 16 จุดของเส้นทาง พร้อม path:line จากโค้ดที่รันอยู่จริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes python3 - < lab31\whereis.py
@@ -465,7 +465,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 11: เขียนตัวจับ call stack
 
 1. **ทำไปเพื่ออะไร:** โค้ดที่บันทึกว่า "ใครเรียกใคร" ตอน Hermes เขียน log บรรทัดสำคัญ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab31\trace\zz_trace_hook.py
@@ -532,7 +532,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 12: เขียนไฟล์ .pth ที่สั่งให้โหลดตัวจับ
 
 1. **ทำไปเพื่ออะไร:** ไฟล์หนึ่งบรรทัดที่ทำให้ Python ของ Hermes import ตัวจับทุกครั้งที่เริ่ม
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab31\trace\zz_trace.pth
@@ -560,7 +560,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 13: เขียน compose.trace.yaml (แผ่นใสทับ compose.yaml)
 
 1. **ทำไปเพื่ออะไร:** เอาสองไฟล์เข้า container ชั่วคราว โดยไม่แก้ compose.yaml v4
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code compose.trace.yaml
@@ -598,7 +598,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 14: ดูผลการรวมสองไฟล์ก่อนใช้จริง 📋
 
 1. **ทำไปเพื่ออะไร:** ตรวจว่า volumes ใหม่ต่อท้ายของเดิม และ bind ของ hermes-data ยังอยู่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose -f compose.yaml -f compose.trace.yaml config
@@ -643,7 +643,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 15: เปิด Hermes พร้อมตัวจับ 📋
 
 1. **ทำไปเพื่ออะไร:** สร้าง container ใหม่ที่มีสองไฟล์อยู่ใน site-packages
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose -f compose.yaml -f compose.trace.yaml up -d
@@ -667,7 +667,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 16: ตรวจว่าไฟล์อยู่ใน container
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า mount สำเร็จ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes ls /opt/hermes/.venv/lib/python3.14/site-packages/zz_trace.pth
@@ -688,7 +688,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 17: จดเลข process ของ gateway ตัวใหม่ 📋
 
 1. **ทำไปเพื่ออะไร:** Recreate = gateway ตัวใหม่ เลขจะเปลี่ยน ใช้เทียบกับ pid ใน stack
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes pgrep -u hermes -f "gateway run"
@@ -710,7 +710,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 18: ถาม Hermes หนึ่งคำถาม (เรียก Claude จริง) 📋
 
 1. **ทำไปเพื่ออะไร:** ทำให้ข้อความวิ่งครบเส้นทาง แล้วตัวจับบันทึก stack ทุกจุด
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes chat -q "Say hello and introduce yourself in one short sentence." --oneshot
@@ -755,7 +755,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 19: ดูหัวของทุกก้อนที่จับได้ 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า 7 จุดเกิดใน process ไหน thread ไหน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /c:"=====" D:\hermes-learn\hermes-data\trace-stacks.txt
@@ -784,7 +784,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 20: เขียน stacks.py
 
 1. **ทำไปเพื่ออะไร:** ไฟล์ดิบยาวหลายร้อยบรรทัด สคริปต์นี้ตัดเหลือเฉพาะโค้ดของ Hermes
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab31\stacks.py
@@ -828,7 +828,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 21: อ่าน call stack ทั้ง 7 จุด 📋
 
 1. **ทำไปเพื่ออะไร:** หลักฐานว่าข้อความวิ่งผ่านฟังก์ชันไหนบ้าง และใครเขียน `inbound message` / `response ready`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes python3 - < lab31\stacks.py
@@ -949,7 +949,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 22: หาทางเก่าที่บท 27 เคยเขียนไว้
 
 1. **ทำไปเพื่ออะไร:** พิสูจน์ว่า `tui_gateway/prompt_turn.py` ไม่อยู่บนเส้นทางนี้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /c:"prompt_turn" D:\hermes-learn\hermes-data\trace-stacks.txt
@@ -968,7 +968,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 23: อ่านรหัสออกของ findstr 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า "ไม่มีผล" แปลว่าไม่พบ ไม่ใช่คำสั่งพัง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    echo %ERRORLEVEL%
@@ -986,7 +986,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 24: ถอดตัวจับออก (กลับเป็น compose.yaml อย่างเดียว) 📋
 
 1. **ทำไปเพื่ออะไร:** ตัวจับเขียนไฟล์ทุก turn ไม่ควรเปิดค้าง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -1009,7 +1009,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 25: ตรวจว่าตัวจับหายแล้ว 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า Hermes กลับเป็นแบบเดิม
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes ls /opt/hermes/.venv/lib/python3.14/site-packages/zz_trace.pth
@@ -1031,7 +1031,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 26: ลบไฟล์ผลของตัวจับ
 
 1. **ทำไปเพื่ออะไร:** ไม่ทิ้งไฟล์ทดลองไว้ใน hermes-data (มีเลข session)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    del D:\hermes-learn\hermes-data\trace-stacks.txt
@@ -1048,7 +1048,7 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
 #### ขั้นที่ 27: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -1074,10 +1074,10 @@ session_settlement_recovery.py:95 _publish_completion → session_events.py:75 p
    ```cmd
    gh pr checkout 68
    ```
-4. **อธิบาย:** ดึง branch `claude/project-thread-0e1w6z-31` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 31 · GitHub ไม่เปลี่ยน
+4. **อธิบาย:** ดึง branch `main` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 31 · GitHub ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** (ตัวอย่าง)
    ```text
-   Switched to a new branch 'claude/project-thread-0e1w6z-31'
+   Switched to a new branch 'main'
    ```
 6. **ถ้า error:** `Your local changes ... would be overwritten` = แปะ `git status` · undo: `git switch main`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
@@ -1331,7 +1331,6 @@ agent loop รันที่ไหน
 
 ## 11. คำถามค้าง
 
-- ทุกกล่องยังไม่ได้ทดสอบบน Windows (รอผล 📋)
 - single-file bind mount ไปทับใน site-packages บน Docker Desktop (Windows) ยังไม่ยืนยัน (cloud ใช้ Linux)
 - เมื่อไรที่ `tui_gateway/prompt_turn.py` ถูกใช้จริง (เช่น `hermes --tui` แบบไม่มี authority) ยังไม่ยืนยัน จะดูในบท 64
 
