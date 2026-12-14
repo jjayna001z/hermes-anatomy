@@ -443,9 +443,9 @@
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   findstr /n /x /c:"tests/" /c:"website/" /c:"nix/" ..\hermes-anatomy\upstream\hermes-agent\.dockerignore
+   findstr /n /b /c:"tests/" /c:"website/" /c:"nix/" ..\hermes-anatomy\upstream\hermes-agent\.dockerignore
    ```
-4. **อธิบาย:** `/x` = ต้องตรงทั้งบรรทัด (กันเจอ `tests/` ที่อยู่กลางบรรทัดอื่น) · `..\` = ขึ้นไปหนึ่งชั้น (จาก `hermes-docker` ไป `hermes-learn`) แล้วเข้า `hermes-anatomy\...` · `.dockerignore` = รายชื่อที่ไม่ส่งเข้า build context (บท 17) ส่วน `Dockerfile:406` `COPY --link --chmod=a+rX,go-w . .` copy ทุกอย่างที่เหลือไปที่ `/opt/hermes` · เปลี่ยนอะไร: ไม่เปลี่ยน
+4. **อธิบาย:** `/b` = ต้องอยู่ต้นบรรทัด (กันเจอ `tests/` ที่อยู่กลางบรรทัดอื่น) · ไม่ใช้ `/x` (ตรงทั้งบรรทัด) เพราะไฟล์นี้จบบรรทัดแบบ LF (เราตั้ง `core.autocrlf input` ในบท 04) และ `findstr /x` ของ Windows หาบรรทัดแบบ LF ไม่เจอเลย (ผลจริงบน Windows: ไม่มีผลลัพธ์) · `..\` = ขึ้นไปหนึ่งชั้น (จาก `hermes-docker` ไป `hermes-learn`) แล้วเข้า `hermes-anatomy\...` · `.dockerignore` = รายชื่อที่ไม่ส่งเข้า build context (บท 17) ส่วน `Dockerfile:406` `COPY --link --chmod=a+rX,go-w . .` copy ทุกอย่างที่เหลือไปที่ `/opt/hermes` · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** 3 บรรทัด
    ```text
    111:tests/
@@ -454,10 +454,10 @@
    ```
    - 1. 👀 สังเกต `111:tests/`: ชุดทดสอบไม่ถูกใส่ใน image (คอมเมนต์ในไฟล์: not shipped in production images)
    📋 แปะผลนี้
-6. **ถ้า error:** `FINDSTR: Cannot open` = path ผิด ดู prompt ว่าอยู่ hermes-docker
+6. **ถ้า error:** `FINDSTR: Cannot open` = path ผิด ดู prompt ว่าอยู่ hermes-docker · ไม่มีผลลัพธ์เลย (ไม่มี error) = ใช้ `/x` แทน `/b` อยู่: `findstr /x` ไม่เจอบรรทัดที่จบด้วย LF ให้ใช้คำสั่งในกล่องนี้ (`/b`)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → .dockerignore → CI ของ Nous: docker build (Dockerfile) → /opt/hermes (โค้ดใน image)
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (พิมพ์คำสั่ง): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
-   - ② **Windows (dir / type / findstr) → .dockerignore** (ค้นบรรทัดที่ตรงทั้งบรรทัด): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+   - ② **Windows (dir / type / findstr) → .dockerignore** (ค้นบรรทัดที่ขึ้นต้นด้วยคำนี้): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
    - ③ **.dockerignore → CI ของ Nous: docker build (Dockerfile)** ((ตอน build) docker อ่าน .dockerignore): ก่อน build docker รวบไฟล์ใน repo ส่งให้ตัว build รายการใน .dockerignore ไม่ถูกส่ง จึงไม่มีทางไปถึง image · *เปรียบเทียบ:* เหมือนรายการของที่ห้ามใส่กระเป๋าก่อนขึ้นเครื่อง
    - ④ **CI ของ Nous: docker build (Dockerfile) → /opt/hermes (โค้ดใน image)** (COPY . . ไปที่ /opt/hermes): `Dockerfile:406`
 
