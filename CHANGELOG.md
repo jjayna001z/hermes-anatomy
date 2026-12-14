@@ -16,7 +16,7 @@ issue #70 · PR #72 (ต่อจาก PR #71 ของบท 32)
 
 ## lesson-32: รูปแบบ message JSON (2026-12-14)
 
-issue #69 · PR #71 (ต่อจาก PR #68 ของบท 31)
+issue #69 · PR #71 (base = main หลัง PR #67, #68 merge แล้ว)
 
 - หน้า `site/lessons/32-message-json.html` และ `notes/32-message-json.md` 20 กล่อง lab + 12 กล่อง GitHub: แผ่นใส `compose.dump.yaml` (`HERMES_DUMP_REQUESTS: "1"`) → `docker compose -f compose.yaml -f compose.dump.yaml up -d` → `printenv` → ถามคำถามที่ใช้ tool `terminal` (`date -u`) → `dir /b ...\sessions\request_dump_*` (2 ไฟล์ = 2 คำขอ) → สคริปต์ที่ผู้เรียนเขียนเอง `lab32\wire.py` (แบบที่ส่ง), `lab32\rows.py` (แบบที่เก็บใน state.db), `lab32\convert.py` (เรียก `convert_messages_to_anthropic()` ตัวจริง) ด้วย `docker compose exec -T -u hermes` → ถอดแผ่นใส + `%ERRORLEVEL%` → ลบไฟล์ dump
 - anatomy: ภายในเก็บแบบ OpenAI (`role`, `content`, `tool_calls` ที่ `function.arguments` เป็นข้อความ JSON, role `tool`, `finish_reason` `stop`/`tool_calls`) · ที่ส่งเป็น Anthropic content blocks (`text`, `tool_use`, `tool_result` ใน message ของ user, `stop_reason` `end_turn`/`tool_use`) · แปลงขาไปที่ `convert_messages_to_anthropic()` ขากลับที่ `AnthropicTransport.normalize_response()`
@@ -25,6 +25,8 @@ issue #69 · PR #71 (ต่อจาก PR #68 ของบท 31)
 - อ้างอิง upstream: `agent/turn_api_request.py:115`, `:186`, `:212-213`, `utils/env.py:20`, `agent/anthropic_adapter.py:718`, `:734`, `:747`, `agent/anthropic_message_convert.py:144`, `:398`, `:465`, `:481`, `:542`, `:761`, `agent/prompt_caching.py:503`, `agent/agent_runtime_helpers.py:1069`, `:1090`, `:1092`, `:1104`, `:1108`, `agent/agent_init.py:1051`, `agent/transports/anthropic.py:42-44`, `:71`, `agent/transports/types.py:62`, `agent/chat_completion_helpers.py:1583`, `:1611`, `agent/tool_dispatch_helpers.py:436`, `hermes_state.py:420`, `:461`, `persistence/sqlite/_schema_ddl.py:210`, `persistence/conversation/messages.py:638`
 - ทดสอบจริงใน cloud กับ image v0.23.6 และ Anthropic API จำลอง (ไม่มี key จริง) ยกเว้นคำสั่ง Windows (`dir`, `del`, `code`, `%ERRORLEVEL%`) · คำศัพท์ 6 คำ · quiz 5 ข้อ · `lessons.json`: บท 32 เป็น done (shell: cmd, container) และเพิ่มบท 32-33 เข้า track "เรียนก่อน" ต่อจากบท 31
 - prompt NotebookLM: `notes/notebooklm/32-message-json-prompt.md`
+- หัวข้อใหม่ "สรุปภาพเดียวจบ" แบบบท 27 ใต้หัวบท: แผนที่ 9 สถานี (ก้อนข้อมูลวิ่ง 12 ขั้น + ปุ่ม เริ่มใหม่/ย้อน/เล่น/ถัดไป, รองรับ prefers-reduced-motion) และการ์ดสถานีเทียบ "โปรแกรมทำอะไร" กับ "ร้านอาหาร" · notes มีฉบับ markdown · `ul.chain` และ `p.answer` ใน `style.css` ใช้ได้นอกหน้าบท 27
+- รวม PR ของบท 31 ที่ผ่านบน Windows (`claude/lesson31-windows-pass`): เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 31 ออก
 - ทุกกล่องของบท 32 ยังไม่ได้ทดสอบบน Windows
 
 ## lesson-31: เส้นทางจากคำสั่ง hermes ถึง agent loop (2026-12-14)
@@ -38,6 +40,8 @@ issue #66 · PR #68 (ต่อจาก PR #67 ของบท 30)
 - ทดสอบจริงใน cloud กับ image v0.23.6 และ Anthropic API จำลอง (ไม่มี key จริง) ยกเว้นคำสั่ง Windows (`findstr`, `del`, `code`, `%ERRORLEVEL%`) · คำศัพท์ 7 คำ · quiz 5 ข้อ · `lessons.json`: บท 31 เป็น done (shell: cmd, container)
 - prompt NotebookLM: `notes/notebooklm/31-cli-to-loop-prompt.md`
 - ทุกกล่องของบท 31 ยังไม่ได้ทดสอบบน Windows
+- บท 31 ผ่านบน Windows แล้วทุกกล่อง (ผู้เรียนแจ้ง 2026-12-14): เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้าและ notes ของบท 31 (ส่งไปกับ PR ของบทถัดไป)
+- บท 30 ผ่านบน Windows แล้วทุกกล่อง (ผู้เรียนแจ้ง 2026-12-14, ขั้นที่ 12 แก้ `findstr /x` เป็น `/b` เพราะ `/x` ไม่เจอบรรทัดที่จบด้วย LF): เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้าและ notes ของบท 30
 
 ## lesson-30: แผนที่โค้ดทั้ง repo (2026-12-14)
 
