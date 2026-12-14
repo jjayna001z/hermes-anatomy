@@ -46,7 +46,7 @@
    prompt_tokens (จาก usage) + ประมาณข้อความใหม่ (ตัวอักษร ÷ 4)
    ```
 3. **ตัวย่อ: ขีดบอกความหนา**
-   - โปรแกรมทำอะไร: เส้น = หน้าต่าง × threshold (0.50) แต่หน้าต่าง < 512K ใช้อย่างน้อย 0.75 และไม่ต่ำกว่า 64,000 · หาง lean = 2.5% ของหน้าต่าง (10,000-25,000)
+   - โปรแกรมทำอะไร: เส้น = หน้าต่าง × threshold (0.50) แต่หน้าต่าง < 512K ใช้อย่างน้อย 0.75 และไม่ต่ำกว่า 64,000 (หน้าต่างเล็กมากใช้ 85%) · หาง lean = 2.5% ของหน้าต่าง (10,000-25,000)
    - 🍜 ในร้านอาหาร: ขีดข้างแฟ้ม: เกินขีดเมื่อไรต้องย่อ
    - เห็นได้ที่: budget.py ขั้นที่ 7 · โค้ด: `agent/context_compressor.py:2641`
    - ของที่ถืออยู่ในมือ:
@@ -130,11 +130,13 @@ model ไม่มีความจำ (บท 23) ทุก turn Hermes ส่
 ContextCompressor(model, threshold_percent=compression.threshold)       agent/context_compressor.py:2675
 ├ context_length      = หน้าต่างของ model (claude-sonnet-5-5 = 1,000,000)
 ├ threshold_percent   = threshold (0.50) แต่ถ้า window < 512K → อย่างน้อย 0.75     :2627, :1078-1079
-├ threshold_tokens    = max(window × %, 64,000) ไม่เกิน 85% ของ window             :2641
+├ threshold_tokens    = window × % แต่ไม่ต่ำกว่า 64,000                          :2641
+│                       (ถ้าพื้น 64,000 สูงเกิน 85% ของ window ใช้ 85% แทน)
 │                       (window = context_length − max_tokens ถ้าตั้ง max_tokens)
-├ tail_token_budget   = lean: 2.5% ของ window ใน [10,000, 25,000] ≤ 20% ของ window  context_compressor_tail.py:26
+├ tail_token_budget   = lean: 2.5% ของ window ใน [10,000, 25,000]                 context_compressor_tail.py:26
+│                       ไม่เกินครึ่งของ threshold_tokens (:23) และไม่เกิน 20% ของ window
 └ max_summary_tokens  = 5% ของ window ไม่เกิน 10,000                              :2146
-should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และไม่ติด cooldown)  :2871
+should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และไม่ติด cooldown)  :2867, :2871
 ```
 ตัวเลข `prompt_tokens` มาจาก `usage` ที่ Anthropic ส่งกลับในคำขอก่อนหน้า (`update_from_response()` `agent/turn_usage.py:203`) และก่อนส่ง turn ใหม่ Hermes ประมาณเพิ่มเอง (ตัวอักษร ÷ 4) ใน `_preflight_compression()` (`agent/turn_context_compaction.py:280`) · **คอมเมนต์ใน config.yaml ไม่ตรงโค้ด:** หัวหมวด compression ในไฟล์ของคุณเขียนว่า "200K context, threshold 0.50, ratio 0.20 → 20K tokens of recent tail" แต่ค่าตั้งต้นปัจจุบันคือ `tail_mode: lean` (`hermes_cli/config_defaults.py:587`) ได้หาง 10,000 token และ % ถูกดันเป็น 0.75 สำหรับหน้าต่าง 200K (ผลจริงขั้นที่ 7) · ยึดโค้ด
 
@@ -323,9 +325,9 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   findstr /n /c:"  threshold:" /c:"  target_ratio:" /c:"  protect_last_n:" /c:"  protect_first_n:" /c:"cache_ttl:" D:\hermes-learn\hermes-data\config.yaml
+   findstr /n /i /c:"  threshold:" /c:"  target_ratio:" /c:"  protect_last_n:" /c:"  protect_first_n:" /c:"cache_ttl:" D:\hermes-learn\hermes-data\config.yaml
    ```
-4. **อธิบาย:** `findstr` = หาข้อความในไฟล์ (บท 22) · `/n` = แสดงเลขบรรทัด · `/c:"..."` = หาข้อความนี้ทั้งก้อน (รวมช่องว่าง) ใส่ได้หลายตัว เจอตัวไหนก็แสดง · ช่องว่าง 2 ตัวหน้า `threshold:` ทำให้ได้เฉพาะ key ใต้หมวด `compression:` · **อ่านผล:** `threshold: 0.50` = ย่อเมื่อใช้ไป 50% ของหน้าต่าง (แต่ดูขั้นที่ 7) · `cache_ttl` เป็นแค่คอมเมนต์ (`#`) = ใช้ค่าตั้งต้น `auto` · ไม่มีบรรทัด `tail_mode` = ใช้ค่าตั้งต้น `lean` (บท 34: key ที่ไม่เขียนได้จาก `DEFAULT_CONFIG`) · เปลี่ยนอะไร: ไม่เปลี่ยน
+4. **อธิบาย:** `findstr` = หาข้อความในไฟล์ (บท 22) · `/n` = แสดงเลขบรรทัด · `/i` = ไม่สนตัวพิมพ์เล็ก/ใหญ่ (กันบั๊กของ findstr ที่หาหลายคำแล้วพลาดบางบรรทัด) · `/c:"..."` = หาข้อความนี้ทั้งก้อน (รวมช่องว่าง) ใส่ได้หลายตัว เจอตัวไหนก็แสดง · ช่องว่าง 2 ตัวหน้า `threshold:` ทำให้ได้เฉพาะ key ใต้หมวด `compression:` · **อ่านผล:** `threshold: 0.50` = ย่อเมื่อใช้ไป 50% ของหน้าต่าง (แต่ดูขั้นที่ 7) · `cache_ttl` เป็นแค่คอมเมนต์ (`#`) = ใช้ค่าตั้งต้น `auto` · ไม่มีบรรทัด `tail_mode` = ใช้ค่าตั้งต้น `lean` (บท 34: key ที่ไม่เขียนได้จาก `DEFAULT_CONFIG`) · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** 5 บรรทัด (เลขบรรทัดของคุณอาจต่างเล็กน้อยถ้าเคยแก้ไฟล์)
    ```text
    426:  threshold: 0.50
@@ -614,7 +616,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
    ```cmd
    docker compose exec hermes hermes chat -q "What is today's date in UTC? Run date -u with the terminal tool, then answer in one line."
    ```
-4. **อธิบาย:** คำถามเดียวกับบท 32 · Claude ขอใช้ tool ก่อน (รอบ 1) แล้วตอบหลังได้ผล tool (รอบ 2) = 2 คำขอที่ส่วนต้นเหมือนกัน ห่างกันไม่กี่วินาที · `hermes chat -q` ที่ไม่ได้รันใน TTY เป็นแบบ one-shot (source = `oneshot`) ได้ TTL 5m · เปลี่ยนอะไร: session ใหม่ใน state.db และไฟล์ dump 2 ไฟล์ใน `hermes-data\sessions`
+4. **อธิบาย:** คำถามเดียวกับบท 32 · Claude ขอใช้ tool ก่อน (รอบ 1) แล้วตอบหลังได้ผล tool (รอบ 2) = 2 คำขอที่ส่วนต้นเหมือนกัน ห่างกันไม่กี่วินาที · `hermes chat -q` ที่ไม่มี TTY ถูกนับเป็นงานครั้งเดียว (source = `oneshot`, `hermes_cli/gateway_chat.py:192-194`, `:226`) ได้ TTL 5m · ถ้า CMD ของคุณให้ TTY กับ exec จะเป็น source `cli` ซึ่งได้ 1h แต่เริ่มที่ 5m ก่อน (`adaptive_start_tier()`) ป้ายในคำขอแรกจึงเป็น 5m เหมือนกัน · เปลี่ยนอะไร: session ใหม่ใน state.db และไฟล์ dump 2 ไฟล์ใน `hermes-data\sessions`
 5. **ผลที่ควรเห็น:** บนเครื่องคุณ Claude ตอบวันที่จริง · ใน cloud คำตอบมาจาก mock server (key ปลอม) · บรรทัด Resume และ Session ตัดออก
    ```text
    Query: What is today's date in UTC? Run date -u with the terminal tool, then

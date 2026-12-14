@@ -94,7 +94,7 @@
       <li class="station loopy">
         <h3>ตัวย่อ: ขีดบอกความหนา</h3>
         <div class="pair">
-          <div><span class="k">โปรแกรมทำอะไร</span>เส้น = หน้าต่าง × threshold (0.50) แต่หน้าต่าง &lt; 512K ใช้อย่างน้อย 0.75 และไม่ต่ำกว่า 64,000 · หาง lean = 2.5% ของหน้าต่าง (10,000-25,000)</div>
+          <div><span class="k">โปรแกรมทำอะไร</span>เส้น = หน้าต่าง × threshold (0.50) แต่หน้าต่าง &lt; 512K ใช้อย่างน้อย 0.75 และไม่ต่ำกว่า 64,000 (หน้าต่างเล็กมากใช้ 85%) · หาง lean = 2.5% ของหน้าต่าง (10,000-25,000)</div>
           <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ขีดข้างแฟ้ม: เกินขีดเมื่อไรต้องย่อ</div>
         </div>
         <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>window 1,000,000 → compress at 500,000
@@ -167,11 +167,13 @@ window   200,000 → compress at 150,000 (0.75)</pre></div>
     <pre><code>ContextCompressor(model, threshold_percent=compression.threshold)       agent/context_compressor.py:2675
 ├ context_length      = หน้าต่างของ model (claude-sonnet-5-5 = 1,000,000)
 ├ threshold_percent   = threshold (0.50) แต่ถ้า window &lt; 512K → อย่างน้อย 0.75     :2627, :1078-1079
-├ threshold_tokens    = max(window × %, 64,000) ไม่เกิน 85% ของ window             :2641
+├ threshold_tokens    = window × % แต่ไม่ต่ำกว่า 64,000                          :2641
+│                       (ถ้าพื้น 64,000 สูงเกิน 85% ของ window ใช้ 85% แทน)
 │                       (window = context_length − max_tokens ถ้าตั้ง max_tokens)
-├ tail_token_budget   = lean: 2.5% ของ window ใน [10,000, 25,000] ≤ 20% ของ window  context_compressor_tail.py:26
+├ tail_token_budget   = lean: 2.5% ของ window ใน [10,000, 25,000]                 context_compressor_tail.py:26
+│                       ไม่เกินครึ่งของ threshold_tokens (:23) และไม่เกิน 20% ของ window
 └ max_summary_tokens  = 5% ของ window ไม่เกิน 10,000                              :2146
-should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และไม่ติด cooldown)  :2871</code></pre>
+should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และไม่ติด cooldown)  :2867, :2871</code></pre>
     <p>ตัวเลข <code>prompt_tokens</code> มาจาก <code>usage</code> ที่ Anthropic ส่งกลับในคำขอก่อนหน้า (<code>update_from_response()</code> <code>agent/turn_usage.py:203</code>) และก่อนส่ง turn ใหม่ Hermes ประมาณเพิ่มเอง (ตัวอักษร ÷ 4) ใน <code>_preflight_compression()</code> (<code>agent/turn_context_compaction.py:280</code>) · <b>คอมเมนต์ใน config.yaml ไม่ตรงโค้ด:</b> หัวหมวด compression ในไฟล์ของคุณเขียนว่า "200K context, threshold 0.50, ratio 0.20 → 20K tokens of recent tail" แต่ค่าตั้งต้นปัจจุบันคือ <code>tail_mode: lean</code> (<code>hermes_cli/config_defaults.py:587</code>) ได้หาง 10,000 token และ % ถูกดันเป็น 0.75 สำหรับหน้าต่าง 200K (ผลจริงขั้นที่ 7) · ยึดโค้ด</p>
 
     <h3 id="compress">2.3 ย่อแล้วได้อะไร: หัว · สรุป · หาง</h3>
@@ -268,8 +270,8 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
     <h3 class="step" id="s4">4. หาค่าตั้งของการย่อใน config.yaml</h3>
     <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าการย่อบทสนทนาและ caching ตั้งไว้ที่ไหนในไฟล์ของคุณ <span class="badge">📋</span></p>
-      <pre class="run">findstr /n /c:&quot;  threshold:&quot; /c:&quot;  target_ratio:&quot; /c:&quot;  protect_last_n:&quot; /c:&quot;  protect_first_n:&quot; /c:&quot;cache_ttl:&quot; D:\hermes-learn\hermes-data\config.yaml</pre>
-      <div class="explain"><b>อธิบาย:</b> <code>findstr</code> = หาข้อความในไฟล์ (บท 22) · <code>/n</code> = แสดงเลขบรรทัด · <code>/c:"..."</code> = หาข้อความนี้ทั้งก้อน (รวมช่องว่าง) ใส่ได้หลายตัว เจอตัวไหนก็แสดง · ช่องว่าง 2 ตัวหน้า <code>threshold:</code> ทำให้ได้เฉพาะ key ใต้หมวด <code>compression:</code> · <b>อ่านผล:</b> <code>threshold: 0.50</code> = ย่อเมื่อใช้ไป 50% ของหน้าต่าง (แต่ดูขั้นที่ 7) · <code>cache_ttl</code> เป็นแค่คอมเมนต์ (<code>#</code>) = ใช้ค่าตั้งต้น <code>auto</code> · ไม่มีบรรทัด <code>tail_mode</code> = ใช้ค่าตั้งต้น <code>lean</code> (บท 34: key ที่ไม่เขียนได้จาก <code>DEFAULT_CONFIG</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <pre class="run">findstr /n /i /c:&quot;  threshold:&quot; /c:&quot;  target_ratio:&quot; /c:&quot;  protect_last_n:&quot; /c:&quot;  protect_first_n:&quot; /c:&quot;cache_ttl:&quot; D:\hermes-learn\hermes-data\config.yaml</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>findstr</code> = หาข้อความในไฟล์ (บท 22) · <code>/n</code> = แสดงเลขบรรทัด · <code>/i</code> = ไม่สนตัวพิมพ์เล็ก/ใหญ่ (กันบั๊กของ findstr ที่หาหลายคำแล้วพลาดบางบรรทัด) · <code>/c:"..."</code> = หาข้อความนี้ทั้งก้อน (รวมช่องว่าง) ใส่ได้หลายตัว เจอตัวไหนก็แสดง · ช่องว่าง 2 ตัวหน้า <code>threshold:</code> ทำให้ได้เฉพาะ key ใต้หมวด <code>compression:</code> · <b>อ่านผล:</b> <code>threshold: 0.50</code> = ย่อเมื่อใช้ไป 50% ของหน้าต่าง (แต่ดูขั้นที่ 7) · <code>cache_ttl</code> เป็นแค่คอมเมนต์ (<code>#</code>) = ใช้ค่าตั้งต้น <code>auto</code> · ไม่มีบรรทัด <code>tail_mode</code> = ใช้ค่าตั้งต้น <code>lean</code> (บท 34: key ที่ไม่เขียนได้จาก <code>DEFAULT_CONFIG</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
       <details class="expect"><summary>ผลที่ควรเห็น</summary><p>5 บรรทัด (เลขบรรทัดของคุณอาจต่างเล็กน้อยถ้าเคยแก้ไฟล์)</p><pre><code>426:<mark class="hl-see">  threshold: 0.50</mark><sup class="hl-see">1</sup>
 452:  target_ratio: 0.20
 457:  protect_last_n: 20
@@ -479,7 +481,7 @@ services:
     <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้คำขอจริง 2 ก้อนต่อกัน: ก้อนแรกเขียน cache ก้อนที่สองอ่าน cache <span class="badge">📋</span></p>
       <pre class="run">docker compose exec hermes hermes chat -q &quot;What is today&#x27;s date in UTC? Run date -u with the terminal tool, then answer in one line.&quot;</pre>
-      <div class="explain"><b>อธิบาย:</b> คำถามเดียวกับบท 32 · Claude ขอใช้ tool ก่อน (รอบ 1) แล้วตอบหลังได้ผล tool (รอบ 2) = 2 คำขอที่ส่วนต้นเหมือนกัน ห่างกันไม่กี่วินาที · <code>hermes chat -q</code> ที่ไม่ได้รันใน TTY เป็นแบบ one-shot (source = <code>oneshot</code>) ได้ TTL 5m · เปลี่ยนอะไร: session ใหม่ใน state.db และไฟล์ dump 2 ไฟล์ใน <code>hermes-data\sessions</code></div>
+      <div class="explain"><b>อธิบาย:</b> คำถามเดียวกับบท 32 · Claude ขอใช้ tool ก่อน (รอบ 1) แล้วตอบหลังได้ผล tool (รอบ 2) = 2 คำขอที่ส่วนต้นเหมือนกัน ห่างกันไม่กี่วินาที · <code>hermes chat -q</code> ที่ไม่มี TTY ถูกนับเป็นงานครั้งเดียว (source = <code>oneshot</code>, <code>hermes_cli/gateway_chat.py:192-194</code>, <code>:226</code>) ได้ TTL 5m · ถ้า CMD ของคุณให้ TTY กับ exec จะเป็น source <code>cli</code> ซึ่งได้ 1h แต่เริ่มที่ 5m ก่อน (<code>adaptive_start_tier()</code>) ป้ายในคำขอแรกจึงเป็น 5m เหมือนกัน · เปลี่ยนอะไร: session ใหม่ใน state.db และไฟล์ dump 2 ไฟล์ใน <code>hermes-data\sessions</code></div>
       <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บนเครื่องคุณ Claude ตอบวันที่จริง · ใน cloud คำตอบมาจาก mock server (key ปลอม) · บรรทัด Resume และ Session ตัดออก</p><pre><code>Query: What is today&#x27;s date in UTC? Run date -u with the terminal tool, then
 answer in one line.
 
