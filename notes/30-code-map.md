@@ -4,7 +4,7 @@
 - issue #65 · PR #67 · หน้าเว็บ `site/lessons/30-code-map.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows ทุกขั้น** · ผลใน [Container] เป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1, 2026-12-14) กับ image v0.23.6 · ผลของ `dir`/`findstr`/`find` เป็นรูปแบบที่ควรเห็นจากไฟล์เดียวกัน · **ไม่เรียก Claude**
+> **ผ่านบน Windows แล้ว (2026-12-14)** · ผลใน [Container] เป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1, 2026-12-14) กับ image v0.23.6 · ผลของ `dir`/`findstr`/`find` เป็นรูปแบบที่ควรเห็นจากไฟล์เดียวกัน · **ไม่เรียก Claude**
 > **ไฟล์ที่สร้างเอง:** `D:\hermes-learn\hermes-docker\lab30\codemap.py`
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
@@ -152,7 +152,7 @@
 #### ขั้นที่ 1: เข้าโฟลเดอร์ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ส่วนแรกของบทอ่านโค้ดต้นฉบับที่อยู่ใน repo บทเรียนบน D:
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -169,7 +169,7 @@
 #### ขั้นที่ 2: ยืนยันว่าโค้ดต้นฉบับอยู่ที่ commit ที่ปักหมุด 📋
 
 1. **ทำไปเพื่ออะไร:** ทุก path:line ในคอร์สอ้างจาก commit นี้ ถ้าไม่ตรงเลขบรรทัดจะคลาด
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    git submodule status
@@ -191,7 +191,7 @@
 #### ขั้นที่ 3: ดูโฟลเดอร์ระดับบนสุดทั้งหมด
 
 1. **ทำไปเพื่ออะไร:** เห็นภาพแรกของ repo: มีกี่ห้องใหญ่ แต่ละห้องชื่ออะไร
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    dir /b /ad upstream\hermes-agent
@@ -251,7 +251,7 @@
 #### ขั้นที่ 4: ดูไฟล์ .py ระดับบนสุด
 
 1. **ทำไปเพื่ออะไร:** ไฟล์ที่วางไว้นอกโฟลเดอร์มักเป็นทางเข้าหรือของที่ทุกส่วนใช้ร่วม
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    dir /b upstream\hermes-agent\*.py
@@ -286,7 +286,7 @@
 #### ขั้นที่ 5: หาประตูเข้าของคำสั่ง hermes 📋
 
 1. **ทำไปเพื่ออะไร:** รู้ว่าเมื่อพิมพ์ `hermes` โปรแกรมเริ่มที่ฟังก์ชันไหน (จุดเริ่มของบท 31)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /n /l /c:"[project.scripts]" /c:"hermes = " /c:"hermes-agent = " /c:"hermes-acp = " upstream\hermes-agent\pyproject.toml
@@ -311,7 +311,7 @@
 #### ขั้นที่ 6: นับไฟล์ .py ในห้อง agent 📋
 
 1. **ทำไปเพื่ออะไร:** ฝึกต่อคำสั่งด้วย `|` และรู้ขนาดของแกน agent
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    dir /s /b upstream\hermes-agent\agent\*.py | find /c /v ""
@@ -333,7 +333,7 @@
 #### ขั้นที่ 7: ค้นว่าฟังก์ชันอยู่ไฟล์ไหน บรรทัดไหน 📋
 
 1. **ทำไปเพื่ออะไร:** ฝึกหา path:line เองแบบที่คอร์สอ้าง และเห็นว่าชื่อเดียวกันอยู่ได้หลายที่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    git -C upstream\hermes-agent grep -n "def run_conversation" -- agent hermes_cli
@@ -357,7 +357,7 @@
 #### ขั้นที่ 8: เปิด routing table ของ upstream
 
 1. **ทำไปเพื่ออะไร:** ใช้แผนที่ที่ทีม Hermes เขียนเองเป็นคู่มือ (หัวข้อ Routing Table)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code upstream\hermes-agent\AGENTS.md
@@ -375,7 +375,7 @@
 #### ขั้นที่ 9: ไปที่โฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** ส่วนที่สองของบทสำรวจโค้ดชุดเดียวกันที่อยู่ใน container
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -392,7 +392,7 @@
 #### ขั้นที่ 10: ให้ Hermes ตัวจริงรันอยู่
 
 1. **ทำไปเพื่ออะไร:** ขั้นต่อไปต้อง exec เข้า container ที่วิ่งอยู่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -410,7 +410,7 @@
 #### ขั้นที่ 11: เทียบว่าห้องไหนมี/ไม่มีใน image 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่าโค้ดใน container ไม่ใช่สำเนาทั้งหมดของ repo
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes ls -d /opt/hermes/agent /opt/hermes/tests /opt/hermes/website /opt/hermes/nix /opt/hermes/bin /opt/hermes/.venv /opt/hermes/node_modules
@@ -440,12 +440,12 @@
 #### ขั้นที่ 12: หาว่าใครสั่งตัดห้องพวกนั้นออก 📋
 
 1. **ทำไปเพื่ออะไร:** รู้ว่าไฟล์ `.dockerignore` คุมว่าอะไรไม่ถูกส่งเข้า build
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
-   findstr /n /x /c:"tests/" /c:"website/" /c:"nix/" ..\hermes-anatomy\upstream\hermes-agent\.dockerignore
+   findstr /n /b /c:"tests/" /c:"website/" /c:"nix/" ..\hermes-anatomy\upstream\hermes-agent\.dockerignore
    ```
-4. **อธิบาย:** `/x` = ต้องตรงทั้งบรรทัด (กันเจอ `tests/` ที่อยู่กลางบรรทัดอื่น) · `..\` = ขึ้นไปหนึ่งชั้น (จาก `hermes-docker` ไป `hermes-learn`) แล้วเข้า `hermes-anatomy\...` · `.dockerignore` = รายชื่อที่ไม่ส่งเข้า build context (บท 17) ส่วน `Dockerfile:406` `COPY --link --chmod=a+rX,go-w . .` copy ทุกอย่างที่เหลือไปที่ `/opt/hermes` · เปลี่ยนอะไร: ไม่เปลี่ยน
+4. **อธิบาย:** `/b` = ต้องอยู่ต้นบรรทัด (กันเจอ `tests/` ที่อยู่กลางบรรทัดอื่น) · ไม่ใช้ `/x` (ตรงทั้งบรรทัด) เพราะไฟล์นี้จบบรรทัดแบบ LF (เราตั้ง `core.autocrlf input` ในบท 04) และ `findstr /x` ของ Windows หาบรรทัดแบบ LF ไม่เจอเลย (ผลจริงบน Windows: ไม่มีผลลัพธ์) · `..\` = ขึ้นไปหนึ่งชั้น (จาก `hermes-docker` ไป `hermes-learn`) แล้วเข้า `hermes-anatomy\...` · `.dockerignore` = รายชื่อที่ไม่ส่งเข้า build context (บท 17) ส่วน `Dockerfile:406` `COPY --link --chmod=a+rX,go-w . .` copy ทุกอย่างที่เหลือไปที่ `/opt/hermes` · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** 3 บรรทัด
    ```text
    111:tests/
@@ -454,17 +454,17 @@
    ```
    - 1. 👀 สังเกต `111:tests/`: ชุดทดสอบไม่ถูกใส่ใน image (คอมเมนต์ในไฟล์: not shipped in production images)
    📋 แปะผลนี้
-6. **ถ้า error:** `FINDSTR: Cannot open` = path ผิด ดู prompt ว่าอยู่ hermes-docker
+6. **ถ้า error:** `FINDSTR: Cannot open` = path ผิด ดู prompt ว่าอยู่ hermes-docker · ไม่มีผลลัพธ์เลย (ไม่มี error) = ใช้ `/x` แทน `/b` อยู่: `findstr /x` ไม่เจอบรรทัดที่จบด้วย LF ให้ใช้คำสั่งในกล่องนี้ (`/b`)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → .dockerignore → CI ของ Nous: docker build (Dockerfile) → /opt/hermes (โค้ดใน image)
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (พิมพ์คำสั่ง): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
-   - ② **Windows (dir / type / findstr) → .dockerignore** (ค้นบรรทัดที่ตรงทั้งบรรทัด): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+   - ② **Windows (dir / type / findstr) → .dockerignore** (ค้นบรรทัดที่ขึ้นต้นด้วยคำนี้): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
    - ③ **.dockerignore → CI ของ Nous: docker build (Dockerfile)** ((ตอน build) docker อ่าน .dockerignore): ก่อน build docker รวบไฟล์ใน repo ส่งให้ตัว build รายการใน .dockerignore ไม่ถูกส่ง จึงไม่มีทางไปถึง image · *เปรียบเทียบ:* เหมือนรายการของที่ห้ามใส่กระเป๋าก่อนขึ้นเครื่อง
    - ④ **CI ของ Nous: docker build (Dockerfile) → /opt/hermes (โค้ดใน image)** (COPY . . ไปที่ /opt/hermes): `Dockerfile:406`
 
 #### ขั้นที่ 13: ยืนยันว่า image สร้างจาก commit เดียวกัน 📋
 
 1. **ทำไปเพื่ออะไร:** โค้ดสองชุด (บน D: กับใน container) ต้องเป็น commit เดียวกัน ถึงจะเทียบเลขบรรทัดได้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes cat /opt/hermes/install-stamp.json
@@ -487,7 +487,7 @@
 #### ขั้นที่ 14: สร้างโฟลเดอร์ lab30
 
 1. **ทำไปเพื่ออะไร:** ที่เก็บสคริปต์ของบทนี้ (อยู่นอก hermes-data และนอก repo)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir lab30
@@ -504,7 +504,7 @@
 #### ขั้นที่ 15: เขียน codemap.py
 
 1. **ทำไปเพื่ออะไร:** สร้างสคริปต์ที่นับโค้ดใน container แล้วจัดเป็น 8 ชั้น
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab30\codemap.py
@@ -604,7 +604,7 @@
 #### ขั้นที่ 16: รัน codemap.py ใน container 📋
 
 1. **ทำไปเพื่ออะไร:** ได้แผนที่ 8 ชั้นของโค้ดจริงที่ Hermes ใช้อยู่ พร้อมขนาดแต่ละชั้น
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes python3 - < lab30\codemap.py
@@ -649,7 +649,7 @@
 #### ขั้นที่ 17: ค้นฟังก์ชันเดิมใน container 📋
 
 1. **ทำไปเพื่ออะไร:** พิสูจน์ว่าเลขบรรทัดใน container ตรงกับบน D: (ใช้ลิงก์ path:line ของคอร์สกับ container ได้)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes grep -rn "def run_conversation" /opt/hermes/agent /opt/hermes/hermes_cli
@@ -674,7 +674,7 @@
 #### ขั้นที่ 18: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -700,10 +700,10 @@
    ```cmd
    gh pr checkout 67
    ```
-4. **อธิบาย:** ดึง branch `claude/project-thread-0e1w6z` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 30 · GitHub ไม่เปลี่ยน
+4. **อธิบาย:** ดึง branch `main` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 30 · GitHub ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** (ตัวอย่าง)
    ```text
-   Switched to a new branch 'claude/project-thread-0e1w6z'
+   Switched to a new branch 'main'
    ```
 6. **ถ้า error:** `Your local changes ... would be overwritten` = แปะ `git status` · undo: `git switch main`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
@@ -951,7 +951,6 @@
 
 ## 11. คำถามค้าง
 
-- ทุกกล่องยังไม่ได้ทดสอบบน Windows (รอผล 📋)
 - `tools/environments/` ใน architecture.md ไม่ตรงกับ `terminal_backends/` ในโค้ด: ยังไม่ยืนยันว่า `tools/environments/` ยังใช้อยู่ไหม (ดูบท 43)
 
 <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->

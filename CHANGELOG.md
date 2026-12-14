@@ -26,6 +26,7 @@ issue #66 · PR #68 (ต่อจาก PR #67 ของบท 30)
 - ทดสอบจริงใน cloud กับ image v0.23.6 และ Anthropic API จำลอง (ไม่มี key จริง) ยกเว้นคำสั่ง Windows (`findstr`, `del`, `code`, `%ERRORLEVEL%`) · คำศัพท์ 7 คำ · quiz 5 ข้อ · `lessons.json`: บท 31 เป็น done (shell: cmd, container)
 - prompt NotebookLM: `notes/notebooklm/31-cli-to-loop-prompt.md`
 - ทุกกล่องของบท 31 ยังไม่ได้ทดสอบบน Windows
+- บท 30 ผ่านบน Windows แล้วทุกกล่อง (ผู้เรียนแจ้ง 2026-12-14, ขั้นที่ 12 แก้ `findstr /x` เป็น `/b` เพราะ `/x` ไม่เจอบรรทัดที่จบด้วย LF): เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้าและ notes ของบท 30
 
 ## lesson-30: แผนที่โค้ดทั้ง repo (2026-12-14)
 
