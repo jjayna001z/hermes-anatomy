@@ -8,6 +8,119 @@
 > **ไฟล์ที่สร้างเอง:** `hermes-docker\lab33\provider.py` · **ไม่มีกล่องไหนพิมพ์ค่า key**
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
+## สรุปภาพเดียวจบ
+
+**คำตอบสั้นที่สุด:** ก่อนโทรหา Claude ทุก turn Hermes ไล่ **บันได provider** (`resolve_runtime_provider()`) โดยอ่าน `config.yaml` (ใช้ใคร) กับ `.env` (key) แล้วหยุดที่ขั้น **credential pool** ซึ่งจดแถวของ key ไว้ใน `auth.json` (ไม่มีตัว key) ได้ runtime dict ที่บอก provider / api_mode / base_url / key จากนั้น `_auth_style()` ดูชนิดของ key แล้วเลือก header: key จาก Console → `x-api-key` · ถ้าไม่มี key บันไดจะหยุดพร้อม error ก่อนออกเน็ต
+
+เส้นทางย่อ: คุณ → config.yaml + .env → บันได provider → credential pool ⇄ auth.json → _auth_style → api.anthropic.com
+
+ในเว็บเป็นแผนที่ที่ก้อนข้อมูลวิ่งทีละขั้น (▶ เล่น / ถัดไป ▶) · ภาพเปรียบเทียบเดียวกับบท 27: **🍜 ร้านอาหาร** ก่อนโทรหาที่ปรึกษา ร้านต้องรู้ว่าจะโทรหาบริษัทไหน (provider) กรอกแบบฟอร์มแบบไหน (api_mode) และแสดงบัตรสมาชิกใบไหนทางช่องไหน (key + header)
+
+1. **สถานี 1 · คุณเริ่ม turn:** hermes chat (หรือ provider.py ของเรา) ต้องรู้ก่อนว่าจะคุยกับใครและใช้ key อะไร · *ร้านอาหาร:* ลูกค้าสั่งอาหาร ร้านต้องเลือกว่าจะโทรหาที่ปรึกษาเจ้าไหน
+2. **สถานี 2 · อ่าน .env:** load_hermes_dotenv() อ่าน /opt/data/.env เข้า os.environ · key อยู่ที่นี่ที่เดียว · *ร้านอาหาร:* เปิดตู้เซฟหยิบบัตรสมาชิก
+3. **สถานี 3 · อ่าน config.yaml:** model.provider บอกว่าขอใช้ provider ไหน · *ร้านอาหาร:* ดูกระดานเมนูว่าวันนี้ใช้ที่ปรึกษาเจ้าไหน
+4. **สถานี 4 · ไล่บันได provider:** ขั้นแรกที่ตอบได้ชนะ · shortcut ✗ custom ✗ local ✗ explicit ✗ แล้วถึงขั้น pool · *ร้านอาหาร:* ผู้จัดการเช็กรายการทีละข้อจนเจอข้อที่ใช้ได้
+5. **สถานี 5 · ขั้น credential pool:** load_pool() สร้างแถวจาก ANTHROPIC_API_KEY ใน env ให้เอง แล้วเลือกแถวนั้น · *ร้านอาหาร:* หยิบบัตรใบที่ลงทะเบียนไว้
+6. **สถานี 6 · จดลง auth.json:** ทุกครั้งที่เลือก request_count +1 · ไฟล์มี secret_fingerprint ไม่มีตัว key · *ร้านอาหาร:* สมุดทะเบียนจดเลขท้ายบัตรและจำนวนครั้งที่หยิบ
+7. **สถานี 7 · runtime dict → เลือก header:** ได้ provider / api_mode / base_url / key แล้ว _auth_style() ดูหัว key: sk-ant-api → x-api-key · *ร้านอาหาร:* บัตรสมาชิกแบบนี้ต้องแตะที่ช่องนี้
+8. **สถานี 8 · ส่งคำขอของบท 32 ออกไป:** SDK ตัด /v1 ท้าย base_url แล้วต่อ /v1/messages พร้อม header ที่เลือก · *ร้านอาหาร:* โทรออกพร้อมแสดงบัตร
+9. **สถานี 9 · ถ้าไม่มี key: หยุดก่อนออกเน็ต:** --provider deepseek แต่ไม่มี DEEPSEEK_API_KEY บันไดตกถึงขั้นท้ายแล้ว raise AuthError · *ร้านอาหาร:* ไม่มีบัตรของเจ้านี้ ก็ไม่โทร บอกลูกค้าว่าขาดอะไร
+
+### สถานีทีละสถานี
+
+1. **คุณเริ่ม turn (หรือรัน provider.py)**
+   - โปรแกรมทำอะไร: ทุก turn ก่อนเรียก model agent ต้องได้ runtime (provider, api_mode, base_url, key) · บทนี้เรียกบันไดตัวเดียวกันตรง ๆ ด้วย `provider.py` โดยไม่ส่งอะไรออกเน็ต
+   - 🍜 ในร้านอาหาร: ลูกค้าสั่งอาหาร ก่อนโทรหาที่ปรึกษาร้านต้องตอบ 3 ข้อ: โทรหาใคร กรอกแบบฟอร์มแบบไหน แสดงบัตรใบไหน
+   - เห็นได้ที่: Hands-on ขั้นที่ 10 · โค้ด: `hermes_cli/runtime_provider.py:1268`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   docker compose exec -T -u hermes hermes python3 - < lab33\provider.py
+   ```
+2. **.env: ที่เก็บ key ที่เดียว**
+   - โปรแกรมทำอะไร: `load_hermes_dotenv()` อ่าน `/opt/data/.env` (= `hermes-data\.env`) เข้า environment · บทนี้ดูแค่ชื่อตัวแปรด้วย `grep -o` ไม่ให้ค่า key ขึ้นจอ
+   - 🍜 ในร้านอาหาร: ตู้เซฟเก็บบัตรสมาชิกตัวจริง
+   - เห็นได้ที่: Hands-on ขั้นที่ 5 · โค้ด: `hermes_cli/env_loader.py:986`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   ANTHROPIC_API_KEY=
+   ```
+3. **config.yaml: ขอใช้ provider ไหน**
+   - โปรแกรมทำอะไร: `model.provider` ใน `hermes-data\config.yaml` (ตั้งตอน wizard บท 22) คือ provider ที่ขอ · `--provider` ในคำสั่งทับค่านี้ได้เฉพาะครั้งนั้น
+   - 🍜 ในร้านอาหาร: กระดานเมนูเขียนว่าวันนี้ใช้ที่ปรึกษาเจ้าไหน
+   - เห็นได้ที่: Hands-on ขั้นที่ 4 · โค้ด: `hermes_cli/auth.py:1611`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   default: claude-sonnet-5-5
+   provider: anthropic
+   ```
+4. **บันได provider: ขั้นแรกที่ตอบได้ชนะ**
+   - โปรแกรมทำอะไร: `_ladder_rungs()` ไล่ทีละขั้น: provider ที่ปิด → shortcut → custom → local endpoint → `--api-key` ที่ใส่ตรง → **credential pool** → env/OAuth → fallback · ขั้นไหนตอบได้ก็คืนผลทันที
+   - 🍜 ในร้านอาหาร: ผู้จัดการเช็กรายการทีละข้อ ข้อแรกที่ใช้ได้คือคำตอบ
+   - เห็นได้ที่: หัวข้อ 2.2 · โค้ด: `hermes_cli/runtime_provider.py:1335`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   shortcut ✗ · custom ✗ · local ✗ · explicit ✗ · pool ✓
+   ```
+5. **credential pool: เครื่องคุณหยุดที่ขั้นนี้**
+   - โปรแกรมทำอะไร: `load_pool()` สร้างแถวจาก `ANTHROPIC_API_KEY` ใน env ให้เอง (`_seed_from_env()`) แล้วเลือกแถวนั้น ช่อง `source` จึงเป็น `env:ANTHROPIC_API_KEY`
+   - 🍜 ในร้านอาหาร: หยิบบัตรใบที่ลงทะเบียนไว้ในสมุด
+   - เห็นได้ที่: Hands-on ขั้นที่ 6 (`hermes auth list`) · โค้ด: `hermes_cli/runtime_provider.py:814` · `agent/credential_pool.py:2686`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   anthropic (1 credentials):
+     #1  ANTHROPIC_API_KEY    api_key id=3b53f6 priority=0 env:ANTHROPIC_API_KEY ←
+   ```
+6. **auth.json: ทะเบียนบัตร ไม่ใช่ตัวบัตร**
+   - โปรแกรมทำอะไร: `hermes-data\auth.json` ช่อง `credential_pool` จดที่มา, base_url, `secret_fingerprint` และ `request_count` ซึ่งนับ**การเลือก** ไม่ใช่จำนวนคำขอที่ส่ง (provider.py ไม่ส่งอะไรก็ +1)
+   - 🍜 ในร้านอาหาร: สมุดทะเบียนจดเลขท้ายบัตรและจำนวนครั้งที่หยิบบัตร
+   - เห็นได้ที่: Hands-on ขั้นที่ 7 และ 11 · โค้ด: `agent/credential_pool_selection.py:394`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   8:        "label": "ANTHROPIC_API_KEY",
+   11:        "source": "env:ANTHROPIC_API_KEY",
+   18:        "base_url": "https://api.anthropic.com",
+   19:        "request_count": 2,
+   ```
+7. **_auth_style: ชนิดของ key ตัดสิน header**
+   - โปรแกรมทำอะไร: runtime dict มาถึง `build_anthropic_client()` · `_auth_style()` ดู key: `sk-ant-api…` → SDK `api_key=` → header `x-api-key` · OAuth `sk-ant-oat…` → `auth_token=` → `Authorization: Bearer`
+   - 🍜 ในร้านอาหาร: บัตรสมาชิกแตะช่องหนึ่ง บัตรแขกแสดงอีกช่อง
+   - เห็นได้ที่: ผล provider.py ขั้นที่ 10 · โค้ด: `agent/anthropic_adapter.py:510` · `agent/anthropic_adapter.py:553`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   provider  : anthropic
+   api_mode  : anthropic_messages
+   base_url  : https://api.anthropic.com
+   source    : env:ANTHROPIC_API_KEY
+   api_key   : sk-ant-api…0000  (ยาว 60 ตัว)
+   auth      : api_key  →  header x-api-key: <key>
+   ```
+8. **คำขอออกไป api.anthropic.com**
+   - โปรแกรมทำอะไร: SDK ตัด `/v1` ท้าย base_url แล้วเติม `/v1/messages` · body คือคำขอของบท 32 · header มี key ตามที่เลือก
+   - 🍜 ในร้านอาหาร: โทรออกพร้อมแสดงบัตรทางช่องที่ถูก
+   - เห็นได้ที่: ผล provider.py ขั้นที่ 10 · ขั้นที่ 12 ถามจริง 1 ครั้ง · โค้ด: `agent/anthropic_adapter.py:429`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   endpoint  : https://api.anthropic.com/v1/messages
+   ```
+9. **ไม่มี key: บันไดหยุดก่อนออกเน็ต**
+   - โปรแกรมทำอะไร: `--provider deepseek` แต่ไม่มี `DEEPSEEK_API_KEY` · บันไดตกถึง `_api_key_provider_runtime()` แล้ว raise `AuthError` · ไม่มีคำขอไป DeepSeek
+   - 🍜 ในร้านอาหาร: ไม่มีบัตรของเจ้านี้ ร้านก็ไม่โทร บอกลูกค้าตรง ๆ ว่าขาดบัตรอะไร
+   - เห็นได้ที่: Hands-on ขั้นที่ 14 · โค้ด: `hermes_cli/runtime_provider.py:1131`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   Query: hi
+   No usable credentials found for provider 'deepseek'. Set DEEPSEEK_API_KEY.
+   ```
+
 ## 1. เป้าหมาย
 
 - รู้ว่า Hermes ตอบ "คุยกับใคร / ภาษาอะไร / แสดงบัตรยังไง" จาก `config.yaml`, `.env`, `auth.json`
@@ -530,7 +643,7 @@ resolve_runtime_provider()                         hermes_cli/runtime_provider.p
 
 ## 7. ขั้นตอน GitHub ท้ายบท
 
-ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้วในบท 11-22 · **ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน** · **ลำดับ merge:** PR #67 (บท 30) → PR #68 (บท 31) → PR #71 (บท 32) → PR นี้ (บท 33) เพราะ PR นี้ต่อจาก branch ของบท 32
+ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้วในบท 11-22 · **ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน** · **ลำดับ merge:** PR #71 (บท 32) ก่อน แล้วค่อย PR นี้ (บท 33) เพราะ PR นี้ต่อจาก branch ของบท 32
 
 #### ขั้นที่ 16: ดึง branch ของ PR มาดูบนเครื่อง
 
