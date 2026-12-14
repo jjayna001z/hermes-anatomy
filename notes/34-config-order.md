@@ -4,7 +4,7 @@
 - issue #73 · PR #75 · หน้าเว็บ `site/lessons/34-config-order.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows ทุกขั้น** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-14) กับ image v0.23.6 · **ไม่มีขั้นไหนเรียก Claude**
+> **ผ่านบน Windows แล้ว (2026-12-14)** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-14) กับ image v0.23.6 · **ไม่มีขั้นไหนเรียก Claude**
 > **ไฟล์ที่สร้างเอง:** `hermes-docker\lab34\layers.py`, `hermes-docker\compose.order.yaml` · **ไม่มีกล่องไหนพิมพ์ค่า key**
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
@@ -271,7 +271,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** ทุกกล่องจนถึงขั้นที่ 20 ทำกับ Hermes ตัวจริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -288,7 +288,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 2: ให้ CMD แสดง UTF-8
 
 1. **ทำไปเพื่ออะไร:** ให้ `✓`, `⚠` และภาษาไทยในผลแสดงถูก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    chcp 65001
@@ -305,7 +305,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 3: ให้ Hermes ตัวจริงรันอยู่
 
 1. **ทำไปเพื่ออะไร:** กล่องถัดไป exec เข้า container ที่วิ่งอยู่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -323,7 +323,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 4: ถาม Hermes ว่า terminal.timeout เป็นเท่าไร 📋
 
 1. **ทำไปเพื่ออะไร:** ค่าที่เราจะไล่ทั้งบท: เวลาสูงสุด (วินาที) ที่ tool `terminal` รอคำสั่งหนึ่งคำสั่ง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes config get terminal.timeout
@@ -348,7 +348,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 5: หาบรรทัด timeout ใน config.yaml 📋
 
 1. **ทำไปเพื่ออะไร:** ดูว่าค่านี้<b>เขียนไว้ในไฟล์ของเราจริง</b> หรือเป็นแค่ค่าตั้งต้นในโค้ด และจดเลขบรรทัดไว้ใช้ขั้นที่ 13
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /n /b /c:"  timeout:" D:\hermes-learn\hermes-data\config.yaml
@@ -370,7 +370,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 6: หา TERMINAL_TIMEOUT ใน .env ของ Hermes 📋
 
 1. **ทำไปเพื่ออะไร:** เจอค่าเดียวกันอีกที่: `.env` ของ Hermes มีตัวแปรของ timeout ด้วย และ<b>ค่าไม่ตรงกับ config.yaml</b>
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /n "TERMINAL_TIMEOUT" D:\hermes-learn\hermes-data\.env
@@ -391,7 +391,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 7: สร้างโฟลเดอร์ lab34
 
 1. **ทำไปเพื่ออะไร:** ที่เก็บสคริปต์ของบทนี้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir lab34
@@ -408,7 +408,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 8: เขียน layers.py (ไล่ดูทุกชั้นของค่าเดียว)
 
 1. **ทำไปเพื่ออะไร:** ใช้โค้ดตัวจริงของ Hermes อ่านค่า timeout จากทุกชั้น แล้วบอกว่า terminal tool ใช้ค่าไหน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab34\layers.py
@@ -468,7 +468,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 9: รัน layers.py ครั้งแรก 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นคำตอบแรก: .env เขียน 60 แต่ terminal tool ใช้ 180 ตาม config.yaml
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab34\layers.py
@@ -500,7 +500,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 10: เขียนแผ่นใส compose.order.yaml
 
 1. **ทำไปเพื่ออะไร:** เพิ่มชั้นที่ 2: ใส่ `TERMINAL_TIMEOUT=111` ให้ container ผ่าน compose โดยไม่แก้ compose.yaml หลัก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code compose.order.yaml
@@ -536,7 +536,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 11: ใส่แผ่นใสแล้วสร้าง container ใหม่
 
 1. **ทำไปเพื่ออะไร:** ให้ process ใน container มี `TERMINAL_TIMEOUT=111` ตั้งแต่เกิด
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose -f compose.yaml -f compose.order.yaml up -d
@@ -559,7 +559,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 12: รัน layers.py หลังใส่แผ่นใส 📋
 
 1. **ทำไปเพื่ออะไร:** ดูว่า environment จาก compose ชนะใครได้บ้าง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab34\layers.py
@@ -591,7 +591,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 13: ปิด key timeout ใน config.yaml ชั่วคราว
 
 1. **ทำไปเพื่ออะไร:** ทดลองว่าถ้า config.yaml<b>ไม่เขียน</b> key นี้ ใครชนะ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\config.yaml
@@ -611,7 +611,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 14: รัน layers.py หลังปิด key 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นกับดัก: `config get` ยังบอก 180 แต่ของจริงใช้ 60
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab34\layers.py
@@ -643,7 +643,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 15: เอา key timeout กลับ
 
 1. **ทำไปเพื่ออะไร:** คืน config.yaml เป็นเหมือนเดิมก่อนทดลองต่อ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\config.yaml
@@ -661,7 +661,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 16: ตั้ง terminal.timeout ด้วยคำสั่ง hermes
 
 1. **ทำไปเพื่ออะไร:** ใช้ทางที่ Hermes แนะนำ แล้วดูว่ามันเขียนไฟล์ไหนบ้าง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes config set terminal.timeout 240
@@ -684,7 +684,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 17: ดูสองไฟล์พร้อมกัน 📋
 
 1. **ทำไปเพื่ออะไร:** พิสูจน์ว่า `config set` เขียนทั้ง config.yaml และ .env
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /n /c:"  timeout: 240" /c:"TERMINAL_TIMEOUT" D:\hermes-learn\hermes-data\config.yaml D:\hermes-learn\hermes-data\.env
@@ -707,7 +707,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 18: คืนค่า timeout เป็น 180
 
 1. **ทำไปเพื่ออะไร:** คืนค่าเดิมให้ Hermes ตัวจริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes config set terminal.timeout 180
@@ -728,7 +728,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 19: ถอดแผ่นใส
 
 1. **ทำไปเพื่ออะไร:** กลับไปใช้ compose.yaml หลักอย่างเดียว
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -750,7 +750,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 20: รัน layers.py ครั้งสุดท้าย 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่าทุกอย่างกลับเป็นปกติ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab34\layers.py
@@ -780,7 +780,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 #### ขั้นที่ 21: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -806,10 +806,10 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
    ```cmd
    gh pr checkout 75
    ```
-4. **อธิบาย:** ดึง branch `claude/project-thread-57w486` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 34 · GitHub ไม่เปลี่ยน
+4. **อธิบาย:** ดึง branch `main` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 34 · GitHub ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** (ตัวอย่าง)
    ```text
-   Switched to a new branch 'claude/project-thread-57w486'
+   Switched to a new branch 'main'
    ```
 6. **ถ้า error:** `Your local changes ... would be overwritten` = แปะ `git status` · undo: `git switch main`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
@@ -1063,7 +1063,6 @@ environment จาก compose (`111`) กับ .env (`60`) ชนกัน ใ�
 
 ## 11. คำถามค้าง
 
-- ทุกกล่องยังไม่ได้ทดสอบบน Windows (รอผล 📋)
 - เลขบรรทัดของ `timeout` ใน config.yaml บนเครื่องจริง (cloud = 141 หลัง `config set`) ยังไม่ยืนยัน
 - `findstr` ที่มี `/c:` สองครั้งกับสองไฟล์ (ขั้นที่ 17) แสดงชื่อไฟล์เต็มหน้าเลขบรรทัด ยังไม่ยืนยันบน Windows
 
