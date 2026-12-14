@@ -2,6 +2,18 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-31: เส้นทางจากคำสั่ง hermes ถึง agent loop (2026-12-14)
+
+issue #66 · PR #68 (ต่อจาก PR #67 ของบท 30)
+
+- หน้า `site/lessons/31-cli-to-loop.html` และ `notes/31-cli-to-loop.md` 27 กล่อง lab + 12 กล่อง GitHub: `command -v hermes`, `head` shim, `tail` launcher, `pgrep` gateway, `lab31\whereis.py`, ตัวจับ call stack (`lab31\trace\zz_trace_hook.py` + `zz_trace.pth`) ที่ใส่ด้วย `compose.trace.yaml` (`docker compose -f compose.yaml -f compose.trace.yaml config / up -d`), ถามหนึ่งคำถามด้วย `hermes chat -q`, อ่าน 7 ก้อนด้วย `findstr` และ `lab31\stacks.py`, `findstr prompt_turn` + `%ERRORLEVEL%`, ถอดตัวจับด้วย `docker compose up -d` และลบไฟล์ผล
+- anatomy (ยืนยันด้วย call stack จริง): shim → launcher (bash) → `hermes_cli.main:main` → `cli.py:main` → `HermesCLI.chat` → `GatewayAgent.run_conversation` ส่ง `prompt.submit` ทาง websocket · gateway: `handle_ws` → `AuthorityConnection.submit` → `SessionAuthority.submit` / `_drain` → `GatewayRunner._handle_message` → `_handle_message_with_agent` (log `inbound message`, MainThread) → thread `hermes-gateway_1` → `run_classic_cli_turn` → `AIAgent.run_conversation` → `response ready` → `message.complete`
+- แก้ข้อสังเกตบท 27: `tui_gateway/prompt_turn.py` เป็นทางเมื่อไม่มี session authority ไม่อยู่ใน stack จริง (docs `gateway-local-sessions.md:8-10` ตรงกับโค้ด)
+- อ้างอิง upstream: `Dockerfile:541`, `docker/hermes-exec-shim.sh:87`, `scripts/build/launchers.py:87`, `pyproject.toml:607`, `hermes_cli/main.py:3206`, `:2844`, `:1473`, `cli.py:1691`, `hermes_cli/cli_chat_turn_mixin.py:210`, `hermes_cli/gateway_agent.py:5`, `:763`, `:794`, `hermes_cli/gateway_chat.py:246`, `hermes_cli/gateway_client.py:230`, `tui_gateway/ws.py:384`, `:406-408`, `gateway/session_controls.py:847`, `gateway/session_authority.py:737`, `:1413`, `gateway/run_inbound.py:1354`, `gateway/run_turn.py:171-172`, `gateway/session_cli_turn.py:232`, `gateway/turn_executor.py:133`, `agent/turn_facade.py:41`, `agent/conversation_loop.py:1820`, `gateway/run_turn_persistence.py:163-164`, `gateway/session_settlement_recovery.py:95`, `gateway/session_events.py:75`
+- ทดสอบจริงใน cloud กับ image v0.23.6 และ Anthropic API จำลอง (ไม่มี key จริง) ยกเว้นคำสั่ง Windows (`findstr`, `del`, `code`, `%ERRORLEVEL%`) · คำศัพท์ 7 คำ · quiz 5 ข้อ · `lessons.json`: บท 31 เป็น done (shell: cmd, container)
+- prompt NotebookLM: `notes/notebooklm/31-cli-to-loop-prompt.md`
+- ทุกกล่องของบท 31 ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-30: แผนที่โค้ดทั้ง repo (2026-12-14)
 
 issue #65 · PR #67

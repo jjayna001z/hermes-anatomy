@@ -1,0 +1,920 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 31: เส้นทางจากคำสั่ง hermes ถึง agent loop · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main data-step-flows>
+    <p class="meta">Phase 3: Agent core · บท 31 · anatomy: cli, gateway, agent-loop ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/66">issue #66</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/68">PR #68</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-0e1w6z-31/notes/31-cli-to-loop.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/31-cli-to-loop.md">notes (main หลัง merge)</a></p>
+    <h1>บท 31: เส้นทางจากคำสั่ง hermes ถึง agent loop</h1>
+    <p class="lead">ตามคำว่า <code>hermes</code> ตั้งแต่ CMD จนถึง <code>AIAgent.run_conversation()</code> แบบมีหลักฐาน: อ่าน shim และ launcher, ใช้ <code>whereis.py</code> ถาม Python ว่า 16 ฟังก์ชันบนเส้นทางอยู่บรรทัดไหน แล้ว<b>ติดตัวจับ call stack</b> ชั่วคราวด้วย compose override (<code>compose.trace.yaml</code>) ถามหนึ่งคำถาม และอ่าน stack จริง 7 จุด <b>ปิดคำถามค้างจากบท 27:</b> บรรทัด <code>inbound message</code> / <code>response ready</code> บนทางของ <code>hermes chat</code> มาจาก <b>gateway process</b> (<code>gateway/run_turn.py:171</code>, <code>gateway/run_turn_persistence.py:163</code>) ไม่ใช่จาก <code>tui_gateway/prompt_turn.py</code></p>
+    <p><span class="badge">ยังไม่ได้ทดสอบบน Windows</span>
+      ผลในกล่องเป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1, 2026-12-14) · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ลำดับ log และ stack เป็นของจริง แต่<b>ข้อความคำตอบเป็นของ mock</b> · <b>ขั้นที่ 17 เรียก Claude จริง 1 ครั้ง</b> (ค่าใช้จ่ายน้อยมาก) · กล่องที่มี 📋 <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> · <b>ทุกกล่องยังไม่ได้ทดสอบบน Windows</b>
+      · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
+      · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก</p>
+    <p><b>ปลอดภัยกับของเดิมในเครื่อง:</b> <code>compose.yaml</code> v4 ไม่ถูกแก้ ตัวจับเข้าไปทางไฟล์ที่สอง <code>compose.trace.yaml</code> แบบอ่านอย่างเดียว (<code>:ro</code>) และถอดออกในขั้นที่ 23 · Recreate สองครั้ง (ขั้นที่ 15, 23) ข้อมูลใน hermes-data ไม่หาย · ไฟล์ใหม่: <code>hermes-docker\compose.trace.yaml</code>, <code>hermes-docker\lab31\</code> (whereis.py, stacks.py, trace\zz_trace_hook.py, trace\zz_trace.pth) · ไฟล์ชั่วคราว <code>hermes-data\trace-stacks.txt</code> ลบในขั้นที่ 25 · <b>ตัวจับเป็นเทคนิคส่องโค้ด อย่าเปิดค้าง:</b> มันรันในทุก process Python ของ Hermes</p>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (CMD, VS Code, <code>compose.trace.yaml</code>, <code>lab31</code>) → <b>Docker Desktop (WSL2)</b> → <b>container</b>: process ของ <code>hermes chat</code> (client) คุยกับ <b>gateway process</b> ทาง websocket ใน container เดียวกัน gateway ส่งให้ <b>agent loop</b> ใน thread ของตัวเอง → <b>อินเทอร์เน็ต</b> Claude · → <b>bind mount</b> <code>hermes-data\trace-stacks.txt</code> · บทนี้ไฮไลต์ CLI → gateway → agent loop</p>
+    <div class="anatomy" data-current="agent-loop"></div>
+
+    <h2 id="concept">2. เข้าใจก่อนลงมือ</h2>
+    <h3 id="two-processes">2.1 คำสั่งเดียว แต่ทำงานใน 2 process</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th></th><th>process ที่ 1: <code>hermes chat</code> (client)</th><th>process ที่ 2: gateway</th></tr>
+<tr><td>ใครเริ่ม</td><td>คุณ ผ่าน <code>docker compose exec</code> (เกิดแล้วจบ)</td><td>s6 ตอนบูต (บท 18, 21) อยู่ตลอด</td></tr>
+<tr><td>โค้ดหลัก</td><td><code>cli.py</code> <code>HermesCLI</code> + <code>hermes_cli/gateway_agent.py</code> <code>GatewayAgent</code></td><td><code>gateway/</code> (<code>GatewayRunner</code>, <code>SessionAuthority</code>) + <code>agent/</code> (<code>AIAgent</code>)</td></tr>
+<tr><td>เรียก model ไหม</td><td><b>ไม่</b> (docstring บรรทัด 5: "The CLI process never builds an agent, never runs a tool and never writes state.db")</td><td>ใช่ ใน thread <code>hermes-gateway_1</code></td></tr>
+<tr><td>เขียน log</td><td><code>cli: CLI cleanup ...</code></td><td><code>tui_gateway.ws</code>, <code>gateway.run</code>, <code>agent.*</code> (ทุกบรรทัดที่บท 24 ตามรอย)</td></tr>
+<tr><td>หลักฐานในบทนี้</td><td>คอลัมน์ <code>client</code> ของ whereis.py</td><td><code>pid=</code> ใน trace-stacks.txt = เลขของ <code>pgrep</code></td></tr></table></div>
+    <p><b>มี <code>run_conversation</code> สองตัวที่ชื่อเหมือนกันตั้งใจ:</b> <code>GatewayAgent.run_conversation()</code> (<code>hermes_cli/gateway_agent.py:763</code>) ทำหน้าตาเหมือน <code>AIAgent</code> เพื่อให้ <code>HermesCLI</code> ใช้ได้โดยไม่ต้องแก้ แต่ข้างในแค่ส่ง <code>prompt.submit</code> แล้วรอ event (docstring <code>:1-9</code>) ส่วนตัวจริงคือ <code>AIAgent.run_conversation()</code> → <code>agent/conversation_loop.py:1820</code></p>
+    <h3 id="stack">2.2 เส้นทางเต็มจาก call stack จริง</h3>
+    <pre><code>[client: process ของ hermes chat]
+/opt/hermes/bin/hermes (shim)            docker/hermes-exec-shim.sh:87   s6-setuidgid hermes
+└ /opt/hermes/.venv/bin/hermes (bash)    scripts/build/launchers.py:87   python -P -c "... main()"
+  └ main()                               hermes_cli/main.py:3206
+    └ _try_fast_chat_launch()            hermes_cli/main.py:2844  (ไม่สร้าง parser ทั้ง 40 ตัว)
+      └ cmd_chat()                       hermes_cli/main.py:1473
+        └ cli.main()                     cli.py:1691 → _run_single_query_mode  cli_single_query.py:473
+          └ HermesCLI.chat()             hermes_cli/cli_chat_turn_mixin.py:210
+            └ _init_agent() → GatewayAgent   cli_agent_setup_mixin.py:641
+            └ GatewayAgent.run_conversation  gateway_agent.py:763 → connection.call("prompt.submit") :794
+                 │ websocket 127.0.0.1 (ticket จาก gateway.sock บท 27)
+[gateway process, MainThread]            ▼
+tui_gateway/ws.py:439 handle_ws → :408 authority_connection.dispatch
+  gateway/session_controls.py:847 AuthorityConnection.submit
+    gateway/session_authority.py:737 SessionAuthority.submit      → receipt (รับเข้าคิว)
+SessionAuthority._drain :1413 → _execute_claimed :1373
+  session_finite.py:71 execute_finite_admission → session_ingress.py:299 execute_admission
+    run_inbound.py:1354 _handle_message
+      run_turn.py:167 _handle_message_with_agent      ★ log "inbound message" (:171)
+[gateway process, thread hermes-gateway_1]
+turn_executor.py:133 _work → run_turn_runner.py:1328 run_sync
+  session_cli_turn.py:232 run_classic_cli_turn
+    run_turn_runner.py:1087 _run_conversation_with_approval
+      agent/turn_facade.py:41 AIAgent.run_conversation
+        agent/conversation_loop.py:1820 run_conversation   ★ agent loop (บท 32 ขึ้นไป)
+[กลับ MainThread]
+run_turn_persistence.py:163                               ★ log "response ready"
+session_settlement_recovery.py:95 _publish_completion → session_events.py:75 publish("message.complete")</code></pre>
+    <h3 id="correction">2.3 แก้ข้อสังเกตของบท 27</h3>
+    <p>บท 27 เขียนว่า <code>prompt.submit</code> วิ่ง <code>tui_gateway/methods_prompt.py:856</code> → <code>tui_gateway/prompt_turn.py</code> → <code>run_conversation()</code> และยังไม่ยืนยันว่าใครเขียน <code>inbound message</code> · <b>ผลจากบทนี้:</b> ใน container ของเรา websocket มี <b>session authority</b> (<code>_authority_connection()</code> <code>tui_gateway/ws.py:384</code> คืนค่าไม่ใช่ None) คำขอจึงไปที่ <code>authority_connection.dispatch()</code> (<code>:408</code>) แล้วเข้าทางเดียวกับข้อความจาก messaging platform (<code>GatewayRunner._handle_message</code>) ส่วน <code>methods_prompt.py</code> / <code>prompt_turn.py</code> เป็นทางของ <code>server.dispatch</code> ที่ใช้เมื่อไม่มี authority (<code>:406-407</code>) และไม่ปรากฏใน stack (ขั้นที่ 21-22) · docs <code>website/docs/developer-guide/gateway-local-sessions.md</code> บรรทัด 8-10 ก็บอกตรงกันว่า gateway สร้าง session แบบ local โดย "without starting tui_gateway's separate agent runtime" · หน้าเว็บและ notes ของบท 27 ถูกแก้ให้ชี้มาที่บทนี้แล้ว</p>
+    <p><b>ทำไม <code>platform=local</code> แต่ <code>platform=cli</code>:</b> log <code>inbound message</code> บอก platform ของ<b>ทางเข้า</b> (<code>Platform.LOCAL</code> = client ในเครื่อง) ส่วน <code>conversation turn</code> บอก platform ของ<b>นโยบาย session</b>: <code>source=oneshot</code> ถูกแปลงเป็น <code>cli</code> (docs <code>gateway-local-sessions.md</code> หัวข้อ Deliberately limited compatibility)</p>
+    <h3 id="override">2.4 เครื่องมือใหม่: compose override และไฟล์ .pth</h3>
+    <p><b>compose override</b>: <code>docker compose -f compose.yaml -f compose.trace.yaml ...</code> รวมสองไฟล์ ค่าเดี่ยวไฟล์หลังชนะ รายการ (เช่น <code>volumes</code>) ต่อท้าย ใช้เพิ่มของชั่วคราวโดยไม่แตะไฟล์หลัก · <b>.pth</b>: ไฟล์ใน site-packages ที่ <code>site.addsitedir()</code> อ่าน บรรทัด <code>import ...</code> จะถูกรัน launcher ของ Hermes เรียก <code>addsitedir</code> ทุกครั้ง (<code>scripts/build/launchers.py:87</code>) ตัวจับจึงเข้าไปอยู่ในทุก process Python ของ Hermes · <b>monkeypatch</b>: สลับ <code>logging.Logger.handle</code> เป็นฟังก์ชันของเราแล้วเรียกตัวเดิมต่อ (Hermes ทำงานเหมือนเดิม)</p>
+
+    <h2 id="flow">3. โปรแกรมทำงานต่อกันยังไง (ภาพรวมทั้งสาย)</h2>
+    <p>ภาพรวม: หนึ่งคำถามจาก CMD ผ่าน shim, launcher, client (HermesCLI + GatewayAgent), websocket, SessionAuthority, GatewayRunner และ thread ของ turn ไปถึง AIAgent.run_conversation แล้วคำตอบกลับทางเดิม · diagram ของแต่ละขั้นอยู่ใต้กล่องคำสั่งในหัวข้อ 6 (ขั้นที่ 17 มีครบทุกจุด)</p>
+    <div class="flow" data-src="flows/31-cli-to-loop.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+<tr><td><code>session.create</code></td><td>JSON-RPC request</td><td>สร้างห้อง: <code>source</code> (<code>oneshot</code>), <code>cwd</code>, <code>request_id</code></td><td>client (<code>gateway_chat.py:246</code>)</td><td>SessionAuthority</td><td>websocket 127.0.0.1</td><td>-</td></tr>
+<tr><td><code>prompt.submit</code></td><td>JSON-RPC request</td><td><code>session_id</code>, <code>submission_id</code>, <code>text</code>, <code>finite</code></td><td>client (<code>gateway_agent.py:794</code>)</td><td><code>AuthorityConnection.submit</code></td><td>websocket</td><td>-</td></tr>
+<tr><td>receipt</td><td>JSON-RPC result</td><td><code>admission_id</code> = รับเข้าคิวแล้ว (ยังไม่ใช่คำตอบ)</td><td>SessionAuthority</td><td>client</td><td>websocket</td><td>-</td></tr>
+<tr><td>event</td><td>JSON-RPC notification <code>method: event</code></td><td><code>type</code> (<code>message.start</code>, <code>message.delta</code>, <code>message.complete</code> ...), <code>session_id</code>, <code>payload</code></td><td>gateway (<code>session_events.py:75</code>)</td><td>GatewayAgent (<code>_dispatch</code>)</td><td>websocket</td><td>-</td></tr>
+<tr><td>log <code>inbound message</code></td><td>บรรทัด log</td><td>platform, user/chat แบบ hash, <code>msg_len</code></td><td><code>gateway/run_turn.py:171</code></td><td>คุณ (<code>hermes logs</code>)</td><td><code>/opt/data/logs/agent.log</code></td><td><code>hermes-data\logs\agent.log</code></td></tr>
+<tr><td><code>trace-stacks.txt</code></td><td>ข้อความ: หัว <code>=====</code> + traceback</td><td>pid, thread, logger, stack</td><td><code>zz_trace_hook.py</code></td><td><code>stacks.py</code>, findstr</td><td><code>/opt/data/trace-stacks.txt</code></td><td><code>hermes-data\trace-stacks.txt</code> (ลบขั้นที่ 25)</td></tr>
+<tr><td><code>compose.trace.yaml</code></td><td>YAML (compose override)</td><td>mount สองไฟล์เข้า site-packages แบบ <code>:ro</code></td><td>คุณ</td><td>docker compose (<code>-f</code>)</td><td>-</td><td><code>hermes-docker\compose.trace.yaml</code></td></tr></table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>ทุกจุดบนเส้นทาง เรียงตามลำดับที่ข้อความวิ่ง (คลิกเพื่อเปิดบรรทัดบน GitHub ที่ commit ที่ปักหมุด):</p>
+    <ul>
+      <li><a class="code-ref" data-path="Dockerfile" data-line="541" data-expect="/opt/hermes/bin:/opt/hermes/.venv/bin">Dockerfile:541</a> PATH · <a class="code-ref" data-path="docker/hermes-exec-shim.sh" data-line="87" data-expect="exec &quot;$S6_SUID&quot; hermes &quot;$REAL&quot; &quot;$@&quot;">docker/hermes-exec-shim.sh:87</a> shim · <a class="code-ref" data-path="scripts/build/launchers.py" data-line="87" data-expect="exec &quot;$PYTHON&quot; -P -c">scripts/build/launchers.py:87</a> launcher · <a class="code-ref" data-path="pyproject.toml" data-line="607" data-expect="hermes = &quot;hermes_cli.main:main&quot;">pyproject.toml:607</a> entry point</li>
+      <li><a class="code-ref" data-path="hermes_cli/main.py" data-line="3206" data-expect="def main():">hermes_cli/main.py:3206</a> <code>main()</code> · <a class="code-ref" data-path="hermes_cli/main.py" data-line="2844" data-expect="def _try_fast_chat_launch">hermes_cli/main.py:2844</a> <code>_try_fast_chat_launch()</code> · <a class="code-ref" data-path="hermes_cli/main.py" data-line="1473" data-expect="def cmd_chat">hermes_cli/main.py:1473</a> <code>cmd_chat()</code> · <a class="code-ref" data-path="cli.py" data-line="1691" data-expect="def main(">cli.py:1691</a> <code>cli.main()</code> · <a class="code-ref" data-path="hermes_cli/cli_chat_turn_mixin.py" data-line="210" data-expect="def chat">hermes_cli/cli_chat_turn_mixin.py:210</a> <code>HermesCLI.chat()</code></li>
+      <li><a class="code-ref" data-path="hermes_cli/gateway_agent.py" data-line="5" data-expect="never builds an agent">hermes_cli/gateway_agent.py:5</a> docstring · <a class="code-ref" data-path="hermes_cli/gateway_agent.py" data-line="763" data-expect="def run_conversation">hermes_cli/gateway_agent.py:763</a> <code>GatewayAgent.run_conversation()</code> · <a class="code-ref" data-path="hermes_cli/gateway_agent.py" data-line="794" data-expect="prompt.submit">hermes_cli/gateway_agent.py:794</a> ส่ง prompt.submit · <a class="code-ref" data-path="hermes_cli/gateway_chat.py" data-line="246" data-expect="session.create">hermes_cli/gateway_chat.py:246</a> session.create · <a class="code-ref" data-path="hermes_cli/gateway_client.py" data-line="230" data-expect="async def rpc">hermes_cli/gateway_client.py:230</a> <code>rpc()</code></li>
+      <li><a class="code-ref" data-path="tui_gateway/ws.py" data-line="384" data-expect="def _authority_connection">tui_gateway/ws.py:384</a> <code>_authority_connection()</code> · <a class="code-ref" data-path="tui_gateway/ws.py" data-line="406-408" data-expect="authority_connection.dispatch">tui_gateway/ws.py:406-408</a> authority หรือ server.dispatch · <a class="code-ref" data-path="gateway/session_controls.py" data-line="847" data-expect="async def submit">gateway/session_controls.py:847</a> <code>AuthorityConnection.submit</code> · <a class="code-ref" data-path="gateway/session_authority.py" data-line="737" data-expect="async def submit">gateway/session_authority.py:737</a> <code>SessionAuthority.submit</code> · <a class="code-ref" data-path="gateway/session_authority.py" data-line="1413" data-expect="async def _drain">gateway/session_authority.py:1413</a> <code>_drain()</code></li>
+      <li><a class="code-ref" data-path="gateway/run_inbound.py" data-line="1354" data-expect="async def _handle_message">gateway/run_inbound.py:1354</a> <code>_handle_message()</code> · <a class="code-ref" data-path="gateway/run_turn.py" data-line="171-172" data-expect="inbound message:">gateway/run_turn.py:171-172</a> log inbound message · <a class="code-ref" data-path="gateway/session_cli_turn.py" data-line="232" data-expect="def run_classic_cli_turn">gateway/session_cli_turn.py:232</a> <code>run_classic_cli_turn()</code> · <a class="code-ref" data-path="gateway/turn_executor.py" data-line="133" data-expect="def _work">gateway/turn_executor.py:133</a> thread worker</li>
+      <li><a class="code-ref" data-path="agent/turn_facade.py" data-line="41" data-expect="def run_conversation">agent/turn_facade.py:41</a> facade · <a class="code-ref" data-path="agent/conversation_loop.py" data-line="1820" data-expect="def run_conversation">agent/conversation_loop.py:1820</a> agent loop · <a class="code-ref" data-path="gateway/run_turn_persistence.py" data-line="163-164" data-expect="response ready:">gateway/run_turn_persistence.py:163-164</a> log response ready · <a class="code-ref" data-path="gateway/session_settlement_recovery.py" data-line="95" data-expect="def _publish_completion">gateway/session_settlement_recovery.py:95</a> <code>_publish_completion()</code> · <a class="code-ref" data-path="gateway/session_events.py" data-line="75" data-expect="message.complete">gateway/session_events.py:75</a> publish event</li>
+      <li><a class="code-ref" data-path="website/docs/developer-guide/gateway-local-sessions.md" data-line="9" data-expect="separate agent runtime">website/docs/developer-guide/gateway-local-sessions.md:9</a> docs: gateway-owned local sessions</li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) หน้าต่างเดียว · กล่อง 1-25 อยู่ที่ <code>D:\hermes-learn\hermes-docker</code> · ไฟล์ที่สร้างเอง: <code>lab31\whereis.py</code>, <code>lab31\trace\zz_trace_hook.py</code>, <code>lab31\trace\zz_trace.pth</code>, <code>compose.trace.yaml</code>, <code>lab31\stacks.py</code> · <b>กล่อง 17 เรียก Claude จริง 1 ครั้ง</b> · ต้องทำบท 30 ก่อน (รู้จัก entry point และ path:line)</p>
+    <h3 class="step" id="s1">1. เข้าโฟลเดอร์ hermes-docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทั้งบทเกือบทุกกล่องทำกับ Hermes ตัวจริง</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-docker</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cd /d</code> = เปลี่ยนโฟลเดอร์และไดรฟ์ (บท 01) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-docker&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่มีโฟลเดอร์ (บท 20)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 1"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 1</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b01"></div>
+    </section>
+    <h3 class="step" id="s2">2. ให้ CMD แสดง UTF-8</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ <code>☤</code>, <code>─</code>, <code>⚠</code> และภาษาไทยในผลแสดงถูก</p>
+      <pre class="run">chcp 65001</pre>
+      <div class="explain"><b>อธิบาย:</b> บท 23 · เปลี่ยนอะไร: การแสดงผลของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Active code page: 65001</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: ปิดหน้าต่าง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 2"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 2</b> (1 ขั้นย่อย): CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b02"></div>
+    </section>
+    <h3 class="step" id="s3">3. ให้ Hermes ตัวจริงรันอยู่</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กล่องถัดไป exec เข้า container ที่วิ่งอยู่</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> บท 11 · ถ้าวิ่งอยู่แล้วไม่ทำอะไร · เปลี่ยนอะไร: ถ้าหยุดอยู่ container จะเริ่ม</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>Running</code> หรือ <code>Started</code> (ถ้า Started รอราว 30 วินาที)</p><pre><code> Container hermes-learn-hermes-1 Running</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = เปิด Docker Desktop ก่อน (บท 07)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 3"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 3</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b03"></div>
+    </section>
+    <h3 class="step" id="s4">4. คำว่า hermes ใน container คือไฟล์ไหน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ก้าวแรกของเส้นทาง: shell หาโปรแกรมจาก PATH <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes sh -c &quot;command -v hermes&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันใน container ที่วิ่งอยู่ (บท 15) · คำสั่งที่ไม่ใช่ <code>hermes</code> ไม่ผ่าน shim รันเป็น root แต่แค่อ่าน · <code>sh -c "..."</code> = ให้ shell ใน container รันข้อความในเครื่องหมายคำพูด · <code>command -v hermes</code> = ถามว่าคำว่า hermes จะรันไฟล์ไหน (หาตาม PATH) · <code>Dockerfile:541</code> ตั้ง <code>PATH=/opt/hermes/bin:/opt/hermes/.venv/bin:...</code> → <code>/opt/hermes/bin</code> มาก่อน จึงเจอ shim ก่อน · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code><mark class="hl-see">/opt/hermes/bin/hermes</mark><sup class="hl-see">1</sup></code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> shim ของบท 22 ไม่ใช่ Hermes ตัวจริง</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ว่างเปล่า = พิมพ์ <code>"</code> ไม่ครบ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 4"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 4</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → sh -c → PATH = /opt/hermes/bin:/opt/hermes/.venv/bin:...</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b04"></div>
+    </section>
+    <h3 class="step" id="s5">5. ชั้นที่ 1: shim</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่าไฟล์แรกเป็น shell script ที่บท 22 อ่านแล้ว</p>
+      <pre class="run">docker compose exec hermes head -n 3 /opt/hermes/bin/hermes</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันใน container ที่วิ่งอยู่ (บท 15) · คำสั่งที่ไม่ใช่ <code>hermes</code> ไม่ผ่าน shim รันเป็น root แต่แค่อ่าน · <code>head -n 3</code> = แสดง 3 บรรทัดแรก · <code>#!/bin/sh</code> = ไฟล์นี้ให้ <code>sh</code> รัน (ไม่ใช่ Python) · ถ้าคนเรียกเป็น root shim สลับเป็น user hermes ด้วย <code>s6-setuidgid</code> แล้ว <code>exec</code> ไฟล์ถัดไป <code>/opt/hermes/.venv/bin/hermes</code> (<code>docker/hermes-exec-shim.sh:43</code>, <code>:87</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>#!/bin/sh
+# shellcheck shell=sh
+# /opt/hermes/bin/hermes — `docker exec` privilege-drop shim.</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>No such file</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 5"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 5</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → head -n 3 → shim /opt/hermes/bin/hermes (sh)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b05"></div>
+    </section>
+    <h3 class="step" id="s6">6. ชั้นที่ 2: launcher ที่เรียก Python</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นบรรทัดที่เปลี่ยนจาก shell เป็น Python และชี้ไปที่ <code>main()</code> <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes tail -n 1 /opt/hermes/.venv/bin/hermes</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันใน container ที่วิ่งอยู่ (บท 15) · คำสั่งที่ไม่ใช่ <code>hermes</code> ไม่ผ่าน shim รันเป็น root แต่แค่อ่าน · <code>tail -n 1</code> = บรรทัดสุดท้าย · ไฟล์นี้เป็น <b>bash</b> ที่ build สร้างจาก <code>scripts/build/launchers.py</code> (ไม่ใช่ตัวที่ pip สร้างตามปกติ) · ก่อนบรรทัดนี้มันล้าง <code>PYTHONPATH</code> แล้วตั้งใหม่เป็น <code>/opt/hermes:&lt;site-packages&gt;</code> · <code>exec "$PYTHON" -P -c '...'</code> = แทนตัวเองด้วย Python แล้วรันโค้ดสั้น ๆ: <code>site.addsitedir(...)</code> (โหลดไฟล์ <code>.pth</code> ใน site-packages: ขั้นที่ 12 ใช้ช่องนี้) → <code>from hermes_cli.main import main</code> → <code>main()</code> = ตรงกับ entry point ในบท 30 (<code>pyproject.toml:607</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดเดียวยาว เครื่องหมาย <code>'"'"'</code> คือการใส่ <code>'</code> ใน bash</p><pre><code>exec &quot;$PYTHON&quot; -P -c &#x27;import os, site, sys; sys.argv[0]=&#x27;&quot;&#x27;&quot;&#x27;hermes&#x27;&quot;&#x27;&quot;&#x27;; <mark class="hl-see">site.addsitedir</mark><sup class="hl-see">1</sup>(os.environ[&#x27;&quot;&#x27;&quot;&#x27;HERMES_SITE&#x27;&quot;&#x27;&quot;&#x27;]); <mark class="hl-see">from hermes_cli.main import main</mark><sup class="hl-see">2</sup>; sys.exit(main())&#x27; &quot;$@&quot;</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> โหลดไฟล์ .pth ใน site-packages ทุกครั้งที่เริ่ม</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> ปลายทางของชั้นนี้ = main()</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>No such file</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 6"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 6</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → tail -n 1 → launcher /opt/hermes/.venv/bin/hermes (bash)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b06"></div>
+    </section>
+    <h3 class="step" id="s7">7. หา process ของ gateway</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> จดเลข process ที่รัน agent loop จริง ไว้เทียบกับ call stack <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes pgrep -u hermes -f &quot;gateway run&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันใน container ที่วิ่งอยู่ (บท 15) · คำสั่งที่ไม่ใช่ <code>hermes</code> ไม่ผ่าน shim รันเป็น root แต่แค่อ่าน · <code>pgrep</code> = หาเลข process (PID) · <code>-u hermes</code> = เฉพาะของ user hermes · <code>-f "gateway run"</code> = เทียบกับบรรทัดคำสั่งทั้งบรรทัด (process นี้รันผ่าน launcher จึงขึ้นต้นด้วย <code>/opt/hermes/.venv/bin/python -P -c ...</code> และลงท้าย <code>gateway run</code>) · s6 เปิดไว้ตั้งแต่บูต (บท 18, 21) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ตัวเลขหนึ่งตัว ของคุณอาจต่างจากตัวอย่าง</p><pre><code>176</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ว่างเปล่า + exit 1 = gateway ไม่รัน ดู <code>docker compose logs --tail 30 hermes</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 7"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 7</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → pgrep → gateway process (pid 173, user hermes)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b07"></div>
+    </section>
+    <h3 class="step" id="s8">8. สร้างโฟลเดอร์ lab31\trace</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่เก็บสคริปต์ของบทนี้ (trace = ตัวจับ stack)</p>
+      <pre class="run">mkdir lab31\trace</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>mkdir</code> สร้างโฟลเดอร์ซ้อนได้ในครั้งเดียว (<code>lab31</code> และ <code>lab31\trace</code>) · เปลี่ยนอะไร: มีสองโฟลเดอร์ใหม่ใน <code>hermes-docker</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความถ้าสำเร็จ</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file lab31\trace already exists.</code> = มีแล้ว ข้ามได้</li><li>undo: <code>rmdir /s lab31</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 8"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 8</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b08"></div>
+    </section>
+    <h3 class="step" id="s9">9. เขียน whereis.py</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สคริปต์ที่ถาม Python เองว่า 16 ฟังก์ชันบนเส้นทางอยู่ไฟล์ไหน บรรทัดไหน</p>
+      <pre class="run">code lab31\whereis.py</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab31\whereis.py" data-version="v1">
+        <pre class="file-code"># whereis.py: หาว่าฟังก์ชันบนเส้นทาง &quot;hermes chat&quot; อยู่ไฟล์ไหน บรรทัดไหน ใน container (บท 31)
+# รันจาก CMD: docker compose exec -T hermes python3 - &lt; lab31\whereis.py
+import importlib, inspect, sys
+
+sys.path.insert(0, &quot;/opt/hermes&quot;)  # โค้ดของ Hermes ใน image (= upstream ที่ปักหมุด)
+
+PATH = [
+    # (ใครรัน, &quot;module:ชื่อ&quot;)
+    (&quot;client&quot;, &quot;hermes_cli.main:main&quot;),
+    (&quot;client&quot;, &quot;hermes_cli.main:_try_fast_chat_launch&quot;),
+    (&quot;client&quot;, &quot;hermes_cli.main:cmd_chat&quot;),
+    (&quot;client&quot;, &quot;cli:main&quot;),
+    (&quot;client&quot;, &quot;hermes_cli.cli_single_query:_run_single_query_mode&quot;),
+    (&quot;client&quot;, &quot;hermes_cli.cli_chat_turn_mixin:CLIChatTurnMixin.chat&quot;),
+    (&quot;client&quot;, &quot;hermes_cli.gateway_agent:GatewayAgent.run_conversation&quot;),
+    (&quot;client&quot;, &quot;hermes_cli.gateway_client:GatewayClient.rpc&quot;),
+    (&quot;gateway&quot;, &quot;tui_gateway.ws:handle_ws&quot;),
+    (&quot;gateway&quot;, &quot;gateway.session_controls:AuthorityConnection.submit&quot;),
+    (&quot;gateway&quot;, &quot;gateway.session_authority:SessionAuthority.submit&quot;),
+    (&quot;gateway&quot;, &quot;gateway.run_inbound:GatewayInboundMixin._handle_message&quot;),
+    (&quot;gateway&quot;, &quot;gateway.run_turn:GatewayTurnMixin._handle_message_with_agent&quot;),
+    (&quot;gateway&quot;, &quot;gateway.session_cli_turn:run_classic_cli_turn&quot;),
+    (&quot;agent&quot;, &quot;run_agent:AIAgent&quot;),
+    (&quot;agent&quot;, &quot;agent.conversation_loop:run_conversation&quot;),
+]
+
+for who, ref in PATH:
+    mod_name, _, attr = ref.partition(&quot;:&quot;)
+    try:
+        obj = importlib.import_module(mod_name)
+        for part in attr.split(&quot;.&quot;):
+            obj = getattr(obj, part)
+        obj = inspect.unwrap(obj)
+        path = inspect.getsourcefile(obj).replace(&quot;/opt/hermes/&quot;, &quot;&quot;)
+        line = inspect.getsourcelines(obj)[1]
+        print(f&quot;{who:8} {ref:62} {path}:{line}&quot;)
+    except Exception as e:  # ชื่อผิดหรือ import ไม่ได้: บอกแล้วไปต่อ
+        print(f&quot;{who:8} {ref:62} ?? {type(e).__name__}: {e}&quot;)</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-2</td><td><code># whereis.py ...</code></td><td>คอมเมนต์: ไฟล์นี้ทำอะไร รันยังไง</td><td>รูปแบบเดียวกับ codemap.py บท 30</td></tr>
+<tr><td>3</td><td><code>import importlib, inspect, sys</code></td><td><code>importlib</code> = โหลด module จากชื่อที่เป็นข้อความ · <code>inspect</code> = ถาม Python ว่าฟังก์ชันนี้อยู่ไฟล์ไหน บรรทัดไหน</td><td>ใช้ Python ของ image</td></tr>
+<tr><td>5</td><td><code>sys.path.insert(0, &quot;/opt/hermes&quot;)</code></td><td>ให้ Python หา module ของ Hermes ใน <code>/opt/hermes</code> ก่อนที่อื่น</td><td>launcher ของ Hermes ก็ตั้ง <code>PYTHONPATH=/opt/hermes:...</code> แบบเดียวกัน (ขั้นที่ 6)</td></tr>
+<tr><td>7-25</td><td><code>PATH = [ ... ]</code></td><td>รายชื่อ 16 จุดบนเส้นทาง เรียงตามลำดับที่ข้อความวิ่ง: client → gateway → agent</td><td>ทุกชื่อมาจาก call stack จริง (หัวข้อ 2.2)</td></tr>
+<tr><td>27-36</td><td><code>for who, ref in PATH:</code></td><td>แยก <code>module:ชื่อ</code> → import module → ไล่ <code>getattr</code> ทีละท่อน (เช่น class แล้ว method) → <code>getsourcefile</code> + <code>getsourcelines</code> ได้ path และบรรทัดแรกของ def</td><td>import = โหลดโค้ดเข้าหน่วยความจำเฉย ๆ ไม่ได้เริ่ม Hermes ตัวใหม่</td></tr>
+<tr><td>37-38</td><td><code>except Exception as e:</code></td><td>ถ้าชื่อผิดหรือ import ไม่ได้ พิมพ์ <code>??</code> พร้อมเหตุผล แล้วไปบรรทัดต่อไป</td><td>ใช้ตรวจว่าพิมพ์ชื่อถูกไหม</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดด้านล่างทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>lab31\whereis.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>undo: <code>del lab31\whereis.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 9"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 9</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab31\whereis.py</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b09"></div>
+    </section>
+    <h3 class="step" id="s10">10. รัน whereis.py</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้แผนที่ 16 จุดของเส้นทาง พร้อม path:line จากโค้ดที่รันอยู่จริง <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes python3 - &lt; lab31\whereis.py</pre>
+      <div class="explain"><b>อธิบาย:</b> เหมือน codemap.py ในบท 30 (<code>-T</code> + <code>python3 -</code> + <code>&lt;</code>) · คอลัมน์แรกบอกว่าจุดนั้นรันใน process ไหน: <code>client</code> = process ของ <code>hermes chat</code> ที่คุณพิมพ์ (เกิดแล้วจบ) · <code>gateway</code> / <code>agent</code> = ใน process ของ gateway (ขั้นที่ 7) · เลขบรรทัดคือบรรทัด <code>def</code>/<code>class</code> · เปลี่ยนอะไร: ไม่เปลี่ยน (import อย่างเดียว ไม่เริ่ม Hermes ใหม่)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>16 บรรทัด ไม่มี <code>??</code> · ใช้เวลาราว 5 วินาที (import module ใหญ่)</p><pre><code>client   hermes_cli.main:main                                           hermes_cli/main.py:3206
+client   hermes_cli.main:_try_fast_chat_launch                          hermes_cli/main.py:2844
+client   hermes_cli.main:cmd_chat                                       hermes_cli/main.py:1473
+client   cli:main                                                       cli.py:1691
+client   hermes_cli.cli_single_query:_run_single_query_mode             hermes_cli/cli_single_query.py:473
+client   hermes_cli.cli_chat_turn_mixin:CLIChatTurnMixin.chat           hermes_cli/cli_chat_turn_mixin.py:210
+client   hermes_cli.gateway_agent:GatewayAgent.run_conversation         <mark class="hl-see">hermes_cli/gateway_agent.py:763</mark><sup class="hl-see">1</sup>
+client   hermes_cli.gateway_client:GatewayClient.rpc                    hermes_cli/gateway_client.py:230
+gateway  tui_gateway.ws:handle_ws                                       tui_gateway/ws.py:439
+gateway  gateway.session_controls:AuthorityConnection.submit            gateway/session_controls.py:847
+gateway  gateway.session_authority:SessionAuthority.submit              gateway/session_authority.py:737
+gateway  gateway.run_inbound:GatewayInboundMixin._handle_message        gateway/run_inbound.py:1354
+gateway  gateway.run_turn:GatewayTurnMixin._handle_message_with_agent   <mark class="hl-see">gateway/run_turn.py:167</mark><sup class="hl-see">2</sup>
+gateway  gateway.session_cli_turn:run_classic_cli_turn                  gateway/session_cli_turn.py:232
+agent    run_agent:AIAgent                                              run_agent.py:216
+agent    agent.conversation_loop:run_conversation                       <mark class="hl-see">agent/conversation_loop.py:1820</mark><sup class="hl-see">3</sup></code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> run_conversation ของ client: ไม่เรียก model</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> ฟังก์ชันที่เขียน log inbound message</li><li class="hl-see"><span class="hl-tag">3 👀 สังเกต</span> agent loop ตัวจริง</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>มี <code>??</code> = พิมพ์ชื่อใน PATH ผิด เทียบกับขั้นที่ 9</li><li><code>the input device is not a TTY</code> = ลืม <code>-T</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 10"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 10</b> (6 ขั้นย่อย): CMD (cmd.exe) → lab31\whereis.py → docker compose (CLI) → Docker Engine (WSL2) → python3 ใน container (root) → /opt/hermes (โค้ดใน image)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b10"></div>
+    </section>
+    <h3 class="step" id="s11">11. เขียนตัวจับ call stack</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> โค้ดที่บันทึกว่า "ใครเรียกใคร" ตอน Hermes เขียน log บรรทัดสำคัญ</p>
+      <pre class="run">code lab31\trace\zz_trace_hook.py</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab31\trace\zz_trace_hook.py" data-version="v1">
+        <pre class="file-code"># zz_trace_hook.py: จับ call stack ตอน Hermes เขียน log บรรทัดที่เราสนใจ (บท 31)
+# ถูกโหลดโดย zz_trace.pth ทุกครั้งที่ Python ของ Hermes เริ่ม (เฉพาะตอนใช้ compose.trace.yaml)
+# เขียนผลที่ /opt/data/trace-stacks.txt = D:\hermes-learn\hermes-data\trace-stacks.txt
+import logging
+import os
+import threading
+import traceback
+
+KEYS = (
+    &quot;ws accepted&quot;,         # hermes chat ต่อสายเข้า gateway (tui_gateway.ws)
+    &quot;inbound message&quot;,     # gateway รับงาน (gateway.run)
+    &quot;conversation turn&quot;,   # agent loop เริ่ม turn (agent.turn_context)
+    &quot;API call #&quot;,          # เรียก model แต่ละรอบ (agent.conversation_loop)
+    &quot;Turn ended&quot;,          # agent loop จบ turn
+    &quot;response ready&quot;,      # gateway ได้คำตอบ (gateway.run)
+    &quot;Sending response&quot;,    # ส่งคำตอบกลับทาง platform Local
+)
+OUT = &quot;/opt/data/trace-stacks.txt&quot;
+_original_handle = logging.Logger.handle
+
+
+def _handle(self, record):
+    try:
+        message = record.getMessage()
+        if any(key in message for key in KEYS):
+            stack = &quot;&quot;.join(traceback.format_stack()[:-1])
+            with open(OUT, &quot;a&quot;, encoding=&quot;utf-8&quot;) as f:
+                f.write(f&quot;===== pid={os.getpid()} thread={threading.current_thread().name} &quot;
+                        f&quot;logger={record.name} msg={message[:100]}\n{stack}&quot;)
+    except Exception:
+        pass  # ตัวจับ stack ต้องไม่ทำให้ Hermes ล้ม
+    return _original_handle(self, record)
+
+
+logging.Logger.handle = _handle</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-3</td><td><code># zz_trace_hook.py ...</code></td><td>คอมเมนต์: ใครโหลด และเขียนผลไปที่ไหน</td><td><code>/opt/data</code> = <code>hermes-data</code> บน D:</td></tr>
+<tr><td>4-7</td><td><code>import logging / os / threading / traceback</code></td><td><code>logging</code> = ระบบ log ที่ Hermes ใช้ (บท 24) · <code>traceback</code> = อ่าน call stack ปัจจุบัน · <code>os.getpid()</code> = เลข process · <code>threading</code> = ชื่อ thread</td><td>Python มาตรฐาน</td></tr>
+<tr><td>9-17</td><td><code>KEYS = ( ... )</code></td><td>ข้อความ 7 แบบที่เราสนใจ ตรงกับบรรทัด log ของบท 24</td><td><code>inbound message</code> = <code>gateway/run_turn.py:171</code>, <code>response ready</code> = <code>gateway/run_turn_persistence.py:163</code></td></tr>
+<tr><td>19</td><td><code>_original_handle = logging.Logger.handle</code></td><td>เก็บฟังก์ชันเดิมของ logging ไว้ก่อน</td><td>ต้องเรียกตัวเดิมต่อ ไม่งั้น log หาย</td></tr>
+<tr><td>22-32</td><td><code>def _handle(self, record):</code></td><td>ทุกครั้งที่มีใครเขียน log: ถ้าข้อความมีคำใน KEYS ให้เขียนหัว <code>=====</code> (pid, thread, ชื่อ logger, ข้อความ 100 ตัวแรก) + stack ทั้งก้อนต่อท้ายไฟล์ แล้วส่งต่อให้ตัวเดิม</td><td>อ่านอย่างเดียวต่อ Hermes: ไม่แก้ข้อความ ไม่เปลี่ยนการทำงาน · <code>except: pass</code> กันไม่ให้ตัวจับทำ Hermes ล้ม</td></tr>
+<tr><td>35</td><td><code>logging.Logger.handle = _handle</code></td><td>สลับฟังก์ชันของ logging เป็นตัวของเรา (monkeypatch)</td><td>มีผลกับทุก logger ใน process นั้น</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · ชื่อขึ้นต้น <code>zz_</code> เพื่อให้ไม่ชนชื่อ module อื่น · เปลี่ยนอะไร: มีไฟล์ใหม่ (ยังไม่มีผลกับ Hermes จนกว่าขั้นที่ 15)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: <code>del lab31\trace\zz_trace_hook.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 11"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 11</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab31\trace\zz_trace_hook.py + zz_trace.pth</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b11"></div>
+    </section>
+    <h3 class="step" id="s12">12. เขียนไฟล์ .pth ที่สั่งให้โหลดตัวจับ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไฟล์หนึ่งบรรทัดที่ทำให้ Python ของ Hermes import ตัวจับทุกครั้งที่เริ่ม</p>
+      <pre class="run">code lab31\trace\zz_trace.pth</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab31\trace\zz_trace.pth" data-version="v1">
+        <pre class="file-code">import zz_trace_hook</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1</td><td><code>import zz_trace_hook</code></td><td>ให้ Python โหลดไฟล์ <code>zz_trace_hook.py</code> ที่อยู่ในโฟลเดอร์เดียวกัน</td><td>ช่องนี้มีเพราะ launcher เรียก <code>site.addsitedir()</code> (<code>scripts/build/launchers.py:87</code>)</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วาง 1 บรรทัดแล้ว Ctrl+S · ไฟล์ <code>.pth</code> ใน site-packages: บรรทัดที่ขึ้นต้นด้วย <code>import</code> จะถูกรันตอน <code>site.addsitedir()</code> (ขั้นที่ 6) จึงมีผลกับ<b>ทุก</b> process Python ของ Hermes รวม gateway · เปลี่ยนอะไร: มีไฟล์ใหม่</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>VS Code เติมบรรทัดว่างท้ายไฟล์ = ไม่เป็นไร</li><li>undo: <code>del lab31\trace\zz_trace.pth</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 12"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 12</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab31\trace\zz_trace_hook.py + zz_trace.pth</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b12"></div>
+    </section>
+    <h3 class="step" id="s13">13. เขียน compose.trace.yaml (แผ่นใสทับ compose.yaml)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เอาสองไฟล์เข้า container ชั่วคราว โดยไม่แก้ compose.yaml v4</p>
+      <pre class="run">code compose.trace.yaml</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\compose.trace.yaml" data-version="v1">
+        <pre class="file-code"># compose.trace.yaml: ส่วนเสริมชั่วคราวสำหรับบท 31 (ใช้คู่กับ compose.yaml)
+# เปิด:  docker compose -f compose.yaml -f compose.trace.yaml up -d
+# ปิด:  docker compose up -d   (ไม่มีไฟล์นี้ = Recreate กลับเป็นแบบเดิม)
+services:
+  hermes:
+    volumes:
+      - ./lab31/trace/zz_trace_hook.py:/opt/hermes/.venv/lib/python3.14/site-packages/zz_trace_hook.py:ro
+      - ./lab31/trace/zz_trace.pth:/opt/hermes/.venv/lib/python3.14/site-packages/zz_trace.pth:ro</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-3</td><td><code># compose.trace.yaml ...</code></td><td>คอมเมนต์: ใช้คู่กับ compose.yaml วิธีเปิดและปิด</td><td>ไม่แก้ compose.yaml v4</td></tr>
+<tr><td>4-5</td><td><code>services: / hermes:</code></td><td>เพิ่มของให้ service ชื่อเดียวกับใน compose.yaml</td><td>compose รวมสองไฟล์เป็นแบบเดียว (merge)</td></tr>
+<tr><td>6</td><td><code>volumes:</code></td><td>รายการ mount ของไฟล์นี้ถูก<b>ต่อท้าย</b>รายการเดิม (bind ของ hermes-data ยังอยู่)</td><td>ตรวจด้วย <code>config</code> ขั้นที่ 14</td></tr>
+<tr><td>7-8</td><td><code>- ./lab31/trace/...:/opt/hermes/.venv/lib/python3.14/site-packages/...:ro</code></td><td>bind mount ทีละไฟล์ จาก <code>hermes-docker\lab31\trace</code> ไปวางใน site-packages ของ Python ใน container · <code>:ro</code> = container แก้ไฟล์ไม่ได้</td><td>launcher เรียก <code>site.addsitedir(HERMES_SITE)</code> ซึ่งรันไฟล์ <code>.pth</code> ทุกไฟล์ในโฟลเดอร์นี้ตอนเริ่ม (<code>scripts/build/launchers.py:87</code>)</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · ไฟล์อยู่ข้าง <code>compose.yaml</code> (ไม่ใช่ใน lab31) · <b>compose override</b> = ไฟล์ที่สองที่ compose เอามารวมกับไฟล์แรกเมื่อใส่ <code>-f</code> สองตัว · เปลี่ยนอะไร: มีไฟล์ใหม่ (ไม่มีผลจนกว่าจะใช้ <code>-f</code>)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ย่อหน้าเป็น tab = YAML พัง ใช้ช่องว่างเท่านั้น (บท 11)</li><li>undo: <code>del compose.trace.yaml</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → hermes-docker\compose.trace.yaml</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b13"></div>
+    </section>
+    <h3 class="step" id="s14">14. ดูผลการรวมสองไฟล์ก่อนใช้จริง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ตรวจว่า volumes ใหม่ต่อท้ายของเดิม และ bind ของ hermes-data ยังอยู่ <span class="badge">📋</span></p>
+      <pre class="run">docker compose -f compose.yaml -f compose.trace.yaml config</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-f</code> = เลือกไฟล์ compose เอง (ใส่หลายตัวได้ ตัวหลังทับ/ต่อท้ายตัวแรก) · <code>config</code> = พิมพ์แบบที่รวมแล้ว แทนค่า <code>${...}</code> จาก <code>.env</code> แล้ว <b>ไม่สร้างอะไร</b> · รายการ <code>volumes</code> ต้องมี 3 อัน · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ยาวราว 40 บรรทัด (ย่อในตัวอย่าง) · path ฝั่ง Windows เป็นรูปแบบที่ควรเห็น (cloud เป็น path ของ Linux) · ไม่มี key ในผลนี้ แต่ถ้าเห็นค่าที่ดูเหมือน key ให้ตัดออกก่อนแปะ</p><pre><code>name: hermes-learn
+services:
+  hermes:
+    ...
+    volumes:
+      - type: bind
+        <mark class="hl-see">source: D:\hermes-learn\hermes-data</mark><sup class="hl-see">1</sup>
+        target: /opt/data
+        bind: {}
+      - type: bind
+        source: D:\hermes-learn\hermes-docker\lab31\trace\zz_trace_hook.py
+        target: /opt/hermes/.venv/lib/python3.14/site-packages/zz_trace_hook.py
+        <mark class="hl-see">read_only: true</mark><sup class="hl-see">2</sup>
+        bind: {}
+      - type: bind
+        source: D:\hermes-learn\hermes-docker\lab31\trace\zz_trace.pth
+        target: /opt/hermes/.venv/lib/python3.14/site-packages/zz_trace.pth
+        read_only: true
+        bind: {}
+    ports:
+      ...
+        published: &quot;9119&quot;
+...</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ของเดิมยังอยู่</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> container แก้ไฟล์ของคุณไม่ได้</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>yaml: line N</code> = ย่อหน้าผิดใน compose.trace.yaml</li><li>มี volumes แค่อันเดียว = ลืม <code>-f compose.trace.yaml</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes-docker\compose.yaml (v4) → hermes-docker\compose.trace.yaml</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b14"></div>
+    </section>
+    <h3 class="step" id="s15">15. เปิด Hermes พร้อมตัวจับ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้าง container ใหม่ที่มีสองไฟล์อยู่ใน site-packages <span class="badge">📋</span></p>
+      <pre class="run">docker compose -f compose.yaml -f compose.trace.yaml up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> config เปลี่ยน (volumes เพิ่ม) compose จึง <b>Recreate</b> (บท 11) · ข้อมูลใน hermes-data ไม่หาย · gateway เริ่มใหม่และโหลด <code>zz_trace.pth</code> ตอนเริ่ม · เปลี่ยนอะไร: container ใหม่, dashboard เริ่มใหม่ด้วย</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>รอราว 30 วินาทีก่อนขั้นถัดไป</p><pre><code> Container hermes-learn-hermes-1 Recreate
+ Container hermes-learn-hermes-1 Recreated
+ Container hermes-learn-hermes-1 Starting
+ Container hermes-learn-hermes-1 Started</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>invalid mount config</code> / <code>not a directory</code> = path ใน compose.trace.yaml ผิด หรือยังไม่ได้สร้างไฟล์ขั้นที่ 11-12</li><li>undo: <code>docker compose up -d</code> (ขั้นที่ 23)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → site-packages ใน container → gateway process (pid 173, user hermes)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b15"></div>
+    </section>
+    <h3 class="step" id="s16">16. ตรวจว่าไฟล์อยู่ใน container</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า mount สำเร็จ</p>
+      <pre class="run">docker compose exec hermes ls /opt/hermes/.venv/lib/python3.14/site-packages/zz_trace.pth</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันใน container ที่วิ่งอยู่ (บท 15) · คำสั่งที่ไม่ใช่ <code>hermes</code> ไม่ผ่าน shim รันเป็น root แต่แค่อ่าน · ถ้ามีไฟล์ <code>ls</code> พิมพ์ path กลับมา · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>/opt/hermes/.venv/lib/python3.14/site-packages/zz_trace.pth</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>No such file or directory</code> = ยังไม่ได้ทำขั้นที่ 15 หรือใช้ <code>up -d</code> โดยไม่มี <code>-f</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → ls → site-packages ใน container</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b16"></div>
+    </section>
+    <h3 class="step" id="s17">17. จดเลข process ของ gateway ตัวใหม่</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> Recreate = gateway ตัวใหม่ เลขจะเปลี่ยน ใช้เทียบกับ pid ใน stack <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes pgrep -u hermes -f &quot;gateway run&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> เหมือนขั้นที่ 7 · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>จดเลขไว้ (ตัวอย่าง: 173)</p><pre><code>173</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ว่างเปล่า = gateway ยังไม่ขึ้น รอ 30 วินาทีแล้วลองใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → pgrep → gateway process (pid 173, user hermes)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b17"></div>
+    </section>
+    <h3 class="step" id="s18">18. ถาม Hermes หนึ่งคำถาม (เรียก Claude จริง)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำให้ข้อความวิ่งครบเส้นทาง แล้วตัวจับบันทึก stack ทุกจุด <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes chat -q &quot;Say hello and introduce yourself in one short sentence.&quot; --oneshot</pre>
+      <div class="explain"><b>อธิบาย:</b> คำถามเดียวกับบท 23 (เรียก Claude 1 ครั้ง ค่าใช้จ่ายน้อยมาก) · <code>hermes</code> ตัวที่สองคือคำสั่งใน container: shim → launcher → <code>main()</code> → <code>_try_fast_chat_launch()</code> → <code>cmd_chat()</code> → <code>cli.main()</code> → <code>HermesCLI.chat()</code> → <code>GatewayAgent.run_conversation()</code> ส่ง <code>prompt.submit</code> ทาง websocket ไปที่ gateway (ขั้นที่ 10 เห็นทุกจุด) · เปลี่ยนอะไร: state.db +1 ห้อง +2 ข้อความ, agent.log, และไฟล์ใหม่ <code>hermes-data\trace-stacks.txt</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(คำตอบใน cloud มาจาก mock server ของจริงเป็นคำตอบของ Claude และเลข session ต่างไป)</p><pre><code>⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
+Query: Say hello and introduce yourself in one short sentence.
+
+────────────────────────────────────────
+☤ Hermes
+Hello! I am Hermes, your AI agent (mock reply).
+────────────────────────────────────────
+
+Resume this session with:
+  hermes --resume local-16c11e0c57d709f89692c148fe1293f2393f4c022ecea1e79149b945a99c541b
+
+Session:        local-16c11e0c57d709f89692c148fe1293f2393f4c022ecea1e79149b945a99c541b
+Duration:       5s
+<mark class="hl-see">Messages:       2 (1 user, 0 tool calls)</mark><sup class="hl-see">1</sup></code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ถามธรรมดา ไม่ใช้ tool = เรียก model 1 รอบ</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>401</code> / <code>invalid x-api-key</code> = key มีปัญหา (บท 22)</li><li>ค้างเกิน 1 นาที = ดู <code>docker compose logs --tail 30 hermes</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (14 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → shim /opt/hermes/bin/hermes (sh) → launcher /opt/hermes/.venv/bin/hermes (bash) → hermes chat (HermesCLI + GatewayAgent) → tui_gateway/ws.py handle_ws (websocket) → SessionAuthority (คิวรับงาน) → GatewayRunner._handle_message_with_agent → thread hermes-gateway_1 → AIAgent.run_conversation (agent loop) → Anthropic API (/v1/messages) → hermes-data\trace-stacks.txt</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b18"></div>
+    </section>
+    <h3 class="step" id="s19">19. ดูหัวของทุกก้อนที่จับได้</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า 7 จุดเกิดใน process ไหน thread ไหน <span class="badge">📋</span></p>
+      <pre class="run">findstr /c:&quot;=====&quot; D:\hermes-learn\hermes-data\trace-stacks.txt</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>findstr /c:"====="</code> = เฉพาะบรรทัดหัวของแต่ละก้อน · อ่านทีละช่อง: <code>pid</code> = เลข process (เทียบขั้นที่ 16: <b>ตรงกัน</b> = ทั้ง 7 จุดเกิดใน gateway ไม่ใช่ใน <code>hermes chat</code>) · <code>thread</code> = MainThread (รับ/ส่งงาน) หรือ <code>hermes-gateway_1</code> (thread ที่รัน agent loop) · <code>logger</code> = ชื่อ logger (บท 24) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>7 บรรทัด (บรรทัดยาว ตัวอย่างตัดท้าย) · <code>pid=</code> ต้องเท่ากับเลขขั้นที่ 16</p><pre><code>===== <mark class="hl-see">pid=173</mark><sup class="hl-see">1</sup> thread=MainThread logger=tui_gateway.ws msg=ws accepted peer=127.0.0.1:56802
+===== pid=173 thread=MainThread <mark class="hl-see">logger=gateway.run msg=inbound message</mark><sup class="hl-see">2</sup>: platform=local user=h:14a31b9dcb chat=h:bd2f665ff6 msg_len=55 reply_to_id=None
+===== pid=173 <mark class="hl-see">thread=hermes-gateway_1</mark><sup class="hl-see">3</sup> logger=agent.turn_context msg=conversation turn: session=local-16c11e0c57d709f89692c148fe1293f2393f4c022ecea1e79149b945a99c541b mo
+===== pid=173 thread=hermes-gateway_1 logger=agent.conversation_loop msg=API call #1: model=claude-sonnet-5-5 provider=anthropic in=1500 out=42 total=1542 latency=0.1s id=ms
+===== pid=173 thread=hermes-gateway_1 logger=agent.conversation_loop msg=Turn ended: reason=text_response(finish_reason=stop) model=claude-sonnet-5-5 api_calls=1/500 budget=
+===== pid=173 thread=MainThread logger=gateway.run msg=response ready: platform=local chat=local-16c11e0c57d709f89692c148fe1293f2393f4c022ecea1e79149b945a9
+===== pid=173 thread=MainThread logger=gateway.platforms.base msg=[Local] Sending response (47 chars) to local-16c11e0c57d709f89692c148fe1293f2393f4c022ecea1e79149b94</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> เลขเดียวกับ gateway ขั้นที่ 16</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> บรรทัดที่บท 27 ยังไม่ยืนยัน</li><li class="hl-see"><span class="hl-tag">3 👀 สังเกต</span> agent loop รันใน thread แยก</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>FINDSTR: Cannot open</code> = ยังไม่มีไฟล์: ทำขั้นที่ 15 แล้วถามใหม่ (ขั้นที่ 17)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (3 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\trace-stacks.txt</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b19"></div>
+    </section>
+    <h3 class="step" id="s20">20. เขียน stacks.py</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไฟล์ดิบยาวหลายร้อยบรรทัด สคริปต์นี้ตัดเหลือเฉพาะโค้ดของ Hermes</p>
+      <pre class="run">code lab31\stacks.py</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab31\stacks.py" data-version="v1">
+        <pre class="file-code"># stacks.py: ย่อ trace-stacks.txt ให้เหลือเฉพาะโค้ดของ Hermes (บท 31)
+# รันจาก CMD: docker compose exec -T hermes python3 - &lt; lab31\stacks.py
+import re
+
+SKIP = (&quot;/.venv/&quot;, &quot;/tools/python-&quot;, &quot;&lt;frozen&quot;)  # ไลบรารีภายนอก + Python เอง ไม่ใช่โค้ดของ Hermes
+text = open(&quot;/opt/data/trace-stacks.txt&quot;, encoding=&quot;utf-8&quot;).read()
+for block in text.split(&quot;===== &quot;)[1:]:
+    head, *lines = block.split(&quot;\n&quot;)
+    print(&quot;=====&quot;, head[:110])
+    for line in lines:
+        m = re.match(r&#x27;\s+File &quot;([^&quot;]+)&quot;, line (\d+), in (\S+)&#x27;, line)
+        if m and not any(s in m.group(1) for s in SKIP):
+            print(f&quot;   {m.group(1).replace(&#x27;/opt/hermes/&#x27;, &#x27;&#x27;)}:{m.group(2)}  {m.group(3)}&quot;)</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-2</td><td><code># stacks.py ...</code></td><td>คอมเมนต์</td><td></td></tr>
+<tr><td>5</td><td><code>SKIP = (...)</code></td><td>ข้ามบรรทัดที่มาจาก library ภายนอก (<code>.venv</code>) และตัว Python เอง</td><td>เหลือแต่ไฟล์ของ Hermes</td></tr>
+<tr><td>6</td><td><code>text = open(...)</code></td><td>อ่าน <code>/opt/data/trace-stacks.txt</code> ทั้งไฟล์</td><td>อ่านอย่างเดียว</td></tr>
+<tr><td>7-9</td><td><code>for block in text.split(&quot;===== &quot;)[1:]:</code></td><td>แบ่งเป็นก้อนตามหัว <code>=====</code> แล้วพิมพ์หัว</td><td></td></tr>
+<tr><td>10-13</td><td><code>m = re.match(...File...line...in...)</code></td><td>จับบรรทัดรูปแบบ <code>File "...", line N, in ชื่อ</code> ของ traceback แล้วพิมพ์เป็น <code>path:บรรทัด ชื่อ</code></td><td>รูปแบบ path:line เดียวกับที่คอร์สใช้</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>lab31\stacks.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: <code>del lab31\stacks.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab31\stacks.py</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b20"></div>
+    </section>
+    <h3 class="step" id="s21">21. อ่าน call stack ทั้ง 7 จุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลักฐานว่าข้อความวิ่งผ่านฟังก์ชันไหนบ้าง และใครเขียน <code>inbound message</code> / <code>response ready</code> <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes python3 - &lt; lab31\stacks.py</pre>
+      <div class="explain"><b>อธิบาย:</b> อ่านแต่ละก้อนจาก<b>บนลงล่าง</b> = จากตัวนอกสุด (<code>main()</code> ของ gateway ที่ s6 เริ่มไว้) ไปตัวในสุด (ฟังก์ชันที่เขียน log) · ก้อน <code>inbound message</code> จบที่ <code>gateway/run_turn.py:171 _handle_message_with_agent</code> · ก้อน <code>response ready</code> จบที่ <code>gateway/run_turn_persistence.py:163</code> · ก้อนใน thread <code>hermes-gateway_1</code> เริ่มที่ <code>turn_executor.py</code> (thread ไม่มีต้นทางเป็น main) แล้วเข้า <code>agent/conversation_loop.py</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ราว 96 บรรทัด · เลขบรรทัดคือบรรทัดที่<b>กำลังเรียก</b>ฟังก์ชันถัดไป (ไม่ใช่บรรทัด def)</p><pre><code>===== pid=173 thread=MainThread logger=tui_gateway.ws msg=ws accepted peer=127.0.0.1:56802
+   &lt;string&gt;:1  &lt;module&gt;
+   hermes_cli/main.py:3314  main
+   hermes_cli/main.py:1586  cmd_gateway
+   hermes_cli/gateway.py:4793  gateway_command
+   hermes_cli/gateway.py:5572  _gateway_command_inner
+   hermes_cli/gateway.py:4949  _cmd_run
+   hermes_cli/gateway.py:4525  run_gateway
+   gateway/run_api.py:474  __call__
+   gateway/run_api.py:598  _serve
+   tui_gateway/ws.py:656  handle_ws
+===== pid=173 thread=MainThread logger=gateway.run msg=inbound message: platform=local user=h:14a31b9dcb chat=h:bd2f
+   &lt;string&gt;:1  &lt;module&gt;
+   hermes_cli/main.py:3314  main
+   hermes_cli/main.py:1586  cmd_gateway
+   hermes_cli/gateway.py:4793  gateway_command
+   hermes_cli/gateway.py:5572  _gateway_command_inner
+   hermes_cli/gateway.py:4949  _cmd_run
+   hermes_cli/gateway.py:4525  run_gateway
+   gateway/session_authority.py:1449  _drain
+   gateway/session_authority.py:1390  _execute_claimed
+   gateway/session_finite.py:81  execute_finite_admission
+   gateway/session_ingress.py:377  execute_admission
+   gateway/run_inbound.py:1442  _handle_message
+   <mark class="hl-see">gateway/run_turn.py:171  _handle_message_with_agent</mark><sup class="hl-see">1</sup>
+===== pid=173 thread=hermes-gateway_1 logger=agent.turn_context msg=conversation turn: session=local-16c11e0c57d709f
+   gateway/turn_executor.py:139  _work
+   gateway/run_turn.py:1293  _run_sync_with_timeout_lifecycle
+   gateway/run_turn_runner.py:1348  run_sync
+   gateway/run_turn_runner.py:1497  _run_sync_scoped
+   <mark class="hl-see">gateway/session_cli_turn.py:244  run_classic_cli_turn</mark><sup class="hl-see">2</sup>
+   gateway/run_turn_runner.py:1497  &lt;lambda&gt;
+   gateway/run_turn_runner.py:1151  _run_conversation_with_approval
+   agent/turn_facade.py:174  run_conversation
+   agent/conversation_loop.py:1858  run_conversation
+   agent/conversation_loop.py:1710  _run_conversation_turn
+   agent/turn_context.py:1290  build_turn_context
+===== pid=173 thread=hermes-gateway_1 logger=agent.conversation_loop msg=API call #1: model=claude-sonnet-5-5 provid
+   gateway/turn_executor.py:139  _work
+   gateway/run_turn.py:1293  _run_sync_with_timeout_lifecycle
+   gateway/run_turn_runner.py:1348  run_sync
+   gateway/run_turn_runner.py:1497  _run_sync_scoped
+   gateway/session_cli_turn.py:244  run_classic_cli_turn
+   gateway/run_turn_runner.py:1497  &lt;lambda&gt;
+   gateway/run_turn_runner.py:1151  _run_conversation_with_approval
+   agent/turn_facade.py:174  run_conversation
+   agent/conversation_loop.py:1858  run_conversation
+   agent/conversation_loop.py:1783  _run_conversation_turn
+   agent/conversation_loop.py:1603  _run_api_retry_loop
+   agent/conversation_loop.py:1575  _run_phase
+   agent/turn_response_check.py:203  check_api_response
+   agent/turn_usage.py:279  record_response_usage
+===== pid=173 thread=hermes-gateway_1 logger=agent.conversation_loop msg=Turn ended: reason=text_response(finish_rea
+   gateway/turn_executor.py:139  _work
+   gateway/run_turn.py:1293  _run_sync_with_timeout_lifecycle
+   gateway/run_turn_runner.py:1348  run_sync
+   gateway/run_turn_runner.py:1497  _run_sync_scoped
+   gateway/session_cli_turn.py:244  run_classic_cli_turn
+   gateway/run_turn_runner.py:1497  &lt;lambda&gt;
+   gateway/run_turn_runner.py:1151  _run_conversation_with_approval
+   agent/turn_facade.py:174  run_conversation
+   agent/conversation_loop.py:1858  run_conversation
+   agent/conversation_loop.py:1812  _run_conversation_turn
+   agent/conversation_loop.py:1622  _finalize_from_state
+   agent/turn_finalizer.py:776  finalize_turn
+   agent/turn_finalizer.py:403  _log_turn_exit
+===== pid=173 thread=MainThread logger=gateway.run msg=response ready: platform=local chat=local-16c11e0c57d709f8969
+   &lt;string&gt;:1  &lt;module&gt;
+   hermes_cli/main.py:3314  main
+   hermes_cli/main.py:1586  cmd_gateway
+   hermes_cli/gateway.py:4793  gateway_command
+   hermes_cli/gateway.py:5572  _gateway_command_inner
+   hermes_cli/gateway.py:4949  _cmd_run
+   hermes_cli/gateway.py:4525  run_gateway
+   gateway/session_authority.py:1449  _drain
+   gateway/session_authority.py:1390  _execute_claimed
+   gateway/session_finite.py:81  execute_finite_admission
+   gateway/session_ingress.py:377  execute_admission
+   gateway/run_inbound.py:1442  _handle_message
+   gateway/run_turn.py:234  _handle_message_with_agent
+   <mark class="hl-see">gateway/run_turn_persistence.py:163  _hmwa_shape_agent_response</mark><sup class="hl-see">3</sup>
+===== pid=173 thread=MainThread logger=gateway.platforms.base msg=[Local] Sending response (47 chars) to local-16c11
+   &lt;string&gt;:1  &lt;module&gt;
+   hermes_cli/main.py:3314  main
+   hermes_cli/main.py:1586  cmd_gateway
+   hermes_cli/gateway.py:4793  gateway_command
+   hermes_cli/gateway.py:5572  _gateway_command_inner
+   hermes_cli/gateway.py:4949  _cmd_run
+   hermes_cli/gateway.py:4525  run_gateway
+   gateway/session_settlement_recovery.py:312  settle_and_deliver
+   gateway/session_ingress.py:498  deliver_settled
+   gateway/session_ingress.py:521  deliver_response
+   gateway/platforms/base.py:4187  _send_final_text
+   gateway/platforms/base.py:4164  send_final_ledgered
+   gateway/platforms/base_delivery_ledger.py:23  ledger_bracket
+   gateway/platforms/base.py:4156  _send</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ที่มาของ inbound message</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> turn แบบ CLI คลาสสิก</li><li class="hl-see"><span class="hl-tag">3 👀 สังเกต</span> ที่มาของ response ready</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>FileNotFoundError</code> = ยังไม่มี trace-stacks.txt (ทำขั้นที่ 17)</li><li><code>the input device is not a TTY</code> = ลืม <code>-T</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (6 ขั้นย่อย): CMD (cmd.exe) → lab31\stacks.py → docker compose (CLI) → Docker Engine (WSL2) → python3 ใน container (root) → hermes-data\trace-stacks.txt</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b21"></div>
+    </section>
+    <h3 class="step" id="s22">22. หาทางเก่าที่บท 27 เคยเขียนไว้</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> พิสูจน์ว่า <code>tui_gateway/prompt_turn.py</code> ไม่อยู่บนเส้นทางนี้</p>
+      <pre class="run">findstr /c:&quot;prompt_turn&quot; D:\hermes-learn\hermes-data\trace-stacks.txt</pre>
+      <div class="explain"><b>อธิบาย:</b> บท 27 เขียนว่า <code>prompt.submit</code> วิ่ง <code>tui_gateway/prompt_turn.py</code> → <code>run_conversation()</code> · ถ้าจริง ชื่อไฟล์นี้ต้องอยู่ใน stack · <b>ไม่มีผลเลย</b> = ไม่ผ่าน (ทางนั้นใช้เมื่อ websocket ไม่มี session authority: <code>tui_gateway/ws.py:406-407</code> เรียก <code>server.dispatch</code> แทน) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความเลย (ถูกต้อง) ขั้นถัดไปเช็กรหัสออก</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>มีบรรทัดขึ้นมา = แปะกลับมา (แปลว่าเครื่องคุณเดินอีกทาง)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 22"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 22</b> (3 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\trace-stacks.txt</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b22"></div>
+    </section>
+    <h3 class="step" id="s23">23. อ่านรหัสออกของ findstr</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า "ไม่มีผล" แปลว่าไม่พบ ไม่ใช่คำสั่งพัง <span class="badge">📋</span></p>
+      <pre class="run">echo %ERRORLEVEL%</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>%ERRORLEVEL%</code> = รหัสออกของคำสั่งล่าสุด (บท 22) · findstr: <code>0</code> = พบ, <code>1</code> = ไม่พบ, <code>2</code> = เปิดไฟล์ไม่ได้ · ต้องรันทันทีหลังขั้นที่ 21 · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>1</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>2</code> = path ผิด</li><li><code>0</code> = พบ แปะผลขั้นที่ 21 กลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 23"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 23</b> (1 ขั้นย่อย): CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b23"></div>
+    </section>
+    <h3 class="step" id="s24">24. ถอดตัวจับออก (กลับเป็น compose.yaml อย่างเดียว)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ตัวจับเขียนไฟล์ทุก turn ไม่ควรเปิดค้าง <span class="badge">📋</span></p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> ไม่ใส่ <code>-f compose.trace.yaml</code> → compose ใช้ compose.yaml อย่างเดียว เห็นว่า volumes ไม่ตรงกับ container ที่รันอยู่จึง Recreate · ไฟล์ทั้งสองยังอยู่บน D: ใช้ซ้ำได้ในบทหลัง · เปลี่ยนอะไร: container ใหม่ไม่มีตัวจับ</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-learn-hermes-1 Recreate
+ Container hermes-learn-hermes-1 Recreated
+ Container hermes-learn-hermes-1 Starting
+ Container hermes-learn-hermes-1 Started</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>เห็น <code>Running</code> แทน Recreate = ยังเปิดตัวจับไม่สำเร็จตั้งแต่ขั้นที่ 15</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 24"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 24</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes-docker\compose.yaml (v4) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b24"></div>
+    </section>
+    <h3 class="step" id="s25">25. ตรวจว่าตัวจับหายแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า Hermes กลับเป็นแบบเดิม <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes ls /opt/hermes/.venv/lib/python3.14/site-packages/zz_trace.pth</pre>
+      <div class="explain"><b>อธิบาย:</b> เหมือนขั้นที่ 16 แต่ครั้งนี้ต้องไม่พบ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>ls: cannot access &#x27;/opt/hermes/.venv/lib/python3.14/site-packages/zz_trace.pth&#x27;: No such file or directory</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยังพบไฟล์ = ทำขั้นที่ 23 ใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 25"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 25</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → ls → site-packages ใน container</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b25"></div>
+    </section>
+    <h3 class="step" id="s26">26. ลบไฟล์ผลของตัวจับ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไม่ทิ้งไฟล์ทดลองไว้ใน hermes-data (มีเลข session)</p>
+      <pre class="run">del D:\hermes-learn\hermes-data\trace-stacks.txt</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>del</code> = ลบไฟล์ (ไม่ผ่านถังขยะ) · ลบหลังแปะผลขั้นที่ 18-22 แล้วเท่านั้น · เปลี่ยนอะไร: ไฟล์หายจาก hermes-data</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความถ้าสำเร็จ</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Could Not Find</code> = ลบไปแล้ว</li><li><code>Access is denied</code> = ปิดไฟล์ใน VS Code ก่อน</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 26"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 26</b> (1 ขั้นย่อย): CMD (cmd.exe) → hermes-data\trace-stacks.txt</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b26"></div>
+    </section>
+    <h3 class="step" id="s27">27. กลับไปที่ repo บทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นตอน GitHub ท้ายบทต้องรันใน repo <code>hermes-anatomy</code></p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-anatomy&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 27"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 27</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b27"></div>
+    </section>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #68 ตามผลจริง</p>
+    <h3 class="step" id="s28">28. ดึง branch ของ PR มาดูบนเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้หน้าเว็บและ notes ของบท 31 ที่ยังอยู่ใน PR #68</p>
+      <pre class="run">gh pr checkout 68</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch <code>claude/project-thread-0e1w6z-31</code> แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 31 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Switched to a new branch &#x27;claude/project-thread-0e1w6z-31&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 28"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 28</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b28"></div>
+    </section>
+    <h3 class="step" id="s29">29. เปิดเว็บบทเรียนดูบท 31</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าเว็บและ diagram รายขั้นก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ไม่ใช่ <code>hermes-learn</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/31-cli-to-loop.html</code> · เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>port ชน: <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li>undo: <code>docker compose down</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 29"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 29</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b29"></div>
+    </section>
+    <h3 class="step" id="s30">30. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลัง Claude อัปเดต PR ตามผลที่คุณแปะ</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น · เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>There is no tracking information</code> = รัน <code>gh pr checkout 68</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 30"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 30</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b30"></div>
+    </section>
+    <h3 class="step" id="s31">31. เช็ก build ของ PR</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้าม merge ถ้า check ไม่ผ่าน</p>
+      <pre class="run">gh pr checks 68</pre>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติ (<code>pages / build</code> รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fail</code> = ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><code>pending</code> = รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 31"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 31</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b31"></div>
+    </section>
+    <h3 class="step" id="s32">32. merge บท 31</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมบท 31 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 68 --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) · เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 31 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#68 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude</li><li>undo: ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 32"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 32</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b32"></div>
+    </section>
+    <h3 class="step" id="s33">33. กลับ main</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก branch ของ PR</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 31 หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ...</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 33"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 33</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b33"></div>
+    </section>
+    <h3 class="step" id="s34">34. ดึง main ล่าสุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้บท 31 บน main ในเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #68 · เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 34"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 34</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b34"></div>
+    </section>
+    <h3 class="step" id="s35">35. ให้ submodule ตรงหมุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hermes-agent ตรงกับ commit ที่ปักหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: ...</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 35"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 35</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b35"></div>
+    </section>
+    <h3 class="step" id="s36">36. เช็กว่า merge ลงเครื่องแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสถานะก่อนติด tag</p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #68 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น #68 = ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 36"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 36</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b36"></div>
+    </section>
+    <h3 class="step" id="s37">37. ติด tag lesson-31</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำ snapshot ของบทนี้บน GitHub</p>
+      <pre class="run">gh release create lesson-31 --target main --title &quot;Lesson 31&quot; --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-31</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง · เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-31</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>tag already exists</code> = ติดไปแล้ว ข้ามได้</li><li>undo: <code>gh release delete lesson-31 --cleanup-tag</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 37"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 37</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b37"></div>
+    </section>
+    <h3 class="step" id="s38">38. build เว็บและ /v/31/</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ snapshot <code>/v/31/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag จึงยังไม่มี <code>/v/31/</code> ต้องสั่งอีกรอบ · เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #66</p><pre><code>✓ Created workflow_dispatch event for pages.yml at main</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>HTTP 403</code> = token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 38"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 38</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b38"></div>
+    </section>
+    <h3 class="step" id="s39">39. ปิดเว็บบทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด container ของเว็บเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network · เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 39"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 39</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
+      <div class="flow step-flow" data-src="flows/31-cli-to-loop.json" data-key="b39"></div>
+    </section>
+
+    <h2 id="design">8. ใช้ต่อยอดตอนออกแบบระบบยังไง</h2>
+    <p><b>(1) ข้อความจากทุกช่องทางมาบรรจบที่เดียว:</b> ทั้ง <code>hermes chat</code> และ messaging platform เข้า <code>GatewayRunner._handle_message</code> เหมือนกัน ระบบที่ให้ Hermes หลายตัวคุยกันจึงควรส่งข้อความเข้าทาง gateway (บท 70, 73) ไม่ใช่เรียก <code>AIAgent</code> ตรง <b>(2) admission ก่อน execution:</b> gateway ตอบ receipt ก่อนแล้วค่อยทำงานตามคิว client หลุดงานก็ยังเดิน ถ้าออกแบบห้องคุยของหลาย agent ให้แยก "รับเรื่อง" กับ "ทำเสร็จ" แบบนี้ <b>(3) เทคนิคส่อง:</b> compose override + .pth hook ใช้ส่องจุดเสียบของ plugin ในบท 54, 71 ได้แบบเดียวกันโดยไม่แก้ image</p>
+
+    <h2 id="checklist">9. Checklist</h2>
+    <ul class="checklist" data-key="lesson-31">
+      <li data-id="c1">อธิบายได้ว่าคำว่า <code>hermes</code> ผ่าน shim → launcher → <code>main()</code></li>
+      <li data-id="c2">รัน <code>whereis.py</code> ได้ 16 บรรทัดไม่มี <code>??</code></li>
+      <li data-id="c3">ติดและถอดตัวจับด้วย <code>compose.trace.yaml</code> ได้ และ compose.yaml v4 ไม่ถูกแก้</li>
+      <li data-id="c4">ชี้ได้ว่า <code>inbound message</code> และ <code>response ready</code> เขียนจาก gateway process (pid ตรงกับ pgrep)</li>
+      <li data-id="c5">อธิบายความต่างของ <code>GatewayAgent.run_conversation</code> กับ <code>AIAgent.run_conversation</code></li>
+      <li data-id="c6">ตอบ quiz ครบ</li>
+      <li data-id="c7">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #68, ติด tag <code>lesson-31</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">10. Quiz</h2>
+    <div class="quiz" data-answer="2">
+      <p class="q">บรรทัด log <code>inbound message</code> ตอนใช้ <code>hermes chat</code> ถูกเขียนจากที่ไหน</p>
+      <ol><li>process ของ hermes chat ใน <code>cli.py</code></li><li><code>tui_gateway/prompt_turn.py</code></li><li>gateway process ที่ <code>gateway/run_turn.py:171</code></li><li>Docker Desktop</li></ol>
+      <p class="why">stack ขั้นที่ 20 จบที่ <code>_handle_message_with_agent</code> และ pid ตรงกับ gateway (ขั้นที่ 16)</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q"><code>GatewayAgent.run_conversation()</code> ทำอะไร</p>
+      <ol><li>เรียก Claude เอง</li><li>ส่ง <code>prompt.submit</code> ให้ gateway แล้วรอ event คำตอบ</li><li>เขียน state.db</li><li>รัน tool</li></ol>
+      <p class="why">docstring <code>hermes_cli/gateway_agent.py:1-9</code>: client ไม่สร้าง agent ไม่รัน tool ไม่เขียน state.db</p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">ทำไมต้องใช้ <code>compose.trace.yaml</code> แทนการแก้ compose.yaml</p>
+      <ol><li>เพิ่มของชั่วคราวได้ ถอดออกแค่ไม่ใส่ <code>-f</code> ไฟล์หลักไม่ถูกแตะ</li><li>compose.yaml แก้ไม่ได้</li><li>override เร็วกว่า</li><li>Windows บังคับ</li></ol>
+      <p class="why">compose รวมไฟล์ตามลำดับ <code>-f</code> และ <code>up -d</code> แบบไม่มี override ทำ Recreate กลับเป็นแบบเดิม (ขั้นที่ 23)</p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">agent loop รันที่ไหน</p>
+      <ol><li>process ของ hermes chat</li><li>MainThread ของ gateway</li><li>Docker Engine</li><li>thread <code>hermes-gateway_1</code> ใน gateway process</li></ol>
+      <p class="why">หัวของก้อน <code>conversation turn</code> / <code>API call</code> / <code>Turn ended</code> เป็น thread=hermes-gateway_1 ส่วนรับ/ส่งงานอยู่ MainThread</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">ไฟล์ <code>.pth</code> ทำให้ตัวจับทำงานได้เพราะอะไร</p>
+      <ol><li>Docker โหลดให้</li><li>launcher เรียก <code>site.addsitedir()</code> ซึ่งรันบรรทัด import ในไฟล์ .pth ทุกครั้งที่ Python ของ Hermes เริ่ม</li><li>s6 อ่านไฟล์ .pth</li><li>Hermes มีระบบ plugin โหลดให้</li></ol>
+      <p class="why"><code>scripts/build/launchers.py:87</code> (ขั้นที่ 6 เห็นบรรทัดจริง)</p>
+    </div>
+
+    <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+    <h2 id="glossary">11. คำศัพท์ที่ควรรู้</h2>
+    <p class="meta">คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · ดูคำศัพท์ทุกบทได้ที่ <a href="../glossary.html">หน้ารวมคำศัพท์</a></p>
+    <dl class="glossary">
+      <div class="g-item" id="g-launcher">
+        <dt>launcher (สคริปต์เปิดโปรแกรม)</dt>
+        <dd><p class="g-simple">ไฟล์ bash <code>/opt/hermes/.venv/bin/hermes</code> ที่ build ของ Hermes สร้างจาก <code>scripts/build/launchers.py</code> หน้าที่คือตั้ง <code>PYTHONPATH</code> แล้ว <code>exec</code> Python ให้รัน <code>hermes_cli.main:main()</code> เป็นชั้นที่ 2 ต่อจาก shim</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนพนักงานเปิดประตูที่เตรียมห้องให้พร้อมแล้วเชิญเจ้าของงานเข้าไป</p></dd>
+      </div>
+      <div class="g-item" id="g-compose-override">
+        <dt>compose override (ไฟล์ compose ซ้อน)</dt>
+        <dd><p class="g-simple">ใส่ <code>-f</code> หลายครั้ง เช่น <code>docker compose -f compose.yaml -f compose.trace.yaml up -d</code> แล้ว compose รวมไฟล์หลังทับไฟล์แรก ใช้เพิ่มของชั่วคราวโดยไม่แก้ <code>compose.yaml</code> ตัวจริง พอรัน <code>docker compose up -d</code> ธรรมดาอีกครั้ง ของที่เพิ่มก็หายไป</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนแผ่นใสที่วางทับแผนที่ เขียนเพิ่มบนแผ่นใสได้ แล้วยกออกเมื่อเลิกใช้</p></dd>
+      </div>
+      <div class="g-item" id="g-pth-file">
+        <dt>ไฟล์ <code>.pth</code></dt>
+        <dd><p class="g-simple">ไฟล์ข้อความใน <code>site-packages</code> ที่ Python อ่านตอนเริ่ม บรรทัดที่ขึ้นต้นด้วย <code>import</code> จะถูกรันทันที บท 31 ใช้ช่องนี้โหลดตัวดัก log ของเราเข้าไปในทุก process ของ Hermes โดยไม่แก้โค้ด Hermes</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนโน้ตที่แปะไว้หน้าประตู ทุกคนที่เดินเข้าห้องต้องอ่านก่อน</p></dd>
+      </div>
+      <div class="g-item" id="g-monkeypatch">
+        <dt>monkeypatch (สลับฟังก์ชันตอนรัน)</dt>
+        <dd><p class="g-simple">การเอาฟังก์ชันของเราไปแทนฟังก์ชันเดิมของ library ขณะโปรแกรมรันอยู่ เช่น <code>logging.Logger.handle = _handle</code> ทำให้ทุกบรรทัด log ผ่านโค้ดของเราก่อน ใช้เพื่อส่องดูเท่านั้น ไม่ใช้ในของจริง</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนต่อสายดักฟังเข้ากับสายโทรศัพท์ที่มีอยู่แล้ว</p></dd>
+      </div>
+      <div class="g-item" id="g-call-stack">
+        <dt>call stack (ลำดับการเรียกฟังก์ชัน)</dt>
+        <dd><p class="g-simple">รายการว่าตอนนี้อยู่ในฟังก์ชันไหน และฟังก์ชันไหนเรียกมันมา ย้อนขึ้นไปจนถึงจุดเริ่ม Python พิมพ์เป็น <code>File &quot;path&quot;, line N, in ชื่อฟังก์ชัน</code> บรรทัดบนสุดคือจุดเริ่ม บรรทัดล่างสุดคือจุดที่อยู่ตอนนี้</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนกองจานที่ซ้อนกัน จานล่างสุดวางก่อน จานบนสุดวางล่าสุด</p></dd>
+      </div>
+      <div class="g-item" id="g-json-rpc">
+        <dt>JSON-RPC</dt>
+        <dd><p class="g-simple">รูปแบบข้อความ JSON สำหรับสั่งให้อีกโปรแกรมรันฟังก์ชัน มี <code>method</code> (ชื่องาน), <code>params</code> (ข้อมูล) และ <code>id</code> (เลขจับคู่คำตอบ) client ของ <code>hermes chat</code> ส่ง <code>session.create</code> และ <code>prompt.submit</code> แบบนี้ไปที่ gateway ผ่าน websocket</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนใบสั่งงานที่มีชื่องาน รายละเอียด และเลขที่ใบ เพื่อให้คำตอบกลับมาจับคู่ได้</p></dd>
+      </div>
+      <div class="g-item" id="g-thread">
+        <dt>thread (เส้นงานใน process)</dt>
+        <dd><p class="g-simple">ทางเดินของงานหลายเส้นที่วิ่งพร้อมกันใน process เดียว log ของ gateway บอกชื่อ thread เช่น <code>MainThread</code> รับข้อความ ส่วน <code>hermes-gateway_1</code> รัน agent loop จริง</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนพนักงานหลายคนในร้านเดียวกัน คนหนึ่งรับออร์เดอร์ อีกคนทำอาหาร</p></dd>
+      </div>
+    </dl>
+    <p class="g-seealso"><b>คำที่เคยอธิบายแล้วและใช้ในบทนี้:</b> <a href="15-exec-inspect.html#g-shim">shim (<code>hermes-exec-shim.sh</code>)</a> (บท 15) · <a href="30-code-map.html#g-entry-point">entry point (ประตูเข้าของคำสั่ง)</a> (บท 30) · <a href="21-first-boot.html#g-gateway">gateway</a> (บท 21) · <a href="27-prompt-journey.html#g-websocket">websocket</a> (บท 27) · <a href="23-first-chat.html#g-client-gateway">client กับ gateway</a> (บท 23) · <a href="24-read-logs.html#g-logger-name">ชื่อ logger / component</a> (บท 24) · <a href="27-prompt-journey.html#g-agent-loop">agent loop (<code>run_conversation()</code>)</a> (บท 27) · <a href="15-exec-inspect.html#g-exec"><code>docker compose exec</code></a> (บท 15) · <a href="09-run-site.html#g-compose-yaml"><code>compose.yaml</code> (YAML)</a> (บท 09) · <a href="11-compose-basics.html#g-recreate">recreate (<code>pull</code> + <code>up -d</code>)</a> (บท 11)</p>
+    <!-- glossary:end -->
+  </main>
+</body>
+</html>
