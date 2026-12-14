@@ -2,6 +2,18 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-33: provider และ auth (2026-12-14)
+
+issue #70 · PR #72 (ต่อจาก PR #71 ของบท 32)
+
+- หน้า `site/lessons/33-provider-auth.html` และ `notes/33-provider-auth.md` 15 กล่อง lab + 12 กล่อง GitHub: `hermes config get model`, ดูชื่อตัวแปรใน `.env` ด้วย `grep -o` (ไม่โชว์ค่า), `hermes auth list`, `findstr /n "label source base_url request_count" ...\auth.json`, สคริปต์ที่ผู้เรียนเขียนเอง `lab33\provider.py` (เรียก `resolve_runtime_provider()` และ `_auth_style()` ตัวจริง, ปิด key ตรงกลาง) ด้วย `docker compose exec -T -u hermes`, ดู `request_count` เพิ่มหลังเลือก key และหลังถามจริง, `hermes chat --provider deepseek` (AuthError ไม่มีคำขอออกเน็ต)
+- anatomy: สามคำถามก่อนส่งคำขอ (provider/base_url, api_mode, key/header) · บันได `resolve_runtime_provider()` → `_ladder_rungs()` เครื่องผู้เรียนหยุดที่ขั้น credential pool (แถว `env:ANTHROPIC_API_KEY` ที่ `_seed_from_env()` สร้าง) · `auth.json` ไม่มีค่า key ของแถวจาก env (`secret_fingerprint`) · `request_count` นับการเลือก ไม่ใช่ API call · API key (`sk-ant-api…`) → `x-api-key`, OAuth token (`sk-ant-oat…`) → `Authorization: Bearer` · ความเสี่ยงของ `base_url` / `ANTHROPIC_BASE_URL`
+- docs: `website/docs/user-guide/features/credential-pools.md:157` (นับทุกการเลือก) ตรงกับโค้ด
+- อ้างอิง upstream: `hermes_cli/runtime_provider.py:362`, `:409`, `:671`, `:814`, `:1091`, `:1131`, `:1268`, `:1335`, `hermes_cli/auth.py:175`, `:210`, `:1611`, `hermes_cli/env_loader.py:986`, `agent/credential_pool.py:2686`, `:2803`, `agent/credential_pool_selection.py:394`, `agent/anthropic_credentials.py:62`, `:703`, `agent/anthropic_adapter.py:429`, `:510`, `:530`, `:553`
+- ทดสอบจริงใน cloud กับ image v0.23.6 ด้วย key ปลอม และ hermes-data ทดลองที่ไม่มี `ANTHROPIC_BASE_URL` (เหมือนเครื่องผู้เรียน) ยกเว้นคำสั่ง Windows (`findstr`, `code`) · คำศัพท์ 6 คำ · quiz 5 ข้อ · `lessons.json`: บท 33 เป็น done (shell: cmd, container)
+- prompt NotebookLM: `notes/notebooklm/33-provider-auth-prompt.md`
+- ทุกกล่องของบท 33 ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-32: รูปแบบ message JSON (2026-12-14)
 
 issue #69 · PR #71 (ต่อจาก PR #68 ของบท 31)
