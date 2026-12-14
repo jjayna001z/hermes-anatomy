@@ -1,6 +1,6 @@
 # บท 32: รูปแบบ message JSON
 
-- Phase 3: Agent core · anatomy: `agent-loop`, `providers`, `sessions` · shell: [CMD], [Container] (ผ่าน `docker compose exec`)
+- Phase 3: Agent core · anatomy: `agent-loop`, `providers`, `sessions` · shell: [CMD] (บางคำสั่งรันใน container ผ่าน `docker compose exec`)
 - issue #69 · PR #71 · หน้าเว็บ `site/lessons/32-message-json.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
@@ -30,20 +30,22 @@
 | model ขอใช้ tool | assistant มี `tool_calls: [{"id", "type": "function", "function": {"name", "arguments": "<ข้อความ JSON>"}}]` | assistant มี block `{"type": "tool_use", "id", "name", "input": {object}}` |
 | ผลของ tool | message แยก `{"role": "tool", "tool_call_id", "content"}` | block `{"type": "tool_result", "tool_use_id", "content"}` ใน message ของ **user** |
 | ทำไมจบ | `finish_reason`: `stop`, `tool_calls`, `length` | `stop_reason`: `end_turn`, `tool_use`, `max_tokens` |
-| แปลงไป | `convert_messages_to_anthropic()` `agent/anthropic_message_convert.py:761` (เรียกจาก `build_anthropic_kwargs()` `agent/anthropic_adapter.py:734`) |
-| แปลงกลับ | `AnthropicTransport.normalize_response()` `agent/transports/anthropic.py:71` + `_STOP_REASON_MAP` `:42-44` → `build_assistant_message()` `agent/chat_completion_helpers.py:1611` |
+| แปลงไป | แบบภายใน → แบบที่ส่ง | `convert_messages_to_anthropic()` `agent/anthropic_message_convert.py:761` (เรียกจาก `build_anthropic_kwargs()` `agent/anthropic_adapter.py:734`) |
+| แปลงกลับ | แบบที่ส่ง → แบบภายใน | `AnthropicTransport.normalize_response()` `agent/transports/anthropic.py:71` + `_STOP_REASON_MAP` `:42-44` → `build_assistant_message()` `agent/chat_completion_helpers.py:1611` |
+
 **ทำไมเก็บแบบ OpenAI:** Hermes คุยได้หลาย provider แต่ละตัวมี transport ของตัวเองใน `agent/transports/` (`anthropic.py`, `chat_completions.py`, `bedrock.py`, `codex.py`) และ docstring ของ `AnthropicTransport.convert_messages` เขียนตรง ๆ ว่า "Convert OpenAI messages to an Anthropic (system, messages) tuple" · ประวัติจึงมีรูปแบบกลางแบบเดียว เปลี่ยน provider กลางทางได้โดยไม่ต้องแปลง state.db (provider อยู่บท 33)
 ### 2.2 ทางเดินของ message ใน turn ที่ใช้ tool
 ```text
 AIAgent.run_conversation()                     agent/conversation_loop.py:1820  (บท 31)
 │ messages = [{"role": "user", "content": "What is today's date ..."}]
-├ build_request_payload()                      agent/turn_api_request.py:115
-│ └ build_anthropic_kwargs()                   agent/anthropic_adapter.py:718
-│   ├ convert_messages_to_anthropic()          agent/anthropic_message_convert.py:761
-│   ├ convert_tools_to_anthropic()             agent/anthropic_message_convert.py:144
-│   └ kwargs = {"model", "messages", "max_tokens"} + system, tools, thinking  :747
-├ apply_anthropic_cache_control()              agent/prompt_caching.py:503   (+cache_control)
-├ ★ HERMES_DUMP_REQUESTS → request_dump_*.json agent/turn_api_request.py:212-213
+├ build_api_request()                          agent/turn_api_request.py:186
+│ ├ build_request_payload()                    agent/turn_api_request.py:115
+│ │ ├ apply_anthropic_cache_control()          agent/prompt_caching.py:503  (+cache_control ในสำเนาของคำขอ)
+│ │ └ build_anthropic_kwargs()                 agent/anthropic_adapter.py:718
+│ │   ├ convert_messages_to_anthropic()        agent/anthropic_message_convert.py:761
+│ │   ├ convert_tools_to_anthropic()           agent/anthropic_message_convert.py:144
+│ │   └ kwargs = {"model", "messages", "max_tokens"} + system, tools, thinking  :747
+│ └ ★ HERMES_DUMP_REQUESTS → request_dump_*.json  agent/turn_api_request.py:212-213
 ├ Anthropic SDK → POST /v1/messages (stream)   คำตอบ: text + tool_use, stop_reason=tool_use
 ├ normalize_response()                         agent/transports/anthropic.py:71
 ├ build_assistant_message()                    agent/chat_completion_helpers.py:1611
@@ -190,7 +192,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 
 ## 5. ไฟล์ที่ต้องอ่าน (upstream a6d60eda)
 
-- `agent/turn_api_request.py:115`, `:212-213`, `utils/env.py:20`
+- `agent/turn_api_request.py:115`, `:186`, `:212-213`, `utils/env.py:20`
 - `agent/anthropic_adapter.py:718`, `:734`, `:747`
 - `agent/anthropic_message_convert.py:761`, `:398`, `:465`, `:481`, `:542`, `:144`
 - `agent/prompt_caching.py:1-5`, `:503`
@@ -458,6 +460,8 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
        print("  keys      :", ", ".join(body))
        print("  model     :", body["model"], "| max_tokens:", body["max_tokens"])
        sys_blocks = body.get("system") or []
+       if isinstance(sys_blocks, str):          # ไม่มี cache_control = system เป็นข้อความล้วน
+           sys_blocks = [{"text": sys_blocks}]
        print("  system    :", len(sys_blocks), "block, ยาว", sum(len(b.get("text", "")) for b in sys_blocks), "ตัวอักษร")
        tools = body.get("tools") or []
        term = next((t for t in tools if t["name"] == "terminal"), None)
@@ -487,9 +491,9 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
    | 5-8 | `files = sorted(glob.glob(...))` | หาไฟล์ dump ทั้งหมด เรียงตามเวลา เอาเลข session ของไฟล์ล่าสุด แล้วเลือกเฉพาะไฟล์ของ session นั้น | ชื่อไฟล์มาจาก `agent/agent_runtime_helpers.py:1104`: `request_dump_<session>_<เวลา>.json` ในโฟลเดอร์ `sessions/` (`agent/agent_init.py:1051`) |
    | 11-13 | `def short(x, n=70):` | ตัดข้อความยาวให้เหลือ 70 ตัวอักษร + `…` จะได้ไม่ท่วมจอ | - |
    | 16-21 | `for i, f in enumerate(mine, 1):` | ทีละไฟล์: พิมพ์ method + url และชื่อ key ทั้งหมดของ body | body = `api_kwargs` ที่ `build_anthropic_kwargs()` สร้าง (`agent/anthropic_adapter.py:747`) |
-   | 22-26 | `sys_blocks = ... / term = ...` | นับ block ของ `system` กับความยาว และดูว่า tool `terminal` มี key อะไรบ้าง | `convert_tools_to_anthropic()` (`agent/anthropic_message_convert.py:144`) สร้าง `name`, `description`, `input_schema` |
-   | 27-31 | `for m in body["messages"]:` | ทีละ message: ถ้า `content` เป็นข้อความล้วนพิมพ์เลย | Anthropic ยอมให้ content เป็น string หรือ list ของ block |
-   | 32-42 | `for b in c: ...` | ถ้าเป็น list พิมพ์ทีละ block ตาม `type`: text / tool_use / tool_result / อื่น ๆ (เช่น thinking) และติด `+cache` ถ้ามี `cache_control` | block ชนิดเหล่านี้สร้างใน `agent/anthropic_message_convert.py` (`:398`, `:465`) |
+   | 22-28 | `sys_blocks = ... / term = ...` | นับ block ของ `system` กับความยาว (ถ้า system เป็นข้อความล้วน แปลงเป็น block เดียวก่อน) และดูว่า tool `terminal` มี key อะไรบ้าง | `convert_tools_to_anthropic()` (`agent/anthropic_message_convert.py:144`) สร้าง `name`, `description`, `input_schema` |
+   | 29-33 | `for m in body["messages"]:` | ทีละ message: ถ้า `content` เป็นข้อความล้วนพิมพ์เลย | Anthropic ยอมให้ content เป็น string หรือ list ของ block |
+   | 34-44 | `for b in c: ...` | ถ้าเป็น list พิมพ์ทีละ block ตาม `type`: text / tool_use / tool_result / อื่น ๆ (เช่น thinking) และติด `+cache` ถ้ามี `cache_control` | block ชนิดเหล่านี้สร้างใน `agent/anthropic_message_convert.py` (`:398`, `:465`) |
 
 4. **อธิบาย:** วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ `lab32\wire.py`
 5. **ผลที่ควรเห็น:** VS Code เปิดแท็บใหม่
@@ -627,7 +631,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
    - 2. 👀 สังเกต `"arguments": "{\"command\": \"date -u\"}"`: arguments เป็นข้อความ JSON
    - 3. 👀 สังเกต `finish_reason: tool_calls`: คำของ OpenAI
    📋 แปะผลนี้
-6. **ถ้า error:** `unable to open database file` = ลืม `-u hermes` หรือพิมพ์ path ผิด · `database is locked` = รันซ้ำอีกครั้ง
+6. **ถ้า error:** `unable to open database file` = พิมพ์ path ผิด หรือยังไม่มี state.db (ทำขั้นที่ 8) · `database is locked` = รันซ้ำอีกครั้ง
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab32\rows.py → docker compose (CLI) → Docker Engine (WSL2) → python3 ใน container (user hermes) → hermes-data\state.db ↔ /opt/data/state.db
    - ① **CMD (cmd.exe) → lab32\rows.py** (CMD ส่งไฟล์เข้า stdin): เครื่องหมาย `<` ของ CMD อ่านไฟล์บน D: แล้วป้อนให้คำสั่ง
    - ② **lab32\rows.py → docker compose (CLI)** (compose รับ stdin): lab32\rows.py → docker compose (CLI)
@@ -702,7 +706,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab32\convert.py
    ```
-4. **อธิบาย:** `docker compose exec -T -u hermes hermes python3 - < ไฟล์` = รัน Python ใน container ที่วิ่งอยู่ (บท 15) · `-T` = ไม่จอง TTY เพื่อให้ `<` ส่งไฟล์เข้า stdin ได้ (บท 30) · **`-u hermes` = รันเป็น user hermes** (ใหม่ในบทนี้) เพราะ `state.db` เป็นของ user hermes ถ้ารันเป็น root แล้ว SQLite สร้างไฟล์ข้าง ๆ (`-shm`) ขึ้นมา ไฟล์นั้นจะเป็นของ root และ gateway เขียนไม่ได้ · `hermes` ตัวที่สอง = ชื่อ service · `python3 -` = อ่านโปรแกรมจาก stdin · `sys.path.insert(0, "/opt/hermes")` ทำให้ import โค้ดของ Hermes ได้ (บท 31) · **อ่านผล:** ก่อนแปลง role คือ `user, assistant, tool` หลังแปลงเป็น `user, assistant, user` · `tool_calls` กลายเป็น block `tool_use` ที่ `input` เป็น object · แถว `tool` กลายเป็น block `tool_result` ใน message ของ user (`_convert_tool_message_to_result()` `agent/anthropic_message_convert.py:465`) · ต่างจาก dump แค่ไม่มี `cache_control` (ใส่ทีหลังโดย prompt caching) และไม่มี block thinking (เราไม่ได้ดึงคอลัมน์ `reasoning_details`) · เปลี่ยนอะไร: ไม่เปลี่ยน
+4. **อธิบาย:** `docker compose exec -T -u hermes hermes python3 - < ไฟล์` = รัน Python ใน container ที่วิ่งอยู่ (บท 15) · `-T` = ไม่จอง TTY เพื่อให้ `<` ส่งไฟล์เข้า stdin ได้ (บท 30) · **`-u hermes` = รันเป็น user hermes** (ใหม่ในบทนี้) เพราะ `state.db` เป็นของ user hermes ถ้ารันเป็น root แล้ว SQLite สร้างไฟล์ข้าง ๆ (`-shm`) ขึ้นมา ไฟล์นั้นจะเป็นของ root และ gateway เขียนไม่ได้ · `hermes` ตัวที่สอง = ชื่อ service · `python3 -` = อ่านโปรแกรมจาก stdin · `sys.path.insert(0, "/opt/hermes")` ทำให้ import โค้ดของ Hermes ได้ (บท 31) · **อ่านผล:** ก่อนแปลง role คือ `user, assistant, tool` หลังแปลงเป็น `user, assistant, user` · `tool_calls` กลายเป็น block `tool_use` ที่ `input` เป็น object · แถว `tool` กลายเป็น block `tool_result` ใน message ของ user (`_convert_tool_message_to_result()` `agent/anthropic_message_convert.py:465`) · ต่างจาก dump แค่ไม่มี `cache_control` (prompt caching ใส่ลงสำเนา messages ของคำขอก่อนแปลง แล้วตัวแปลงส่งต่อด้วย `_carry_cache_control()` แต่ไม่ได้เก็บลง state.db) และไม่มี block thinking (เราไม่ได้ดึงคอลัมน์ `reasoning_details`) · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** (คำตอบใน cloud มาจาก mock server ของจริงเป็นคำตอบของ Claude เลข session, เวลา และคำสั่งที่ Claude เลือกอาจต่างไป)
    ```text
    ก่อนแปลง (state.db): 3 message | role: ['user', 'assistant', 'tool']
@@ -824,7 +828,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
    ```cmd
    del D:\hermes-learn\hermes-data\sessions\request_dump_*.json
    ```
-4. **อธิบาย:** `del` = ลบไฟล์ (ไม่ผ่านถังขยะ) · `*` = ทุกไฟล์ที่ชื่อขึ้นต้นแบบนี้ · ลบหลังแปะผลขั้นที่ 7-15 แล้วเท่านั้น · key ใน dump ถูกปิดแล้ว (`sk-ant-a...xxxx`, `redact_structured()` `agent/agent_runtime_helpers.py:1108`) แต่ข้อความที่คุยไม่ถูกปิด · เปลี่ยนอะไร: ไฟล์ dump หาย (session ใน state.db ยังอยู่)
+4. **อธิบาย:** `del` = ลบไฟล์ (ไม่ผ่านถังขยะ) · `*` = ทุกไฟล์ที่ชื่อขึ้นต้นแบบนี้ · ลบหลังแปะผลขั้นที่ 7-15 แล้วเท่านั้น · key ใน dump ถูกปิดแล้ว (`sk-ant-a...xxxx` จาก `_mask_api_key_for_logs()` `agent/agent_runtime_helpers.py:1092` และ `redact_structured()` `:1108` ล้าง secret อื่นอีกรอบ) แต่ข้อความที่คุยไม่ถูกปิด · เปลี่ยนอะไร: ไฟล์ dump หาย (session ใน state.db ยังอยู่)
 5. **ผลที่ควรเห็น:** ไม่มีข้อความถ้าสำเร็จ
    ```text
    (ไม่มีข้อความ)
