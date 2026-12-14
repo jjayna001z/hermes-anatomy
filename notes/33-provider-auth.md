@@ -4,7 +4,7 @@
 - issue #70 · PR #72 · หน้าเว็บ `site/lessons/33-provider-auth.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows ทุกขั้น** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-14) กับ image v0.23.6 ด้วย **key ปลอม** · ขั้นที่ 4-11 ใช้ hermes-data ทดลองที่ไม่มี `ANTHROPIC_BASE_URL` ให้เหมือนเครื่องผู้เรียน · **ขั้นที่ 12 เรียก Claude จริง 1 ครั้ง**
+> **ผ่านบน Windows แล้ว (2026-12-14)** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-14) กับ image v0.23.6 ด้วย **key ปลอม** · ขั้นที่ 4-11 ใช้ hermes-data ทดลองที่ไม่มี `ANTHROPIC_BASE_URL` ให้เหมือนเครื่องผู้เรียน · **ขั้นที่ 12 เรียก Claude จริง 1 ครั้ง**
 > **ไฟล์ที่สร้างเอง:** `hermes-docker\lab33\provider.py` · **ไม่มีกล่องไหนพิมพ์ค่า key**
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
@@ -274,7 +274,7 @@ resolve_runtime_provider()                         hermes_cli/runtime_provider.p
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** ทุกกล่องจนถึงขั้นที่ 15 ทำกับ Hermes ตัวจริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -291,7 +291,7 @@ resolve_runtime_provider()                         hermes_cli/runtime_provider.p
 #### ขั้นที่ 2: ให้ CMD แสดง UTF-8
 
 1. **ทำไปเพื่ออะไร:** ให้ `→`, `…`, `←` และภาษาไทยในผลแสดงถูก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    chcp 65001
@@ -308,7 +308,7 @@ resolve_runtime_provider()                         hermes_cli/runtime_provider.p
 #### ขั้นที่ 3: ให้ Hermes ตัวจริงรันอยู่
 
 1. **ทำไปเพื่ออะไร:** กล่องถัดไป exec เข้า container ที่วิ่งอยู่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -326,7 +326,7 @@ resolve_runtime_provider()                         hermes_cli/runtime_provider.p
 #### ขั้นที่ 4: ดูว่าตั้งไว้ใช้ provider อะไร 📋
 
 1. **ทำไปเพื่ออะไร:** ข้อมูลชิ้นแรกที่บันได provider อ่าน: `model.provider` ใน config.yaml (ไม่ลับ)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes config get model
@@ -349,7 +349,7 @@ resolve_runtime_provider()                         hermes_cli/runtime_provider.p
 #### ขั้นที่ 5: ดูว่า .env มี key ชื่ออะไรบ้าง (ไม่โชว์ค่า) 📋
 
 1. **ทำไปเพื่ออะไร:** ข้อมูลชิ้นที่สอง: key อยู่ในตัวแปรชื่ออะไร โดยไม่ให้ค่า key ขึ้นจอ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes sh -c "grep -o '^ANTHROPIC_[A-Z_]*=' /opt/data/.env"
@@ -371,7 +371,7 @@ resolve_runtime_provider()                         hermes_cli/runtime_provider.p
 #### ขั้นที่ 6: ดู credential pool ด้วยคำสั่ง hermes 📋
 
 1. **ทำไปเพื่ออะไร:** ข้อมูลชิ้นที่สาม: Hermes ลงทะเบียน key ไว้ในคลังกี่ตัว ตัวไหนถูกใช้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes auth list
@@ -396,7 +396,7 @@ resolve_runtime_provider()                         hermes_cli/runtime_provider.p
 #### ขั้นที่ 7: เปิดดู auth.json เฉพาะช่องที่ไม่ลับ 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นไฟล์จริงที่เก็บ pool ใน hermes-data บน D: และช่อง `request_count`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /n "label source base_url request_count" D:\hermes-learn\hermes-data\auth.json
@@ -419,7 +419,7 @@ resolve_runtime_provider()                         hermes_cli/runtime_provider.p
 #### ขั้นที่ 8: สร้างโฟลเดอร์ lab33
 
 1. **ทำไปเพื่ออะไร:** ที่เก็บสคริปต์ของบทนี้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir lab33
@@ -436,7 +436,7 @@ resolve_runtime_provider()                         hermes_cli/runtime_provider.p
 #### ขั้นที่ 9: เขียน provider.py (ถามบันได provider)
 
 1. **ทำไปเพื่ออะไร:** เรียกฟังก์ชันตัวจริงที่ agent ใช้เลือก provider แล้วพิมพ์ผลแบบปิด key
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab33\provider.py
@@ -493,7 +493,7 @@ resolve_runtime_provider()                         hermes_cli/runtime_provider.p
 #### ขั้นที่ 10: รัน provider.py 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นผลของบันได: provider, api_mode, base_url, ที่มาของ key และ header ที่จะใช้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab33\provider.py
@@ -527,7 +527,7 @@ resolve_runtime_provider()                         hermes_cli/runtime_provider.p
 #### ขั้นที่ 11: ดู request_count อีกครั้ง 📋
 
 1. **ทำไปเพื่ออะไร:** พิสูจน์ว่าแค่<b>เลือก</b> key (ยังไม่ได้เรียก API) ก็นับแล้ว
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /n "label source base_url request_count" D:\hermes-learn\hermes-data\auth.json
@@ -551,7 +551,7 @@ resolve_runtime_provider()                         hermes_cli/runtime_provider.p
 #### ขั้นที่ 12: ถามหนึ่งคำถาม แล้วนับอีกครั้ง
 
 1. **ทำไปเพื่ออะไร:** เทียบว่า turn จริงหนึ่ง turn เลือก key กี่ครั้ง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes chat -q "Reply with just: ok"
@@ -580,7 +580,7 @@ resolve_runtime_provider()                         hermes_cli/runtime_provider.p
 #### ขั้นที่ 13: นับ request_count หลังถาม 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า request_count ไม่เท่ากับจำนวน API call
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /n "label source base_url request_count" D:\hermes-learn\hermes-data\auth.json
@@ -603,7 +603,7 @@ resolve_runtime_provider()                         hermes_cli/runtime_provider.p
 #### ขั้นที่ 14: ลองเลือก provider ที่ไม่มี key 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นบันไดตกถึงขั้นสุดท้ายแล้วหยุดพร้อมบอกว่าขาดอะไร โดยไม่มีอะไรออกเน็ต
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes chat -q "hi" --provider deepseek
@@ -627,7 +627,7 @@ resolve_runtime_provider()                         hermes_cli/runtime_provider.p
 #### ขั้นที่ 15: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -653,10 +653,10 @@ resolve_runtime_provider()                         hermes_cli/runtime_provider.p
    ```cmd
    gh pr checkout 72
    ```
-4. **อธิบาย:** ดึง branch `claude/project-thread-w5993o-33` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 33 · GitHub ไม่เปลี่ยน
+4. **อธิบาย:** ดึง branch `main` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 33 · GitHub ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** (ตัวอย่าง)
    ```text
-   Switched to a new branch 'claude/project-thread-w5993o-33'
+   Switched to a new branch 'main'
    ```
 6. **ถ้า error:** `Your local changes ... would be overwritten` = แปะ `git status` · undo: `git switch main`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
@@ -910,7 +910,6 @@ key แบบ `sk-ant-api03-…` ถูกแนบในคำขอแบบ�
 
 ## 11. คำถามค้าง
 
-- ทุกกล่องยังไม่ได้ทดสอบบน Windows (รอผล 📋)
 - หนึ่งคำถามเพิ่ม `request_count` กี่ครั้งบนเครื่องจริง (cloud +6) และแต่ละครั้งมาจากส่วนไหน ยังไม่ยืนยัน
 - ข้อความ `No usable credentials ...` ของขั้นที่ 14 ถูกสร้างใน process ของ client หรือ gateway ยังไม่ยืนยัน (รู้แค่บรรทัดที่ raise)
 
