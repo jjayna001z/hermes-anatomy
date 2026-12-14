@@ -6,6 +6,7 @@
 
 issue #78 · PR #80 (ต่อจาก PR #76 ของบท 35)
 
+- บท 35 ผ่านบน Windows แล้วทุกกล่อง (ผู้เรียนแจ้ง 2026-12-14): เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้า, flow และ notes ของบท 35 และชี้ลิงก์ notes ไป main
 - หน้า `site/lessons/36-compression.html` และ `notes/36-compression.md` 18 กล่อง lab + 12 กล่อง GitHub: `findstr` หาค่าตั้งหมวด compression ใน config.yaml, สคริปต์ที่ผู้เรียนเขียนเอง `lab36\budget.py` (คำนวณเส้นเริ่มย่อ/หาง/สรุปด้วย `ContextCompressor` ตัวจริง), `lab36\cache.py` (เรียก `apply_anthropic_cache_control()` กับบทสนทนาสมมติ), แผ่นใส `compose.dump.yaml` ของบท 32 + `hermes chat -q` (Claude 2 ครั้ง), `lab36\markers.py` (อ่านป้าย `cache_control` ใน dump + `session_model_usage` + บรรทัด `API call #`), `lab36\squeeze.py` (ย่อบทสนทนาปลอม 26 ข้อความด้วย `compress()` ตัวจริง, Claude 1 ครั้ง)
 - anatomy: เส้นเริ่มย่อ = หน้าต่าง × threshold (หน้าต่าง < 512K ใช้ ≥ 0.75, พื้น 64,000, เพดาน 85%) · หัว `protect_first_n` + หาง lean 2.5% (10K-25K) · สรุปขึ้นต้น `[CONTEXT COMPACTION — REFERENCE ONLY]` · `in_place: true` ใช้ session เดิม ข้อความเก่า `compacted=1` · ป้าย cache ≤ 4: system[0] (ชั้น stable) + system[1] + 2 ข้อความท้าย · TTL auto: คนพิมพ์ 1h (เริ่ม 5m), งานอัตโนมัติ 5m
 - docs: `context-compression-and-caching.md:803-812` ยังอธิบายแบบ system_and_3 แต่โค้ดและคำขอจริงเป็น system 2 + ข้อความ 2 · คอมเมนต์หัวหมวด compression ใน config.yaml ที่ seed ยังคำนวณหางแบบ legacy (20K สำหรับ 200K) ส่วนค่าตั้งต้นจริงคือ lean (10K) · docstring ของ `compress_context()` ยังพูดถึงการแยก session ซึ่งเกิดเฉพาะ `in_place: false` (บันทึกไว้ในบท ยึดโค้ด)
