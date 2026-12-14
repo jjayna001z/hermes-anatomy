@@ -88,6 +88,18 @@ export function runChecks({ root = process.cwd(), requireUpstream = false } = {}
     if (l.page && !fs.existsSync(path.join(site, l.page))) errors.push(`${where}: ไม่พบหน้า ${l.page}`);
     if (l.status === "done" && (!l.page || !l.date)) errors.push(`${where}: บทที่ done ต้องมี page และ date`);
   }
+  // tracks = บทที่ย้ายขึ้นมาเรียนก่อน phase หนึ่ง (เลขบทและ phase เดิมไม่เปลี่ยน)
+  const movedOnce = new Set();
+  for (const t of lessons.tracks || []) {
+    const where = `lessons.json track ${t.id}`;
+    if (!t.id || !t.title) errors.push(`${where}: ต้องมี id และ title`);
+    if (!phaseIds.has(t.before_phase)) errors.push(`${where}: before_phase ${t.before_phase} ไม่มีใน phases`);
+    for (const id of t.lessons || []) {
+      if (!seen.has(id)) errors.push(`${where}: ไม่มีบท ${id} ใน lessons.json`);
+      if (movedOnce.has(id)) errors.push(`${where}: บท ${id} อยู่ในหลาย track`);
+      movedOnce.add(id);
+    }
+  }
 
   // ---- คำศัพท์ที่ควรรู้ ----
   let glossary = null;

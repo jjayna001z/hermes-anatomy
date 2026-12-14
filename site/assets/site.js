@@ -549,7 +549,16 @@
   // ---------- หน้า Timeline ----------
   function timeline(el) {
     lessons().then(function (D) {
-      var L = D.lessons;
+      // ลำดับเรียนจริง: ไล่ตาม phase แต่บทที่อยู่ใน tracks (before_phase) ถูกย้ายขึ้นมาเรียนก่อน phase นั้น
+      // เลขบทและ phase เดิมไม่เปลี่ยน ในหมวด phase เดิมจะมีบรรทัดบอกว่าย้ายไปเรียนก่อนแล้ว
+      var tracks = D.tracks || [], movedTo = {}, byId = {};
+      D.lessons.forEach(function (l) { byId[l.id] = l; });
+      tracks.forEach(function (t) { t.lessons.forEach(function (id) { movedTo[id] = t; }); });
+      var L = [];
+      D.phases.forEach(function (p) {
+        tracks.forEach(function (t) { if (t.before_phase === p.id) t.lessons.forEach(function (id) { if (byId[id]) L.push(byId[id]); }); });
+        D.lessons.forEach(function (l) { if (l.phase === p.id && !movedTo[l.id]) L.push(l); });
+      });
       var done = L.filter(function (l) { return l.status === "done"; });
       var next = L.filter(function (l) { return l.status !== "done"; })[0];
       var last = done[done.length - 1];
@@ -563,22 +572,34 @@
       var map = document.querySelector(".anatomy[data-from-next]");
       if (map && next) { map.dataset.current = next.anatomy.join(","); }
       var html = "";
+      function item(l) {
+        var st = l.status === "done" ? "done" : (next && l.id === next.id ? "next" : "planned");
+        var badge = { done: "เรียนแล้ว", next: "บทถัดไป", planned: "ในแผน" }[st];
+        var links = [];
+        if (l.page) links.push("<a href=\"" + esc(url(l.page)) + "\">เปิดบท</a>");
+        if (CFG.mode !== "snapshot" && snaps.indexOf(l.id) >= 0) links.push("<a href=\"" + esc(url("v/" + l.id + "/")) + "\">เวอร์ชัน lesson-" + esc(l.id) + "</a>");
+        if (l.issue) links.push("<a href=\"https://github.com/" + esc(CFG.repo) + "/issues/" + l.issue + "\">issue #" + l.issue + "</a>");
+        if (l.pr) links.push("<a href=\"https://github.com/" + esc(CFG.repo) + "/pull/" + l.pr + "\">PR #" + l.pr + "</a>");
+        html += "<li class=\"" + st + "\"><span class=\"num\">" + esc(l.id) + "</span>" + esc(l.title) +
+          " <span class=\"badge " + st + "\">" + badge + "</span>" +
+          (l.date ? " <span class=\"meta\">" + esc(l.date) + "</span>" : "") +
+          (links.length ? "<span class=\"links\">" + links.join("") + "</span>" : "") + "</li>";
+      }
       D.phases.forEach(function (p) {
-        var ls = L.filter(function (l) { return l.phase === p.id; });
+        tracks.forEach(function (t) {
+          if (t.before_phase !== p.id) return;
+          html += "<section class=\"phase track\" id=\"track-" + esc(t.id) + "\"><h3>" + esc(t.title) + "</h3>" +
+            (t.why ? "<p class=\"meta\">" + esc(t.why) + "</p>" : "") + "<ul class=\"tl\">";
+          t.lessons.forEach(function (id) { if (byId[id]) item(byId[id]); });
+          html += "</ul></section>";
+        });
+        var ls = D.lessons.filter(function (l) { return l.phase === p.id; });
         if (!ls.length) return;
         html += "<section class=\"phase\"><h3>Phase " + p.id + ": " + esc(p.title) + "</h3><ul class=\"tl\">";
         ls.forEach(function (l) {
-          var st = l.status === "done" ? "done" : (next && l.id === next.id ? "next" : "planned");
-          var badge = { done: "เรียนแล้ว", next: "บทถัดไป", planned: "ในแผน" }[st];
-          var links = [];
-          if (l.page) links.push("<a href=\"" + esc(url(l.page)) + "\">เปิดบท</a>");
-          if (CFG.mode !== "snapshot" && snaps.indexOf(l.id) >= 0) links.push("<a href=\"" + esc(url("v/" + l.id + "/")) + "\">เวอร์ชัน lesson-" + esc(l.id) + "</a>");
-          if (l.issue) links.push("<a href=\"https://github.com/" + esc(CFG.repo) + "/issues/" + l.issue + "\">issue #" + l.issue + "</a>");
-          if (l.pr) links.push("<a href=\"https://github.com/" + esc(CFG.repo) + "/pull/" + l.pr + "\">PR #" + l.pr + "</a>");
-          html += "<li class=\"" + st + "\"><span class=\"num\">" + esc(l.id) + "</span>" + esc(l.title) +
-            " <span class=\"badge " + st + "\">" + badge + "</span>" +
-            (l.date ? " <span class=\"meta\">" + esc(l.date) + "</span>" : "") +
-            (links.length ? "<span class=\"links\">" + links.join("") + "</span>" : "") + "</li>";
+          if (!movedTo[l.id]) return item(l);
+          html += "<li class=\"planned moved\"><span class=\"num\">" + esc(l.id) + "</span>" + esc(l.title) +
+            " <span class=\"badge planned\">ย้ายไปเรียนก่อน</span> <a href=\"#track-" + esc(movedTo[l.id].id) + "\">ดูด้านบน</a></li>";
         });
         html += "</ul></section>";
       });
