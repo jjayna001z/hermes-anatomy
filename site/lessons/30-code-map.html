@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 30: แผนที่โค้ดทั้ง repo · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main data-step-flows>
+    <p class="meta">Phase 3: Agent core · บท 30 · anatomy: cli, agent-loop, gateway, tools, sessions, plugins ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/65">issue #65</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/67">PR #67</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-0e1w6z/notes/30-code-map.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/30-code-map.md">notes (main หลัง merge)</a></p>
+    <h1>บท 30: แผนที่โค้ดทั้ง repo</h1>
+    <p class="lead">เริ่ม Phase 3 ด้วย<b>แผนที่</b>ก่อนลงลึก: repo ของ Hermes มีเกือบ 4 หมื่นไฟล์ บทนี้จัดเป็น <b>8 ชั้น</b> (ประตูเข้า, แกน agent, gateway, tools, state, ต่อขยาย, หน้าจอ, สร้าง/ทดสอบ) บอกว่าแต่ละชั้นจะเรียนบทไหน ฝึก<b>หา path:line เอง</b> ด้วย <code>findstr</code> และ <code>git grep</code> แล้วพิสูจน์ว่าโค้ดใน container (<code>/opt/hermes</code>) เป็น commit เดียวกับ <code>upstream\hermes-agent</code> บน D: ด้วยสคริปต์ <code>codemap.py</code> ที่คุณเขียนเอง</p>
+    <p><span class="badge">ยังไม่ได้ทดสอบบน Windows</span>
+      ผลในกล่อง [Container] เป็นผลจริงจาก cloud (Docker Engine 29.9.3, Compose v5.7.1, 2026-12-14) · กล่อง <code>dir</code>/<code>findstr</code>/<code>find</code> แสดงรูปแบบที่ควรเห็นจากไฟล์เดียวกัน · <b>ไม่เรียก Claude ไม่มีค่าใช้จ่าย</b> · กล่องที่มี 📋 <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> · <b>ทุกกล่องยังไม่ได้ทดสอบบน Windows</b>
+      · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
+      · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก</p>
+    <p><b>ปลอดภัยกับของเดิมในเครื่อง:</b> ทุกคำสั่งอ่านอย่างเดียว ไม่แก้ <code>hermes-data</code>, <code>compose.yaml</code> หรือโค้ดใน <code>upstream</code> · ไฟล์ใหม่: <code>D:\hermes-learn\hermes-docker\lab30\codemap.py</code> · ไม่ต้องเปิดหรือแปะ <code>hermes-data\.env</code></p>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p>บทนี้ดู<b>ทั้งแผนที่</b>: <b>Windows host</b> (<code>upstream\hermes-agent</code> ใน repo บทเรียน, <code>git</code>, <code>findstr</code>, VS Code) → <b>Docker Desktop (WSL2)</b> → <b>container</b> <code>/opt/hermes</code> (โค้ดใน image ที่ Hermes รันจริง) · จุดที่ไฮไลต์คือ CLI (ประตูเข้า) ซึ่งบท 31 จะตามต่อ ส่วนชั้นอื่นสว่างตามบทที่จะเรียน</p>
+    <div class="anatomy" data-current="cli"></div>
+
+    <h2 id="concept">2. เข้าใจก่อนลงมือ</h2>
+    <h3 id="two-copies">2.1 โค้ดของ Hermes มีสองชุดในเครื่องคุณ</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th></th><th>ชุดที่ 1: ต้นฉบับ</th><th>ชุดที่ 2: ใน image</th></tr>
+<tr><td>อยู่ที่</td><td><code>D:\hermes-learn\hermes-anatomy\upstream\hermes-agent</code> (submodule บท 08)</td><td><code>/opt/hermes</code> ใน container (ไม่อยู่บน D:)</td></tr>
+<tr><td>ใช้ทำอะไร</td><td>อ่าน ค้น เปิดใน VS Code · ลิงก์ path:line ทุกอันในคอร์สชี้ชุดนี้</td><td>Hermes <b>รันจริง</b>จากชุดนี้</td></tr>
+<tr><td>commit</td><td><code>git submodule status</code> → <code>a6d60eda</code></td><td><code>install-stamp.json</code> → <code>a6d60eda</code></td></tr>
+<tr><td>ไม่มี</td><td><code>.venv</code>, <code>bin/</code>, <code>node_modules</code> (สร้างตอน build)</td><td><code>tests/</code>, <code>website/</code>, <code>nix/</code> (<code>.dockerignore:111</code>, <code>:114</code>, <code>:131</code>)</td></tr>
+<tr><td>แก้ได้ไหม</td><td>ได้แต่<b>อย่าแก้</b> (ทำให้หมุดเพี้ยน)</td><td>แก้แล้วหายตอน Recreate (writable layer บท 10)</td></tr></table></div>
+    <h3 id="layers">2.2 แผนที่ 8 ชั้น (การแบ่งของคอร์ส อิงจาก routing table ใน AGENTS.md)</h3>
+    <pre><code>คุณ (CMD) ──▶ ① ประตูเข้า ──▶ ③ gateway ──▶ ② แกน agent ──▶ Claude (provider)
+              hermes_cli/     gateway/        agent/   ◀──┐
+              cli.py          tui_gateway/    run_agent.py │ ④ tools และ sandbox
+                                              │            └─ tools/ terminal_backends/
+                                              ▼
+                                       ⑤ state/config/log  ──▶ /opt/data (= hermes-data บน D:)
+                                       persistence/ hermes_state.py hermes_constants.py
+⑥ ต่อขยาย: plugins/ skills/ optional-skills/ cron/ (เสียบเข้า ②③④)
+⑦ หน้าจอ: ui-tui/ web/ apps/ (TypeScript)       ⑧ สร้าง/ทดสอบ: docker/ scripts/ pm/ tests/</code></pre>
+    <div class="table-wrap"><table class="shape">
+<tr><th>ชั้น</th><th>โฟลเดอร์/ไฟล์หลัก</th><th>ทำอะไร</th><th>บท</th></tr>
+<tr><td>1 ประตูเข้า</td><td><code>hermes_cli/</code> (<code>main.py</code>), <code>cli.py</code>, <code>acp_adapter/</code>, <code>batch_runner.py</code></td><td>รับคำสั่ง <code>hermes ...</code> แยก subcommand แสดงผลในหน้าต่าง</td><td>31, 64</td></tr>
+<tr><td>2 แกน agent</td><td><code>agent/</code>, <code>run_agent.py</code> (<code>AIAgent</code>), <code>model_tools.py</code>, <code>toolsets.py</code>, <code>providers/</code></td><td>agent loop: ประกอบ prompt, เรียก model, วน tool, จบ turn</td><td>32-36</td></tr>
+<tr><td>3 gateway</td><td><code>gateway/</code> (<code>GatewayRunner</code>), <code>tui_gateway/</code> (websocket, JSON-RPC), <code>bots/</code></td><td>process ที่ s6 เปิดค้างไว้ รับงานจากทุกช่องทางแล้วส่งให้ agent</td><td>60-62, 70</td></tr>
+<tr><td>4 tools และ sandbox</td><td><code>tools/</code> (<code>registry.py</code>), <code>terminal_backends/</code>, <code>browser/</code>, <code>approval/</code>, <code>speech/</code></td><td>มือของ agent: terminal, file, web, browser และด่านอนุมัติ</td><td>40-46</td></tr>
+<tr><td>5 state/config/log</td><td><code>persistence/</code>, <code>hermes_state*.py</code>, <code>hermes_constants.py</code>, <code>hermes_logging.py</code>, <code>session_*.py</code>, <code>storage_*.py</code></td><td>อ่าน/เขียนทุกอย่างใน <code>/opt/data</code>: state.db, config, log</td><td>34, 50, 51</td></tr>
+<tr><td>6 ต่อขยาย</td><td><code>plugins/</code>, <code>skills/</code>, <code>optional-skills/</code>, <code>plugin-catalog/</code>, <code>optional-mcps/</code>, <code>cron/</code></td><td>ความสามารถที่เสียบเพิ่มโดยไม่แก้แกน (AGENTS.md: "capability lives at the edges")</td><td>47, 52-54, 71</td></tr>
+<tr><td>7 หน้าจอ</td><td><code>ui-tui/</code>, <code>web/</code>, <code>apps/</code></td><td>TUI, dashboard, desktop (ส่วนใหญ่เป็น TypeScript)</td><td>63-64</td></tr>
+<tr><td>8 สร้าง/ติดตั้ง/ทดสอบ</td><td><code>docker/</code>, <code>Dockerfile</code>, <code>scripts/</code>, <code>pm/</code>, <code>evals/</code>, <code>tests/</code></td><td>build image, s6, ตัวจัดการ package, ชุดทดสอบ</td><td>17-18</td></tr></table></div>
+    <p><b>เฉลยไฟล์ที่ codemap.py ยังไม่จัดชั้น:</b> <code>process_identity.py</code>, <code>hermes_startup_watchdog.py</code>, <code>registration_lifecycle.py</code> → ชั้น 1/3 (ดูแล process) · <code>hermes_scope.py</code>, <code>hermes_dir_acl.py</code>, <code>lineage_adoption.py</code>, <code>hermes_constants_scratch*.py</code> → ชั้น 5 (ขอบเขต profile, สิทธิ์โฟลเดอร์, สายของ session, ที่พักไฟล์ชั่วคราว) · <code>setup.py</code> → ชั้น 8 (ยังไม่ยืนยันทุกไฟล์: เดาจากชื่อและ docstring บรรทัดแรก)</p>
+    <h3 id="find-code">2.3 4 วิธีหาโค้ด</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>อยากรู้</th><th>ดูที่</th><th>ตัวอย่างในบทนี้</th></tr>
+<tr><td>คำสั่งเริ่มที่ไหน</td><td><code>pyproject.toml</code> หมวด <code>[project.scripts]</code></td><td><code>hermes = "hermes_cli.main:main"</code> (<code>:607</code>)</td></tr>
+<tr><td>ห้องไหนทำอะไร</td><td><code>AGENTS.md</code> → Routing Table แล้วไปอ่าน AGENTS.md ของห้องนั้น</td><td><code>agent/AGENTS.md</code>, <code>gateway/AGENTS.md</code></td></tr>
+<tr><td>ฟังก์ชันอยู่ไหน</td><td><code>git grep -n "def ชื่อ"</code> หรือ VS Code Ctrl+Shift+F</td><td><code>run_conversation</code> 3 ที่</td></tr>
+<tr><td>ภาพรวมระบบ</td><td><code>website/docs/developer-guide/architecture.md</code> (docs เป็นข้อมูลรอง ถ้าขัดกับโค้ดให้ถือโค้ด)</td><td>System Overview, Data Flow</td></tr></table></div>
+    <p><b>รูปแบบที่จะเจอบ่อย:</b> (1) <b>facade</b> = ไฟล์หน้าบ้านที่บางมาก แล้วส่งต่อให้ไฟล์ข้างใน เช่น <code>run_agent.py</code> มี <code>class AIAgent</code> (<code>:216</code>) แต่ loop จริงอยู่ที่ <code>agent/conversation_loop.py</code> (AGENTS.md หัวข้อ Packages and Python shape) (2) <b>ไฟล์พี่น้อง</b> <code>gateway/run.py</code> + <code>gateway/run_*.py</code>: ไฟล์ใหญ่ถูกแบ่งเป็นหลายไฟล์ชื่อขึ้นต้นเดียวกัน (3) <b>mixin</b>: <code>class HermesCLI</code> (<code>cli.py:883</code>) ประกอบจาก <code>hermes_cli/cli_*_mixin.py</code> หลายไฟล์ ฟังก์ชันของมันจึงไม่อยู่ใน <code>cli.py</code> ทั้งหมด</p>
+    <p><b>ข้อที่ docs ไม่ตรงกับโค้ด (บันทึกไว้ ถือโค้ด):</b> <code>architecture.md</code> หัวข้อ Directory Structure เขียน <code>tools/environments/</code> เป็นที่อยู่ terminal backend แต่ที่ commit นี้ backend อยู่ที่ <code>terminal_backends/</code> ระดับบนสุด (AGENTS.md บรรทัด 100 ก็พูดถึง <code>terminal_backends/</code>) และ <code>tools/environments/</code> ยังมีอยู่ (มี <code>base.py</code>, <code>local.py</code> ยังไม่ยืนยันว่าเกี่ยวกันยังไง จะดูในบท 43)</p>
+
+    <h2 id="flow">3. โปรแกรมทำงานต่อกันยังไง (ภาพรวมทั้งสาย)</h2>
+    <p>ภาพรวม: โค้ดชุดเดียวกันเดินทางจาก repo บน D: ผ่าน .dockerignore และ Dockerfile ไปอยู่ใน image แล้ว codemap.py ของคุณนับออกมาเป็น 8 ชั้น · diagram ของแต่ละขั้นอยู่ใต้กล่องคำสั่งในหัวข้อ 6</p>
+    <div class="flow" data-src="flows/30-code-map.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+<tr><td><code>[project.scripts]</code></td><td>TOML: ชื่อ = "module:ฟังก์ชัน"</td><td>entry point ของคำสั่ง <code>hermes</code>, <code>hermes-agent</code>, <code>hermes-acp</code></td><td>ทีม Hermes</td><td>pip/uv ตอนติดตั้ง (สร้าง launcher)</td><td><code>/opt/hermes/pyproject.toml</code></td><td><code>upstream\hermes-agent\pyproject.toml</code></td></tr>
+<tr><td><code>.dockerignore</code></td><td>ข้อความ หนึ่ง pattern ต่อบรรทัด</td><td>ไฟล์ที่ไม่ส่งเข้า build</td><td>ทีม Hermes</td><td>docker build</td><td>- (ไม่อยู่ใน image)</td><td><code>upstream\hermes-agent\.dockerignore</code></td></tr>
+<tr><td><code>install-stamp.json</code></td><td>JSON</td><td><code>commit</code>, <code>baseVersion</code>, <code>dirty</code> ของ image</td><td>Dockerfile ตอน build</td><td>Hermes (<code>--version</code>), คุณ</td><td><code>/opt/hermes/install-stamp.json</code></td><td>-</td></tr>
+<tr><td>submodule pointer</td><td>commit hash</td><td>หมุดของโค้ดต้นฉบับ</td><td>คอร์ส (บท 08)</td><td><code>git submodule</code></td><td>-</td><td><code>hermes-anatomy\upstream\hermes-agent</code></td></tr>
+<tr><td>ผลของ <code>codemap.py</code></td><td>ข้อความ: จำนวน .py, บรรทัด, ชั้น</td><td>ขนาดของแต่ละชั้น</td><td>คุณ</td><td>คุณ</td><td>อ่าน <code>/opt/hermes</code></td><td><code>hermes-docker\lab30\codemap.py</code> (ตัวสคริปต์)</td></tr>
+<tr><td>path:line</td><td><code>path/ไฟล์.py:บรรทัด</code></td><td>ที่อยู่ของโค้ดที่คอร์สอ้าง</td><td>คอร์ส</td><td>คุณ (VS Code, git grep)</td><td><code>/opt/hermes/&lt;path&gt;</code></td><td><code>upstream\hermes-agent\&lt;path&gt;</code></td></tr></table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>ทางเข้า, แผนที่ของ upstream เอง และไฟล์ที่ทำให้โค้ดสองชุดต่างกัน (คลิกเพื่อเปิดบรรทัดบน GitHub ที่ commit ที่ปักหมุด):</p>
+    <ul>
+      <li><a class="code-ref" data-path="pyproject.toml" data-line="606-609" data-expect="hermes = &quot;hermes_cli.main:main&quot;">pyproject.toml:606-609</a> <code>[project.scripts]</code> · <a class="code-ref" data-path="hermes_cli/main.py" data-line="3206" data-expect="def main():">hermes_cli/main.py:3206</a> <code>main()</code> · <a class="code-ref" data-path="cli.py" data-line="883" data-expect="class HermesCLI">cli.py:883</a> <code>HermesCLI</code> · <a class="code-ref" data-path="run_agent.py" data-line="216" data-expect="class AIAgent">run_agent.py:216</a> <code>AIAgent</code> (facade)</li>
+      <li><a class="code-ref" data-path="AGENTS.md" data-line="74" data-expect="## Project Structure">AGENTS.md:74</a> Project Structure · <a class="code-ref" data-path="AGENTS.md" data-line="148" data-expect="## Routing Table">AGENTS.md:148</a> Routing Table · <a class="code-ref" data-path="AGENTS.md" data-line="92" data-expect="### Packages and Python shape">AGENTS.md:92</a> facade / ไฟล์พี่น้อง · <a class="code-ref" data-path="website/docs/developer-guide/architecture.md" data-line="11" data-expect="## System Overview">website/docs/developer-guide/architecture.md:11</a> docs: System Overview</li>
+      <li><a class="code-ref" data-path="agent/conversation_loop.py" data-line="1820" data-expect="def run_conversation">agent/conversation_loop.py:1820</a> <code>run_conversation()</code> (agent loop) · <a class="code-ref" data-path="agent/turn_facade.py" data-line="41" data-expect="def run_conversation">agent/turn_facade.py:41</a> facade · <a class="code-ref" data-path="hermes_cli/gateway_agent.py" data-line="763" data-expect="def run_conversation">hermes_cli/gateway_agent.py:763</a> ชื่อซ้ำฝั่ง client</li>
+      <li><a class="code-ref" data-path="gateway/run.py" data-line="3161" data-expect="class GatewayRunner">gateway/run.py:3161</a> <code>GatewayRunner</code> · <a class="code-ref" data-path="tools/registry.py" data-line="531" data-expect="class ToolRegistry">tools/registry.py:531</a> <code>ToolRegistry</code> · <a class="code-ref" data-path="hermes_constants.py" data-line="208" data-expect="def get_hermes_home">hermes_constants.py:208</a> <code>get_hermes_home()</code></li>
+      <li><a class="code-ref" data-path=".dockerignore" data-line="111" data-expect="tests/">.dockerignore:111</a> tests/ · <a class="code-ref" data-path=".dockerignore" data-line="114" data-expect="website/">.dockerignore:114</a> website/ · <a class="code-ref" data-path=".dockerignore" data-line="131" data-expect="nix/">.dockerignore:131</a> nix/ · <a class="code-ref" data-path="Dockerfile" data-line="406" data-expect="COPY --link --chmod=a+rX,go-w . .">Dockerfile:406</a> <code>COPY . .</code></li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) หน้าต่างเดียวตลอดบท · กล่อง 1-8 อยู่ที่ <code>D:\hermes-learn\hermes-anatomy</code> · กล่อง 9-17 อยู่ที่ <code>D:\hermes-learn\hermes-docker</code> · ไฟล์ที่สร้างเอง: <code>lab30\codemap.py</code> · ไม่ต้องใช้ <code>chcp 65001</code> ยกเว้นตัวอักษรไทยในผลขั้นที่ 16 เพี้ยน (ถ้าเพี้ยนให้รัน <code>chcp 65001</code> แล้วรันขั้นที่ 16 ใหม่)</p>
+    <h3 class="step" id="s1">1. เข้าโฟลเดอร์ repo บทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ส่วนแรกของบทอ่านโค้ดต้นฉบับที่อยู่ใน repo บทเรียนบน D:</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cd /d</code> = เปลี่ยนโฟลเดอร์และไดรฟ์ (บท 01) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-anatomy&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 1"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 1</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b01"></div>
+    </section>
+    <h3 class="step" id="s2">2. ยืนยันว่าโค้ดต้นฉบับอยู่ที่ commit ที่ปักหมุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทุก path:line ในคอร์สอ้างจาก commit นี้ ถ้าไม่ตรงเลขบรรทัดจะคลาด <span class="badge">📋</span></p>
+      <pre class="run">git submodule status</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>git submodule status</code> = แสดง commit ของทุก submodule (บท 08) · ช่องว่างหน้าเลข = ตรงหมุดพอดี (ถ้าเป็น <code>+</code> = ไม่ตรงหมุด, <code>-</code> = ยังไม่ได้ดึง) · <code>(v0.23.6)</code> = ชื่อ tag ที่ commit นี้ตรงกับ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> <mark class="hl-see">a6d60eda</mark><sup class="hl-see">1</sup>2aa6d0bf59189a79647ca8e35600a141 <mark class="hl-see">upstream/hermes-agent</mark><sup class="hl-see">2</sup> (v0.23.6)</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> commit ที่ปักหมุด ตรงกับ image v0.23.6</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> โฟลเดอร์ที่จะสำรวจทั้งบท</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ขึ้นต้นด้วย <code>-</code> = รัน <code>git submodule update --init</code></li><li>ขึ้นต้นด้วย <code>+</code> = รัน <code>git submodule update</code> ให้กลับมาตรงหมุด</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 2"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 2</b> (3 ขั้นย่อย): CMD (cmd.exe) → git.exe (Windows) → hermes-anatomy\upstream\hermes-agent (โค้ดบน D:)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b02"></div>
+    </section>
+    <h3 class="step" id="s3">3. ดูโฟลเดอร์ระดับบนสุดทั้งหมด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นภาพแรกของ repo: มีกี่ห้องใหญ่ แต่ละห้องชื่ออะไร</p>
+      <pre class="run">dir /b /ad upstream\hermes-agent</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>dir</code> = แสดงรายการไฟล์ (บท 01) · <code>/b</code> = แบบสั้น ชื่ออย่างเดียว (bare) · <code>/ad</code> = เอาเฉพาะโฟลเดอร์ (attribute <b>d</b>irectory) · <code>upstream\hermes-agent</code> = path แบบสัมพัทธ์จากโฟลเดอร์ปัจจุบัน · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>38 บรรทัด เรียงตามตัวอักษร (ตัวอย่างจาก cloud ใช้ <code>ls</code>) · หัวข้อ 2.2 บอกว่าแต่ละโฟลเดอร์อยู่ชั้นไหน</p><pre><code>.github
+acp_adapter
+<mark class="hl-see">agent</mark><sup class="hl-see">1</sup>
+approval
+apps
+assets
+bots
+browser
+contributors
+cron
+docker
+evals
+<mark class="hl-see">gateway</mark><sup class="hl-see">2</sup>
+hermes_agent
+<mark class="hl-see">hermes_cli</mark><sup class="hl-see">3</sup>
+hermes_platform
+locales
+nix
+optional-mcps
+optional-skills
+persistence
+plugin-catalog
+plugins
+pm
+providers
+scripts
+session_rules
+skills
+speech
+terminal_backends
+<mark class="hl-see">tests
+</mark><sup class="hl-see">4</sup>tests-js
+tools
+tui_gateway
+ui-tui
+utils
+web
+website</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> แกน agent loop (ชั้น 2)</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> gateway (ชั้น 3)</li><li class="hl-see"><span class="hl-tag">3 👀 สังเกต</span> คำสั่ง hermes (ชั้น 1)</li><li class="hl-see"><span class="hl-tag">4 👀 สังเกต</span> ชุดทดสอบ: ไม่ถูกใส่ใน image (ขั้นที่ 12)</li></ol></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>File Not Found</code> = พิมพ์ path ผิด หรือ submodule ว่าง (ทำขั้นที่ 2)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 3"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 3</b> (3 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-anatomy\upstream\hermes-agent (โค้ดบน D:)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b03"></div>
+    </section>
+    <h3 class="step" id="s4">4. ดูไฟล์ .py ระดับบนสุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไฟล์ที่วางไว้นอกโฟลเดอร์มักเป็นทางเข้าหรือของที่ทุกส่วนใช้ร่วม</p>
+      <pre class="run">dir /b upstream\hermes-agent\*.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>*.py</code> = ทุกชื่อที่ลงท้าย <code>.py</code> (<code>*</code> = อะไรก็ได้) · ไฟล์สำคัญ: <code>cli.py</code> (หน้าจอแชตแบบคลาสสิก <code>HermesCLI</code>), <code>run_agent.py</code> (<code>AIAgent</code> ซึ่งเป็น facade ที่โค้ดจริงอยู่ใน <code>agent/</code>), <code>model_tools.py</code>/<code>toolsets.py</code> (รวม tool ให้ model), <code>hermes_state.py</code> (state.db), <code>hermes_constants.py</code> (<code>get_hermes_home()</code> = /opt/data), <code>hermes_logging.py</code> (บท 24) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ราว 34 ไฟล์ (ย่อในตัวอย่าง)</p><pre><code>batch_runner.py
+<mark class="hl-see">cli.py</mark><sup class="hl-see">1</sup>
+hermes_bootstrap.py
+hermes_constants.py
+...                     (ไฟล์ hermes_*.py อีก 13 ไฟล์)
+model_tools.py
+persistence_assembly.py
+process_identity.py
+registration_lifecycle.py
+<mark class="hl-see">run_agent.py</mark><sup class="hl-see">2</sup>
+session_keys.py
+...
+toolsets.py
+toolset_distributions.py
+trajectory_compressor.py</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> HermesCLI (บท 31)</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> AIAgent (บท 31-32)</li></ol></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>File Not Found</code> = path ผิด</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 4"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 4</b> (3 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-anatomy\upstream\hermes-agent (โค้ดบน D:)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b04"></div>
+    </section>
+    <h3 class="step" id="s5">5. หาประตูเข้าของคำสั่ง hermes</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รู้ว่าเมื่อพิมพ์ <code>hermes</code> โปรแกรมเริ่มที่ฟังก์ชันไหน (จุดเริ่มของบท 31) <span class="badge">📋</span></p>
+      <pre class="run">findstr /n /l /c:&quot;[project.scripts]&quot; /c:&quot;hermes = &quot; /c:&quot;hermes-agent = &quot; /c:&quot;hermes-acp = &quot; upstream\hermes-agent\pyproject.toml</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>findstr</code> = ค้นข้อความในไฟล์ (บท 24) · <code>/n</code> = ใส่เลขบรรทัด · <code>/l</code> = ค้นตามตัวอักษรตรง ๆ (literal: <code>[</code> <code>]</code> <code>.</code> ไม่มีความหมายพิเศษ) · <code>/c:"..."</code> = ข้อความหนึ่งก้อนรวมช่องว่าง ใส่ได้หลายตัว (เจออันไหนก็แสดง) · <code>pyproject.toml</code> = ไฟล์ประจำ package ของ Python · หมวด <code>[project.scripts]</code> = <b>entry point</b> (ชื่อคำสั่ง = <code>module:ฟังก์ชัน</code>) · <code>hermes = "hermes_cli.main:main"</code> แปลว่าคำสั่ง <code>hermes</code> เริ่มที่ฟังก์ชัน <code>main()</code> ในไฟล์ <code>hermes_cli/main.py</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>4 บรรทัด</p><pre><code>606:[project.scripts]
+607:<mark class="hl-see">hermes = &quot;hermes_cli.main:main&quot;</mark><sup class="hl-see">1</sup>
+608:hermes-agent = &quot;agent.legacy_cli:main&quot;
+609:<mark class="hl-see">hermes-acp</mark><sup class="hl-see">2</sup> = &quot;acp_adapter.entry:main&quot;</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ทางเข้าหลักที่บท 31 จะตามต่อ</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> ทางเข้าสำหรับ editor (ACP) เป็นอีกประตูหนึ่ง</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีผล = ลืม <code>/l</code> หรือพิมพ์เครื่องหมายคำพูดไม่ครบ</li><li><code>FINDSTR: Cannot open</code> = path ผิด</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 5"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 5</b> (3 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-anatomy\upstream\hermes-agent (โค้ดบน D:)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b05"></div>
+    </section>
+    <h3 class="step" id="s6">6. นับไฟล์ .py ในห้อง agent</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ฝึกต่อคำสั่งด้วย <code>|</code> และรู้ขนาดของแกน agent <span class="badge">📋</span></p>
+      <pre class="run">dir /s /b upstream\hermes-agent\agent\*.py | find /c /v &quot;&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>/s</code> = ลงไปทุกโฟลเดอร์ย่อย · <code>/b</code> + <code>/s</code> = พิมพ์ path เต็มบรรทัดละไฟล์ · <code>|</code> (pipe) = ส่งผลของคำสั่งซ้ายเป็นข้อมูลเข้าของคำสั่งขวา (ไม่ใช่การรันสองคำสั่งต่อกันแบบ <code>&amp;&amp;</code>) · <code>find /c /v ""</code> = นับบรรทัดที่ไม่ตรงกับข้อความว่าง = นับทุกบรรทัด (บท 22) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ตัวเลขเดียว</p><pre><code><mark class="hl-see">520</mark><sup class="hl-see">1</sup></code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> 520 ไฟล์ในแกน agent (ตรงกับผลของ codemap.py ขั้นที่ 16)</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>FIND: Parameter format not correct</code> = ลืม <code>""</code></li><li><code>0</code> = path ผิด</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 6"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 6</b> (4 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-anatomy\upstream\hermes-agent (โค้ดบน D:) → find.exe (นับบรรทัด)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b06"></div>
+    </section>
+    <h3 class="step" id="s7">7. ค้นว่าฟังก์ชันอยู่ไฟล์ไหน บรรทัดไหน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ฝึกหา path:line เองแบบที่คอร์สอ้าง และเห็นว่าชื่อเดียวกันอยู่ได้หลายที่ <span class="badge">📋</span></p>
+      <pre class="run">git -C upstream\hermes-agent grep -n &quot;def run_conversation&quot; -- agent hermes_cli</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>git -C &lt;โฟลเดอร์&gt;</code> = ให้ git ทำงานเหมือนอยู่ในโฟลเดอร์นั้น (ไม่ต้อง <code>cd</code>) · <code>grep</code> = ค้นข้อความในไฟล์ที่ git ดูแล (เร็วกว่า findstr มากใน repo ใหญ่) · <code>-n</code> = เลขบรรทัด · <code>--</code> = ต่อจากนี้คือโฟลเดอร์ที่จะค้น (<code>agent</code>, <code>hermes_cli</code>) · ผลเป็น <code>path:บรรทัด:ข้อความ</code> (ใช้ <code>/</code> แบบ Linux) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>3 บรรทัด</p><pre><code><mark class="hl-see">agent/conversation_loop.py:1820</mark><sup class="hl-see">1</sup>:def run_conversation(
+agent/turn_facade.py:41:    def run_conversation(
+<mark class="hl-see">hermes_cli/gateway_agent.py:763</mark><sup class="hl-see">2</sup>:    def run_conversation(self, user_message, conversation_history=None, stream_callback=None,</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> agent loop ตัวจริง</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> ชื่อเดียวกัน แต่เป็นฝั่ง client ที่ไม่ได้คิดเอง (บท 31 จะตามดู)</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: not a git repository</code> = path ผิด หรือ submodule ว่าง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 7"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 7</b> (3 ขั้นย่อย): CMD (cmd.exe) → git.exe (Windows) → hermes-anatomy\upstream\hermes-agent (โค้ดบน D:)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b07"></div>
+    </section>
+    <h3 class="step" id="s8">8. เปิด routing table ของ upstream</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ใช้แผนที่ที่ทีม Hermes เขียนเองเป็นคู่มือ (หัวข้อ Routing Table)</p>
+      <pre class="run">code upstream\hermes-agent\AGENTS.md</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิดไฟล์ใน VS Code (บท 03) · <code>AGENTS.md</code> = คู่มือนักพัฒนาของ Hermes ระดับ repo มีหัวข้อ <b>Project Structure</b> และ <b>Routing Table</b> (โฟลเดอร์ไหนทำอะไร ไปอ่าน AGENTS.md ของโฟลเดอร์ไหนต่อ) · ใน VS Code กด Ctrl+F พิมพ์ <code>Routing Table</code> · เปลี่ยนอะไร: ไม่เปลี่ยน (อย่ากด Save ถ้าเผลอพิมพ์)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดไฟล์ ไม่มีข้อความใน CMD · ตารางเริ่มที่บรรทัด 148</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่หลังติดตั้ง VS Code (บท 03)</li><li>เผลอแก้ไฟล์ = ปิดแท็บแล้วเลือก Don't Save · หรือ <code>git -C upstream\hermes-agent checkout -- AGENTS.md</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 8"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 8</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → hermes-anatomy\upstream\hermes-agent (โค้ดบน D:)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b08"></div>
+    </section>
+    <h3 class="step" id="s9">9. ไปที่โฟลเดอร์ hermes-docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ส่วนที่สองของบทสำรวจโค้ดชุดเดียวกันที่อยู่ใน container</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-docker</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-docker&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่มีโฟลเดอร์ (บท 20)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 9"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 9</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b09"></div>
+    </section>
+    <h3 class="step" id="s10">10. ให้ Hermes ตัวจริงรันอยู่</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นต่อไปต้อง exec เข้า container ที่วิ่งอยู่</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>up -d</code> = สร้าง/เริ่ม container ตาม compose.yaml (v4 จากบท 25) ถ้าวิ่งอยู่แล้วก็ไม่ทำอะไร (บท 11) · ไม่เรียก Claude ทั้งบท · เปลี่ยนอะไร: ถ้าหยุดอยู่ container จะเริ่ม</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ถ้าวิ่งอยู่แล้วเห็น <code>Running</code> · ถ้าหยุดอยู่เห็น <code>Started</code> แล้วรอราว 30 วินาที</p><pre><code> Container hermes-learn-hermes-1 Running</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = เปิด Docker Desktop ก่อน (บท 07)</li><li>undo: <code>docker compose stop</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 10"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 10</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b10"></div>
+    </section>
+    <h3 class="step" id="s11">11. เทียบว่าห้องไหนมี/ไม่มีใน image</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าโค้ดใน container ไม่ใช่สำเนาทั้งหมดของ repo <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes ls -d /opt/hermes/agent /opt/hermes/tests /opt/hermes/website /opt/hermes/nix /opt/hermes/bin /opt/hermes/.venv /opt/hermes/node_modules</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ที่วิ่งอยู่ (บท 15) · คำสั่งที่ไม่ใช่ <code>hermes</code> (เช่น <code>ls</code>, <code>grep</code>, <code>cat</code>) ไม่ผ่าน shim จึงรันเป็น root แต่แค่อ่าน · <code>ls -d</code> = แสดงชื่อโฟลเดอร์เอง ไม่แสดงของข้างใน · path ที่มีจริงพิมพ์ชื่อ ส่วนที่ไม่มีขึ้น <code>No such file or directory</code> (ลำดับบรรทัด error อาจสลับกับบรรทัดปกติ) · <code>.venv</code> (Python + library), <code>bin</code> (shim ของบท 22), <code>node_modules</code> = ของที่ build <b>สร้างเพิ่ม</b> · <code>tests</code>, <code>website</code>, <code>nix</code> = ของที่ build <b>ไม่ใส่</b> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>4 บรรทัดมี + 3 บรรทัดไม่มี</p><pre><code><mark class="hl-see">/opt/hermes/.venv</mark><sup class="hl-see">1</sup>
+/opt/hermes/agent
+/opt/hermes/bin
+/opt/hermes/node_modules
+ls: cannot access <mark class="hl-see">&#x27;/opt/hermes/tests&#x27;</mark><sup class="hl-see">2</sup>: No such file or directory
+ls: cannot access &#x27;/opt/hermes/website&#x27;: No such file or directory
+ls: cannot access &#x27;/opt/hermes/nix&#x27;: No such file or directory</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> สร้างตอน build (ไม่มีใน repo)</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> มีใน repo แต่ไม่ถูกใส่ใน image</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>service "hermes" is not running</code> = ทำขั้นที่ 10</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 11"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 11</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → ls -d /opt/hermes/... → /opt/hermes (โค้ดใน image)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b11"></div>
+    </section>
+    <h3 class="step" id="s12">12. หาว่าใครสั่งตัดห้องพวกนั้นออก</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รู้ว่าไฟล์ <code>.dockerignore</code> คุมว่าอะไรไม่ถูกส่งเข้า build <span class="badge">📋</span></p>
+      <pre class="run">findstr /n /x /c:&quot;tests/&quot; /c:&quot;website/&quot; /c:&quot;nix/&quot; ..\hermes-anatomy\upstream\hermes-agent\.dockerignore</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>/x</code> = ต้องตรงทั้งบรรทัด (กันเจอ <code>tests/</code> ที่อยู่กลางบรรทัดอื่น) · <code>..\</code> = ขึ้นไปหนึ่งชั้น (จาก <code>hermes-docker</code> ไป <code>hermes-learn</code>) แล้วเข้า <code>hermes-anatomy\...</code> · <code>.dockerignore</code> = รายชื่อที่ไม่ส่งเข้า build context (บท 17) ส่วน <code>Dockerfile:406</code> <code>COPY --link --chmod=a+rX,go-w . .</code> copy ทุกอย่างที่เหลือไปที่ <code>/opt/hermes</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>3 บรรทัด</p><pre><code><mark class="hl-see">111:tests/</mark><sup class="hl-see">1</sup>
+114:website/
+131:nix/</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ชุดทดสอบไม่ถูกใส่ใน image (คอมเมนต์ในไฟล์: not shipped in production images)</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>FINDSTR: Cannot open</code> = path ผิด ดู prompt ว่าอยู่ hermes-docker</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 12"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 12</b> (4 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → .dockerignore → CI ของ Nous: docker build (Dockerfile) → /opt/hermes (โค้ดใน image)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b12"></div>
+    </section>
+    <h3 class="step" id="s13">13. ยืนยันว่า image สร้างจาก commit เดียวกัน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> โค้ดสองชุด (บน D: กับใน container) ต้องเป็น commit เดียวกัน ถึงจะเทียบเลขบรรทัดได้ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes cat /opt/hermes/install-stamp.json</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ที่วิ่งอยู่ (บท 15) · คำสั่งที่ไม่ใช่ <code>hermes</code> (เช่น <code>ls</code>, <code>grep</code>, <code>cat</code>) ไม่ผ่าน shim จึงรันเป็น root แต่แค่อ่าน · <code>install-stamp.json</code> = ใบรับรองที่ build เขียนไว้ (บท 20) · <code>commit</code> ต้องตรงกับขั้นที่ 2 · <code>dirty: false</code> = build จากโค้ดที่ไม่มีการแก้ค้าง · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดเดียวยาว (ย่อในตัวอย่าง)</p><pre><code>{&quot;schemaVersion&quot;: 2, &quot;commit&quot;: &quot;<mark class="hl-see">a6d60eda2aa6d0bf59189a79647ca8e35600a141</mark><sup class="hl-see">1</sup>&quot;, &quot;commitDate&quot;: 1796185231, &quot;branch&quot;: &quot;main&quot;, &quot;builtAt&quot;: &quot;2026-12-02T04:26:29.064616+00:00&quot;, &quot;dirty&quot;: false, &quot;source&quot;: &quot;ci&quot;, &quot;distribution&quot;: &quot;docker&quot;, ... &quot;baseVersion&quot;: &quot;0.23.6&quot;, &quot;displayVersion&quot;: &quot;0.23.6&quot;, ...}</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ตรงกับ git submodule status ขั้นที่ 2</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>No such file</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → cat → /opt/hermes (โค้ดใน image)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b13"></div>
+    </section>
+    <h3 class="step" id="s14">14. สร้างโฟลเดอร์ lab30</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่เก็บสคริปต์ของบทนี้ (อยู่นอก hermes-data และนอก repo)</p>
+      <pre class="run">mkdir lab30</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>mkdir</code> = สร้างโฟลเดอร์ (บท 01) · เปลี่ยนอะไร: มีโฟลเดอร์ <code>hermes-docker\lab30</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความถ้าสำเร็จ</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file lab30 already exists.</code> = มีแล้ว ข้ามได้</li><li>undo: <code>rmdir lab30</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b14"></div>
+    </section>
+    <h3 class="step" id="s15">15. เขียน codemap.py</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างสคริปต์ที่นับโค้ดใน container แล้วจัดเป็น 8 ชั้น</p>
+      <pre class="run">code lab30\codemap.py</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab30\codemap.py" data-version="v1">
+        <pre class="file-code"># codemap.py: แผนที่โค้ดของ Hermes ที่อยู่ใน container (บท 30)
+# รันจาก CMD: docker compose exec -T hermes python3 - &lt; lab30\codemap.py
+# อ่านอย่างเดียว: นับไฟล์ .py และบรรทัดใน /opt/hermes แล้วจัดเป็น 8 ชั้น
+import os
+import re
+
+ROOT = &quot;/opt/hermes&quot;  # โค้ดของ Hermes ใน image (COPY มาจาก repo ตอน build)
+
+# ชั้น → (ชื่อชั้น, บทที่จะเรียน, โฟลเดอร์/ไฟล์ระดับบนสุด)
+LAYERS = [
+    (&quot;1 ประตูเข้า (คำสั่ง hermes)&quot;, &quot;31, 64&quot;, [&quot;hermes_cli&quot;, &quot;cli.py&quot;, &quot;hermes&quot;, &quot;hermes_bootstrap.py&quot;, &quot;acp_adapter&quot;, &quot;batch_runner.py&quot;]),
+    (&quot;2 แกน agent (agent loop)&quot;, &quot;32-36&quot;, [&quot;agent&quot;, &quot;run_agent.py&quot;, &quot;model_tools.py&quot;, &quot;toolsets.py&quot;, &quot;toolset_distributions.py&quot;, &quot;providers&quot;, &quot;trajectory_compressor.py&quot;]),
+    (&quot;3 gateway (รับงาน/ส่งต่อ)&quot;, &quot;60-62, 70&quot;, [&quot;gateway&quot;, &quot;tui_gateway&quot;, &quot;bots&quot;]),
+    (&quot;4 tools และ sandbox&quot;, &quot;40-46&quot;, [&quot;tools&quot;, &quot;terminal_backends&quot;, &quot;browser&quot;, &quot;approval&quot;, &quot;speech&quot;]),
+    (&quot;5 state/config/log&quot;, &quot;34, 50, 51&quot;, [&quot;persistence&quot;, &quot;persistence_assembly.py&quot;, &quot;hermes_state.py&quot;, &quot;hermes_state_common.py&quot;,
+                                    &quot;hermes_state_loop_guard.py&quot;, &quot;hermes_state_registry.py&quot;, &quot;hermes_constants.py&quot;,
+                                    &quot;hermes_logging.py&quot;, &quot;session_rules&quot;, &quot;session_keys.py&quot;, &quot;session_rescue.py&quot;,
+                                    &quot;session_retention.py&quot;, &quot;sqlite_support.py&quot;, &quot;storage_errors.py&quot;, &quot;storage_limits.py&quot;,
+                                    &quot;storage_user_copy.py&quot;, &quot;hermes_yaml.py&quot;, &quot;hermes_time.py&quot;]),
+    (&quot;6 ต่อขยาย (plugin/skill/MCP/cron)&quot;, &quot;47, 52-54, 71&quot;, [&quot;plugins&quot;, &quot;skills&quot;, &quot;optional-skills&quot;, &quot;plugin-catalog&quot;, &quot;optional-mcps&quot;, &quot;cron&quot;]),
+    (&quot;7 หน้าจอ (TUI/web/desktop)&quot;, &quot;63-64&quot;, [&quot;ui-tui&quot;, &quot;web&quot;, &quot;apps&quot;]),
+    (&quot;8 สร้าง/ติดตั้ง/ทดสอบ&quot;, &quot;17-18&quot;, [&quot;docker&quot;, &quot;scripts&quot;, &quot;pm&quot;, &quot;evals&quot;, &quot;tests-js&quot;, &quot;utils&quot;, &quot;hermes_platform&quot;, &quot;hermes_agent&quot;]),
+]
+SKIP_DIRS = {&quot;node_modules&quot;, &quot;__pycache__&quot;}  # ของที่ build ใส่มา ไม่ใช่โค้ดที่ทีม Hermes เขียน
+RUNTIME = re.compile(r&quot;^[a-z]+-[0-9]&quot;)  # tools/python-3.14.9..., node-26..., ripgrep-15... = โปรแกรมที่ image โหลดมา
+
+
+def count(path):
+    &quot;&quot;&quot;คืน (จำนวนไฟล์ .py, จำนวนบรรทัดรวม) ของไฟล์หรือโฟลเดอร์&quot;&quot;&quot;
+    if os.path.isfile(path):
+        if not path.endswith(&quot;.py&quot;) and os.path.basename(path) != &quot;hermes&quot;:
+            return 0, 0
+        with open(path, encoding=&quot;utf-8&quot;, errors=&quot;replace&quot;) as f:
+            return 1, sum(1 for _ in f)
+    files = lines = 0
+    for folder, dirs, names in os.walk(path):
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not RUNTIME.match(d)]
+        for name in names:
+            if name.endswith(&quot;.py&quot;):
+                with open(os.path.join(folder, name), encoding=&quot;utf-8&quot;, errors=&quot;replace&quot;) as f:
+                    files += 1
+                    lines += sum(1 for _ in f)
+    return files, lines
+
+
+placed = set()
+total_files = total_lines = 0
+print(&quot;   .py    บรรทัด  ชั้น (บทที่จะเรียน)&quot;)
+for name, lessons, members in LAYERS:
+    rows = []
+    for m in members:
+        p = os.path.join(ROOT, m)
+        if os.path.exists(p):
+            placed.add(m)
+            rows.append((m,) + count(p))
+    files = sum(r[1] for r in rows)
+    lines = sum(r[2] for r in rows)
+    total_files += files
+    total_lines += lines
+    big = sorted(rows, key=lambda r: -r[2])[:3]
+    print(f&quot;{files:6} {lines:9,}  {name} (บท {lessons})&quot;)
+    print(&quot;                  ใหญ่สุด: &quot; + &quot;, &quot;.join(f&quot;{r[0]} ({r[1]} ไฟล์)&quot; for r in big))
+
+others = sorted(e for e in os.listdir(ROOT) if e not in placed and e.endswith(&quot;.py&quot;))
+print(f&quot;\nรวม {total_files:,} ไฟล์ .py, {total_lines:,} บรรทัด (ไม่นับ tests/ ซึ่งไม่อยู่ใน image)&quot;)
+print(&quot;ไฟล์ .py ระดับบนสุดที่ยังไม่จัดชั้น:&quot;, &quot;, &quot;.join(others) or &quot;-&quot;)</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-3</td><td><code># codemap.py ... รันจาก CMD ...</code></td><td>คอมเมนต์: บอกว่าไฟล์นี้ทำอะไร และรันยังไง (บรรทัดที่ขึ้นต้นด้วย <code>#</code> Python ไม่รัน)</td><td>รูปแบบเดียวกับ <code>peek_state.py</code> บท 23</td></tr>
+<tr><td>4-5</td><td><code>import os / import re</code></td><td>เรียกใช้เครื่องมือมาตรฐานของ Python: <code>os</code> เดินดูโฟลเดอร์, <code>re</code> จับรูปแบบชื่อ</td><td>ใช้ Python ที่มากับ image (<code>/opt/hermes/.venv/bin/python3</code>) ไม่ต้องติดตั้งอะไร</td></tr>
+<tr><td>7</td><td><code>ROOT = &quot;/opt/hermes&quot;</code></td><td>โฟลเดอร์ที่จะสำรวจ</td><td>path ฝั่ง container ที่ Dockerfile วางโค้ดไว้ (<code>Dockerfile:406</code> <code>COPY . .</code> ใน WORKDIR /opt/hermes)</td></tr>
+<tr><td>9-23</td><td><code>LAYERS = [ ... ]</code></td><td>ตาราง 8 ชั้น: ชื่อชั้น, บทที่จะเรียน, รายชื่อโฟลเดอร์/ไฟล์ระดับบนสุดในชั้นนั้น</td><td>จัดตาม routing table ใน <code>AGENTS.md</code> และภาพ System Overview ใน <code>website/docs/developer-guide/architecture.md</code> (การแบ่งชั้นเป็นของคอร์ส ไม่ใช่ของ upstream)</td></tr>
+<tr><td>24-25</td><td><code>SKIP_DIRS / RUNTIME</code></td><td>ข้ามโฟลเดอร์ที่ไม่ใช่โค้ดที่ทีม Hermes เขียน: <code>node_modules</code>, <code>__pycache__</code> และโปรแกรมที่ image โหลดมาใส่ใน <code>tools/</code> (เช่น <code>tools/python-3.14.9…</code>)</td><td>ถ้าไม่ข้าม ชั้น tools จะมี 1,342 ไฟล์ เพราะนับ Python ทั้งตัวที่ image โหลดมา (ผลจริงจาก cloud ตอนเขียนบท)</td></tr>
+<tr><td>28-43</td><td><code>def count(path):</code></td><td>นับไฟล์ .py และจำนวนบรรทัด: ถ้าเป็นไฟล์นับไฟล์เดียว ถ้าเป็นโฟลเดอร์เดินทุกชั้นด้วย <code>os.walk</code></td><td>เปิดไฟล์แบบอ่านอย่างเดียว ไม่แก้อะไรใน container</td></tr>
+<tr><td>46-62</td><td><code>for name, lessons, members in LAYERS:</code></td><td>วนทีละชั้น รวมตัวเลข แล้วพิมพ์ 2 บรรทัด: ตัวเลข + ชื่อชั้น และ 3 โฟลเดอร์ที่ใหญ่สุด</td><td>ตัวเลขใช้เทียบขนาดว่าชั้นไหนใหญ่ ไม่ใช่ความสำคัญ</td></tr>
+<tr><td>64-66</td><td><code>others = ...</code></td><td>รายชื่อไฟล์ .py ระดับบนสุดที่ยังไม่อยู่ในชั้นไหน</td><td>แบบฝึก: ลองเดาว่าแต่ละไฟล์อยู่ชั้นไหน (คำตอบอยู่ในหัวข้อ 2.2)</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> เปิดไฟล์ใหม่ใน VS Code · วางโค้ดด้านล่างทั้งไฟล์ แล้ว Ctrl+S · ตารางใต้โค้ดอธิบายทีละบล็อก · เปลี่ยนอะไร: มีไฟล์ <code>lab30\codemap.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บ <code>codemap.py</code> (ว่าง) · หลังวางและ Save ขั้นถัดไปจะตรวจผล</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ย่อหน้าเพี้ยนตอนวาง = ใช้ Ctrl+Shift+V หรือกด Ctrl+Z แล้ววางใหม่</li><li>undo: <code>del lab30\codemap.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → hermes-docker\lab30\codemap.py</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b15"></div>
+    </section>
+    <h3 class="step" id="s16">16. รัน codemap.py ใน container</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้แผนที่ 8 ชั้นของโค้ดจริงที่ Hermes ใช้อยู่ พร้อมขนาดแต่ละชั้น <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes python3 - &lt; lab30\codemap.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>exec -T</code> = ไม่เปิด TTY (ต้องใส่เมื่อป้อนข้อมูลจากไฟล์ บท 23) · <code>python3 -</code> = อ่านโปรแกรมจาก stdin · <code>&lt; lab30\codemap.py</code> = CMD ส่งไฟล์บน Windows เข้า stdin (ไฟล์ไม่ถูก copy เข้า container) · สคริปต์อ่าน <code>/opt/hermes</code> อย่างเดียว · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ราว 1 วินาที · ชั้น 7 เล็กเพราะหน้าจอเขียนด้วย TypeScript ไม่ใช่ Python (นับแต่ .py)</p><pre><code>   .py    บรรทัด  ชั้น (บทที่จะเรียน)
+   962   358,307  1 ประตูเข้า (คำสั่ง hermes) (บท 31, 64)
+                  ใหญ่สุด: hermes_cli (936 ไฟล์), acp_adapter (22 ไฟล์), cli.py (1 ไฟล์)
+   528   183,017  2 แกน agent (agent loop) (บท 32-36)
+                  ใหญ่สุด: <mark class="hl-see">agent (520 ไฟล์)</mark><sup class="hl-see">1</sup>, providers (3 ไฟล์), run_agent.py (1 ไฟล์)
+   588   207,303  3 gateway (รับงาน/ส่งต่อ) (บท 60-62, 70)
+                  ใหญ่สุด: gateway (437 ไฟล์), tui_gateway (131 ไฟล์), bots (20 ไฟล์)
+   416   125,605  <mark class="hl-see">4 tools และ sandbox</mark><sup class="hl-see">2</sup> (บท 40-46)
+                  ใหญ่สุด: tools (280 ไฟล์), terminal_backends (48 ไฟล์), speech (33 ไฟล์)
+   204    65,524  5 state/config/log (บท 34, 50, 51)
+                  ใหญ่สุด: persistence (170 ไฟล์), session_rules (18 ไฟล์), hermes_constants.py (1 ไฟล์)
+   527   145,751  6 ต่อขยาย (plugin/skill/MCP/cron) (บท 47, 52-54, 71)
+                  ใหญ่สุด: plugins (306 ไฟล์), optional-skills (101 ไฟล์), cron (69 ไฟล์)
+    11     1,345  7 หน้าจอ (TUI/web/desktop) (บท 63-64)
+                  ใหญ่สุด: ui-tui (6 ไฟล์), apps (5 ไฟล์), web (0 ไฟล์)
+   462   105,220  8 สร้าง/ติดตั้ง/ทดสอบ (บท 17-18)
+                  ใหญ่สุด: scripts (201 ไฟล์), evals (168 ไฟล์), pm (59 ไฟล์)
+
+รวม 3,698 ไฟล์ .py, 1,192,072 บรรทัด (ไม่นับ tests/ ซึ่งไม่อยู่ใน image)
+<mark class="hl-see">ไฟล์ .py ระดับบนสุดที่ยังไม่จัดชั้น</mark><sup class="hl-see">3</sup>: hermes_constants_scratch.py, hermes_constants_scratch_detach.py, hermes_constants_scratch_stuck.py, hermes_dir_acl.py, hermes_scope.py, hermes_startup_watchdog.py, lineage_adoption.py, process_identity.py, registration_lifecycle.py, setup.py</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ตรงกับที่นับบน Windows ขั้นที่ 6</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> ใหญ่สุดเป็นอันดับต้น ๆ เพราะ tool มีหลายสิบตัว</li><li class="hl-see"><span class="hl-tag">3 👀 สังเกต</span> แบบฝึก: เดาชั้นแล้วเทียบหัวข้อ 2.2</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>the input device is not a TTY</code> = ลืม <code>-T</code></li><li><code>SyntaxError</code> / <code>IndentationError</code> = วางโค้ดไม่ครบ เปิดไฟล์เทียบกับขั้นที่ 15</li><li><code>can't open file</code> = ใช้ <code>&lt;</code> ไม่ได้ใช้ชื่อไฟล์ตรง ๆ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (6 ขั้นย่อย): CMD (cmd.exe) → hermes-docker\lab30\codemap.py → docker compose (CLI) → Docker Engine (WSL2) → python3 ใน container (root) → /opt/hermes (โค้ดใน image)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b16"></div>
+    </section>
+    <h3 class="step" id="s17">17. ค้นฟังก์ชันเดิมใน container</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> พิสูจน์ว่าเลขบรรทัดใน container ตรงกับบน D: (ใช้ลิงก์ path:line ของคอร์สกับ container ได้) <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes grep -rn &quot;def run_conversation&quot; /opt/hermes/agent /opt/hermes/hermes_cli</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ที่วิ่งอยู่ (บท 15) · คำสั่งที่ไม่ใช่ <code>hermes</code> (เช่น <code>ls</code>, <code>grep</code>, <code>cat</code>) ไม่ผ่าน shim จึงรันเป็น root แต่แค่อ่าน · <code>grep</code> = ค้นข้อความ (Linux) · <code>-r</code> = ทุกโฟลเดอร์ย่อย · <code>-n</code> = เลขบรรทัด · เทียบกับขั้นที่ 7: ต่างกันแค่ path ขึ้นต้น <code>/opt/hermes/</code> เลขบรรทัดเท่ากัน · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>3 บรรทัด เลขบรรทัดเหมือนขั้นที่ 7</p><pre><code>/opt/hermes/agent/<mark class="hl-see">conversation_loop.py:1820</mark><sup class="hl-see">1</sup>:def run_conversation(
+/opt/hermes/agent/turn_facade.py:41:    def run_conversation(
+/opt/hermes/hermes_cli/gateway_agent.py:763:    def run_conversation(self, user_message, conversation_history=None, stream_callback=None,</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> เลขเดียวกับบน D:</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีผล = พิมพ์ชื่อผิด (ตัวพิมพ์เล็ก/ใหญ่มีผลใน Linux)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → grep -rn → /opt/hermes (โค้ดใน image)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b17"></div>
+    </section>
+    <h3 class="step" id="s18">18. กลับไปที่ repo บทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นตอน GitHub ท้ายบทต้องรันใน repo <code>hermes-anatomy</code></p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้ · Hermes ยังรันอยู่ (บท 31 ใช้ต่อ)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-anatomy&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b18"></div>
+    </section>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #67 ตามผลจริง</p>
+    <h3 class="step" id="s19">19. ดึง branch ของ PR มาดูบนเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้หน้าเว็บและ notes ของบท 30 ที่ยังอยู่ใน PR #67</p>
+      <pre class="run">gh pr checkout 67</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch <code>claude/project-thread-0e1w6z</code> แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 30 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Switched to a new branch &#x27;claude/project-thread-0e1w6z&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b19"></div>
+    </section>
+    <h3 class="step" id="s20">20. เปิดเว็บบทเรียนดูบท 30</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าเว็บและ diagram รายขั้นก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ไม่ใช่ <code>hermes-learn</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/30-code-map.html</code> · เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>port ชน: <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li>undo: <code>docker compose down</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b20"></div>
+    </section>
+    <h3 class="step" id="s21">21. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลัง Claude อัปเดต PR ตามผลที่คุณแปะ</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น · เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>There is no tracking information</code> = รัน <code>gh pr checkout 67</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b21"></div>
+    </section>
+    <h3 class="step" id="s22">22. เช็ก build ของ PR</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้าม merge ถ้า check ไม่ผ่าน</p>
+      <pre class="run">gh pr checks 67</pre>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติ (<code>pages / build</code> รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fail</code> = ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><code>pending</code> = รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 22"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 22</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b22"></div>
+    </section>
+    <h3 class="step" id="s23">23. merge บท 30</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมบท 30 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 67 --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) · เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 30 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#67 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude</li><li>undo: ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 23"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 23</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b23"></div>
+    </section>
+    <h3 class="step" id="s24">24. กลับ main</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก branch ของ PR</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 30 หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ...</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 24"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 24</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b24"></div>
+    </section>
+    <h3 class="step" id="s25">25. ดึง main ล่าสุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้บท 30 บน main ในเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #67 · เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 25"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 25</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b25"></div>
+    </section>
+    <h3 class="step" id="s26">26. ให้ submodule ตรงหมุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hermes-agent ตรงกับ commit ที่ปักหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: ...</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 26"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 26</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b26"></div>
+    </section>
+    <h3 class="step" id="s27">27. เช็กว่า merge ลงเครื่องแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสถานะก่อนติด tag</p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #67 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น #67 = ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 27"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 27</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b27"></div>
+    </section>
+    <h3 class="step" id="s28">28. ติด tag lesson-30</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำ snapshot ของบทนี้บน GitHub</p>
+      <pre class="run">gh release create lesson-30 --target main --title &quot;Lesson 30&quot; --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-30</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง · เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-30</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>tag already exists</code> = ติดไปแล้ว ข้ามได้</li><li>undo: <code>gh release delete lesson-30 --cleanup-tag</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 28"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 28</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b28"></div>
+    </section>
+    <h3 class="step" id="s29">29. build เว็บและ /v/30/</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ snapshot <code>/v/30/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag จึงยังไม่มี <code>/v/30/</code> ต้องสั่งอีกรอบ · เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #65</p><pre><code>✓ Created workflow_dispatch event for pages.yml at main</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>HTTP 403</code> = token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 29"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 29</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b29"></div>
+    </section>
+    <h3 class="step" id="s30">30. ปิดเว็บบทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด container ของเว็บเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network · เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 30"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 30</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
+      <div class="flow step-flow" data-src="flows/30-code-map.json" data-key="b30"></div>
+    </section>
+
+    <h2 id="design">8. ใช้ต่อยอดตอนออกแบบระบบยังไง</h2>
+    <p><b>(1) รู้ว่าจะเสียบตรงไหน:</b> ระบบให้ Hermes หลายตัวคุยกันจะไปแตะชั้น 3 (gateway รับข้อความ) และชั้น 6 (plugin/skill/MCP) ไม่ใช่แก้ชั้น 2 (แกน agent) ตามหลัก "core is a narrow waist" ของ AGENTS.md <b>(2) อ้างโค้ดด้วย commit + path:line เสมอ:</b> เวลาออกแบบแล้วอ้างพฤติกรรมของ Hermes ให้ผูกกับ commit ที่ปักหมุด และพิสูจน์ใน container ได้ด้วย grep แบบขั้นที่ 17 <b>(3) image ≠ repo:</b> ของที่รันจริงคือ image ถ้าระบบของคุณต้องพึ่งไฟล์ใดใน repo ให้เช็กก่อนว่าไม่ถูก <code>.dockerignore</code> ตัดออก</p>
+
+    <h2 id="checklist">9. Checklist</h2>
+    <ul class="checklist" data-key="lesson-30">
+      <li data-id="c1">ยืนยันหมุดด้วย <code>git submodule status</code> และ <code>install-stamp.json</code> ได้ commit เดียวกัน</li>
+      <li data-id="c2">บอกได้ว่าคำสั่ง <code>hermes</code> เริ่มที่ <code>hermes_cli/main.py</code> ฟังก์ชัน <code>main()</code> และรู้ว่าดูจากไฟล์ไหน</li>
+      <li data-id="c3">ใช้ <code>git grep -n</code> หา path:line ของฟังก์ชันเองได้</li>
+      <li data-id="c4">อธิบายได้ว่าทำไม <code>/opt/hermes</code> ไม่มี <code>tests/</code></li>
+      <li data-id="c5">เขียนและรัน <code>codemap.py</code> ได้แผนที่ 8 ชั้น และบอกได้ว่าแต่ละชั้นเรียนบทไหน</li>
+      <li data-id="c6">ตอบ quiz ครบ</li>
+      <li data-id="c7">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #67, ติด tag <code>lesson-30</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">10. Quiz</h2>
+    <div class="quiz" data-answer="1">
+      <p class="q">พิมพ์ <code>hermes</code> แล้วโปรแกรมเริ่มที่ไหน และรู้ได้จากไฟล์ไหน</p>
+      <ol><li><code>cli.py</code> เพราะชื่อคล้าย CLI</li><li><code>hermes_cli/main.py</code> ฟังก์ชัน <code>main()</code> ดูจาก <code>[project.scripts]</code> ใน <code>pyproject.toml</code></li><li><code>run_agent.py</code> เพราะมี AIAgent</li><li><code>Dockerfile</code> บรรทัด ENTRYPOINT</li></ol>
+      <p class="why"><code>pyproject.toml:607</code> <code>hermes = "hermes_cli.main:main"</code> = entry point ส่วน ENTRYPOINT ของ Dockerfile คือ s6 (บท 18) ไม่ใช่คำสั่งที่คุณพิมพ์</p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">ทำไม <code>/opt/hermes</code> ใน container ไม่มีโฟลเดอร์ <code>tests/</code></p>
+      <ol><li>ถูกลบตอน container บูต</li><li>Windows ซ่อนไว้</li><li><code>.dockerignore</code> ไม่ส่ง <code>tests/</code> เข้า build จึงไม่ถูก COPY เข้า image</li><li>tests อยู่ใน hermes-data</li></ol>
+      <p class="why"><code>.dockerignore:111</code> ตัดออกก่อน <code>COPY . .</code> (<code>Dockerfile:406</code>) ของที่ไม่ส่งเข้า build ไปไม่ถึง image</p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q"><code>git grep</code> เจอ <code>def run_conversation</code> 3 ที่ ข้อไหนถูก</p>
+      <ol><li>ชื่อเดียวกันอยู่ได้หลายไฟล์ ต้องดู path และเลขบรรทัดด้วย</li><li>เป็นโค้ดซ้ำที่ลบได้</li><li>ทั้ง 3 ตัวเรียก Claude</li><li>git grep นับผิด</li></ol>
+      <p class="why"><code>agent/conversation_loop.py:1820</code> คือ agent loop จริง ส่วน <code>hermes_cli/gateway_agent.py:763</code> เป็นฝั่ง client (บท 31)</p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">จะอ้างอิงว่า "ฟังก์ชันนี้อยู่บรรทัด 1820" ให้เชื่อถือได้ ต้องมีอะไรอีก</p>
+      <ol><li>ชื่อผู้เขียน</li><li>วันที่</li><li>ขนาดไฟล์</li><li>commit ที่ปักหมุด (a6d60eda) เพราะเลขบรรทัดเปลี่ยนได้ทุก commit</li></ol>
+      <p class="why">คอร์สผูกทุก path:line กับ commit เดียว และพิสูจน์ใน container ได้ด้วย <code>install-stamp.json</code> + grep</p>
+    </div>
+
+    <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+    <h2 id="glossary">11. คำศัพท์ที่ควรรู้</h2>
+    <p class="meta">คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · ดูคำศัพท์ทุกบทได้ที่ <a href="../glossary.html">หน้ารวมคำศัพท์</a></p>
+    <dl class="glossary">
+      <div class="g-item" id="g-entry-point">
+        <dt>entry point (ประตูเข้าของคำสั่ง)</dt>
+        <dd><p class="g-simple">บรรทัดใน <code>pyproject.toml</code> หมวด <code>[project.scripts]</code> ที่บอกว่าคำสั่งชื่ออะไรให้เริ่มที่ฟังก์ชันไหน เช่น <code>hermes = &quot;hermes_cli.main:main&quot;</code> แปลว่าพิมพ์ <code>hermes</code> แล้วเริ่มที่ <code>main()</code> ในไฟล์ <code>hermes_cli/main.py</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนป้ายหน้าตึกที่บอกว่าประตูนี้เข้าแผนกไหน</p></dd>
+      </div>
+      <div class="g-item" id="g-pyproject-toml">
+        <dt><code>pyproject.toml</code> (ไฟล์ประจำ package ของ Python)</dt>
+        <dd><p class="g-simple">ไฟล์ที่บอกว่า package นี้ชื่ออะไร ต้องใช้ library อะไร และมีคำสั่งอะไรบ้าง ตัวติดตั้งอ่านไฟล์นี้แล้วสร้างคำสั่ง <code>hermes</code> ให้</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนบัตรประจำตัวสินค้าที่แปะข้างกล่อง บอกชื่อ ส่วนประกอบ และวิธีเปิดใช้</p></dd>
+      </div>
+      <div class="g-item" id="g-facade">
+        <dt>facade (ไฟล์หน้าบ้าน)</dt>
+        <dd><p class="g-simple">ไฟล์หรือ class ที่บางมาก ให้คนอื่นเรียกง่าย แล้วส่งงานต่อให้โค้ดจริงที่อยู่ในโฟลเดอร์ข้างใน เช่น <code>run_agent.py</code> มี <code>AIAgent</code> แต่ agent loop จริงอยู่ใน <code>agent/conversation_loop.py</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนเคาน์เตอร์ต้อนรับที่รับเรื่องแล้วส่งต่อให้แผนกที่ทำงานจริงข้างหลัง</p></dd>
+      </div>
+      <div class="g-item" id="g-dockerignore">
+        <dt><code>.dockerignore</code></dt>
+        <dd><p class="g-simple">รายชื่อไฟล์และโฟลเดอร์ที่ไม่ส่งเข้า build ของ Docker ของที่อยู่ในรายการนี้จึงไม่มีทางไปอยู่ใน image เช่น <code>tests/</code>, <code>website/</code> ของ Hermes</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนรายการของที่ห้ามใส่กระเป๋าก่อนขึ้นเครื่อง</p></dd>
+      </div>
+      <div class="g-item" id="g-git-grep">
+        <dt><code>git grep</code> (ค้นข้อความใน repo)</dt>
+        <dd><p class="g-simple">คำสั่งค้นข้อความในทุกไฟล์ที่ git ดูแล บอกผลเป็น <code>path:บรรทัด:ข้อความ</code> เร็วกว่า <code>findstr</code> มากใน repo ใหญ่ ใช้ <code>-C &lt;โฟลเดอร์&gt;</code> เพื่อค้นใน repo อื่นโดยไม่ต้อง <code>cd</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนดัชนีท้ายเล่มที่บอกว่าคำนี้อยู่หน้าไหน บรรทัดไหน</p></dd>
+      </div>
+      <div class="g-item" id="g-pipe">
+        <dt>pipe (<code>|</code>)</dt>
+        <dd><p class="g-simple">เครื่องหมายที่ส่งผลของคำสั่งซ้ายเข้าไปเป็นข้อมูลของคำสั่งขวา ผลของคำสั่งซ้ายจึงไม่ขึ้นจอ เช่น <code>dir /s /b ... | find /c /v &quot;&quot;</code> ให้ find นับบรรทัดที่ dir พิมพ์ออกมา ต่างจาก <code>&amp;&amp;</code> ที่รันสองคำสั่งต่อกัน</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนสายพานที่ส่งชิ้นงานจากเครื่องหนึ่งเข้าเครื่องถัดไปโดยตรง</p></dd>
+      </div>
+    </dl>
+    <p class="g-seealso"><b>คำที่เคยอธิบายแล้วและใช้ในบทนี้:</b> <a href="08-clone.html#g-submodule">submodule</a> (บท 08) · <a href="08-clone.html#g-pinned-commit">ปักหมุด commit (pin)</a> (บท 08) · <a href="17-read-dockerfile.html#g-build-context">build context</a> (บท 17) · <a href="20-compose-hermes.html#g-install-stamp"><code>install-stamp.json</code></a> (บท 20) · <a href="23-first-chat.html#g-stdin-redirect">stdin และ <code>&lt;</code> ใน CMD</a> (บท 23) · <a href="15-exec-inspect.html#g-exec"><code>docker compose exec</code></a> (บท 15)</p>
+    <!-- glossary:end -->
+  </main>
+</body>
+</html>
