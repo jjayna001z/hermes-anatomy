@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 36: context compression และ caching · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main data-step-flows>
+    <p class="meta">Phase 3: Agent core · บท 36 · anatomy: agent-loop ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/78">issue #78</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/80">PR #80</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-ndlf0g/notes/36-compression.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/36-compression.md">notes (main หลัง merge)</a></p>
+    <h1>บท 36: context compression และ caching</h1>
+    <p class="lead">Hermes ส่งประวัติทั้งหมดไปให้ model ทุกครั้ง (บท 27, 32) บทสนทนาจึงยาวขึ้นเรื่อย ๆ บทนี้ดู 2 กลไกที่ทำให้มันยังไปต่อได้และไม่แพง: <b>context compression</b> (ย่อช่วงกลางของบทสนทนาเป็นสรุปเมื่อยาวเกินเส้น) และ <b>prompt caching</b> (แปะป้ายให้ Anthropic จำส่วนต้นที่เหมือนเดิม คิดเงินถูกลง) · คุณจะคำนวณเส้นด้วย <code>budget.py</code>, ดูป้ายด้วย <code>cache.py</code>, อ่านป้ายและตัวเลข cache ในคำขอจริงด้วย <code>markers.py</code> และย่อบทสนทนาจริงด้วย <code>squeeze.py</code></p>
+    <p><span class="badge">ยังไม่ได้ทดสอบบน Windows</span>
+      ผลในกล่องเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-14) ด้วย key ปลอม · <b>ขั้นที่ 11 เรียก Claude จริง 2 ครั้ง และขั้นที่ 17 อีก 1 ครั้ง (input ราว 9,000 token)</b> (ใน cloud ใช้ mock server) · กล่องที่มี 📋 <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> · <b>ทุกกล่องยังไม่ได้ทดสอบบน Windows</b>
+      · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
+      · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก</p>
+    <p><b>ปลอดภัย:</b> ไม่มีกล่องไหนพิมพ์ .env หรือ key · markers.py ไม่พิมพ์ header ของคำขอ · ไม่แก้ config.yaml · สิ่งที่เปิดแล้วปิด: สวิตช์ dump (ขั้นที่ 10 → 14) และไฟล์ dump (ลบในขั้นที่ 15) · ไฟล์ใหม่: <code>hermes-docker\lab36\</code> 4 สคริปต์ · ที่เพิ่มถาวร: session 1 แถวใน state.db (squeeze.py ย่อในหน่วยความจำ ไม่บันทึก)</p>
+
+    <h2 id="one-picture">สรุปภาพเดียวจบ (อ่านก่อนลงมือ หรือกลับมาทบทวนหลังทำเสร็จ)</h2>
+    <p class="answer"><b>คำตอบสั้นที่สุด:</b> ทุก turn Hermes ส่งทั้งแฟ้ม (tools + system prompt + ประวัติทั้งหมด) ไปใหม่ แฟ้มจึงหนาขึ้นเรื่อย ๆ · ก่อนส่ง <b>ContextCompressor</b> เช็กว่ายาวเกินเส้นไหม (ปกติ 50% ของหน้าต่าง แต่หน้าต่าง &lt; 512K ใช้ 75%) ถ้าเกิน: กันหัวกับหางไว้ ให้ Claude เขียน<b>สรุปช่วงกลาง</b>แทน แล้วใช้ session เดิมต่อ · จากนั้นตัวแปะป้ายใส่ <b><code>cache_control</code> ไม่เกิน 4 อัน</b> (system 2 ก้อน + 2 ข้อความท้าย) ให้ Anthropic จำส่วนต้นไว้ 5 นาทีหรือ 1 ชั่วโมง · คำขอถัดไปที่ส่วนต้นเหมือนเดิมจึงอ่านจาก cache (<code>cache=…(98%)</code> ใน agent.log) ถูกกว่าและเร็วกว่า</p>
+    <ul class="chain" aria-label="เส้นทางย่อ"><li>คุณ</li><li class="arrow">→</li><li>agent loop</li><li class="arrow">→</li><li class="loop">เกินเส้น? → ย่อ</li><li class="arrow">→</li><li>แปะป้าย cache</li><li class="arrow">→</li><li>Claude</li><li class="arrow">→</li><li>usage → state.db</li><li class="arrow">→</li><li>คุณ</li></ul>
+    <p>กด <b>▶ เล่น</b> ดูก้อนข้อมูลสีแดงวิ่ง หรือกด <b>ถัดไป ▶</b> ทีละขั้น · กดที่วงกลมเลขไหนก็ได้เพื่อกระโดดไปสถานีนั้น · กรอบสี: <span style="color:var(--host)">Windows</span> › <span style="color:var(--vm)">Docker Desktop</span> › <span style="color:var(--container)">container</span> · <span style="color:var(--volume)">hermes-data</span> = ไดรฟ์ D: · <span style="color:var(--external)">อินเทอร์เน็ต</span> · ภาพเปรียบเทียบเดียวกับบท 27: <b>🍜 ร้านอาหาร</b> ทุกครั้งที่ลูกค้าสั่งเพิ่ม ร้านโทรหาที่ปรึกษา (Claude) แล้วอ่านแฟ้มลูกค้าให้ฟังตั้งแต่หน้าแรก · แฟ้มหนาเกินขีด ผู้ดูแลแฟ้มเขียนบันทึกสรุปแทนหน้ากลาง (compression) · และติดโพสต์อิท "หน้านี้เหมือนเมื่อกี้" ที่ปรึกษาจะข้ามไปฟังเฉพาะหน้าใหม่ (caching)</p>
+    <div class="journey">
+      <div class="j-scroll">
+<svg viewBox="0 0 1000 540" role="img" aria-label="แผนที่ 8 สถานีของ compression และ caching จากคุณ ผ่าน agent loop ตัวย่อ Claude เขียนสรุป ตัวแปะป้าย cache ไปหา Claude แล้วจด usage ลง state.db ก่อนคำตอบกลับมา">
+<g class="zone z-host"><rect x="10" y="30" width="980" height="505" rx="14"/><text x="24" y="52">Windows · เครื่องของคุณ</text></g>
+<g class="zone z-vm"><rect x="180" y="70" width="580" height="315" rx="14"/><text x="194" y="92">Docker Desktop (WSL2)</text></g>
+<g class="zone z-ct"><rect x="220" y="105" width="520" height="270" rx="14"/><text x="234" y="127">container · agent loop ใน gateway</text></g>
+<g class="zone z-vol"><rect x="180" y="398" width="580" height="130" rx="14"/><text x="194" y="420">hermes-data (D:)  ↔  /opt/data</text></g>
+<g class="zone z-net"><rect x="790" y="70" width="190" height="315" rx="14"/><text x="804" y="92">อินเทอร์เน็ต</text></g>
+<path class="road" d="M95,215 L300,215"/>
+<path class="road" d="M300,215 L460,215"/>
+<path class="road loop" d="M460,215 L885,150"/>
+<path class="road" d="M460,215 L620,215"/>
+<path class="road" d="M620,215 L885,300"/>
+<path class="road" d="M885,300 L460,450"/>
+<path class="road back" d="M460,450 L95,400"/>
+<g class="st" data-st="1" tabindex="0" role="button" aria-label="สถานี 1: คุณถามคำถามใหม่"><circle cx="95" cy="215" r="22"/><text class="num" x="95" y="215">1</text><text class="lbl" x="95" y="259">คุณ</text><text class="sub" x="95" y="277">ถามใน CMD</text></g>
+<g class="st" data-st="2" tabindex="0" role="button" aria-label="สถานี 2: agent loop เริ่ม turn ใหม่ แฟ้มหนาขึ้น"><circle cx="300" cy="215" r="22"/><text class="num" x="300" y="215">2</text><text class="lbl" x="300" y="259">agent loop</text><text class="sub" x="300" y="277">turn ใหม่</text></g>
+<g class="st" data-st="3" tabindex="0" role="button" aria-label="สถานี 3: ContextCompressor เช็กเส้นและย่อช่วงกลาง"><circle cx="460" cy="215" r="22"/><text class="num" x="460" y="215">3</text><text class="lbl" x="460" y="259">ตัวย่อ</text><text class="sub" x="460" y="277">เกินเส้นไหม</text></g>
+<g class="st" data-st="4" tabindex="0" role="button" aria-label="สถานี 4: Claude เขียนสรุปช่วงกลาง (เฉพาะตอนเกินเส้น)"><circle cx="885" cy="150" r="22"/><text class="num" x="885" y="150">4</text><text class="lbl" x="885" y="194">Claude</text><text class="sub" x="885" y="212">เขียนสรุป</text></g>
+<g class="st" data-st="5" tabindex="0" role="button" aria-label="สถานี 5: แปะป้าย cache_control ไม่เกิน 4 อัน"><circle cx="620" cy="215" r="22"/><text class="num" x="620" y="215">5</text><text class="lbl" x="620" y="259">แปะป้าย</text><text class="sub" x="620" y="277">cache_control ≤ 4</text></g>
+<g class="st" data-st="6" tabindex="0" role="button" aria-label="สถานี 6: Claude ตอบพร้อม usage ว่าเขียนหรืออ่าน cache เท่าไร"><circle cx="885" cy="300" r="22"/><text class="num" x="885" y="300">6</text><text class="lbl" x="885" y="344">Claude</text><text class="sub" x="885" y="362">ตอบ + usage</text></g>
+<g class="st" data-st="7" tabindex="0" role="button" aria-label="สถานี 7: จด token ลง state.db และ agent.log"><circle cx="460" cy="450" r="22"/><text class="num" x="460" y="450">7</text><text class="lbl" x="494" y="446" style="text-anchor:start">state.db + log</text><text class="sub" x="494" y="466" style="text-anchor:start">cache write / read</text></g>
+<g class="st" data-st="8" tabindex="0" role="button" aria-label="สถานี 8: คำตอบกลับมาที่ CMD"><circle cx="95" cy="400" r="22"/><text class="num" x="95" y="400">8</text><text class="lbl" x="95" y="444">คุณ</text><text class="sub" x="95" y="462">เห็นคำตอบ</text></g>
+<circle class="packet" r="9" cx="95" cy="215"/>
+</svg>
+      </div>
+      <div class="controls">
+        <button type="button" data-act="reset">⏮ เริ่มใหม่</button>
+        <button type="button" data-act="prev">◀ ย้อน</button>
+        <button type="button" data-act="play">▶ เล่น</button>
+        <button type="button" data-act="next">ถัดไป ▶</button>
+        <span class="count" aria-live="polite"></span>
+      </div>
+      <div class="caption" aria-live="polite"></div>
+      <script type="application/json" class="j-data">[{"st": 1, "via": [], "title": "คุณถามคำถามใหม่", "what": "ทุกคำถามคือ turn ใหม่ และ Hermes จะส่งประวัติทั้งหมดไปด้วย (บท 27, 32)", "like": "ลูกค้าสั่งอาหารเพิ่ม", "carry": "hermes chat -q \"What is today's date in UTC? Run date -u ...\""}, {"st": 2, "via": [], "title": "agent loop รวมแฟ้ม", "what": "tools + system prompt (บท 35) + ทุกข้อความของ session = แฟ้มที่หนาขึ้นทุก turn", "like": "หยิบแฟ้มลูกค้าที่หนาขึ้นเรื่อย ๆ", "carry": "แฟ้ม = tools 18 ตัว + system ~11,400 ตัวอักษร + ข้อความทั้งหมด"}, {"st": 3, "via": [], "title": "ตัวย่อเช็กเส้น", "what": "prompt_tokens ≥ threshold_tokens ? · model 1M → เส้น 500,000 · 200K → 150,000 · ส่วนใหญ่ยังไม่ถึง ก็ข้ามไปแปะป้ายเลย", "like": "ผู้ดูแลแฟ้มดูขีดบอกความหนาข้างแฟ้ม", "carry": "window 1,000,000 → compress at 500,000 · keep tail 25,000"}, {"st": 4, "via": [], "title": "เกินเส้น: Claude เขียนสรุป", "what": "กันหัว (system + 3 ข้อความแรก) และหาง (ล่าสุด) ส่งช่วงกลางให้ Claude สรุปในคำขอแยก แล้วประกอบใหม่ใน session เดิม", "like": "ให้คนเขียนบันทึกสรุปแทนหน้ากลางของแฟ้ม เก็บใบแรกกับใบล่าสุดไว้", "carry": "26 messages ~17,197 tokens → 14 messages ~8,175 tokens\n[4] [CONTEXT COMPACTION — REFERENCE ONLY] ..."}, {"st": 5, "via": [3], "title": "แปะป้าย cache_control", "what": "system[0] (ชั้น stable) + system[1] + 2 ข้อความท้าย = 4 ป้าย · TTL 5m หรือ 1h ตามที่มา", "like": "ติดโพสต์อิท \"หน้านี้เหมือนเมื่อกี้\" 4 จุด", "carry": "system[0]  6,571 chars  {'type': 'ephemeral'}\nsystem[1]  4,808 chars  {'type': 'ephemeral'}\nmessages[1] text:MARK · messages[2] tool_result:MARK"}, {"st": 6, "via": [], "title": "Claude ตอบพร้อม usage", "what": "รอบแรกเขียน cache · รอบถัดไปที่ส่วนต้นเหมือนเดิมอ่าน cache (ราคาราว 1 ใน 10)", "like": "ที่ปรึกษาจำหน้าที่เพิ่งฟังได้ ฟังแค่หน้าใหม่", "carry": "รอบ 1: cache_creation_input_tokens 10211\nรอบ 2: cache_read_input_tokens 10211"}, {"st": 7, "via": [], "title": "จดลง state.db + agent.log", "what": "ตัวย่อจำ token ล่าสุด (ใช้เช็กเส้นรอบหน้า) · state.db จดรวมต่อ session · log มี write= / cache=", "like": "แคชเชียร์จดค่าโทรศัพท์ แยกส่วนที่ได้ส่วนลด", "carry": "API call #1 ... write=10211\nAPI call #2 ... cache=10211/10419 (98%)"}, {"st": 8, "via": [], "title": "คำตอบกลับถึงคุณ", "what": "คำตอบเหมือนเดิม คุณไม่เห็นการย่อหรือ cache เลย นอกจากใน log และ state.db", "like": "ยกจานมาเสิร์ฟ ลูกค้าไม่รู้ว่าแฟ้มถูกย่อ", "carry": "Messages: 4 (1 user, 2 tool calls)"}]</script>
+    </div>
+    <p class="meta">ถ้าเครื่องตั้งค่า "ลดการเคลื่อนไหว" (prefers-reduced-motion) ก้อนข้อมูลจะกระโดดไปสถานีถัดไปเลยไม่วิ่ง</p>
+
+    <h3 id="stations">8 สถานี ทีละสถานี: โปรแกรมจริง เทียบ ร้านอาหาร</h3>
+    <ol class="stations">
+      <li class="station">
+        <h3>คุณถาม: turn ใหม่ = แฟ้มทั้งเล่ม</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>model ไม่มีความจำ (บท 23) ทุก turn จึงส่งประวัติทั้งหมดไปใหม่ · คำถามที่ใช้ tool เรียก model 2 ครั้งใน turn เดียว</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ทุกครั้งที่สั่งเพิ่ม ร้านอ่านแฟ้มให้ที่ปรึกษาฟังตั้งแต่หน้าแรก</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>hermes chat -q &quot;What is today&#x27;s date in UTC? ...&quot;</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 11<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_cli/commands.py" data-line="118" data-expect="CommandDef(&quot;compress&quot;">hermes_cli/commands.py:118</a> (คำสั่ง <code>/compress</code> สำหรับย่อเอง)</p>
+      </li>
+      <li class="station">
+        <h3>agent loop: แฟ้มหนาขึ้นทุก turn</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ก่อนส่งทุก turn <code>_preflight_compression()</code> ถามตัวย่อว่าต้องย่อไหม · ตัวเลข token มาจาก usage ของคำขอก่อน + ประมาณส่วนที่เพิ่ม</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ผู้จัดการหยิบแฟ้มขึ้นมาก่อนโทร</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>prompt_tokens (จาก usage) + ประมาณข้อความใหม่ (ตัวอักษร ÷ 4)</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> แนวคิด 2.2<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/turn_context_compaction.py" data-line="280" data-expect="def _preflight_compression">agent/turn_context_compaction.py:280</a></p>
+      </li>
+      <li class="station loopy">
+        <h3>ตัวย่อ: ขีดบอกความหนา</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>เส้น = หน้าต่าง × threshold (0.50) แต่หน้าต่าง &lt; 512K ใช้อย่างน้อย 0.75 และไม่ต่ำกว่า 64,000 · หาง lean = 2.5% ของหน้าต่าง (10,000-25,000)</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ขีดข้างแฟ้ม: เกินขีดเมื่อไรต้องย่อ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>window 1,000,000 → compress at 500,000
+window   200,000 → compress at 150,000 (0.75)</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> budget.py ขั้นที่ 7<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/context_compressor.py" data-line="2641" data-expect="def _compute_threshold_tokens">agent/context_compressor.py:2641</a></p>
+      </li>
+      <li class="station loopy">
+        <h3>Claude เขียนสรุป (เฉพาะตอนเกินเส้น)</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>หัว + หางเก็บไว้ ช่วงกลางส่งให้ Claude สรุปในคำขอแยก · สรุปขึ้นต้นด้วย <code>[CONTEXT COMPACTION — REFERENCE ONLY]</code> และมีข้อความผู้ใช้ทุกตัวอักษร · session id เดิม ข้อความเก่าติด <code>compacted=1</code></div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>คนเขียนบันทึกสรุปหน้ากลาง ใบสั่งจริงของลูกค้าแนบไว้ครบ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>26 → 14 messages · has &#x27;333&#x27;: True</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> squeeze.py ขั้นที่ 17<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/context_compressor.py" data-line="4953" data-expect="def compress(">agent/context_compressor.py:4953</a></p>
+      </li>
+      <li class="station">
+        <h3>ตัวแปะป้าย: cache_control ≤ 4</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>system[0] = ชั้น stable (บท 35) · system[1] = ที่เหลือของ system · อีก 2 ป้ายเลื่อนตามข้อความท้าย · TTL <code>auto</code>: คนพิมพ์ 1h (เริ่ม 5m ก่อน), งานอัตโนมัติ 5m</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>โพสต์อิท 4 แผ่นบอกว่าหน้าไหนเหมือนเมื่อกี้</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>{&#x27;type&#x27;: &#x27;ephemeral&#x27;}            5 นาที
+{&#x27;type&#x27;: &#x27;ephemeral&#x27;, &#x27;ttl&#x27;: &#x27;1h&#x27;}  1 ชั่วโมง</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> cache.py ขั้นที่ 9, markers.py ขั้นที่ 13<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/prompt_caching.py" data-line="469" data-expect="def build_prompt_cache_plan">agent/prompt_caching.py:469</a></p>
+      </li>
+      <li class="station">
+        <h3>Claude: เขียน cache แล้วอ่าน cache</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>usage บอก <code>cache_creation_input_tokens</code> (เขียน) และ <code>cache_read_input_tokens</code> (อ่าน) · ส่วนต้นที่สั้นกว่าราว 1,024 token cache ไม่ได้</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ที่ปรึกษาจำหน้าที่ฟังไปได้ 5 นาทีหรือ 1 ชั่วโมง</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>รอบ 1 write=10211
+รอบ 2 cache=10211/10419 (98%)</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> markers.py ขั้นที่ 13<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/turn_usage.py" data-line="280" data-expect="API call #%d">agent/turn_usage.py:280</a></p>
+      </li>
+      <li class="station">
+        <h3>state.db + agent.log: หลักฐาน</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>session_model_usage</code> และ <code>sessions</code> เก็บ <code>cache_write_tokens</code> / <code>cache_read_tokens</code> · <code>input_tokens</code> ไม่รวมส่วนที่อ่านจาก cache</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>สมุดค่าโทรศัพท์แยกช่องส่วนลด</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>calls=2 input=315 cache_write=10,211 cache_read=10,211</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> markers.py ขั้นที่ 13<br><b>โค้ด:</b> <a class="code-ref" data-path="persistence/sqlite/_schema_ddl.py" data-line="243" data-expect="CREATE TABLE IF NOT EXISTS session_model_usage">persistence/sqlite/_schema_ddl.py:243</a></p>
+      </li>
+      <li class="station">
+        <h3>คุณเห็นคำตอบ</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>การย่อและ cache เกิดเงียบ ๆ ในเครื่อง · ถ้าอยากเห็น: <code>agent.log</code>, state.db หรือสั่ง <code>/compress --preview</code> ในหน้าแชต</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ลูกค้าได้จานเดิม ไม่รู้ว่าแฟ้มถูกย่อ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>Messages: 4 (1 user, 2 tool calls)</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 11<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/conversation_compression_manual.py" data-line="80" data-expect="def compress_now">agent/conversation_compression_manual.py:80</a></p>
+      </li>
+    </ol>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (CMD, VS Code, <code>lab36</code>) → <b>Docker Desktop (WSL2)</b> → <b>container</b>: agent loop ใน gateway เรียก <code>ContextCompressor</code> (<code>agent/context_compressor.py</code>) ก่อนส่ง และตัวแปะป้าย (<code>agent/prompt_caching.py</code>) ตอนประกอบคำขอ → <b>bind mount</b> <code>hermes-data\config.yaml</code>, <code>sessions\request_dump_*.json</code>, <code>state.db</code>, <code>logs\agent.log</code> → <b>อินเทอร์เน็ต</b> api.anthropic.com (คำขอหลัก + คำขอเขียนสรุป) · บทนี้ไฮไลต์ agent loop</p>
+    <div class="anatomy" data-current="agent-loop"></div>
+
+    <h2 id="concept">2. เข้าใจก่อนลงมือ</h2>
+    <h3 id="why">2.1 ทำไมต้องย่อ และทำไมต้อง cache</h3>
+    <p>model ไม่มีความจำ (บท 23) ทุก turn Hermes ส่ง <b>ทั้งแฟ้ม</b> = tools + system prompt + ประวัติทุกข้อความ (บท 32) แฟ้มจึงหนาขึ้นทุก turn · ปัญหา 2 ข้อ:</p>
+    <div class="table-wrap"><table class="shape">
+<tr><th>ปัญหา</th><th>กลไกที่แก้</th><th>ทำงานเมื่อไร</th><th>โค้ดหลัก</th></tr>
+<tr><td>แฟ้มยาวจนเกินหน้าต่างของ model (context window) ส่งไม่ได้</td><td><b>context compression</b>: ย่อช่วงกลางเป็นสรุป 1 ข้อความ</td><td>เมื่อ token ของคำขอ ≥ เส้น <code>threshold_tokens</code> (นาน ๆ ครั้ง)</td><td><code>ContextCompressor</code> <code>agent/context_compressor.py:2047</code></td></tr>
+<tr><td>ส่งส่วนต้นเดิมซ้ำทุก turn เสียเงินและเวลา</td><td><b>prompt caching</b>: แปะป้าย <code>cache_control</code> ให้ provider จำส่วนต้น</td><td>ทุกคำขอที่ไปหา Anthropic (หรือ route ที่รองรับป้าย)</td><td><code>apply_anthropic_cache_control()</code> <code>agent/prompt_caching.py:503</code></td></tr></table></div>
+    <p>ทั้งสองอย่างดึงกันเอง: การย่อ<b>เปลี่ยน</b>ข้อความในแฟ้ม ส่วนต้นที่ cache ไว้ (หลังจุดที่เปลี่ยน) จึงใช้ไม่ได้ ต้องเขียน cache ใหม่ · Hermes จึงย่อ "นาน ๆ ครั้งแต่ก้อนใหญ่" และปิด micro-compaction (ย่อเล็ก ๆ ทุก turn) ไว้เป็นค่าตั้งต้น เพราะ "breaks the prompt-cache prefix EVERY turn" (<code>hermes_cli/config_defaults.py:609-613</code>)</p>
+
+    <h3 id="threshold">2.2 เส้นเริ่มย่อ คำนวณยังไง</h3>
+    <pre><code>ContextCompressor(model, threshold_percent=compression.threshold)       agent/context_compressor.py:2675
+├ context_length      = หน้าต่างของ model (claude-sonnet-5-5 = 1,000,000)
+├ threshold_percent   = threshold (0.50) แต่ถ้า window &lt; 512K → อย่างน้อย 0.75     :2627, :1078-1079
+├ threshold_tokens    = max(window × %, 64,000) ไม่เกิน 85% ของ window             :2641
+│                       (window = context_length − max_tokens ถ้าตั้ง max_tokens)
+├ tail_token_budget   = lean: 2.5% ของ window ใน [10,000, 25,000] ≤ 20% ของ window  context_compressor_tail.py:26
+└ max_summary_tokens  = 5% ของ window ไม่เกิน 10,000                              :2146
+should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และไม่ติด cooldown)  :2871</code></pre>
+    <p>ตัวเลข <code>prompt_tokens</code> มาจาก <code>usage</code> ที่ Anthropic ส่งกลับในคำขอก่อนหน้า (<code>update_from_response()</code> <code>agent/turn_usage.py:203</code>) และก่อนส่ง turn ใหม่ Hermes ประมาณเพิ่มเอง (ตัวอักษร ÷ 4) ใน <code>_preflight_compression()</code> (<code>agent/turn_context_compaction.py:280</code>) · <b>คอมเมนต์ใน config.yaml ไม่ตรงโค้ด:</b> หัวหมวด compression ในไฟล์ของคุณเขียนว่า "200K context, threshold 0.50, ratio 0.20 → 20K tokens of recent tail" แต่ค่าตั้งต้นปัจจุบันคือ <code>tail_mode: lean</code> (<code>hermes_cli/config_defaults.py:587</code>) ได้หาง 10,000 token และ % ถูกดันเป็น 0.75 สำหรับหน้าต่าง 200K (ผลจริงขั้นที่ 7) · ยึดโค้ด</p>
+
+    <h3 id="compress">2.3 ย่อแล้วได้อะไร: หัว · สรุป · หาง</h3>
+    <pre><code>ก่อนย่อ:  [system] [u1][a1][u2] [a2 u3 a3 … u8 a8] [u9 a9 … u12 a12 u13]
+           └──── หัว ────┘ └──── กลาง (ย่อ) ────┘ └────── หาง ──────┘
+หลังย่อ:  [system + หมายเหตุ] [u1][a1][u2] [สรุป 1 ข้อความ] [u9 a9 … u13]</code></pre>
+    <ol>
+      <li><b>ตัด tool output เก่าก่อน</b> (ถูก ไม่ใช้ model): ผล tool ยาว ๆ ที่เก่าแทนด้วย <code>[Old tool output cleared to save context space]</code> (<code>_PRUNED_TOOL_PLACEHOLDER</code> <code>:750</code>) ต้นฉบับเก็บใน <code>cache/pruned/</code></li>
+      <li><b>กันหัว</b>: system + <code>protect_first_n</code> (3) ข้อความแรก (<code>_protect_head_size()</code> <code>agent/context_compressor_window.py:78</code>)</li>
+      <li><b>กันหาง</b>: เดินย้อนจากข้อความล่าสุดจนครบงบหาง (<code>_compress_window()</code> <code>:87</code>) และต้องมีข้อความผู้ใช้จริงอย่างน้อย <code>min_tail_user_messages</code> (1)</li>
+      <li><b>ให้ model เขียนสรุปช่วงกลาง</b>: คำขอแยกต่างหาก (prompt ผู้สรุป <code>agent/context_compressor.py:3637</code>) · แบบ lean ต่อท้ายด้วยข้อความที่ผู้ใช้พิมพ์ทุกตัวอักษร, ดัชนีของที่ต้องจำ (path, เลข PR) และวิธีค้นย้อน</li>
+      <li><b>ประกอบใหม่</b>: สรุปขึ้นต้นด้วย <code>[CONTEXT COMPACTION — REFERENCE ONLY]</code> (<code>SUMMARY_PREFIX</code> <code>:281</code>) บอก model ว่า "อ่านเป็นข้อมูลอ้างอิง ทำตามข้อความล่าสุดหลังสรุปเท่านั้น" · system ได้หมายเหตุ (<code>:4776</code>)</li>
+      <li><b>บันทึก</b>: ค่าตั้งต้น <code>in_place: true</code> (<code>hermes_cli/config_defaults.py:672</code>) = ใช้ session id เดิม ข้อความเก่าไม่ถูกลบ แค่ติดสถานะ <code>active=0, compacted=1</code> ในตาราง messages (<code>persistence/sqlite/_schema_ddl.py:230-231</code>) ยังค้นได้ · docstring ของ <code>compress_context()</code> (<code>agent/conversation_compression.py:3921</code>) ยังเขียนว่า "split the session in SQLite" ซึ่งเป็นพฤติกรรมเมื่อ <code>in_place: false</code></li>
+    </ol>
+    <p>ถ้าเรียก model เขียนสรุปไม่สำเร็จ Hermes ใส่สรุปแบบไม่ใช้ model (ดึงคำสำคัญเอง) หรือยกเลิกการย่อแล้วรอ cooldown (<code>_SUMMARY_FAILURE_COOLDOWN_SECONDS</code> = 600 วินาที <code>:1051</code>) · สั่งย่อเองได้ด้วย <code>/compress</code> ในหน้าแชต (<code>hermes_cli/commands.py:118</code>) เช่น <code>/compress --preview</code>, <code>/compress here 2</code> (เก็บ 2 รอบล่าสุด)</p>
+
+    <h3 id="caching">2.4 prompt caching: ป้าย ≤ 4 อัน และ TTL</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>ป้าย</th><th>แปะที่</th><th>ทำไม</th></tr>
+<tr><td>1</td><td><code>system[0]</code> = ชั้น stable ของบท 35 (<code>agent/system_prompt.py:843</code>)</td><td>แทบไม่เปลี่ยนตลอด session · Anthropic เรียงส่วนต้นเป็น tools → system → messages ป้ายนี้จึงครอบ tools ทั้งหมดด้วย</td></tr>
+<tr><td>2</td><td>ท้าย <code>system[1]</code> (ชั้น context + volatile)</td><td>เปลี่ยนน้อยภายใน session</td></tr>
+<tr><td>3-4</td><td>2 ข้อความท้าย (ที่จบเป็นรอบแล้ว)</td><td>ป้ายเลื่อนตาม turn: รอบหน้าอ่าน cache ถึงจุดนี้ แล้วเขียนเพิ่มเฉพาะส่วนใหม่</td></tr></table></div>
+    <p>ถ้าไม่มีชั้น stable แยก (เช่นคำขอทดลองใน cache.py) ใช้แบบเดิม system 1 + 3 ข้อความท้าย (<code>apply_anthropic_cache_control()</code> <code>:503</code>) · TTL: <code>{"type": "ephemeral"}</code> = 5 นาที, เติม <code>"ttl": "1h"</code> = 1 ชั่วโมง (<code>_build_marker()</code> <code>:119</code>) · <code>prompt_caching.cache_ttl: auto</code> (<code>hermes_cli/config_defaults.py:689</code>) เลือกตามที่มา: คนพิมพ์ (cli, tui, telegram, ...) = 1h, งานอัตโนมัติ (<code>MACHINE_PACED_SOURCES</code> <code>agent/prompt_caching.py:159</code>: subagent, cron, oneshot, api_server, ...) = 5m · <b>รายละเอียดที่ควรรู้:</b> แชตที่ได้ 1h เริ่มจริงที่ 5m ก่อน แล้วค่อยเลื่อนเป็น 1h เมื่อพบว่าคนเว้นช่วงนาน (<code>adaptive_start_tier()</code> <code>agent/prompt_cache_lifecycle/tier.py:40</code>) เพราะการเขียน cache แบบ 1h แพงกว่า (2 เท่าของราคา input เทียบกับ 1.25 เท่าของแบบ 5m ตามคอมเมนต์ <code>agent/prompt_caching.py:148-151</code>)</p>
+    <p><b>docs ไม่ตรงโค้ด:</b> <code>website/docs/developer-guide/context-compression-and-caching.md:803-812</code> อธิบายแบบ "system_and_3" (system 1 ป้าย + ข้อความ 3 ป้าย) แต่คำขอจริงในขั้นที่ 13 มี system 2 ป้าย + ข้อความ 2 ป้าย ตรงกับ docstring ในโค้ด (<code>agent/prompt_caching.py:1-5</code>) · ยึดโค้ด</p>
+
+    <h3 id="read-usage">2.5 อ่านตัวเลข cache ที่ไหน</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>ที่</th><th>หน้าตา</th><th>ความหมาย</th></tr>
+<tr><td><code>hermes-data\logs\agent.log</code></td><td><code>API call #1: ... in=10318 ... write=10211</code><br><code>API call #2: ... cache=10211/10419 (98%)</code></td><td><code>write</code> = token ที่เขียน cache · <code>cache=อ่าน/ทั้งหมด</code> = สัดส่วนที่อ่านจาก cache (<code>agent/turn_usage.py:265-280</code>)</td></tr>
+<tr><td><code>state.db</code> ตาราง <code>session_model_usage</code> และ <code>sessions</code></td><td><code>input_tokens</code>, <code>cache_write_tokens</code>, <code>cache_read_tokens</code></td><td>รวมต่อ session (<code>persistence/sqlite/_schema_ddl.py:165-166</code>, <code>:243</code>) · <code>input_tokens</code> ไม่รวมส่วนที่อ่านจาก cache</td></tr></table></div>
+
+    <h2 id="flow">3. โปรแกรมทำงานต่อกันยังไง (ภาพรวมทั้งสาย)</h2>
+    <p>ภาพรวม: ก่อนส่งทุก turn ตัวย่อเช็กเส้น → ถ้าเกินให้ model เขียนสรุปช่วงกลาง → ประกอบคำขอแล้วแปะป้าย cache ≤ 4 อัน → Anthropic ตอบพร้อม usage (เขียน/อ่าน cache) → ตัวย่อจำ token ล่าสุด และ state.db จดไว้ · diagram ของแต่ละขั้นอยู่ใต้กล่องคำสั่งในหัวข้อ 6</p>
+    <div class="flow" data-src="flows/36-compression.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+<tr><td><code>compression.threshold</code></td><td>float</td><td>สัดส่วนของหน้าต่างที่เริ่มย่อ (ถูกดันเป็น ≥ 0.75 ถ้าหน้าต่าง &lt; 512K)</td><td>seed / คุณ</td><td><code>ContextCompressor.__init__</code></td><td><code>/opt/data/config.yaml</code></td><td><code>hermes-data\config.yaml</code> บรรทัด 426</td></tr>
+<tr><td><code>compression.tail_mode</code>, <code>protect_first_n</code>, <code>protect_last_n</code></td><td>str / int</td><td>รูปแบบหาง (lean/legacy) และจำนวนข้อความที่กัน</td><td><code>DEFAULT_CONFIG</code> / คุณ</td><td><code>_compress_window()</code></td><td><code>/opt/data/config.yaml</code></td><td><code>hermes-data\config.yaml</code></td></tr>
+<tr><td><code>prompt_caching.cache_ttl</code></td><td>"auto" / "5m" / "1h" / "off"</td><td>อายุของ cache</td><td><code>DEFAULT_CONFIG</code> (ในไฟล์เป็นคอมเมนต์)</td><td><code>auto_cache_ttl_for_source()</code></td><td><code>/opt/data/config.yaml</code></td><td><code>hermes-data\config.yaml</code> บรรทัด 589</td></tr>
+<tr><td><code>cache_control</code></td><td>object <code>{"type": "ephemeral"[, "ttl": "1h"]}</code></td><td>ป้ายในคำขอ ≤ 4 อัน</td><td><code>build_prompt_cache_plan()</code></td><td>Anthropic API</td><td>body ของ dump</td><td><code>hermes-data\sessions\request_dump_*.json</code></td></tr>
+<tr><td><code>usage.cache_creation_input_tokens</code> / <code>cache_read_input_tokens</code></td><td>int</td><td>token ที่เขียน / อ่าน cache ในคำขอนั้น</td><td>Anthropic API</td><td><code>agent/turn_usage.py</code></td><td>-</td><td>-</td></tr>
+<tr><td><code>session_model_usage.cache_write_tokens</code> / <code>cache_read_tokens</code></td><td>INTEGER</td><td>รวมต่อ session ต่อ model</td><td>agent loop</td><td>markers.py, <code>hermes insights</code></td><td><code>/opt/data/state.db</code></td><td><code>hermes-data\state.db</code></td></tr>
+<tr><td>ข้อความสรุป</td><td>message (role user หรือ assistant)</td><td><code>[CONTEXT COMPACTION — REFERENCE ONLY]</code> + สรุป + ข้อความผู้ใช้ทุกตัวอักษร</td><td><code>compress()</code></td><td>model ใน turn ถัดไป</td><td>messages ใน state.db</td><td><code>hermes-data\state.db</code></td></tr>
+<tr><td><code>messages.active</code> / <code>compacted</code></td><td>INTEGER 0/1</td><td>ข้อความที่ถูกย่อแล้ว: <code>active=0, compacted=1</code> (ยังค้นได้)</td><td>compress_context (in_place)</td><td>session_search, resume</td><td><code>/opt/data/state.db</code></td><td><code>hermes-data\state.db</code></td></tr></table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>เรียงตามลำดับที่เกิดใน turn หนึ่ง: เช็กเส้น → ย่อ → แปะป้าย → ส่ง → จด usage (คลิกเพื่อเปิดบรรทัดบน GitHub ที่ commit ที่ปักหมุด):</p>
+    <ul>
+      <li><a class="code-ref" data-path="agent/turn_context_compaction.py" data-line="280" data-expect="def _preflight_compression">agent/turn_context_compaction.py:280</a> <code>_preflight_compression()</code> · <a class="code-ref" data-path="agent/context_compressor.py" data-line="2871" data-expect="def should_compress_info">agent/context_compressor.py:2871</a> <code>should_compress_info()</code> · <a class="code-ref" data-path="agent/context_compressor.py" data-line="2116" data-expect="def threshold_tokens">agent/context_compressor.py:2116</a> <code>threshold_tokens</code> · <a class="code-ref" data-path="agent/context_compressor.py" data-line="2641" data-expect="def _compute_threshold_tokens">agent/context_compressor.py:2641</a> <code>_compute_threshold_tokens()</code> · <a class="code-ref" data-path="agent/context_compressor.py" data-line="2627" data-expect="def _effective_threshold_percent">agent/context_compressor.py:2627</a> พื้น 0.75</li>
+      <li><a class="code-ref" data-path="agent/context_compressor.py" data-line="4953" data-expect="def compress(">agent/context_compressor.py:4953</a> <code>compress()</code> · <a class="code-ref" data-path="agent/context_compressor_window.py" data-line="78" data-expect="def _protect_head_size">agent/context_compressor_window.py:78</a> หัว · <a class="code-ref" data-path="agent/context_compressor_tail.py" data-line="26" data-expect="def lean_tail_budget">agent/context_compressor_tail.py:26</a> หาง lean · <a class="code-ref" data-path="agent/context_compressor.py" data-line="3637" data-expect="You are a summarization agent">agent/context_compressor.py:3637</a> prompt ผู้สรุป · <a class="code-ref" data-path="agent/context_compressor.py" data-line="281" data-expect="SUMMARY_PREFIX = (">agent/context_compressor.py:281</a> หัวสรุป · <a class="code-ref" data-path="agent/context_compressor.py" data-line="5069" data-expect="def _assemble_compressed">agent/context_compressor.py:5069</a> ประกอบใหม่</li>
+      <li><a class="code-ref" data-path="agent/conversation_compression.py" data-line="3921" data-expect="def compress_context">agent/conversation_compression.py:3921</a> <code>compress_context()</code> · <a class="code-ref" data-path="hermes_cli/config_defaults.py" data-line="672" data-expect="&quot;in_place&quot;: True">hermes_cli/config_defaults.py:672</a> in_place · <a class="code-ref" data-path="hermes_cli/config_defaults.py" data-line="564" data-expect="&quot;compression&quot;: {">hermes_cli/config_defaults.py:564</a> ค่าตั้งต้น compression · <a class="code-ref" data-path="hermes_cli/commands.py" data-line="118" data-expect="CommandDef(&quot;compress&quot;">hermes_cli/commands.py:118</a> <code>/compress</code></li>
+      <li><a class="code-ref" data-path="agent/turn_request_assembly.py" data-line="108" data-expect="def plan_request_cache">agent/turn_request_assembly.py:108</a> <code>plan_request_cache()</code> · <a class="code-ref" data-path="agent/prompt_caching.py" data-line="469" data-expect="def build_prompt_cache_plan">agent/prompt_caching.py:469</a> <code>build_prompt_cache_plan()</code> · <a class="code-ref" data-path="agent/prompt_caching.py" data-line="503" data-expect="def apply_anthropic_cache_control">agent/prompt_caching.py:503</a> <code>apply_anthropic_cache_control()</code> · <a class="code-ref" data-path="agent/prompt_caching.py" data-line="314" data-expect="def _apply_system_cache_markers">agent/prompt_caching.py:314</a> ป้าย system 2 ก้อน · <a class="code-ref" data-path="agent/system_prompt.py" data-line="843" data-expect="_cached_system_prompt_static = parts[&quot;stable&quot;]">agent/system_prompt.py:843</a> ก้อน stable</li>
+      <li><a class="code-ref" data-path="agent/prompt_caching.py" data-line="119" data-expect="def _build_marker">agent/prompt_caching.py:119</a> <code>_build_marker()</code> · <a class="code-ref" data-path="agent/prompt_caching.py" data-line="159" data-expect="MACHINE_PACED_SOURCES = frozenset">agent/prompt_caching.py:159</a> ที่มาแบบอัตโนมัติ · <a class="code-ref" data-path="agent/prompt_cache_lifecycle/tier.py" data-line="40" data-expect="def adaptive_start_tier">agent/prompt_cache_lifecycle/tier.py:40</a> เริ่ม 5m · <a class="code-ref" data-path="hermes_cli/config_defaults.py" data-line="689" data-expect="&quot;prompt_caching&quot;: {">hermes_cli/config_defaults.py:689</a> ค่าตั้งต้น prompt_caching</li>
+      <li><a class="code-ref" data-path="agent/turn_usage.py" data-line="203" data-expect="compressor.update_from_response(usage_dict)">agent/turn_usage.py:203</a> ตัวนับของตัวย่อ · <a class="code-ref" data-path="agent/turn_usage.py" data-line="280" data-expect="API call #%d">agent/turn_usage.py:280</a> บรรทัด log · <a class="code-ref" data-path="persistence/sqlite/_schema_ddl.py" data-line="243" data-expect="CREATE TABLE IF NOT EXISTS session_model_usage">persistence/sqlite/_schema_ddl.py:243</a> <code>session_model_usage</code> · <a class="code-ref" data-path="website/docs/developer-guide/context-compression-and-caching.md" data-line="803" data-expect="Strategy: system_and_3">website/docs/developer-guide/context-compression-and-caching.md:803</a> docs (ไม่ตรงโค้ด)</li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) หน้าต่างเดียว และ VS Code · กล่อง 1-17 อยู่ที่ <code>D:\hermes-learn\hermes-docker</code> · ไฟล์ที่สร้างเอง: <code>lab36\budget.py</code>, <code>cache.py</code>, <code>markers.py</code>, <code>squeeze.py</code> · ใช้แผ่นใส <code>compose.dump.yaml</code> ของบท 32 ซ้ำ · <b>ขั้นที่ 11 เรียก Claude จริง 2 ครั้ง และขั้นที่ 17 อีก 1 ครั้ง</b> · ต้องทำบท 32 (dump, ช่อง system), บท 34 (ค่าตั้งต้น) และบท 35 (3 ชั้นของ prompt) ก่อน</p>
+    <h3 class="step" id="s1">1. เข้าโฟลเดอร์ hermes-docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทุกกล่องจนถึงขั้นที่ 17 ทำกับ Hermes ตัวจริง</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-docker</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cd /d</code> (บท 01) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-docker&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่มีโฟลเดอร์ (บท 20)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 1"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 1</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b01"></div>
+    </section>
+    <h3 class="step" id="s2">2. ให้ CMD แสดง UTF-8</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ภาษาไทยในผลของสคริปต์แสดงถูก</p>
+      <pre class="run">chcp 65001</pre>
+      <div class="explain"><b>อธิบาย:</b> บท 23 · เปลี่ยนอะไร: การแสดงผลของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Active code page: 65001</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: ปิดหน้าต่าง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 2"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 2</b> (1 ขั้นย่อย): CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b02"></div>
+    </section>
+    <h3 class="step" id="s3">3. ให้ Hermes ตัวจริงรันอยู่</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กล่องถัดไป exec เข้า container ที่วิ่งอยู่</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> บท 11 · เปลี่ยนอะไร: ถ้าหยุดอยู่ container จะเริ่ม</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>Running</code> หรือ <code>Started</code></p><pre><code> Container hermes-learn-hermes-1 Running</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = เปิด Docker Desktop ก่อน (บท 07)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 3"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 3</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b03"></div>
+    </section>
+    <h3 class="step" id="s4">4. หาค่าตั้งของการย่อใน config.yaml</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าการย่อบทสนทนาและ caching ตั้งไว้ที่ไหนในไฟล์ของคุณ <span class="badge">📋</span></p>
+      <pre class="run">findstr /n /c:&quot;  threshold:&quot; /c:&quot;  target_ratio:&quot; /c:&quot;  protect_last_n:&quot; /c:&quot;  protect_first_n:&quot; /c:&quot;cache_ttl:&quot; D:\hermes-learn\hermes-data\config.yaml</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>findstr</code> = หาข้อความในไฟล์ (บท 22) · <code>/n</code> = แสดงเลขบรรทัด · <code>/c:"..."</code> = หาข้อความนี้ทั้งก้อน (รวมช่องว่าง) ใส่ได้หลายตัว เจอตัวไหนก็แสดง · ช่องว่าง 2 ตัวหน้า <code>threshold:</code> ทำให้ได้เฉพาะ key ใต้หมวด <code>compression:</code> · <b>อ่านผล:</b> <code>threshold: 0.50</code> = ย่อเมื่อใช้ไป 50% ของหน้าต่าง (แต่ดูขั้นที่ 7) · <code>cache_ttl</code> เป็นแค่คอมเมนต์ (<code>#</code>) = ใช้ค่าตั้งต้น <code>auto</code> · ไม่มีบรรทัด <code>tail_mode</code> = ใช้ค่าตั้งต้น <code>lean</code> (บท 34: key ที่ไม่เขียนได้จาก <code>DEFAULT_CONFIG</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>5 บรรทัด (เลขบรรทัดของคุณอาจต่างเล็กน้อยถ้าเคยแก้ไฟล์)</p><pre><code>426:<mark class="hl-see">  threshold: 0.50</mark><sup class="hl-see">1</sup>
+452:  target_ratio: 0.20
+457:  protect_last_n: 20
+509:  protect_first_n: 3
+589:<mark class="hl-see">#   cache_ttl</mark><sup class="hl-see">2</sup>: &quot;auto&quot;   # or pin &quot;5m&quot; / &quot;1h&quot; for every session, or &quot;off&quot;</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> เส้นเริ่มย่อ (ค่าในไฟล์)</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> ยังเป็นคอมเมนต์ = ค่าตั้งต้น auto</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีผลเลย = path ผิด หรือพิมพ์ช่องว่างหน้า <code>threshold:</code> ไม่ครบ 2 ตัว</li><li><code>FINDSTR: Cannot open</code> = ไฟล์ไม่มี (บท 21)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 4"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 4</b> (3 ขั้นย่อย): CMD (cmd.exe) → findstr (Windows) → hermes-data\config.yaml (compression:)</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b04"></div>
+    </section>
+    <h3 class="step" id="s5">5. สร้างโฟลเดอร์ lab36</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่เก็บสคริปต์ของบทนี้</p>
+      <pre class="run">mkdir lab36</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: มีโฟลเดอร์ใหม่ <code>hermes-docker\lab36</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความถ้าสำเร็จ</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file lab36 already exists.</code> = มีแล้ว ข้ามได้</li><li>undo: <code>rmdir /s lab36</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 5"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 5</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b05"></div>
+    </section>
+    <h3 class="step" id="s6">6. เขียน budget.py (คำนวณเส้นเริ่มย่อ)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้โค้ดตัวจริงของ Hermes บอกว่าจะเริ่มย่อที่กี่ token</p>
+      <pre class="run">code lab36\budget.py</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab36\budget.py" data-version="v1">
+        <pre class="file-code"># budget.py: คำนวณจุดที่ Hermes เริ่มย่อบทสนทนา ด้วยโค้ดตัวจริง (บท 36)
+# รัน: docker compose exec -T -u hermes hermes python3 - &lt; lab36\budget.py
+# ไม่ส่งอะไรออกอินเทอร์เน็ต: แค่สร้าง ContextCompressor แล้วอ่านตัวเลข
+import sys
+
+sys.path.insert(0, &quot;/opt/hermes&quot;)
+from hermes_cli.env_loader import load_hermes_dotenv
+from hermes_cli.config import load_config
+from agent.context_compressor import ContextCompressor
+
+load_hermes_dotenv()
+cfg = load_config()                           # config.yaml ทาบบน DEFAULT_CONFIG (บท 34)
+comp = cfg[&quot;compression&quot;]
+model = cfg[&quot;model&quot;][&quot;default&quot;]
+print(&quot;model:&quot;, model, &quot;| provider:&quot;, cfg[&quot;model&quot;].get(&quot;provider&quot;))
+print(&quot;compression:&quot;, &quot;enabled&quot; if comp[&quot;enabled&quot;] else &quot;OFF&quot;, &quot;| threshold:&quot;, comp[&quot;threshold&quot;],
+      &quot;| tail_mode:&quot;, comp[&quot;tail_mode&quot;], &quot;| protect_first_n:&quot;, comp[&quot;protect_first_n&quot;])
+print(&quot;prompt_caching:&quot;, cfg[&quot;prompt_caching&quot;])
+for window in (None, 200_000, 64_000):        # None = ขนาดจริงของ model
+    cc = ContextCompressor(model, threshold_percent=comp[&quot;threshold&quot;], provider=&quot;anthropic&quot;,
+                           quiet_mode=True, config_context_length=window)
+    label = f&quot;(ของ {model})&quot; if window is None else &quot;(สมมติ)&quot;
+    print(f&quot;\nwindow {cc.context_length:&gt;9,} tokens {label}&quot;)
+    print(f&quot;  threshold %   : {cc.threshold_percent:.2f}&quot;)
+    print(f&quot;  compress at   : {cc.threshold_tokens:&gt;9,} tokens&quot;)
+    print(f&quot;  keep tail     : {cc.tail_token_budget:&gt;9,} tokens&quot;)
+    print(f&quot;  summary max   : {cc.max_summary_tokens:&gt;9,} tokens&quot;)</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-3</td><td><code># budget.py ...</code></td><td>คอมเมนต์: ทำอะไร รันยังไง และไม่ออกเน็ต</td><td>-</td></tr>
+<tr><td>6-9</td><td><code>sys.path.insert / from ... import</code></td><td>ดึงของจริง 3 ชิ้น</td><td><code>load_hermes_dotenv()</code> (บท 33-34) · <code>load_config()</code> (บท 34) · <code>ContextCompressor</code> <code>agent/context_compressor.py:2047</code></td></tr>
+<tr><td>11-14</td><td><code>cfg = load_config() / comp = cfg[&quot;compression&quot;]</code></td><td>อ่านค่าตั้งหมวด <code>compression</code> ที่ใช้จริง (config.yaml ทาบบนค่าตั้งต้น) และชื่อ model</td><td>ค่าตั้งต้น <code>hermes_cli/config_defaults.py:564</code> · key ที่ไม่มีในไฟล์ เช่น <code>tail_mode</code> ได้จากที่นี่</td></tr>
+<tr><td>15-18</td><td><code>print(...)</code></td><td>พิมพ์ค่าที่อ่านได้: เปิดอยู่ไหม, threshold, tail_mode, protect_first_n และหมวด <code>prompt_caching</code></td><td><code>hermes_cli/config_defaults.py:689</code></td></tr>
+<tr><td>19-21</td><td><code>for window in (None, 200_000, 64_000): cc = ContextCompressor(...)</code></td><td>สร้างตัวย่อ 3 ตัว: ขนาดหน้าต่างจริงของ model และอีก 2 ขนาดสมมติ (<code>config_context_length</code> = บังคับขนาดหน้าต่าง)</td><td><code>__init__</code> <code>:2675</code> ไม่เรียก model ไม่ต่อเน็ต</td></tr>
+<tr><td>22-27</td><td><code>cc.threshold_percent / threshold_tokens / tail_token_budget / max_summary_tokens</code></td><td>พิมพ์ 4 ตัวเลขที่ Hermes คำนวณ: % ที่ใช้จริง, จุดเริ่มย่อ, ขนาดหางที่เก็บไว้, ความยาวสรุปสูงสุด</td><td><code>:2627</code>, <code>:2116</code>, <code>:2129</code>, <code>:2146</code></td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>lab36\budget.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>undo: <code>del lab36\budget.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 6"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 6</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab36\budget.py</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b06"></div>
+    </section>
+    <h3 class="step" id="s7">7. รัน budget.py</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นตัวเลข 4 ตัวที่คุมการย่อ และเห็นว่า model หน้าต่างเล็กโดนปรับ % ขึ้นเป็น 0.75 <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab36\budget.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · <code>-u hermes</code> = รันเป็น user hermes ให้อ่าน .env, state.db และไฟล์ใน hermes-data ได้ (บท 32) · <b>อ่านผล:</b> model ของคุณมีหน้าต่าง (context window = จำนวน token สูงสุดที่ส่งได้ในคำขอเดียว) 1,000,000 token จึงเริ่มย่อที่ 50% = 500,000 · ถ้าหน้าต่างเล็กกว่า 512K Hermes ดัน % ขึ้นเป็นอย่างน้อย 0.75 (<code>_effective_threshold_percent()</code> <code>agent/context_compressor.py:2627</code>, ค่าคงที่ <code>:1078-1079</code>) · หน้าต่าง 64K: 0.75 × 64,000 = 48,000 ต่ำกว่าพื้น 64,000 จึงใช้ 85% = 54,400 แทน (<code>_compute_threshold_tokens()</code> <code>:2641</code>) · <code>keep tail</code> = จำนวน token ล่าสุดที่เก็บไว้ไม่ย่อ แบบ <code>lean</code> = 2.5% ของหน้าต่าง (อย่างน้อย 10,000 อย่างมาก 25,000) (<code>lean_tail_budget()</code> <code>agent/context_compressor_tail.py:26</code>) · <code>summary max</code> = 5% ของหน้าต่าง ไม่เกิน 10,000 (<code>:2146</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6)</p><pre><code>model: claude-sonnet-5-5 | provider: anthropic
+compression: enabled | threshold: 0.5 | tail_mode: lean | protect_first_n: 3
+prompt_caching: {&#x27;cache_ttl&#x27;: &#x27;auto&#x27;, &#x27;route_ttl_ceilings&#x27;: {}}
+
+window 1,000,000 tokens (ของ claude-sonnet-5-5)
+  threshold %   : 0.50
+  <mark class="hl-see">compress at   :   500,000 tokens</mark><sup class="hl-see">1</sup>
+  keep tail     :    25,000 tokens
+  summary max   :    10,000 tokens
+
+window   200,000 tokens (สมมติ)
+  <mark class="hl-see">threshold %   : 0.75</mark><sup class="hl-see">2</sup>
+  compress at   :   150,000 tokens
+  keep tail     :    10,000 tokens
+  summary max   :    10,000 tokens
+
+window    64,000 tokens (สมมติ)
+  threshold %   : 0.75
+  compress at   :    54,400 tokens
+  keep tail     :    10,000 tokens
+  summary max   :     3,200 tokens</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> เส้นเริ่มย่อของ model จริง</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> หน้าต่างเล็ก โดนดัน % ขึ้น</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>ModuleNotFoundError</code> = ลืมบรรทัด <code>sys.path.insert</code></li><li><code>the input device is not a TTY</code> = ลืม <code>-T</code></li><li><code>KeyError: 'default'</code> = config.yaml ไม่มี <code>model.default</code> (บท 22)</li><li>model ของคุณไม่ใช่ claude-sonnet-5-5 = ตัวเลขแถวแรกจะต่างไปตามหน้าต่างของ model นั้น</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 7"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 7</b> (6 ขั้นย่อย): CMD (cmd.exe) → lab36\budget.py → docker compose (CLI) → python3 ใน container (user hermes) → ContextCompressor</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b07"></div>
+    </section>
+    <h3 class="step" id="s8">8. เขียน cache.py (ดูว่าป้าย cache ไปแปะตรงไหน)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เรียกตัวแปะป้าย cache ของ Hermes กับบทสนทนาสมมติ โดยไม่ต้องเรียก Claude</p>
+      <pre class="run">code lab36\cache.py</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab36\cache.py" data-version="v1">
+        <pre class="file-code"># cache.py: ดูว่า Hermes แปะป้าย cache_control ตรงไหนของบทสนทนา (บท 36)
+# รัน: docker compose exec -T -u hermes hermes python3 - &lt; lab36\cache.py
+# ไม่ส่งอะไรออกอินเทอร์เน็ต: เรียกฟังก์ชันแปะป้ายกับบทสนทนาสมมติ
+import json
+import sys
+
+sys.path.insert(0, &quot;/opt/hermes&quot;)
+from agent.prompt_caching import apply_anthropic_cache_control, auto_cache_ttl_for_source
+
+convo = [
+    {&quot;role&quot;: &quot;system&quot;, &quot;content&quot;: &quot;You are Hermes ... (system prompt)&quot;},
+    {&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;สวัสดี&quot;},
+    {&quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: &quot;สวัสดีครับ&quot;},
+    {&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;วันนี้วันที่เท่าไร&quot;},
+    {&quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: &quot;วันที่ 14 ครับ&quot;},
+    {&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;ขอบคุณ&quot;},
+]
+for ttl in (&quot;5m&quot;, &quot;1h&quot;):
+    sent = apply_anthropic_cache_control(convo, cache_ttl=ttl, native_anthropic=True)
+    print(f&quot;\ncache_ttl={ttl}&quot;)
+    for i, m in enumerate(sent):
+        c = m[&quot;content&quot;]
+        mark = c[-1].get(&quot;cache_control&quot;) if isinstance(c, list) else m.get(&quot;cache_control&quot;)
+        text = c[-1][&quot;text&quot;] if isinstance(c, list) else c
+        print(f&quot;  [{i}] {m[&#x27;role&#x27;]:&lt;9} {text[:22]:&lt;22} {json.dumps(mark) if mark else &#x27;-&#x27;}&quot;)
+print(&quot;\ncache_ttl: auto → แต่ละที่มา (source)&quot;)
+for src in (&quot;cli&quot;, &quot;telegram&quot;, &quot;oneshot&quot;, &quot;cron&quot;, &quot;subagent&quot;):
+    print(f&quot;  {src:&lt;9} {auto_cache_ttl_for_source(src)}&quot;)</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-3</td><td><code># cache.py ...</code></td><td>คอมเมนต์</td><td>-</td></tr>
+<tr><td>8</td><td><code>from agent.prompt_caching import ...</code></td><td>ดึงฟังก์ชันแปะป้ายและตัวเลือก TTL ตัวจริง</td><td><code>agent/prompt_caching.py:503</code>, <code>:164</code></td></tr>
+<tr><td>10-17</td><td><code>convo = [...]</code></td><td>บทสนทนาสมมติ: system 1 + ข้อความ 5 (รูปแบบภายในแบบ OpenAI บท 32)</td><td>-</td></tr>
+<tr><td>18-19</td><td><code>apply_anthropic_cache_control(convo, cache_ttl=ttl, native_anthropic=True)</code></td><td>แปะป้ายแบบที่ใช้กับ Anthropic ตรง ลองทั้ง 5m และ 1h · ฟังก์ชันคืนสำเนา ไม่แก้ <code>convo</code> เดิม</td><td>docstring <code>:503-514</code></td></tr>
+<tr><td>21-25</td><td><code>for i, m in enumerate(sent): ...</code></td><td>พิมพ์ทีละข้อความว่ามีป้าย <code>cache_control</code> ไหม (ข้อความ string ถูกแปลงเป็น list ของ text block ที่มีป้ายที่ block สุดท้าย)</td><td><code>_apply_cache_marker()</code> <code>:59</code></td></tr>
+<tr><td>26-28</td><td><code>auto_cache_ttl_for_source(src)</code></td><td>ถ้าตั้ง <code>cache_ttl: auto</code> แต่ละที่มา (source) ได้ TTL อะไร</td><td><code>MACHINE_PACED_SOURCES</code> <code>:159</code></td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>lab36\cache.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: <code>del lab36\cache.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 8"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 8</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab36\cache.py</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b08"></div>
+    </section>
+    <h3 class="step" id="s9">9. รัน cache.py</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นกติกา "ป้ายไม่เกิน 4 อัน" และ TTL 5m / 1h <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab36\cache.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · <code>-u hermes</code> = รันเป็น user hermes ให้อ่าน .env, state.db และไฟล์ใน hermes-data ได้ (บท 32) · <b>prompt caching</b> (การให้ provider จำส่วนต้นของคำขอที่เหมือนเดิม แล้วคิดราคาถูกลงมากเมื่อส่งซ้ำ) ของ Anthropic ทำงานเมื่อคำขอมีป้าย <code>cache_control</code> · ป้ายหนึ่งอัน = "จำทุกอย่างตั้งแต่ต้นจนถึงตรงนี้" · ใส่ได้ไม่เกิน 4 อัน · <b>อ่านผล:</b> system ได้ป้าย 1 + 3 ข้อความท้ายได้ป้าย (<code>apply_anthropic_cache_control()</code> <code>agent/prompt_caching.py:503</code>) ข้อความเก่าไม่ต้องมีป้ายเพราะอยู่ในช่วงที่ป้ายหลังครอบอยู่แล้ว · <code>{"type": "ephemeral"}</code> = จำ 5 นาที (ค่าตั้งต้นของ Anthropic) · เติม <code>"ttl": "1h"</code> = จำ 1 ชั่วโมง (<code>_build_marker()</code> <code>:119</code>) · <code>auto</code> ให้ 1h กับที่มาที่คนพิมพ์ (cli, telegram) และ 5m กับงานอัตโนมัติ (<code>MACHINE_PACED_SOURCES</code> <code>:159</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ไม่ต่อเน็ต</p><pre><code>
+cache_ttl=5m
+  <mark class="hl-see">[0] system</mark><sup class="hl-see">1</sup>    You are Hermes ... (sy {&quot;type&quot;: &quot;ephemeral&quot;}
+  [1] user      สวัสดี                 -
+  [2] assistant สวัสดีครับ             -
+  [3] user      วันนี้วันที่เท่าไร     {&quot;type&quot;: &quot;ephemeral&quot;}
+  [4] assistant วันที่ 14 ครับ         {&quot;type&quot;: &quot;ephemeral&quot;}
+  [5] user      ขอบคุณ                 {&quot;type&quot;: &quot;ephemeral&quot;}
+
+cache_ttl=1h
+  [0] system    You are Hermes ... (sy {&quot;type&quot;: &quot;ephemeral&quot;, &quot;ttl&quot;: &quot;1h&quot;}
+  [1] user      สวัสดี                 -
+  [2] assistant สวัสดีครับ             -
+  [3] user      วันนี้วันที่เท่าไร     {&quot;type&quot;: &quot;ephemeral&quot;, &quot;ttl&quot;: &quot;1h&quot;}
+  [4] assistant วันที่ 14 ครับ         {&quot;type&quot;: &quot;ephemeral&quot;, &quot;ttl&quot;: &quot;1h&quot;}
+  [5] user      ขอบคุณ                 {&quot;type&quot;: &quot;ephemeral&quot;, &quot;ttl&quot;: &quot;1h&quot;}
+
+cache_ttl: auto → แต่ละที่มา (source)
+  cli       1h
+  telegram  1h
+  <mark class="hl-see">oneshot   5m</mark><sup class="hl-see">2</sup>
+  cron      5m
+  subagent  5m</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ป้ายที่ 1</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> hermes chat -q ใช้ 5m</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>ImportError</code> = พิมพ์ชื่อฟังก์ชันผิด</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 9"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 9</b> (6 ขั้นย่อย): CMD (cmd.exe) → lab36\cache.py → docker compose (CLI) → python3 ใน container (user hermes) → apply_anthropic_cache_control()</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b09"></div>
+    </section>
+    <h3 class="step" id="s10">10. เปิดสวิตช์ dump ด้วยแผ่นใสของบท 32</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ Hermes เขียนสำเนาคำขอจริงลง hermes-data เพื่อดูว่าป้ายไปอยู่ตรงไหนจริง ๆ</p>
+      <pre class="run">docker compose -f compose.yaml -f compose.dump.yaml up -d</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\compose.dump.yaml" data-version="v1 (บท 32, ไม่เปลี่ยน)">
+        <pre class="file-code"># compose.dump.yaml: แผ่นใสของบท 32 ใช้คู่กับ compose.yaml v4 (ไม่แก้ไฟล์หลัก)
+# เปิด: docker compose -f compose.yaml -f compose.dump.yaml up -d
+# ปิด: docker compose up -d
+services:
+  hermes:
+    environment:
+      HERMES_DUMP_REQUESTS: &quot;1&quot;</pre>
+      </div>
+      <div class="explain"><b>อธิบาย:</b> <code>-f</code> สองไฟล์ = ใช้ compose.yaml v4 แล้วทาบด้วยแผ่นใส (บท 31-32) · ไฟล์ <code>compose.dump.yaml</code> ทำไว้แล้วในบท 32 (ถ้าลบไปแล้ว ให้สร้างใหม่ด้วยเนื้อไฟล์ในกล่องนี้) · env เปลี่ยน compose จึง Recreate (รอราว 30 วินาที) · เปลี่ยนอะไร: container ใหม่ที่มี <code>HERMES_DUMP_REQUESTS=1</code> (ขั้นที่ 14 ปิด)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-learn-hermes-1 Recreate
+ Container hermes-learn-hermes-1 Recreated
+ Container hermes-learn-hermes-1 Starting
+ Container hermes-learn-hermes-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>open compose.dump.yaml: The system cannot find the file specified.</code> = สร้างไฟล์ตามกล่องนี้ก่อน (<code>code compose.dump.yaml</code>)</li><li>undo: ขั้นที่ 14</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 10"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 10</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes-docker\compose.dump.yaml → Docker Engine (WSL2) → AIAgent (gateway)</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b10"></div>
+    </section>
+    <h3 class="step" id="s11">11. ถามคำถามที่ต้องใช้ tool (เรียก Claude จริง 2 ครั้ง)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้คำขอจริง 2 ก้อนต่อกัน: ก้อนแรกเขียน cache ก้อนที่สองอ่าน cache <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes chat -q &quot;What is today&#x27;s date in UTC? Run date -u with the terminal tool, then answer in one line.&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> คำถามเดียวกับบท 32 · Claude ขอใช้ tool ก่อน (รอบ 1) แล้วตอบหลังได้ผล tool (รอบ 2) = 2 คำขอที่ส่วนต้นเหมือนกัน ห่างกันไม่กี่วินาที · <code>hermes chat -q</code> ที่ไม่ได้รันใน TTY เป็นแบบ one-shot (source = <code>oneshot</code>) ได้ TTL 5m · เปลี่ยนอะไร: session ใหม่ใน state.db และไฟล์ dump 2 ไฟล์ใน <code>hermes-data\sessions</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บนเครื่องคุณ Claude ตอบวันที่จริง · ใน cloud คำตอบมาจาก mock server (key ปลอม) · บรรทัด Resume และ Session ตัดออก</p><pre><code>Query: What is today&#x27;s date in UTC? Run date -u with the terminal tool, then
+answer in one line.
+
+────────────────────────────────────────
+☤ Hermes
+I will run date -u to check.
+────────────────────────────────────────
+
+💻 $ date -u
+
+────────────────────────────────────────
+☤ Hermes
+Today in UTC is the date printed by the terminal (mock reply).
+────────────────────────────────────────
+...
+Messages:       4 (1 user, 2 tool calls)</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>401</code> = key ผิด (บท 22)</li><li>ไม่มี <code>💻 $ date -u</code> = Claude ไม่ได้ใช้ tool ครั้งนี้ ถามซ้ำได้ (ขั้นที่ 13 จะเห็นคำขอแค่ 1 ก้อนต่อ session)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 11"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 11</b> (7 ขั้นย่อย): CMD (cmd.exe) → AIAgent (gateway) → apply_anthropic_cache_control() → hermes-data\sessions\request_dump_*.json → api.anthropic.com/v1/messages → hermes-data\state.db (session_model_usage)</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b11"></div>
+    </section>
+    <h3 class="step" id="s12">12. เขียน markers.py (อ่านป้ายในคำขอจริง + ตัวเลข cache)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวม 3 หลักฐานไว้ในสคริปต์เดียว: ไฟล์ dump, state.db และ agent.log</p>
+      <pre class="run">code lab36\markers.py</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab36\markers.py" data-version="v1">
+        <pre class="file-code"># markers.py: ดูป้าย cache_control ในคำขอจริง และ token ที่ cache ได้ (บท 36)
+# รัน: docker compose exec -T -u hermes hermes python3 - &lt; lab36\markers.py
+import glob
+import json
+import sqlite3
+
+dumps = sorted(glob.glob(&quot;/opt/data/sessions/request_dump_*.json&quot;))[-2:]
+for n, path in enumerate(dumps, 1):
+    d = json.load(open(path, encoding=&quot;utf-8&quot;))
+    body = d[&quot;request&quot;][&quot;body&quot;]
+    hhmmss = path.split(&quot;_&quot;)[-2]
+    print(f&quot;\nคำขอที่ {n} (เวลา {hhmmss[:2]}:{hhmmss[2:4]}:{hhmmss[4:]}) session={d[&#x27;session_id&#x27;][:14]}…&quot;)
+    for i, part in enumerate(body[&quot;system&quot;]):
+        print(f&quot;  system[{i}] {len(part[&#x27;text&#x27;]):&gt;6,} chars  {part.get(&#x27;cache_control&#x27;, &#x27;-&#x27;)}&quot;)
+    for i, m in enumerate(body[&quot;messages&quot;]):
+        c = m[&quot;content&quot;]
+        blocks = c if isinstance(c, list) else [{&quot;type&quot;: &quot;text&quot;}]
+        marks = [f&quot;{b[&#x27;type&#x27;]}:{&#x27;MARK&#x27; if &#x27;cache_control&#x27; in b else &#x27;-&#x27;}&quot; for b in blocks]
+        print(f&quot;  messages[{i}] {m[&#x27;role&#x27;]:&lt;9} {&#x27; &#x27;.join(marks)}&quot;)
+    print(f&quot;  tools: {len(body[&#x27;tools&#x27;])} ตัว, มีป้าย {sum(&#x27;cache_control&#x27; in t for t in body[&#x27;tools&#x27;])}&quot;)
+
+sid = json.load(open(dumps[-1], encoding=&quot;utf-8&quot;))[&quot;session_id&quot;]
+db = sqlite3.connect(&quot;file:/opt/data/state.db?mode=ro&quot;, uri=True)
+src, = db.execute(&quot;SELECT source FROM sessions WHERE id = ?&quot;, (sid,)).fetchone()
+print(f&quot;\nsession source = {src}&quot;)
+for row in db.execute(&quot;SELECT api_call_count, input_tokens, cache_write_tokens, cache_read_tokens&quot;
+                      &quot; FROM session_model_usage WHERE session_id = ?&quot;, (sid,)):
+    print(&quot;calls={} input={:,} cache_write={:,} cache_read={:,}&quot;.format(*row))
+
+for line in open(&quot;/opt/data/logs/agent.log&quot;, encoding=&quot;utf-8&quot;, errors=&quot;replace&quot;):
+    if sid in line and &quot;API call #&quot; in line:
+        print(line[11:19], line[line.index(&quot;API call #&quot;):].split(&quot; id=&quot;)[0].strip())</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-2</td><td><code># markers.py ...</code></td><td>คอมเมนต์</td><td>-</td></tr>
+<tr><td>7</td><td><code>sorted(glob.glob(&quot;.../request_dump_*.json&quot;))[-2:]</code></td><td>หยิบไฟล์ dump 2 ไฟล์ล่าสุด (ชื่อไฟล์มีวันเวลา เรียงตามชื่อ = เรียงตามเวลา)</td><td>dump เขียนโดย <code>agent/turn_api_request.py:212-213</code> (บท 32)</td></tr>
+<tr><td>8-12</td><td><code>for n, path in enumerate(dumps, 1): ...</code></td><td>เปิดทีละไฟล์ อ่าน body ของคำขอ และพิมพ์เวลาจากชื่อไฟล์</td><td>-</td></tr>
+<tr><td>13-14</td><td><code>for i, part in enumerate(body[&quot;system&quot;])</code></td><td>ช่อง system ถูกแบ่งเป็นกี่ก้อน แต่ละก้อนยาวเท่าไรและมีป้ายไหม</td><td><code>_apply_system_cache_markers()</code> <code>agent/prompt_caching.py:314</code></td></tr>
+<tr><td>15-19</td><td><code>for i, m in enumerate(body[&quot;messages&quot;]) ...</code></td><td>ทุก message: แต่ละ block (text, tool_use, tool_result) มีป้าย (MARK) หรือไม่</td><td>-</td></tr>
+<tr><td>20</td><td><code>sum(&#x27;cache_control&#x27; in t for t in body[&#x27;tools&#x27;])</code></td><td>นับว่า tool มีป้ายไหม</td><td><code>strip_anthropic_tool_cache_control()</code> <code>:417</code></td></tr>
+<tr><td>22-28</td><td><code>SELECT ... FROM session_model_usage WHERE session_id = ?</code></td><td>อ่านแบบ mode=ro: session นี้มาจากไหน และรวม token ที่เขียน/อ่าน cache</td><td>ตาราง <code>persistence/sqlite/_schema_ddl.py:243</code></td></tr>
+<tr><td>30-32</td><td><code>for line in open(&quot;.../agent.log&quot;) ...</code></td><td>หาบรรทัด <code>API call #</code> ของ session นี้ใน log ตัดเหลือเวลาและตัวเลข</td><td><code>agent/turn_usage.py:280</code> ต่อท้ายด้วย <code>write=</code> / <code>cache=</code> (<code>:265-273</code>)</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>lab36\markers.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: <code>del lab36\markers.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 12"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 12</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab36\markers.py</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b12"></div>
+    </section>
+    <h3 class="step" id="s13">13. รัน markers.py</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันจากของจริงว่า: ป้ายอยู่ตรงไหน, รอบ 1 เขียน cache, รอบ 2 อ่าน cache <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab36\markers.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · <code>-u hermes</code> = รันเป็น user hermes ให้อ่าน .env, state.db และไฟล์ใน hermes-data ได้ (บท 32) · <b>อ่านผล:</b> <code>system[0]</code> (ชั้น stable ของบท 35, <code>agent/system_prompt.py:843</code>) และ <code>system[1]</code> มีป้ายทั้งคู่ · รอบ 1 มีข้อความเดียวจึงได้ป้าย · รอบ 2 ป้ายย้ายไปที่ 2 ข้อความท้าย (ป้ายรวมยัง 4 อัน) · tool ไม่มีป้ายแต่ถูก cache ด้วย เพราะ Anthropic เรียงส่วนต้นเป็น tools → system → messages ป้ายที่ system จึงครอบ tools ไปแล้ว · <code>input=</code> ใน state.db = เฉพาะ token ที่ไม่ได้มาจาก cache · log: รอบ 1 <code>write=</code> (เขียน cache), รอบ 2 <code>cache=อ่าน/ทั้งหมด (%)</code> (<code>agent/turn_usage.py:265-280</code>) · <b>docs ไม่ตรงโค้ด:</b> <code>website/docs/developer-guide/context-compression-and-caching.md:803</code> เรียกว่า "system_and_3" (system 1 + ข้อความ 3) แต่โค้ดที่ปักหมุดแบ่ง system เป็น 2 ป้ายเมื่อมีชั้น stable แล้วเหลือ 2 ป้ายให้ข้อความท้าย (docstring <code>agent/prompt_caching.py:1-5</code>) ผลจริงตรงกับโค้ด · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · <b>ตัวเลข token ใน cloud มาจาก mock server</b> บนเครื่องคุณเป็นตัวเลขจริงจาก Anthropic (ส่วนต้นจะราว 9,000-12,000 token) · ถ้ารันขั้นที่ 11 ซ้ำภายใน 5 นาที รอบ 1 จะเป็น <code>cache=</code> แทน <code>write=</code> เพราะยังจำอยู่</p><pre><code>คำขอที่ 1 (เวลา 06:26:10) session=local-363b2c5a…
+  system[0]  6,571 chars  {&#x27;type&#x27;: &#x27;ephemeral&#x27;}
+  system[1]  4,808 chars  {&#x27;type&#x27;: &#x27;ephemeral&#x27;}
+  messages[0] user      text:MARK
+  tools: 18 ตัว, มีป้าย 0
+
+คำขอที่ 2 (เวลา 06:26:11) session=local-363b2c5a…
+  system[0]  6,571 chars  {&#x27;type&#x27;: &#x27;ephemeral&#x27;}
+  system[1]  4,808 chars  {&#x27;type&#x27;: &#x27;ephemeral&#x27;}
+  messages[0] user      text:-
+  messages[1] assistant text:MARK tool_use:-
+  messages[2] user      tool_result:MARK
+  tools: 18 ตัว, มีป้าย 0
+
+session source = oneshot
+calls=2 input=315 cache_write=10,211 cache_read=10,211
+06:26:10 API call #1: model=claude-sonnet-5-5 provider=anthropic in=10318 out=20 total=10338 latency=0.2s <mark class="hl-see">write=10211</mark><sup class="hl-see">1</sup>
+06:26:11 API call #2: model=claude-sonnet-5-5 provider=anthropic in=10419 out=20 total=10439 latency=0.2s <mark class="hl-see">cache=10211/10419 (98%)</mark><sup class="hl-see">2</sup></code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> รอบ 1 เขียน cache</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> รอบ 2 อ่าน cache 98%</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>IndexError: list index out of range</code> = ไม่มีไฟล์ dump (ขั้นที่ 10 ยังไม่เปิดสวิตช์)</li><li><code>unable to open database file</code> = ลืม <code>-u hermes</code></li><li><code>cache_read=0</code> ทั้งที่มี 2 รอบ = ส่วนต้นสั้นกว่าขั้นต่ำที่ cache ได้ (Anthropic ราว 1,024 token) หรือ provider ไม่ใช่ Anthropic</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (7 ขั้นย่อย): CMD (cmd.exe) → lab36\markers.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\sessions\request_dump_*.json → hermes-data\state.db (session_model_usage) → hermes-data\logs\agent.log</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b13"></div>
+    </section>
+    <h3 class="step" id="s14">14. ปิดสวิตช์ dump (ถอดแผ่นใส)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไม่ให้ Hermes เขียนไฟล์ dump ทุกคำขอไปเรื่อย ๆ</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> ไม่มี <code>-f compose.dump.yaml</code> = ใช้ compose.yaml v4 อย่างเดียว env ต่างจากตัวที่รัน จึง Recreate (บท 32 ขั้นที่ 16) · เปลี่ยนอะไร: container ใหม่ที่ไม่มีสวิตช์ (ไฟล์ compose.dump.yaml ยังอยู่)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>รอราว 30 วินาที</p><pre><code> Container hermes-learn-hermes-1 Recreate
+ Container hermes-learn-hermes-1 Recreated
+ Container hermes-learn-hermes-1 Starting
+ Container hermes-learn-hermes-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยังมีไฟล์ dump ใหม่เกิดขึ้นหลังจากนี้ = ยังใส่ <code>-f compose.dump.yaml</code> อยู่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b14"></div>
+    </section>
+    <h3 class="step" id="s15">15. ลบไฟล์ dump</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไฟล์ dump มี system prompt และข้อความที่คุยทั้งหมด ไม่ควรเก็บไว้เกินจำเป็น</p>
+      <pre class="run">del D:\hermes-learn\hermes-data\sessions\request_dump_*.json</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>del</code> = ลบไฟล์ (ไม่ผ่านถังขยะ) · <code>*</code> = ทุกไฟล์ที่ชื่อขึ้นต้นแบบนี้ · ลบหลังแปะผลขั้นที่ 13 แล้วเท่านั้น · key ใน dump ถูกปิดไว้แล้ว (บท 32) แต่ข้อความที่คุยไม่ถูกปิด · เปลี่ยนอะไร: ไฟล์ dump หาย (session และตัวเลข cache ใน state.db ยังอยู่)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความถ้าสำเร็จ</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Could Not Find ...</code> = ไม่มีไฟล์ให้ลบ (ลบไปแล้ว)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (1 ขั้นย่อย): CMD (cmd.exe) → hermes-data\sessions\request_dump_*.json</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b15"></div>
+    </section>
+    <h3 class="step" id="s16">16. เขียน squeeze.py (ย่อบทสนทนายาวด้วยตัวย่อตัวจริง)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นการย่อเกิดขึ้นจริงโดยไม่ต้องคุยกับ Hermes นานเป็นชั่วโมง</p>
+      <pre class="run">code lab36\squeeze.py</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab36\squeeze.py" data-version="v1">
+        <pre class="file-code"># squeeze.py: ย่อบทสนทนายาวด้วย ContextCompressor ตัวจริง (บท 36)
+# รัน: docker compose exec -T -u hermes hermes python3 - &lt; lab36\squeeze.py
+# เรียก Claude จริง 1 ครั้ง (ให้เขียนสรุป) ใช้ input ราว 9,000 token
+import sys
+
+sys.path.insert(0, &quot;/opt/hermes&quot;)
+from hermes_cli.env_loader import load_hermes_dotenv
+from agent.context_compressor import ContextCompressor
+from agent.model_metadata import estimate_messages_tokens_rough
+
+load_hermes_dotenv()
+filler = &quot;รายละเอียดการทดลอง &quot; * 100
+msgs = [{&quot;role&quot;: &quot;system&quot;, &quot;content&quot;: &quot;You are Hermes.&quot;}]
+for i in range(1, 13):                        # 12 รอบถาม-ตอบ คำตอบยาว
+    msgs.append({&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: f&quot;ข้อ {i}: จดรหัส {i * 111} แล้วเขียนรายงานยาว ๆ&quot;})
+    msgs.append({&quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: f&quot;จดรหัส {i * 111} แล้ว รายงาน: {filler}&quot;})
+msgs.append({&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;รหัสของข้อ 3 คืออะไร&quot;})
+
+cc = ContextCompressor(&quot;claude-sonnet-5-5&quot;, provider=&quot;anthropic&quot;, quiet_mode=True,
+                       config_context_length=32_000)   # สมมติ model เล็ก ให้เห็นผลเร็ว
+before = estimate_messages_tokens_rough(msgs)
+print(f&quot;before: {len(msgs)} messages, ~{before:,} tokens &quot;
+      f&quot;(compress at {cc.threshold_tokens:,}, keep tail {cc.tail_token_budget:,})&quot;)
+out = cc.compress(msgs, current_tokens=before, force=True)    # force = แบบ /compress
+after = estimate_messages_tokens_rough(out)
+print(f&quot;after : {len(out)} messages, ~{after:,} tokens&quot;)
+for i, m in enumerate(out):
+    print(f&quot;  [{i:&gt;2}] {m[&#x27;role&#x27;]:&lt;9} {str(m[&#x27;content&#x27;])[:44]!r}&quot;)
+summary = next(m[&quot;content&quot;] for m in out if &quot;[CONTEXT COMPACTION&quot; in str(m[&quot;content&quot;]))
+print(f&quot;\nsummary message: {len(summary):,} chars&quot;)
+print(&quot; &quot;, summary[summary.index(&quot;[CONTEXT COMPACTION&quot;):][:60], &quot;...&quot;)
+print(&quot;  has &#x27;333&#x27;:&quot;, &quot;333&quot; in summary)</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-3</td><td><code># squeeze.py ...</code></td><td>คอมเมนต์: บอกไว้ก่อนว่าเรียก Claude 1 ครั้ง</td><td>-</td></tr>
+<tr><td>6-9</td><td><code>from agent.context_compressor import ContextCompressor ...</code></td><td>ตัวย่อตัวจริง + ตัวนับ token แบบประมาณ (ตัวอักษร ÷ 4)</td><td><code>estimate_messages_tokens_rough()</code> <code>agent/model_metadata.py</code></td></tr>
+<tr><td>12-17</td><td><code>filler = ... / for i in range(1, 13): ...</code></td><td>สร้างบทสนทนาปลอม 26 ข้อความ: ทุกข้อให้จดรหัส แล้ว assistant ตอบยาว · ข้อความสุดท้ายถามรหัสของข้อ 3 (ซึ่งจะถูกย่อ)</td><td>-</td></tr>
+<tr><td>19-20</td><td><code>ContextCompressor(..., config_context_length=32_000)</code></td><td>สมมติ model หน้าต่างเล็ก 32K เพื่อให้หางสั้นและเห็นการย่อด้วยข้อความไม่มาก</td><td>หาง = <code>lean_tail_budget()</code> <code>agent/context_compressor_tail.py:26</code> ไม่เกิน 20% ของหน้าต่าง</td></tr>
+<tr><td>24</td><td><code>cc.compress(msgs, current_tokens=before, force=True)</code></td><td>ย่อจริง: เลือกหัว/กลาง/หาง → ส่งช่วงกลางให้ Claude เขียนสรุป → ประกอบใหม่ · <code>force=True</code> = เหมือน <code>/compress</code> คือไม่รอถึงเส้น</td><td><code>compress()</code> <code>agent/context_compressor.py:4953</code></td></tr>
+<tr><td>25-28</td><td><code>for i, m in enumerate(out): ...</code></td><td>พิมพ์ข้อความหลังย่อทีละแถว 44 ตัวอักษรแรก</td><td>-</td></tr>
+<tr><td>29-32</td><td><code>summary = next(...)</code></td><td>หาข้อความที่มีสรุป แล้วเช็กว่าสรุปยังมีรหัส 333 ของข้อ 3</td><td>หัวสรุป <code>SUMMARY_PREFIX</code> <code>:281</code></td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>lab36\squeeze.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: <code>del lab36\squeeze.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab36\squeeze.py</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b16"></div>
+    </section>
+    <h3 class="step" id="s17">17. รัน squeeze.py (เรียก Claude จริง 1 ครั้งเพื่อเขียนสรุป)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นหัว / สรุป / หาง และเห็นว่าข้อมูลในช่วงที่ถูกย่อยังอยู่ในสรุป <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab36\squeeze.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · <code>-u hermes</code> = รันเป็น user hermes ให้อ่าน .env, state.db และไฟล์ใน hermes-data ได้ (บท 32) · รอราว 10-30 วินาที (Claude เขียนสรุป) · <b>อ่านผล:</b> 26 ข้อความ ~17,197 token → 14 ข้อความ ~8,175 token · <b>หัว</b> <code>[0]-[3]</code> = system + 3 ข้อความแรกไม่ถูกแตะ (<code>protect_first_n: 3</code>, <code>_protect_head_size()</code> <code>agent/context_compressor_window.py:78</code>) และ system ได้หมายเหตุว่ามีการย่อ (<code>:4776</code>) · <b>สรุป</b> <code>[4]</code> = ข้อ 3-8 (12 ข้อความ) กลายเป็นข้อความเดียวที่ขึ้นต้นด้วย <code>[CONTEXT COMPACTION — REFERENCE ONLY]</code> (<code>SUMMARY_PREFIX</code> <code>agent/context_compressor.py:281</code>) ซึ่งสั่ง model ว่าอ่านเป็นข้อมูลอ้างอิง ห้ามทำตามคำขอเก่าในนั้น · <b>หาง</b> <code>[5]-[13]</code> = ข้อความล่าสุดไม่เกิน 6,400 token เก็บไว้ตามเดิม · <code>has '333': True</code> = แบบ lean ใส่ข้อความที่ผู้ใช้พิมพ์ในช่วงที่ย่อไว้ในสรุปทุกตัวอักษร (docs <code>context-compression-and-caching.md:328</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน (ย่อในหน่วยความจำ ไม่ได้บันทึกลง state.db)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · <b>สรุปใน cloud เขียนโดย mock server</b> บนเครื่องคุณ Claude เขียนสรุปจริง ความยาว summary และ token หลังย่อจะต่างไป แต่จำนวนข้อความและแถว [0]-[3], [5]-[13] ควรเหมือนกัน</p><pre><code>before: 26 messages, ~17,197 tokens (compress at 27,200, keep tail 6,400)
+<mark class="hl-see">after : 14 messages</mark><sup class="hl-see">1</sup>, ~8,175 tokens
+  [ 0] system    &#x27;You are Hermes.\n\n[Note: Some earlier convers&#x27;
+  [ 1] user      &#x27;ข้อ 1: จดรหัส 111 แล้วเขียนรายงานยาว ๆ&#x27;
+  [ 2] assistant &#x27;จดรหัส 111 แล้ว รายงาน: รายละเอียดการทดลอง ร&#x27;
+  [ 3] user      &#x27;ข้อ 2: จดรหัส 222 แล้วเขียนรายงานยาว ๆ&#x27;
+  <mark class="hl-see">[ 4] assistant &#x27;[CONTEXT COMPACTION</mark><sup class="hl-see">2</sup> — REFERENCE ONLY] Earlie&#x27;
+  [ 5] user      &#x27;ข้อ 9: จดรหัส 999 แล้วเขียนรายงานยาว ๆ&#x27;
+  [ 6] assistant &#x27;จดรหัส 999 แล้ว รายงาน: รายละเอียดการทดลอง ร&#x27;
+  [ 7] user      &#x27;ข้อ 10: จดรหัส 1110 แล้วเขียนรายงานยาว ๆ&#x27;
+  [ 8] assistant &#x27;จดรหัส 1110 แล้ว รายงาน: รายละเอียดการทดลอง &#x27;
+  [ 9] user      &#x27;ข้อ 11: จดรหัส 1221 แล้วเขียนรายงานยาว ๆ&#x27;
+  [10] assistant &#x27;จดรหัส 1221 แล้ว รายงาน: รายละเอียดการทดลอง &#x27;
+  [11] user      &#x27;ข้อ 12: จดรหัส 1332 แล้วเขียนรายงานยาว ๆ&#x27;
+  [12] assistant &#x27;จดรหัส 1332 แล้ว รายงาน: รายละเอียดการทดลอง &#x27;
+  [13] user      &#x27;รหัสของข้อ 3 คืออะไร&#x27;
+
+summary message: 2,720 chars
+  [CONTEXT COMPACTION — REFERENCE ONLY] Earlier turns were com ...
+  <mark class="hl-see">has &#x27;333&#x27;: True</mark><sup class="hl-see">3</sup></code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> เหลือ 14 ข้อความ</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> สรุปแทนข้อ 3-8</li><li class="hl-see"><span class="hl-tag">3 👀 สังเกต</span> รหัสของข้อ 3 ยังอยู่</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>รอนานแล้ว <code>summary failed</code> / ไม่มีแถว <code>[CONTEXT COMPACTION</code> = เรียก Claude ไม่สำเร็จ (key หรือเน็ต) Hermes จะใส่สรุปแบบไม่ใช้ model แทน หรือยกเลิกการย่อ</li><li><code>StopIteration</code> = ไม่มีแถวสรุป (การย่อถูกยกเลิก) ดูขั้นที่ 13 ว่าเรียก Claude ได้</li><li><code>401</code> = key ผิด (บท 22)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (8 ขั้นย่อย): CMD (cmd.exe) → lab36\squeeze.py → docker compose (CLI) → python3 ใน container (user hermes) → ContextCompressor → Claude (เขียนสรุป)</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b17"></div>
+    </section>
+    <h3 class="step" id="s18">18. กลับไปที่ repo บทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นตอน GitHub ท้ายบทต้องรันใน repo <code>hermes-anatomy</code></p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-anatomy&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b18"></div>
+    </section>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #80 ตามผลจริง · <b>ลำดับ merge:</b> PR #76 (บท 35) → PR นี้ (บท 36) → PR ของบท 37 เพราะต่อ branch กันเป็นทอด</p>
+    <h3 class="step" id="s19">19. ดึง branch ของ PR มาดูบนเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้หน้าเว็บและ notes ของบท 36 ที่ยังอยู่ใน PR #80</p>
+      <pre class="run">gh pr checkout 80</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch <code>claude/project-thread-ndlf0g</code> แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 36 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Switched to a new branch &#x27;claude/project-thread-ndlf0g&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b19"></div>
+    </section>
+    <h3 class="step" id="s20">20. เปิดเว็บบทเรียนดูบท 36</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าเว็บและ diagram รายขั้นก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ไม่ใช่ <code>hermes-learn</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/36-compression.html</code> · เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>port ชน: <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li>undo: <code>docker compose down</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b20"></div>
+    </section>
+    <h3 class="step" id="s21">21. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลัง Claude อัปเดต PR ตามผลที่คุณแปะ</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น · เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>There is no tracking information</code> = รัน <code>gh pr checkout 80</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b21"></div>
+    </section>
+    <h3 class="step" id="s22">22. เช็ก build ของ PR</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้าม merge ถ้า check ไม่ผ่าน</p>
+      <pre class="run">gh pr checks 80</pre>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติ (<code>pages / build</code> รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fail</code> = ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><code>pending</code> = รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 22"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 22</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b22"></div>
+    </section>
+    <h3 class="step" id="s23">23. merge บท 36</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมบท 36 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 80 --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) · เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 36 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#80 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude</li><li>undo: ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 23"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 23</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b23"></div>
+    </section>
+    <h3 class="step" id="s24">24. กลับ main</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก branch ของ PR</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 36 หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ...</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 24"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 24</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b24"></div>
+    </section>
+    <h3 class="step" id="s25">25. ดึง main ล่าสุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้บท 36 บน main ในเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #80 · เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 25"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 25</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b25"></div>
+    </section>
+    <h3 class="step" id="s26">26. ให้ submodule ตรงหมุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hermes-agent ตรงกับ commit ที่ปักหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: ...</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 26"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 26</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b26"></div>
+    </section>
+    <h3 class="step" id="s27">27. เช็กว่า merge ลงเครื่องแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสถานะก่อนติด tag</p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #80 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น #80 = ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 27"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 27</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b27"></div>
+    </section>
+    <h3 class="step" id="s28">28. ติด tag lesson-36</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำ snapshot ของบทนี้บน GitHub</p>
+      <pre class="run">gh release create lesson-36 --target main --title &quot;Lesson 36&quot; --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-36</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง · เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-36</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>tag already exists</code> = ติดไปแล้ว ข้ามได้</li><li>undo: <code>gh release delete lesson-36 --cleanup-tag</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 28"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 28</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b28"></div>
+    </section>
+    <h3 class="step" id="s29">29. build เว็บและ /v/36/</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ snapshot <code>/v/36/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag จึงยังไม่มี <code>/v/36/</code> ต้องสั่งอีกรอบ · เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #78</p><pre><code>✓ Created workflow_dispatch event for pages.yml at main</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>HTTP 403</code> = token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 29"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 29</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b29"></div>
+    </section>
+    <h3 class="step" id="s30">30. ปิดเว็บบทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด container ของเว็บเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network · เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 30"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 30</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
+      <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b30"></div>
+    </section>
+
+    <h2 id="design">8. ใช้ต่อยอดตอนออกแบบระบบยังไง</h2>
+    <p><b>(1) งบ token เป็นของจริง:</b> ห้องที่ Hermes หลายตัวคุยกันจะยาวเร็วมาก ทุกตัวต้องมีเส้นย่อของตัวเอง และควรวางข้อมูลที่ระบบเติมทุก turn ไว้ท้ายคำขอ ไม่แทรกกลาง เพื่อไม่ทำลาย cache · <b>(2) สรุปคือการเรียก model เพิ่ม:</b> มีค่าใช้จ่ายและล้มได้ ระบบที่รันยาวต้องรับมือกรณีสรุปล้ม (Hermes มี fallback + cooldown) · <b>(3) ข้อความเก่าไม่หาย:</b> in_place เก็บของเก่าไว้ใน state.db (active=0) ระบบองค์กรใช้ตรวจย้อนหลังได้แม้ model จะเห็นแค่สรุป · <b>(4) TTL ตามจังหวะงาน:</b> agent ที่ทำงานอัตโนมัติถี่ ๆ ใช้ 5m ส่วนงานที่คนคุยเว้นช่วงใช้ 1h ตรงกับที่ <code>auto</code> ของ Hermes เลือก</p>
+
+    <h2 id="checklist">9. Checklist</h2>
+    <ul class="checklist" data-key="lesson-36">
+      <li data-id="c1">บอกได้ว่าทำไมบทสนทนายาวขึ้นทุก turn และกลไกไหนแก้ปัญหาไหน</li>
+      <li data-id="c2">คำนวณเส้นเริ่มย่อของ model ตัวเองได้ (budget.py) และรู้เรื่องพื้น 0.75 ของหน้าต่าง &lt; 512K</li>
+      <li data-id="c3">ชี้ป้าย cache_control ทั้ง 4 ในคำขอจริงได้ และอ่าน write= / cache= ใน log</li>
+      <li data-id="c4">เห็นหัว / สรุป / หาง จาก squeeze.py และรู้ว่าสรุปขึ้นต้นด้วยอะไร</li>
+      <li data-id="c5">ตอบ quiz ครบ</li>
+      <li data-id="c6">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #80, ติด tag <code>lesson-36</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">10. Quiz</h2>
+    <div class="quiz" data-answer="2">
+      <p class="q">model ของคุณมีหน้าต่าง 1,000,000 token และ <code>threshold: 0.50</code> Hermes เริ่มย่อเมื่อคำขอยาวกี่ token</p>
+      <ol><li>64,000</li><li>250,000</li><li>500,000</li><li>750,000</li></ol>
+      <p class="why">1,000,000 × 0.50 = 500,000 (หน้าต่าง ≥ 512K จึงไม่โดนพื้น 0.75) · ผล budget.py ขั้นที่ 7</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">model หน้าต่าง 200,000 ทำไมเริ่มย่อที่ 150,000 ทั้งที่ตั้ง threshold 0.50</p>
+      <ol><li>config.yaml ผิด</li><li>หน้าต่างเล็กกว่า 512K ถูกดัน % เป็นอย่างน้อย 0.75</li><li>Anthropic บังคับ</li><li>tail_mode เป็น legacy</li></ol>
+      <p class="why"><code>_effective_threshold_percent()</code> <code>agent/context_compressor.py:2627</code></p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">หลังย่อ ข้อความไหนที่<b>ไม่ถูกแตะ</b></p>
+      <ol><li>ข้อความช่วงกลาง</li><li>ผล tool เก่า ๆ</li><li>ทุกข้อความ</li><li>system + 3 ข้อความแรก และข้อความล่าสุดในงบหาง</li></ol>
+      <p class="why">หัว <code>protect_first_n</code> + หาง <code>tail_token_budget</code> · squeeze.py แถว [0]-[3] และ [5]-[13]</p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">ใน log เห็น <code>API call #2: ... cache=10211/10419 (98%)</code> หมายความว่าอะไร</p>
+      <ol><li>คำขอนี้อ่านส่วนต้น 10,211 token จาก cache จากทั้งหมด 10,419</li><li>Hermes ย่อบทสนทนาไป 98%</li><li>เขียน cache ใหม่ 10,211 token</li><li>ส่งไม่สำเร็จ 2%</li></ol>
+      <p class="why"><code>agent/turn_usage.py:265-267</code></p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">ทำไม Hermes ปิด micro-compaction (ย่อเล็ก ๆ ทุก turn) เป็นค่าตั้งต้น</p>
+      <ol><li>ใช้ RAM มาก</li><li>Anthropic ไม่รองรับ</li><li>ทุกครั้งที่ย่อ ข้อความเปลี่ยน ส่วนต้นที่ cache ไว้ใช้ไม่ได้ ต้องเขียน cache ใหม่ทุก turn</li><li>ทำให้ session id เปลี่ยน</li></ol>
+      <p class="why"><code>hermes_cli/config_defaults.py:609-613</code></p>
+    </div>
+
+    <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+    <h2 id="glossary">11. คำศัพท์ที่ควรรู้</h2>
+    <p class="meta">คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · ดูคำศัพท์ทุกบทได้ที่ <a href="../glossary.html">หน้ารวมคำศัพท์</a></p>
+    <dl class="glossary">
+      <div class="g-item" id="g-context-window">
+        <dt>context window (หน้าต่างของ model)</dt>
+        <dd><p class="g-simple">จำนวน token สูงสุดที่ model รับได้ในคำขอเดียว รวม tools, system prompt, ประวัติ และคำตอบที่จองไว้ claude-sonnet-5-5 มี 1,000,000 token ถ้าคำขอยาวเกินจะส่งไม่สำเร็จ</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนจำนวนหน้าสูงสุดที่ที่ปรึกษายอมฟังในการโทรครั้งเดียว</p></dd>
+      </div>
+      <div class="g-item" id="g-context-compression">
+        <dt>context compression (การย่อบทสนทนา)</dt>
+        <dd><p class="g-simple">เมื่อคำขอยาวเกินเส้น <code>threshold_tokens</code> ตัวย่อ <code>ContextCompressor</code> เก็บหัว (system + ข้อความแรก ๆ) กับหาง (ข้อความล่าสุด) ไว้ แล้วให้ model เขียนสรุปแทนช่วงกลาง ข้อความเก่ายังอยู่ใน state.db (<code>compacted=1</code>) แต่ model เห็นแค่สรุป</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนแฟ้มลูกค้าที่หนาเกินขีด ผู้ดูแลแฟ้มเขียนบันทึกสรุปแทนหน้ากลาง เก็บใบแรกกับใบล่าสุดไว้ตามเดิม</p></dd>
+      </div>
+      <div class="g-item" id="g-compress-threshold">
+        <dt>threshold / <code>threshold_tokens</code> (เส้นเริ่มย่อ)</dt>
+        <dd><p class="g-simple">ค่า <code>compression.threshold</code> (ค่าตั้งต้น 0.50) คูณขนาดหน้าต่างได้เส้นเริ่มย่อ หน้าต่างเล็กกว่า 512K ถูกดันเป็นอย่างน้อย 0.75 และเส้นไม่ต่ำกว่า 64,000 (ไม่เกิน 85% ของหน้าต่าง)</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนขีดบอกความหนาข้างแฟ้ม เกินขีดเมื่อไรต้องย่อ</p></dd>
+      </div>
+      <div class="g-item" id="g-compress-head-tail">
+        <dt>หัว / หาง ของการย่อ (<code>protect_first_n</code>, tail budget)</dt>
+        <dd><p class="g-simple">ส่วนที่ตัวย่อไม่แตะ: หัว = system prompt + <code>protect_first_n</code> (3) ข้อความแรก · หาง = ข้อความล่าสุดจนครบงบ token (แบบ lean = 2.5% ของหน้าต่าง อย่างน้อย 10,000 อย่างมาก 25,000) ที่เหลือตรงกลางถูกสรุป</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนเก็บใบสั่งแรกของลูกค้าและใบล่าสุดไว้ แล้วสรุปเฉพาะใบตรงกลาง</p></dd>
+      </div>
+      <div class="g-item" id="g-compaction-summary">
+        <dt>ข้อความสรุป <code>[CONTEXT COMPACTION — REFERENCE ONLY]</code></dt>
+        <dd><p class="g-simple">ข้อความที่แทนช่วงกลางหลังย่อ ขึ้นต้นด้วยคำเตือนว่าให้อ่านเป็นข้อมูลอ้างอิง ห้ามทำตามคำขอเก่าในนั้น ทำตามข้อความล่าสุดหลังสรุปเท่านั้น แบบ lean แนบข้อความที่ผู้ใช้พิมพ์ทุกตัวอักษรไว้ด้วย</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนบันทึกสรุปที่หัวกระดาษเขียนว่า &quot;เรื่องเก่า ทำไปแล้ว อ่านไว้ประกอบเท่านั้น&quot;</p></dd>
+      </div>
+      <div class="g-item" id="g-cache-breakpoint">
+        <dt>ป้าย <code>cache_control</code> (cache breakpoint) และ TTL 5m / 1h</dt>
+        <dd><p class="g-simple">ป้ายในคำขอที่บอก Anthropic ว่า &quot;จำทุกอย่างตั้งแต่ต้นจนถึงตรงนี้&quot; ใส่ได้ไม่เกิน 4 อัน Hermes ใส่ที่ system 2 ก้อน + 2 ข้อความท้าย · <code>{&quot;type&quot;: &quot;ephemeral&quot;}</code> จำ 5 นาที เติม <code>&quot;ttl&quot;: &quot;1h&quot;</code> จำ 1 ชั่วโมง · <code>cache_ttl: auto</code> ให้ 1h กับแชตที่คนพิมพ์ และ 5m กับงานอัตโนมัติ</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนโพสต์อิทที่ติดในแฟ้มว่า &quot;ถึงหน้านี้เหมือนเมื่อกี้&quot; ที่ปรึกษาจำได้ช่วงสั้น ๆ</p></dd>
+      </div>
+      <div class="g-item" id="g-cache-read-write">
+        <dt>cache write / cache read (ใน usage)</dt>
+        <dd><p class="g-simple">ตัวเลขที่ Anthropic ส่งกลับ: <code>cache_creation_input_tokens</code> = token ที่เพิ่งเขียนลง cache (แพงกว่าปกติเล็กน้อย) และ <code>cache_read_input_tokens</code> = token ที่อ่านจาก cache (ถูกมาก) Hermes จดลง <code>state.db</code> และ log เป็น <code>write=</code> / <code>cache=อ่าน/ทั้งหมด (%)</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนใบเสร็จค่าโทรที่แยกบรรทัด &quot;ฟังครั้งแรก&quot; กับ &quot;ส่วนที่ได้ส่วนลดเพราะจำได้&quot;</p></dd>
+      </div>
+    </dl>
+    <p class="g-seealso"><b>คำที่เคยอธิบายแล้วและใช้ในบทนี้:</b> <a href="23-first-chat.html#g-llm-token">token ของ model (in / out)</a> (บท 23) · <a href="23-first-chat.html#g-stateless-model">model ไม่มีความจำ (ส่งประวัติทุกครั้ง)</a> (บท 23) · <a href="32-message-json.html#g-prompt-caching">prompt caching (<code>cache_control</code>)</a> (บท 32) · <a href="27-prompt-journey.html#g-system-prompt">system prompt</a> (บท 27) · <a href="35-prompt-soul.html#g-prompt-tiers">3 ชั้นของ system prompt (stable / context / volatile)</a> (บท 35) · <a href="34-config-order.html#g-default-config"><code>DEFAULT_CONFIG</code> (ค่าตั้งต้นในโค้ด)</a> (บท 34) · <a href="32-message-json.html#g-request-dump">request dump (<code>HERMES_DUMP_REQUESTS</code>)</a> (บท 32)</p>
+    <!-- glossary:end -->
+  </main>
+</body>
+</html>
