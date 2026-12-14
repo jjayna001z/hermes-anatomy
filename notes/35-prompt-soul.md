@@ -1153,7 +1153,6 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 
 ## 11. คำถามค้าง
 
-- Claude จริงทำตาม `[soul-35]` ทุกครั้งหรือไม่ (cloud ใช้ mock) ยังไม่ยืนยัน
 - context tier ตอน cwd = /opt/hermes: prompt-size รายงาน 646 B แต่ prompt.py ได้ 704 ตัวอักษร (คนละ cwd/ตัวนับ) ยังไม่ยืนยันสาเหตุ
 - ไฟล์ที่สร้างจาก Windows ใน workspace เป็นของ user ไหนใน container (cloud สร้างเป็น root อ่านได้) ยังไม่ยืนยัน
 
