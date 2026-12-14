@@ -14,7 +14,7 @@ issue #74 · PR #76 (ต่อจาก PR #75 ของบท 34)
 - prompt NotebookLM: `notes/notebooklm/35-prompt-soul-prompt.md`
 - สรุปภาพเดียวจบแบบบท 27: แผนที่ 8 สถานี (SOUL.md → stable → ไฟล์กติกา → context + volatile → build_system_prompt → state.db → Claude) ก้อนข้อมูลวิ่ง 8 ขั้น + การ์ดสถานีเทียบแฟ้มบรีฟพนักงาน
 - บท 34 ผ่านบน Windows แล้วทุกกล่อง (ผู้เรียนแจ้ง 2026-12-14): เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้า, flow และ notes ของบท 34 และชี้ลิงก์ notes ไป main
-- ทุกกล่องของบท 35 ยังไม่ได้ทดสอบบน Windows
+- บท 35 ผ่านบน Windows แล้วทุกกล่อง (ผู้เรียนแจ้ง 2026-12-14): เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้า, flow และ notes ของบท 35 และชี้ลิงก์ notes ไป main
 
 ## lesson-34: config.yaml และลำดับค่า (2026-12-14)
 
