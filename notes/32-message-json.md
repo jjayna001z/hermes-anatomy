@@ -8,6 +8,119 @@
 > **ไฟล์ที่สร้างเอง:** `hermes-docker\compose.dump.yaml`, `hermes-docker\lab32\wire.py`, `lab32\rows.py`, `lab32\convert.py`
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
+## สรุปภาพเดียวจบ
+
+**คำตอบสั้นที่สุด:** คำถามหนึ่งข้อถูกจดเป็น message **แบบของร้าน** (รูปแบบ OpenAI) ตลอดเวลา ทุกครั้งที่จะโทรหา Claude ตัวแปลงขาไปจะแปลงทั้งแฟ้มเป็น **แบบของ Anthropic** (content blocks) และพอ Claude ตอบกลับ ตัวแปลงขากลับก็แปลงกลับเป็นแบบของร้านก่อนจดลง `state.db` · คำถามที่ใช้ tool = แปลงไป-กลับ 2 รอบ
+
+เส้นทางย่อ: คุณ → agent loop (แบบร้าน) → แปลงขาไป → Claude → แปลงขากลับ ⇄ tool terminal → state.db → คุณ
+
+ในเว็บเป็นแผนที่ที่ก้อนข้อมูลวิ่งทีละขั้น (▶ เล่น / ถัดไป ▶) · ภาพเปรียบเทียบเดียวกับบท 27: **🍜 ร้านอาหาร** ร้านจดใบสั่งในแบบฟอร์มของร้านเอง ส่วนที่ปรึกษา (Claude) รับเฉพาะแบบฟอร์มของบริษัทเขา จึงต้องมีพนักงานกรอกแบบฟอร์มใหม่ทุกครั้งที่โทรออก และแปลกลับทุกครั้งที่วางสาย
+
+1. **สถานี 1 · คุณพิมพ์คำถาม:** คำถามเป็นตัวอักษรก้อนเดียวบน Windows · *ร้านอาหาร:* ลูกค้าเขียนใบสั่ง
+2. **สถานี 2 · agent loop จดเป็นแบบของร้าน:** ทุกข้อความในแฟ้มเป็น dict แบบ OpenAI: role + content · *ร้านอาหาร:* ร้านจดใบสั่งลงแบบฟอร์มของร้าน
+3. **สถานี 3 · แปลงขาไป (รอบ 1):** convert_messages_to_anthropic() + build_anthropic_kwargs(): system แยกออกมา, tools 18 ตัว, ข้อความท้ายติด cache_control · *ร้านอาหาร:* พนักงานกรอกแบบฟอร์มของบริษัทที่ปรึกษา
+4. **สถานี 4 · ถ่ายสำเนาคำขอ:** เฉพาะตอนเปิด HERMES_DUMP_REQUESTS=1: เขียน body ทั้งก้อนลง /opt/data/sessions ก่อนส่ง · *ร้านอาหาร:* ถ่ายเอกสารแบบฟอร์มเก็บไว้ก่อนโทรออก
+5. **สถานี 5 · Claude รอบ 1: ขอใช้ tool:** ตอบกลับเป็น content blocks: text + tool_use, stop_reason = tool_use · *ร้านอาหาร:* ที่ปรึกษาตอบในแบบฟอร์มของเขา: "ไปเปิดตู้เย็นก่อน"
+6. **สถานี 6 · แปลงขากลับ (รอบ 1):** normalize_response(): block tool_use → tool_calls (arguments เป็น string JSON), stop_reason tool_use → finish_reason tool_calls · *ร้านอาหาร:* พนักงานแปลคำตอบกลับเป็นแบบฟอร์มของร้าน
+7. **สถานี 7 · tool terminal รัน date -u:** ผลกลายเป็น message role tool ที่จับคู่ด้วย tool_call_id · *ร้านอาหาร:* ลูกมือไปเปิดตู้เย็น แล้วแนบรายงานพร้อมเลขใบสั่ง
+8. **สถานี 3 · แปลงขาไป (รอบ 2):** ทั้งแฟ้มถูกแปลงใหม่หมด: role tool กลายเป็น block tool_result ใน message role user · *ร้านอาหาร:* กรอกแบบฟอร์มใหม่ทั้งแฟ้ม รายงานลูกมือใส่ช่องของลูกค้า
+9. **สถานี 5 · Claude รอบ 2: ตอบจริง:** ตอบเป็น text ล้วน stop_reason = end_turn · *ร้านอาหาร:* ที่ปรึกษาบอกสูตรสุดท้าย
+10. **สถานี 6 · แปลงขากลับ (รอบ 2):** end_turn → finish_reason stop = ออกจากวง · *ร้านอาหาร:* แปลกลับ แล้วรู้ว่าจบงาน
+11. **สถานี 8 · จดลง state.db:** 4 แถวของ turn นี้ จดแบบของร้าน (ไม่ใช่แบบ Anthropic) · *ร้านอาหาร:* สมุดบัญชีของร้านใช้แบบฟอร์มของร้านเสมอ
+12. **สถานี 9 · คำตอบกลับถึงคุณ:** hermes chat พิมพ์คำตอบลง CMD · *ร้านอาหาร:* ยกจานมาเสิร์ฟ
+
+### สถานีทีละสถานี
+
+1. **คุณพิมพ์คำถามใน CMD**
+   - โปรแกรมทำอะไร: คำสั่งเดิมของบท 23 แต่ถามให้ใช้ tool เพื่อให้เห็น message ครบ 4 role · ตอนนี้ยังเป็นแค่ string
+   - 🍜 ในร้านอาหาร: ลูกค้าเขียนใบสั่งอาหารด้วยลายมือตัวเอง
+   - เห็นได้ที่: Hands-on ขั้นที่ 8 · โค้ด: `hermes_cli/_parser.py:239`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   docker compose exec hermes hermes chat -q "What is today's date in UTC? Run date -u with the terminal tool, then answer in one line."
+   ```
+2. **agent loop ถือ messages แบบของร้าน (OpenAI)**
+   - โปรแกรมทำอะไร: agent loop เก็บแฟ้มเป็น list ของ dict รูปแบบ OpenAI: `role` (user/assistant/tool) + `content` และ `tool_calls` เมื่อ model ขอใช้ tool · แบบนี้แบบเดียวที่ทุกส่วนข้างในเห็น (memory, session, plugin ส่วนใหญ่)
+   - 🍜 ในร้านอาหาร: ร้านมีแบบฟอร์มใบสั่งของตัวเองแบบเดียว ทุกแผนกอ่านแบบนี้
+   - เห็นได้ที่: ผล rows.py ขั้นที่ 13 · โค้ด: `agent/chat_completion_helpers.py:1611`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   [{"role": "user", "content": "What is today's date in UTC? Run date -u with the terminal tool, then answer in one line."}]
+   ```
+3. **ตัวแปลงขาไป: แบบร้าน → content blocks ของ Anthropic**
+   - โปรแกรมทำอะไร: `build_request_payload()` ใส่ `cache_control` ก่อน แล้ว `build_anthropic_kwargs()` เรียก `convert_messages_to_anthropic()`: system ถูกแยกเป็นช่องของตัวเอง, assistant ที่มี `tool_calls` → block `tool_use`, role `tool` → block `tool_result` ใน message role user · **ทำใหม่ทั้งแฟ้มทุกรอบ**
+   - 🍜 ในร้านอาหาร: พนักงานคัดลอกใบสั่งทุกใบลงแบบฟอร์มของบริษัทที่ปรึกษาใหม่ทุกครั้งที่จะโทร
+   - เห็นได้ที่: ผล wire.py ขั้นที่ 11 และ convert.py ขั้นที่ 15 · โค้ด: `agent/turn_api_request.py:115` · `agent/anthropic_adapter.py:718` · `agent/anthropic_message_convert.py:761`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   keys: model, messages, max_tokens, system, tools, tool_choice, thinking, output_config
+   system: 2 block · tools: 18 ตัว (name, description, input_schema)
+   ```
+4. **สำเนาคำขอลงไฟล์ dump (เฉพาะตอนเปิดสวิตช์)**
+   - โปรแกรมทำอะไร: `build_api_request()` เห็น `HERMES_DUMP_REQUESTS=1` (จาก `compose.dump.yaml`) จึงเขียนคำขอทั้งก้อนลง `/opt/data/sessions/` = `hermes-data\sessions` บน D: · key ใน header ถูกปิดตรงกลาง
+   - 🍜 ในร้านอาหาร: ถ่ายเอกสารแบบฟอร์มเก็บเข้าแฟ้มก่อนโทร (บัตรสมาชิกถูกปิดเลขไว้)
+   - เห็นได้ที่: Hands-on ขั้นที่ 9 (dir) · ลบทิ้งในขั้นที่ 19 · โค้ด: `agent/turn_api_request.py:212-213` · `agent/agent_runtime_helpers.py:1069`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   request_dump_local-af89cd7b3ef8c24ab0a736fed07f2726235e9a19cc1b3578b43891e903d086ac_20261214_030227_335350.json
+   ```
+5. **Claude อ่านแล้วตอบเป็น content blocks**
+   - โปรแกรมทำอะไร: Claude ได้ทั้งแฟ้มในแบบของ Anthropic และตอบเป็น list ของ block · รอบ 1: `text` + `tool_use` (`stop_reason: tool_use`) · รอบ 2: `text` ล้วน (`end_turn`)
+   - 🍜 ในร้านอาหาร: ที่ปรึกษาตอบกลับในแบบฟอร์มของบริษัทเขา
+   - เห็นได้ที่: ใน cloud มาจาก mock server รูปแบบเดียวกับของจริง · โค้ด: `agent/transports/anthropic.py:42-44`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   รอบ 1: {"type": "tool_use", "id": "toolu_01Mock82d899e7", "name": "terminal", "input": {"command": "date -u"}}
+   รอบ 2: {"type": "text", "text": "Today in UTC is ... (mock reply)."}
+   ```
+6. **ตัวแปลงขากลับ: content blocks → แบบร้าน**
+   - โปรแกรมทำอะไร: `normalize_response()` รวม block text เป็น `content`, เปลี่ยน `tool_use` เป็น `tool_calls` ที่ `arguments` เป็น **string** JSON (ไม่ใช่ object) และแปลง `stop_reason` เป็น `finish_reason`
+   - 🍜 ในร้านอาหาร: พนักงานแปลคำตอบกลับเป็นแบบฟอร์มของร้าน ก่อนส่งให้เชฟ
+   - เห็นได้ที่: แถว 14 และ 16 ในผล rows.py ขั้นที่ 13 · โค้ด: `agent/transports/anthropic.py:71` · `agent/chat_completion_helpers.py:1583`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   "tool_calls": [{"id": "toolu_01Mock82d899e7", "type": "function",
+     "function": {"name": "terminal", "arguments": "{\"command\": \"date -u\"}"}}]
+   finish_reason: tool_calls (รอบ 2 = stop)
+   ```
+7. **tool terminal รันแล้วได้ message role tool**
+   - โปรแกรมทำอะไร: ผลของ tool ถูกห่อเป็น message `role: tool` พร้อม `tool_call_id` ที่ตรงกับ id ของ `tool_calls` แล้ววนกลับไปสถานี 3 (แปลงทั้งแฟ้มใหม่ ซึ่ง role tool กลายเป็น `tool_result`)
+   - 🍜 ในร้านอาหาร: ลูกมือแนบรายงานพร้อมเลขใบสั่งเดิม เพื่อให้รู้ว่าตอบใบไหน
+   - เห็นได้ที่: แถว 15 ในผล rows.py ขั้นที่ 13 · โค้ด: `agent/tool_dispatch_helpers.py:436` · `agent/anthropic_message_convert.py:465`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   {"role": "tool", "tool_call_id": "toolu_01Mock82d899e7", "content": "{\"output\": \"Mon Dec 14 03:02:27 UTC 2026\", \"exit_code\": 0, \"error\": null}"}
+   ```
+8. **จดลง state.db แบบของร้าน**
+   - โปรแกรมทำอะไร: ทุก message ของ turn ถูกจดเป็นแถวในตาราง `messages` ของ `hermes-data\state.db` แบบ OpenAI · แบบ Anthropic ไม่เคยถูกจด (เห็นได้เฉพาะใน dump)
+   - 🍜 ในร้านอาหาร: สมุดบัญชีของร้านจดด้วยแบบฟอร์มของร้านเสมอ ไม่ว่าโทรหาที่ปรึกษาบริษัทไหน
+   - เห็นได้ที่: ผล rows.py ขั้นที่ 13 · โค้ด: `hermes_state.py:420` · `persistence/sqlite/_schema_ddl.py:210`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   row 13 user · row 14 assistant (tool_calls, finish_reason=tool_calls)
+   row 15 tool (tool_call_id) · row 16 assistant (finish_reason=stop)
+   ```
+9. **คำตอบกลับถึงคุณ**
+   - โปรแกรมทำอะไร: hermes chat พิมพ์ข้อความคำตอบและสรุป `Messages: 4 (1 user, 2 tool calls)` · หนึ่งคำถามที่ใช้ tool = เรียก model 2 ครั้ง และแต่ละครั้งส่งประวัติทั้งหมด
+   - 🍜 ในร้านอาหาร: ยกจานมาเสิร์ฟ: ลูกค้าเห็นแค่จาน ไม่เห็นแบบฟอร์มสองแบบข้างหลัง
+   - เห็นได้ที่: Hands-on ขั้นที่ 8 · โค้ด: `agent/conversation_loop.py:1820`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   💻 $ date -u
+   ☤ Hermes
+   Today in UTC is the date printed by the terminal (mock reply).
+   Messages:       4 (1 user, 2 tool calls)
+   ```
+
 ## 1. เป้าหมาย
 
 - แยกรูปแบบ message ภายใน (OpenAI: role/content/tool_calls/role tool) กับรูปแบบที่ส่ง Anthropic (content blocks) ได้
@@ -856,7 +969,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 
 ## 7. ขั้นตอน GitHub ท้ายบท
 
-ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้วในบท 11-22 · **ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน** · **ลำดับ merge:** PR #67 (บท 30) → PR #68 (บท 31) → PR นี้ (บท 32) เพราะ PR นี้ต่อจาก branch ของบท 31
+ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้วในบท 11-22 · **ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน** · **ลำดับ merge:** PR #67 (บท 30) และ PR #68 (บท 31) merge แล้ว → PR นี้ (บท 32) → PR #72 (บท 33)
 
 #### ขั้นที่ 21: ดึง branch ของ PR มาดูบนเครื่อง
 
