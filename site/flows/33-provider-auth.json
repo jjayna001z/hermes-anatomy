@@ -1,0 +1,1758 @@
+{
+  "title": "จาก config.yaml + .env ถึง header บนสาย: resolve_runtime_provider (บันได) → credential pool (auth.json) → runtime dict → _auth_style → Anthropic SDK",
+  "intro": "ผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-14) กับ image v0.23.6 · key ใน cloud เป็นของปลอม · header บนสายเห็นจาก mock server · ยังไม่ได้ทดสอบบน Windows",
+  "nodes": [
+    {
+      "id": "cfg",
+      "label": "hermes-data\\config.yaml (model.*)",
+      "zone": "volume",
+      "role": "กระดานเมนู: เขียนว่าวันนี้ใช้ตลาดไหน (provider) และสินค้าตัวไหน (model)"
+    },
+    {
+      "id": "envf",
+      "label": "hermes-data\\.env ↔ /opt/data/.env",
+      "zone": "volume",
+      "role": "ตู้เซฟ: เก็บบัตรสมาชิก (key) ตัวจริง"
+    },
+    {
+      "id": "ladder",
+      "label": "resolve_runtime_provider() (บันได provider)",
+      "zone": "container",
+      "role": "ผู้จัดการจัดซื้อ: ไล่ดูทีละขั้นว่าจะสั่งจากตลาดไหน ด้วยบัตรใบไหน"
+    },
+    {
+      "id": "pool",
+      "label": "credential pool (load_pool / select)",
+      "zone": "container"
+    },
+    {
+      "id": "authj",
+      "label": "hermes-data\\auth.json (credential_pool)",
+      "zone": "volume",
+      "role": "สมุดทะเบียนบัตร: จดว่ามีบัตรใบไหน มาจากไหน ใช้ไปกี่ครั้ง แต่ไม่มีตัวบัตร"
+    },
+    {
+      "id": "style",
+      "label": "_auth_style() → header",
+      "zone": "container"
+    },
+    {
+      "id": "sdk",
+      "label": "Anthropic SDK client",
+      "zone": "container"
+    },
+    {
+      "id": "api",
+      "label": "api.anthropic.com/v1/messages",
+      "zone": "external"
+    }
+  ],
+  "steps": [
+    {
+      "from": "cfg",
+      "to": "ladder",
+      "label": "อ่าน model.provider / base_url",
+      "explain": "<code>_get_model_config()</code> <code>hermes_cli/runtime_provider.py:550</code>",
+      "payload": {
+        "title": "config",
+        "body": "model:\n  default: claude-sonnet-5-5\n  provider: anthropic"
+      },
+      "io": {
+        "in": "config.yaml",
+        "out": "provider ที่ขอ = anthropic"
+      }
+    },
+    {
+      "from": "envf",
+      "to": "ladder",
+      "label": "env หลัง load_hermes_dotenv()",
+      "explain": "<code>hermes_cli/env_loader.py:986</code>",
+      "payload": {
+        "title": "env",
+        "body": "ANTHROPIC_API_KEY=sk-ant-api…(ซ่อน)"
+      },
+      "io": {
+        "in": ".env",
+        "out": "os.environ มี key"
+      }
+    },
+    {
+      "from": "ladder",
+      "to": "pool",
+      "label": "ไล่บันได ถึงขั้น pool",
+      "explain": "<code>_ladder_rungs()</code> <code>:1335</code> → <code>_resolve_from_pool()</code> <code>:814</code>",
+      "payload": {
+        "title": "ขั้น",
+        "body": "shortcut ✗ · custom ✗ · local ✗ · explicit ✗ · pool ✓"
+      },
+      "simple": "บันไดมีหลายขั้นเรียงตามความเฉพาะเจาะจง ขั้นแรกที่ให้คำตอบได้ชนะ",
+      "analogy": "ผู้จัดการจัดซื้อเช็กทีละข้อ",
+      "io": {
+        "in": "requested = anthropic",
+        "out": "ถึงขั้น credential pool"
+      }
+    },
+    {
+      "from": "pool",
+      "to": "authj",
+      "label": "load_pool + seed จาก env + เลือก",
+      "explain": "<code>agent/credential_pool.py:2803</code>, <code>:2686</code> · นับ <code>agent/credential_pool_selection.py:394</code>",
+      "payload": {
+        "title": "แถว",
+        "body": "{\"label\": \"ANTHROPIC_API_KEY\", \"source\": \"env:ANTHROPIC_API_KEY\",\n \"base_url\": \"https://api.anthropic.com\", \"request_count\": 2, \"secret_fingerprint\": \"sha256:…\"}"
+      },
+      "io": {
+        "in": "auth.json + env",
+        "out": "แถวที่ถูกเลือก (request_count +1)"
+      }
+    },
+    {
+      "from": "pool",
+      "to": "style",
+      "label": "runtime dict",
+      "explain": "<code>_resolve_runtime_from_pool_entry()</code> <code>:671</code> → <code>_runtime()</code> <code>:362</code>",
+      "payload": {
+        "title": "runtime",
+        "body": "{\"provider\": \"anthropic\", \"api_mode\": \"anthropic_messages\",\n \"base_url\": \"https://api.anthropic.com\", \"api_key\": \"sk-ant-api…\", \"source\": \"env:ANTHROPIC_API_KEY\"}"
+      },
+      "io": {
+        "in": "แถวที่ถูกเลือก",
+        "out": "runtime dict"
+      }
+    },
+    {
+      "from": "style",
+      "to": "sdk",
+      "label": "เลือกวิธีแนบ key",
+      "explain": "<code>_auth_style()</code> <code>agent/anthropic_adapter.py:510</code> → <code>:553</code>",
+      "payload": {
+        "title": "ผล",
+        "body": "api_key (sk-ant-api…) → SDK api_key= → header x-api-key\nOAuth (sk-ant-oat…) → SDK auth_token= → Authorization: Bearer"
+      },
+      "simple": "ชนิดของ key ตัดสินว่า header ชื่ออะไร key จาก Console ใช้ x-api-key ส่วน token จาก subscription ใช้ Bearer",
+      "analogy": "บัตรพนักงานแตะช่องหนึ่ง บัตรแขกแสดงอีกช่อง",
+      "io": {
+        "in": "api_key + base_url",
+        "out": "client ของ SDK พร้อม header"
+      }
+    },
+    {
+      "from": "sdk",
+      "to": "api",
+      "label": "POST /v1/messages",
+      "explain": "base_url ตัด <code>/v1</code> แล้ว SDK เติม <code>/v1/messages</code> (<code>agent/anthropic_adapter.py:429</code>)",
+      "payload": {
+        "title": "header",
+        "body": "x-api-key: sk-ant-api…(ซ่อน)\nanthropic-version: 2023-06-01\nanthropic-beta: interleaved-thinking-2025-05-14,fine-grained-tool-streaming-2025-05-14"
+      },
+      "io": {
+        "in": "คำขอของบท 32",
+        "out": "HTTP request ที่มี x-api-key"
+      }
+    }
+  ],
+  "flows": {
+    "b01": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs",
+          "label": "D:\\hermes-learn\\hermes-docker",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs",
+          "label": "เปลี่ยนโฟลเดอร์ปัจจุบัน",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-docker",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-docker>"
+          }
+        }
+      ],
+      "title": "ขั้น 1: เข้าโฟลเดอร์ hermes-docker",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-14 (key ปลอม, คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b02": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cmd",
+          "label": "เปลี่ยน code page",
+          "explain": "เคยอธิบายแล้วในบท 23",
+          "payload": {
+            "title": "ผล",
+            "body": "Active code page: 65001"
+          }
+        }
+      ],
+      "title": "ขั้น 2: ให้ CMD แสดง UTF-8",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-14 (key ปลอม, คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b03": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "สั่ง up",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "ตรงกับ compose.yaml อยู่แล้ว",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-learn-hermes-1 Running"
+          }
+        }
+      ],
+      "title": "ขั้น 3: ให้ Hermes ตัวจริงรันอยู่",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-14 (key ปลอม, คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b04": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container, user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "cfg",
+          "label": "hermes-data\\config.yaml (model.*)",
+          "zone": "volume",
+          "role": "กระดานเมนู: เขียนว่าวันนี้ใช้ตลาดไหน (provider) และสินค้าตัวไหน (model)"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes config get model"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "hc",
+          "label": "shim สลับเป็น hermes",
+          "explain": "บท 22",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes config get model"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cfg",
+          "label": "อ่านหมวด model",
+          "explain": "hermes (CLI ใน container, user hermes) → hermes-data\\config.yaml (model.*)",
+          "payload": {
+            "title": "อ่าน",
+            "body": "/opt/data/config.yaml → model:"
+          }
+        },
+        {
+          "from": "cfg",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "hermes-data\\config.yaml (model.*) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "default: claude-sonnet-5-5\nprovider: anthropic"
+          }
+        }
+      ],
+      "title": "ขั้น 4: ดูว่าตั้งไว้ใช้ provider อะไร",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-14 (key ปลอม, คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b05": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "proc",
+          "label": "sh -c grep -o",
+          "zone": "container"
+        },
+        {
+          "id": "envf",
+          "label": "hermes-data\\.env ↔ /opt/data/.env",
+          "zone": "volume",
+          "role": "ตู้เซฟ: เก็บบัตรสมาชิก (key) ตัวจริง"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> → project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes sh -c \"grep -o '^ANTHROPIC_[A-Z_]*=' /opt/data/.env\""
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "proc",
+          "label": "เริ่ม process เป็น root",
+          "explain": "ไม่ใช่คำสั่ง <code>hermes</code> จึงไม่ผ่าน shim (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 sh -c grep -o"
+          }
+        },
+        {
+          "from": "proc",
+          "to": "envf",
+          "label": "หาเฉพาะชื่อตัวแปร",
+          "explain": "/opt/data/.env (บรรทัด ANTHROPIC_*)",
+          "payload": {
+            "title": "อ่าน",
+            "body": "/opt/data/.env (บรรทัด ANTHROPIC_*)"
+          },
+          "simple": "เราอยากรู้ว่า key ชื่ออะไร ไม่ใช่ค่าของมัน grep -o ตัดเอาแค่ส่วนชื่อมาให้",
+          "analogy": "เหมือนอ่านป้ายชื่อบนซองโดยไม่เปิดซอง"
+        },
+        {
+          "from": "envf",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "ANTHROPIC_API_KEY="
+          }
+        }
+      ],
+      "title": "ขั้น 5: ดูว่า .env มี key ชื่ออะไรบ้าง (ไม่โชว์ค่า)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-14 (key ปลอม, คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b06": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container, user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "authj",
+          "label": "hermes-data\\auth.json (credential_pool)",
+          "zone": "volume",
+          "role": "สมุดทะเบียนบัตร: จดว่ามีบัตรใบไหน มาจากไหน ใช้ไปกี่ครั้ง แต่ไม่มีตัวบัตร"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes auth list"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "hc",
+          "label": "shim สลับเป็น hermes",
+          "explain": "Docker Engine (WSL2) → hermes (CLI ใน container, user hermes)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes auth list"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "authj",
+          "label": "อ่าน credential_pool",
+          "explain": "hermes (CLI ใน container, user hermes) → hermes-data\\auth.json (credential_pool)",
+          "payload": {
+            "title": "อ่าน",
+            "body": "/opt/data/auth.json → credential_pool.anthropic[]"
+          },
+          "simple": "credential pool คือรายชื่อ key ของแต่ละ provider ที่ Hermes เลือกใช้ได้ ใส่หลายตัวได้ ถ้าตัวหนึ่งโดน rate limit จะหมุนไปตัวถัดไป",
+          "analogy": "สมุดทะเบียนบัตรของร้าน"
+        },
+        {
+          "from": "authj",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "hermes-data\\auth.json (credential_pool) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "anthropic (1 credentials):\n  #1  ANTHROPIC_API_KEY    api_key id=3b53f6 priority=0 env:ANTHROPIC_API_KEY ←"
+          }
+        }
+      ],
+      "title": "ขั้น 6: ดู credential pool ด้วยคำสั่ง hermes",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-14 (key ปลอม, คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b07": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fstr",
+          "label": "findstr (Windows)",
+          "zone": "host"
+        },
+        {
+          "id": "authj",
+          "label": "hermes-data\\auth.json (credential_pool)",
+          "zone": "volume",
+          "role": "สมุดทะเบียนบัตร: จดว่ามีบัตรใบไหน มาจากไหน ใช้ไปกี่ครั้ง แต่ไม่มีตัวบัตร"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fstr",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD (cmd.exe) → findstr (Windows)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "findstr /n \"label source base_url request_count\" D:\\hermes-learn\\hermes-data\\auth.json"
+          }
+        },
+        {
+          "from": "fstr",
+          "to": "authj",
+          "label": "อ่านเฉพาะ 4 คำ",
+          "explain": "อ่านไฟล์เดียวกับ <code>/opt/data/auth.json</code> ผ่าน bind mount · แสดงเฉพาะบรรทัดที่มีคำใดคำหนึ่ง",
+          "payload": {
+            "title": "อ่าน",
+            "body": "label | source | base_url | request_count"
+          },
+          "simple": "auth.json เก็บข้อมูลประกอบของ key (มาจากไหน ใช้ไปกี่ครั้ง error ล่าสุด) แต่ตัว key ของแถวที่มาจาก env ยังอยู่ใน .env",
+          "analogy": "สมุดทะเบียนจดเลขบัตรสี่ตัวท้าย ไม่ได้เก็บบัตร"
+        },
+        {
+          "from": "authj",
+          "to": "cmd",
+          "label": "บรรทัดที่ตรงกลับมาที่จอ",
+          "explain": "อ่านอย่างเดียว ไม่มีอะไรเปลี่ยน",
+          "payload": {
+            "title": "ผลที่ควรเห็น",
+            "body": "8:        \"label\": \"ANTHROPIC_API_KEY\",\n11:        \"source\": \"env:ANTHROPIC_API_KEY\",\n18:        \"base_url\": \"https://api.anthropic.com\",\n19:        \"request_count\": 1,"
+          }
+        }
+      ],
+      "title": "ขั้น 7: เปิดดู auth.json เฉพาะช่องที่ไม่ลับ",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-14 (key ปลอม, คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b08": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs",
+          "label": "D:\\hermes-learn\\hermes-docker",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs",
+          "label": "สร้างโฟลเดอร์",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-docker",
+          "payload": {
+            "title": "ผล",
+            "body": "D:\\hermes-learn\\hermes-docker\\lab33\\ (ว่าง)"
+          }
+        }
+      ],
+      "title": "ขั้น 8: สร้างโฟลเดอร์ lab33",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-14 (key ปลอม, คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b09": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "provf",
+          "label": "lab33\\provider.py",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์ใหม่",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code lab33\\provider.py"
+          }
+        },
+        {
+          "from": "code",
+          "to": "provf",
+          "label": "คุณวางโค้ดแล้ว Save",
+          "explain": "VS Code → lab33\\provider.py",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "provider.py 23 บรรทัด"
+          }
+        }
+      ],
+      "title": "ขั้น 9: เขียน provider.py (ถามบันได provider)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-14 (key ปลอม, คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b10": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "provf",
+          "label": "lab33\\provider.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "envf",
+          "label": "hermes-data\\.env ↔ /opt/data/.env",
+          "zone": "volume",
+          "role": "ตู้เซฟ: เก็บบัตรสมาชิก (key) ตัวจริง"
+        },
+        {
+          "id": "ladder",
+          "label": "resolve_runtime_provider() (บันได provider)",
+          "zone": "container",
+          "role": "ผู้จัดการจัดซื้อ: ไล่ดูทีละขั้นว่าจะสั่งจากตลาดไหน ด้วยบัตรใบไหน"
+        },
+        {
+          "id": "authj",
+          "label": "hermes-data\\auth.json (credential_pool)",
+          "zone": "volume",
+          "role": "สมุดทะเบียนบัตร: จดว่ามีบัตรใบไหน มาจากไหน ใช้ไปกี่ครั้ง แต่ไม่มีตัวบัตร"
+        },
+        {
+          "id": "style",
+          "label": "_auth_style() → header",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "provf",
+          "label": "CMD ส่งไฟล์เข้า stdin",
+          "explain": "CMD (cmd.exe) → lab33\\provider.py",
+          "payload": {
+            "title": "stdin",
+            "body": "lab33\\provider.py"
+          }
+        },
+        {
+          "from": "provf",
+          "to": "cli",
+          "label": "compose รับ stdin",
+          "explain": "lab33\\provider.py → docker compose (CLI)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 -"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เป็น user hermes",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec  {User: hermes}"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "pyh",
+          "label": "python3 อ่านโปรแกรม",
+          "explain": "Docker Engine (WSL2) → python3 ใน container (user hermes)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 -"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "envf",
+          "label": "load_hermes_dotenv()",
+          "explain": "<code>hermes_cli/env_loader.py:986</code>",
+          "payload": {
+            "title": "os.environ",
+            "body": "ANTHROPIC_API_KEY=sk-ant-api…(ซ่อน)"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "ladder",
+          "label": "resolve_runtime_provider()",
+          "explain": "<code>hermes_cli/runtime_provider.py:1268</code> ไล่ <code>_ladder_rungs()</code> <code>:1335</code>",
+          "payload": {
+            "title": "ขั้นที่ผ่าน",
+            "body": "shortcut ✗ → custom ✗ → local ✗ → resolve_provider = anthropic → explicit ✗ → pool ✓"
+          },
+          "simple": "Hermes ไม่ได้อ่านตัวแปรตัวเดียวแล้วจบ แต่ไล่บันไดหลายขั้นตามลำดับ ขั้นไหนให้คำตอบได้ก็หยุดที่ขั้นนั้น",
+          "analogy": "เหมือนผู้จัดการจัดซื้อที่เช็กทีละข้อ: มีสัญญาพิเศษไหม มีตลาดเฉพาะไหม ถ้าไม่มีค่อยใช้บัตรในสมุดทะเบียน"
+        },
+        {
+          "from": "ladder",
+          "to": "authj",
+          "label": "pool เลือก key (+1 request_count)",
+          "explain": "<code>_resolve_from_pool()</code> <code>:814</code> · <code>agent/credential_pool_selection.py:394</code>",
+          "payload": {
+            "title": "เขียน",
+            "body": "request_count: 1 → 2"
+          }
+        },
+        {
+          "from": "ladder",
+          "to": "style",
+          "label": "ถามวิธีแนบ key",
+          "explain": "<code>_auth_style()</code> <code>agent/anthropic_adapter.py:510</code> · <code>_is_oauth_token()</code> <code>agent/anthropic_credentials.py:62</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "api_key → x-api-key"
+          }
+        },
+        {
+          "from": "style",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "_auth_style() → header → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "provider  : anthropic\napi_mode  : anthropic_messages\nbase_url  : https://api.anthropic.com\nsource    : env:ANTHROPIC_API_KEY\napi_key   : sk-ant-api…0000  (ยาว 60 ตัว)\nauth      : api_key  →  header x-api-key: <key>\nendpoint  : https://api.anthropic.com/v1/messages"
+          }
+        }
+      ],
+      "title": "ขั้น 10: รัน provider.py",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-14 (key ปลอม, คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b11": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fstr",
+          "label": "findstr (Windows)",
+          "zone": "host"
+        },
+        {
+          "id": "authj",
+          "label": "hermes-data\\auth.json (credential_pool)",
+          "zone": "volume",
+          "role": "สมุดทะเบียนบัตร: จดว่ามีบัตรใบไหน มาจากไหน ใช้ไปกี่ครั้ง แต่ไม่มีตัวบัตร"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fstr",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD (cmd.exe) → findstr (Windows)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "findstr /n \"label source base_url request_count\" D:\\hermes-learn\\hermes-data\\auth.json"
+          }
+        },
+        {
+          "from": "fstr",
+          "to": "authj",
+          "label": "อ่านเฉพาะ 4 คำ",
+          "explain": "อ่านไฟล์เดียวกับ <code>/opt/data/auth.json</code> ผ่าน bind mount · แสดงเฉพาะบรรทัดที่มีคำใดคำหนึ่ง",
+          "payload": {
+            "title": "อ่าน",
+            "body": "label | source | base_url | request_count"
+          }
+        },
+        {
+          "from": "authj",
+          "to": "cmd",
+          "label": "บรรทัดที่ตรงกลับมาที่จอ",
+          "explain": "อ่านอย่างเดียว ไม่มีอะไรเปลี่ยน",
+          "payload": {
+            "title": "ผลที่ควรเห็น",
+            "body": "8:        \"label\": \"ANTHROPIC_API_KEY\",\n11:        \"source\": \"env:ANTHROPIC_API_KEY\",\n18:        \"base_url\": \"https://api.anthropic.com\",\n19:        \"request_count\": 2,"
+          }
+        }
+      ],
+      "title": "ขั้น 11: ดู request_count อีกครั้ง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-14 (key ปลอม, คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b12": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "loop",
+          "label": "AIAgent (gateway)",
+          "zone": "container"
+        },
+        {
+          "id": "ladder",
+          "label": "resolve_runtime_provider() (บันได provider)",
+          "zone": "container",
+          "role": "ผู้จัดการจัดซื้อ: ไล่ดูทีละขั้นว่าจะสั่งจากตลาดไหน ด้วยบัตรใบไหน"
+        },
+        {
+          "id": "authj",
+          "label": "hermes-data\\auth.json (credential_pool)",
+          "zone": "volume",
+          "role": "สมุดทะเบียนบัตร: จดว่ามีบัตรใบไหน มาจากไหน ใช้ไปกี่ครั้ง แต่ไม่มีตัวบัตร"
+        },
+        {
+          "id": "sdk",
+          "label": "Anthropic SDK client",
+          "zone": "container"
+        },
+        {
+          "id": "api",
+          "label": "api.anthropic.com/v1/messages",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "loop",
+          "label": "hermes chat → gateway (บท 31)",
+          "explain": "CMD (cmd.exe) → AIAgent (gateway)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "hermes chat -q \"Reply with just: ok\""
+          }
+        },
+        {
+          "from": "loop",
+          "to": "ladder",
+          "label": "สร้าง agent: resolve_runtime_provider()",
+          "explain": "AIAgent (gateway) → resolve_runtime_provider() (บันได provider)",
+          "payload": {
+            "title": "ผล",
+            "body": "anthropic / anthropic_messages / https://api.anthropic.com"
+          }
+        },
+        {
+          "from": "ladder",
+          "to": "authj",
+          "label": "เลือก key จาก pool",
+          "explain": "resolve_runtime_provider() (บันได provider) → hermes-data\\auth.json (credential_pool)",
+          "payload": {
+            "title": "เขียน",
+            "body": "request_count เพิ่ม"
+          }
+        },
+        {
+          "from": "loop",
+          "to": "sdk",
+          "label": "build_anthropic_client()",
+          "explain": "<code>agent/anthropic_adapter.py:530</code> · <code>:553</code> ใส่ key เป็น <code>api_key</code>",
+          "payload": {
+            "title": "client",
+            "body": "Anthropic(api_key=…, base_url=https://api.anthropic.com)"
+          }
+        },
+        {
+          "from": "sdk",
+          "to": "api",
+          "label": "POST /v1/messages",
+          "explain": "header <code>x-api-key</code> + <code>anthropic-version</code> + <code>anthropic-beta</code> (เห็นจาก mock server ใน cloud)",
+          "payload": {
+            "title": "header",
+            "body": "x-api-key: sk-ant-api…(ซ่อน)\nanthropic-version: 2023-06-01"
+          }
+        },
+        {
+          "from": "api",
+          "to": "cmd",
+          "label": "คำตอบกลับมาที่จอ",
+          "explain": "api.anthropic.com/v1/messages → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผล",
+            "body": "ok"
+          }
+        }
+      ],
+      "title": "ขั้น 12: ถามหนึ่งคำถาม แล้วนับอีกครั้ง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-14 (key ปลอม, คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b13": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fstr",
+          "label": "findstr (Windows)",
+          "zone": "host"
+        },
+        {
+          "id": "authj",
+          "label": "hermes-data\\auth.json (credential_pool)",
+          "zone": "volume",
+          "role": "สมุดทะเบียนบัตร: จดว่ามีบัตรใบไหน มาจากไหน ใช้ไปกี่ครั้ง แต่ไม่มีตัวบัตร"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fstr",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD (cmd.exe) → findstr (Windows)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "findstr /n \"label source base_url request_count\" D:\\hermes-learn\\hermes-data\\auth.json"
+          }
+        },
+        {
+          "from": "fstr",
+          "to": "authj",
+          "label": "อ่านเฉพาะ 4 คำ",
+          "explain": "อ่านไฟล์เดียวกับ <code>/opt/data/auth.json</code> ผ่าน bind mount · แสดงเฉพาะบรรทัดที่มีคำใดคำหนึ่ง",
+          "payload": {
+            "title": "อ่าน",
+            "body": "label | source | base_url | request_count"
+          }
+        },
+        {
+          "from": "authj",
+          "to": "cmd",
+          "label": "บรรทัดที่ตรงกลับมาที่จอ",
+          "explain": "อ่านอย่างเดียว ไม่มีอะไรเปลี่ยน",
+          "payload": {
+            "title": "ผลที่ควรเห็น",
+            "body": "8:        \"label\": \"ANTHROPIC_API_KEY\",\n11:        \"source\": \"env:ANTHROPIC_API_KEY\",\n18:        \"base_url\": \"http://host.docker.internal:8765\",\n19:        \"request_count\": 50,"
+          }
+        }
+      ],
+      "title": "ขั้น 13: นับ request_count หลังถาม",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-14 (key ปลอม, คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b14": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "loop",
+          "label": "AIAgent (gateway)",
+          "zone": "container"
+        },
+        {
+          "id": "ladder",
+          "label": "resolve_runtime_provider() (บันได provider)",
+          "zone": "container",
+          "role": "ผู้จัดการจัดซื้อ: ไล่ดูทีละขั้นว่าจะสั่งจากตลาดไหน ด้วยบัตรใบไหน"
+        },
+        {
+          "id": "envf",
+          "label": "hermes-data\\.env ↔ /opt/data/.env",
+          "zone": "volume",
+          "role": "ตู้เซฟ: เก็บบัตรสมาชิก (key) ตัวจริง"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "loop",
+          "label": "hermes chat --provider deepseek",
+          "explain": "CMD (cmd.exe) → AIAgent (gateway)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "hermes chat -q \"hi\" --provider deepseek"
+          }
+        },
+        {
+          "from": "loop",
+          "to": "ladder",
+          "label": "resolve_runtime_provider(requested=\"deepseek\")",
+          "explain": "AIAgent (gateway) → resolve_runtime_provider() (บันได provider)",
+          "payload": {
+            "title": "เข้า",
+            "body": "requested_provider = deepseek"
+          }
+        },
+        {
+          "from": "ladder",
+          "to": "envf",
+          "label": "หา DEEPSEEK_API_KEY",
+          "explain": "<code>PROVIDER_REGISTRY[\"deepseek\"]</code> บอกชื่อตัวแปร",
+          "payload": {
+            "title": "ผล",
+            "body": "(ไม่มี)"
+          }
+        },
+        {
+          "from": "ladder",
+          "to": "cmd",
+          "label": "AuthError",
+          "explain": "<code>hermes_cli/runtime_provider.py:1131</code>",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "Query: hi\nNo usable credentials found for provider 'deepseek'. Set DEEPSEEK_API_KEY.\n\nGoodbye! ☤"
+          }
+        }
+      ],
+      "title": "ขั้น 14: ลองเลือก provider ที่ไม่มี key",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-14 (key ปลอม, คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b15": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "D:\\hermes-learn\\hermes-anatomy",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "repo",
+          "label": "เปลี่ยนโฟลเดอร์ปัจจุบัน",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-anatomy",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-anatomy>"
+          }
+        }
+      ],
+      "title": "ขั้น 15: กลับไปที่ repo บทเรียน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-14 (key ปลอม, คำตอบของ model มาจาก mock server) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b16": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr checkout 72"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ถามว่า PR นี้อยู่ branch ไหน แล้ว fetch commit",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "branch claude/project-thread-w5993o-33"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "สร้าง branch ในเครื่องแล้วสลับไป",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "branch claude/project-thread-w5993o-33"
+          }
+        }
+      ],
+      "title": "ขั้น 16: ดึง branch ของ PR มาดูบนเครื่อง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b17": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli2",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "web",
+          "label": "container hermes-anatomy-web-1",
+          "zone": "container"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy (bind mount /repo)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli2",
+          "label": "อ่าน compose.yaml ของ repo",
+          "explain": "project <code>hermes-anatomy</code> service <code>web</code> (บท 09) คนละ project กับ <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli2",
+          "to": "eng",
+          "label": "สร้าง + เริ่ม container",
+          "explain": "image <code>node:22-alpine</code> ที่ล็อก digest · publish <code>127.0.0.1:8080</code>",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-anatomy-web-1 Started"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "web",
+          "label": "รัน node scripts/serve.mjs",
+          "explain": "server อ่านไฟล์เว็บจาก <code>/repo/site</code>",
+          "payload": {
+            "title": "process",
+            "body": "node scripts/serve.mjs  (PORT=8080)"
+          }
+        },
+        {
+          "from": "web",
+          "to": "repo",
+          "label": "อ่านไฟล์บทนี้",
+          "explain": "bind mount <code>.:/repo:ro</code> อ่านอย่างเดียว",
+          "payload": {
+            "title": "ไฟล์ที่ถูกอ่าน",
+            "body": "/repo/site/lessons/33-provider-auth.html\n/repo/site/flows/33-provider-auth.json"
+          }
+        }
+      ],
+      "title": "ขั้น 17: เปิดเว็บบทเรียนดูบท 33",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b18": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git pull"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ขอ commit ใหม่ของ branch",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Fast-forward"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "fast-forward branch ในเครื่อง",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Fast-forward"
+          }
+        }
+      ],
+      "title": "ขั้น 18: ดึง commit ที่แก้ตามผลจริงของคุณ",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b19": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr checks 72"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "อ่านสถานะ check ของ PR",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "build  pass"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "แค่แสดงผล",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "build  pass"
+          }
+        }
+      ],
+      "title": "ขั้น 19: เช็ก build ของ PR",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b20": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr merge 72 --merge"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สร้าง merge commit บน main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Merged #72"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ยังไม่เปลี่ยนจนกว่าจะ pull",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Merged #72"
+          }
+        }
+      ],
+      "title": "ขั้น 20: merge บท 33",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b21": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git switch main"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Switched to branch 'main'"
+          }
+        }
+      ],
+      "title": "ขั้น 21: กลับ main",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b22": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git pull"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ดึง merge commit",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Fast-forward"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "main ในเครื่องตรงกับ GitHub",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Fast-forward"
+          }
+        }
+      ],
+      "title": "ขั้น 22: ดึง main ล่าสุด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b23": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git submodule update --init"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "upstream/hermes-agent อยู่ที่ a6d60eda",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "(ไม่มี output)"
+          }
+        }
+      ],
+      "title": "ขั้น 23: ให้ submodule ตรงหมุด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b24": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git log --oneline -5"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "อ่านอย่างเดียว",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "xxxxxxx Merge pull request #72 ..."
+          }
+        }
+      ],
+      "title": "ขั้น 24: เช็กว่า merge ลงเครื่องแล้ว",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b25": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh release create lesson-33 --target main --title \"Lesson 33\" --generate-notes"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สร้าง tag lesson-33 ที่ main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "releases/tag/lesson-33"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ไม่เปลี่ยน",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "releases/tag/lesson-33"
+          }
+        }
+      ],
+      "title": "ขั้น 25: ติด tag lesson-33",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b26": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สั่ง workflow pages บน main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "build /, /v/00/ ... /v/33/"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ไม่เปลี่ยน",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "build /, /v/00/ ... /v/33/"
+          }
+        }
+      ],
+      "title": "ขั้น 26: build เว็บและ /v/33/",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b27": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli2",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "web",
+          "label": "container hermes-anatomy-web-1",
+          "zone": "container"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy (bind mount /repo)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli2",
+          "label": "สั่งปิด project",
+          "explain": "ที่ root ของ repo (ไม่ใช่ hermes-docker)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose down"
+          }
+        },
+        {
+          "from": "cli2",
+          "to": "eng",
+          "label": "หยุด + ลบ container และ network",
+          "explain": "ไฟล์ใน repo ไม่หาย (bind mount) · Hermes ของ project <code>hermes-learn</code> ไม่ถูกแตะ",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-anatomy-web-1 Removed\n Network hermes-anatomy_default Removed"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "web",
+          "label": "container หาย",
+          "explain": "เว็บที่ 127.0.0.1:8080 ปิด",
+          "payload": {
+            "title": "สถานะ",
+            "body": "docker compose ps → ว่าง"
+          }
+        }
+      ],
+      "title": "ขั้น 27: ปิดเว็บบทเรียน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    }
+  }
+}

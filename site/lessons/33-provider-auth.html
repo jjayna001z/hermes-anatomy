@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 33: provider และ auth · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main data-step-flows>
+    <p class="meta">Phase 3: Agent core · บท 33 · anatomy: providers, config ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/70">issue #70</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/72">PR #72</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-w5993o-33/notes/33-provider-auth.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/33-provider-auth.md">notes (main หลัง merge)</a></p>
+    <h1>บท 33: provider และ auth</h1>
+    <p class="lead">ก่อนส่งคำขอของบท 32 ออกไป Hermes ต้องตอบ 3 คำถาม: <b>คุยกับใคร</b> (provider + <code>base_url</code>), <b>พูดภาษาอะไร</b> (<code>api_mode</code>) และ<b>แสดงบัตรยังไง</b> (key ตัวไหน แนบใน header อะไร) · บทนี้อ่านวัตถุดิบ 3 ชิ้น (<code>config.yaml</code>, <code>.env</code>, <code>auth.json</code>) แบบไม่ให้ key ขึ้นจอ แล้วเรียก<b>บันได provider ตัวจริง</b> <code>resolve_runtime_provider()</code> ด้วยสคริปต์ที่เขียนเอง และเห็นว่า credential pool นับอะไร</p>
+    <p><span class="badge">ยังไม่ได้ทดสอบบน Windows</span>
+      ผลในกล่องเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-14) ด้วย key ปลอม · ขั้นที่ 4-11 ใช้ hermes-data ทดลองที่ตั้งเหมือนเครื่องคุณ (ไม่มี <code>ANTHROPIC_BASE_URL</code>) · <b>ขั้นที่ 12 เรียก Claude จริง 1 ครั้ง</b> · กล่องที่มี 📋 <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> · <b>ทุกกล่องยังไม่ได้ทดสอบบน Windows</b>
+      · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
+      · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก</p>
+    <p><b>ปลอดภัยกับ key ของคุณ:</b> ไม่มีกล่องไหนพิมพ์ค่า key: ขั้นที่ 5 ใช้ <code>grep -o</code> พิมพ์แค่ชื่อตัวแปร ขั้นที่ 7 เลือกแสดงแค่ 4 ช่องของ auth.json และ provider.py ปิด key ตรงกลาง · ไม่แก้ <code>compose.yaml</code>, <code>config.yaml</code>, <code>.env</code> · สิ่งเดียวที่เปลี่ยนคือ <code>request_count</code> ใน auth.json (ตัวนับ ไม่มีผลกับการทำงาน) · ไฟล์ใหม่: <code>hermes-docker\lab33\provider.py</code> · <b>ถ้าสงสัยว่า key หลุด</b> ให้ยกเลิก key ที่ Anthropic Console แล้วตั้งใหม่ด้วย wizard (บท 22)</p>
+
+    <h2 id="one-picture">สรุปภาพเดียวจบ (อ่านก่อนลงมือ หรือกลับมาทบทวนหลังทำเสร็จ)</h2>
+    <p class="answer"><b>คำตอบสั้นที่สุด:</b> ก่อนโทรหา Claude ทุก turn Hermes ไล่ <b>บันได provider</b> (<code>resolve_runtime_provider()</code>) โดยอ่าน <code>config.yaml</code> (ใช้ใคร) กับ <code>.env</code> (key) แล้วหยุดที่ขั้น <b>credential pool</b> ซึ่งจดแถวของ key ไว้ใน <code>auth.json</code> (ไม่มีตัว key) ได้ runtime dict ที่บอก provider / api_mode / base_url / key จากนั้น <code>_auth_style()</code> ดูชนิดของ key แล้วเลือก header: key จาก Console → <code>x-api-key</code> · ถ้าไม่มี key บันไดจะหยุดพร้อม error ก่อนออกเน็ต</p>
+    <ul class="chain" aria-label="เส้นทางย่อ"><li>คุณ</li><li class="arrow">→</li><li>config.yaml + .env</li><li class="arrow">→</li><li>บันได provider</li><li class="arrow">→</li><li class="loop">credential pool ⇄ auth.json</li><li class="arrow">→</li><li>_auth_style</li><li class="arrow">→</li><li>api.anthropic.com</li></ul>
+    <p>กด <b>▶ เล่น</b> ดูก้อนข้อมูลสีแดงวิ่ง หรือกด <b>ถัดไป ▶</b> ทีละขั้น · กดที่วงกลมเลขไหนก็ได้เพื่อกระโดดไปสถานีนั้น · กรอบสี: <span style="color:var(--host)">Windows</span> › <span style="color:var(--vm)">Docker Desktop</span> › <span style="color:var(--container)">container</span> · <span style="color:var(--volume)">hermes-data</span> = ไดรฟ์ D: · <span style="color:var(--external)">อินเทอร์เน็ต</span> · ภาพเปรียบเทียบเดียวกับบท 27: <b>🍜 ร้านอาหาร</b> ก่อนโทรหาที่ปรึกษา ร้านต้องรู้ว่าจะโทรหาบริษัทไหน (provider) กรอกแบบฟอร์มแบบไหน (api_mode) และแสดงบัตรสมาชิกใบไหนทางช่องไหน (key + header)</p>
+    <div class="journey">
+      <div class="j-scroll">
+<svg viewBox="0 0 1000 540" role="img" aria-label="แผนที่การเลือก provider และ key 9 สถานี จาก CMD ผ่าน config.yaml และ .env เข้าบันได provider ถึง credential pool และ auth.json แล้วเลือก header ก่อนส่งไป api.anthropic.com">
+<g class="zone z-host"><rect x="10" y="30" width="730" height="505" rx="14"/><text x="24" y="52">Windows · เครื่องของคุณ</text></g>
+<g class="zone z-vm"><rect x="140" y="70" width="590" height="315" rx="14"/><text x="154" y="92">Docker Desktop (WSL2)</text></g>
+<g class="zone z-ct"><rect x="185" y="105" width="535" height="270" rx="14"/><text x="199" y="127">container · gateway / provider.py</text></g>
+<g class="zone z-vol"><rect x="140" y="398" width="590" height="130" rx="14"/><text x="154" y="521">D:\hermes-learn\hermes-data  ↔  /opt/data</text></g>
+<g class="zone z-net"><rect x="760" y="30" width="230" height="505" rx="14"/><text x="774" y="52">อินเทอร์เน็ต</text></g>
+<path class="road" d="M80,215 L300,215"/>
+<path class="road" d="M210,440 L300,215 L400,440"/>
+<path class="road loop" d="M300,215 L540,300 L590,440"/>
+<path class="road" d="M540,300 L620,215 L875,215"/>
+<path class="road back" d="M300,215 L80,340"/>
+<text x="875" y="300" text-anchor="middle" fill="#f2b544" font-size="14">header ตามชนิด key</text>
+<text x="875" y="320" text-anchor="middle" fill="#f2b544" font-size="12.5" font-family="monospace">x-api-key | Bearer</text>
+<g class="st" data-st="1" tabindex="0" role="button" aria-label="สถานี 1: คุณเริ่ม turn หรือรัน provider.py"><circle cx="80" cy="215" r="22"/><text class="num" x="80" y="215">1</text><text class="lbl" x="80" y="259">คุณ</text><text class="sub" x="80" y="277">CMD</text></g>
+<g class="st" data-st="2" tabindex="0" role="button" aria-label="สถานี 2: load_hermes_dotenv อ่าน .env"><circle cx="400" cy="440" r="22"/><text class="num" x="400" y="440">2</text><text class="lbl" x="400" y="484">.env</text><text class="sub" x="400" y="502">ANTHROPIC_API_KEY</text></g>
+<g class="st" data-st="3" tabindex="0" role="button" aria-label="สถานี 3: อ่าน provider ที่ตั้งไว้ใน config.yaml"><circle cx="210" cy="440" r="22"/><text class="num" x="210" y="440">3</text><text class="lbl" x="210" y="484">config.yaml</text><text class="sub" x="210" y="502">model.provider</text></g>
+<g class="st" data-st="4" tabindex="0" role="button" aria-label="สถานี 4: ไล่บันได provider ทีละขั้น"><circle cx="300" cy="215" r="22"/><text class="num" x="300" y="215">4</text><text class="lbl" x="300" y="163">บันได provider</text><text class="sub" x="300" y="181">resolve_runtime_provider</text></g>
+<g class="st" data-st="5" tabindex="0" role="button" aria-label="สถานี 5: ขั้น credential pool เลือก key"><circle cx="540" cy="300" r="22"/><text class="num" x="540" y="300">5</text><text class="lbl" x="574" y="296" style="text-anchor:start">credential pool</text><text class="sub" x="574" y="316" style="text-anchor:start">_resolve_from_pool</text></g>
+<g class="st" data-st="6" tabindex="0" role="button" aria-label="สถานี 6: auth.json จดแถวของ key แต่ไม่มีตัว key"><circle cx="590" cy="440" r="22"/><text class="num" x="590" y="440">6</text><text class="lbl" x="590" y="484">auth.json</text><text class="sub" x="590" y="502">credential_pool</text></g>
+<g class="st" data-st="7" tabindex="0" role="button" aria-label="สถานี 7: เลือก header ตามชนิดของ key"><circle cx="620" cy="215" r="22"/><text class="num" x="620" y="215">7</text><text class="lbl" x="620" y="163">_auth_style</text><text class="sub" x="620" y="181">→ header</text></g>
+<g class="st" data-st="8" tabindex="0" role="button" aria-label="สถานี 8: คำขอออกไป api.anthropic.com"><circle cx="875" cy="215" r="22"/><text class="num" x="875" y="215">8</text><text class="lbl" x="875" y="259">Anthropic API</text><text class="sub" x="875" y="277">/v1/messages</text></g>
+<g class="st" data-st="9" tabindex="0" role="button" aria-label="สถานี 9: provider ที่ไม่มี key หยุดก่อนออกเน็ต"><circle cx="80" cy="340" r="22"/><text class="num" x="80" y="340">9</text><text class="lbl" x="80" y="384">ไม่มี key</text><text class="sub" x="80" y="402">AuthError</text></g>
+<circle class="packet" r="9" cx="80" cy="215"/>
+</svg>
+      </div>
+      <div class="controls">
+        <button type="button" data-act="reset">⏮ เริ่มใหม่</button>
+        <button type="button" data-act="prev">◀ ย้อน</button>
+        <button type="button" data-act="play">▶ เล่น</button>
+        <button type="button" data-act="next">ถัดไป ▶</button>
+        <span class="count" aria-live="polite"></span>
+      </div>
+      <div class="caption" aria-live="polite"></div>
+      <script type="application/json" class="j-data">[{"st": 1, "via": [], "title": "คุณเริ่ม turn", "what": "hermes chat (หรือ provider.py ของเรา) ต้องรู้ก่อนว่าจะคุยกับใครและใช้ key อะไร", "like": "ลูกค้าสั่งอาหาร ร้านต้องเลือกว่าจะโทรหาที่ปรึกษาเจ้าไหน", "carry": "docker compose exec -T -u hermes hermes python3 - < lab33\\provider.py"}, {"st": 2, "via": [4], "title": "อ่าน .env", "what": "load_hermes_dotenv() อ่าน /opt/data/.env เข้า os.environ · key อยู่ที่นี่ที่เดียว", "like": "เปิดตู้เซฟหยิบบัตรสมาชิก", "carry": "ANTHROPIC_API_KEY=   (ค่าไม่แสดง)"}, {"st": 3, "via": [4], "title": "อ่าน config.yaml", "what": "model.provider บอกว่าขอใช้ provider ไหน", "like": "ดูกระดานเมนูว่าวันนี้ใช้ที่ปรึกษาเจ้าไหน", "carry": "model:\n  default: claude-sonnet-5-5\n  provider: anthropic"}, {"st": 4, "via": [], "title": "ไล่บันได provider", "what": "ขั้นแรกที่ตอบได้ชนะ · shortcut ✗ custom ✗ local ✗ explicit ✗ แล้วถึงขั้น pool", "like": "ผู้จัดการเช็กรายการทีละข้อจนเจอข้อที่ใช้ได้", "carry": "shortcut ✗ · custom ✗ · local ✗ · explicit ✗ · pool ✓"}, {"st": 5, "via": [], "title": "ขั้น credential pool", "what": "load_pool() สร้างแถวจาก ANTHROPIC_API_KEY ใน env ให้เอง แล้วเลือกแถวนั้น", "like": "หยิบบัตรใบที่ลงทะเบียนไว้", "carry": "anthropic (1 credentials):\n  #1  ANTHROPIC_API_KEY    api_key id=3b53f6 priority=0 env:ANTHROPIC_API_KEY ←"}, {"st": 6, "via": [], "title": "จดลง auth.json", "what": "ทุกครั้งที่เลือก request_count +1 · ไฟล์มี secret_fingerprint ไม่มีตัว key", "like": "สมุดทะเบียนจดเลขท้ายบัตรและจำนวนครั้งที่หยิบ", "carry": "\"label\": \"ANTHROPIC_API_KEY\",\n\"source\": \"env:ANTHROPIC_API_KEY\",\n\"base_url\": \"https://api.anthropic.com\",\n\"request_count\": 1 → 2"}, {"st": 7, "via": [5], "title": "runtime dict → เลือก header", "what": "ได้ provider / api_mode / base_url / key แล้ว _auth_style() ดูหัว key: sk-ant-api → x-api-key", "like": "บัตรสมาชิกแบบนี้ต้องแตะที่ช่องนี้", "carry": "provider  : anthropic\napi_mode  : anthropic_messages\nbase_url  : https://api.anthropic.com\nsource    : env:ANTHROPIC_API_KEY\nauth      : api_key  →  header x-api-key: <key>"}, {"st": 8, "via": [], "title": "ส่งคำขอของบท 32 ออกไป", "what": "SDK ตัด /v1 ท้าย base_url แล้วต่อ /v1/messages พร้อม header ที่เลือก", "like": "โทรออกพร้อมแสดงบัตร", "carry": "endpoint  : https://api.anthropic.com/v1/messages\nx-api-key: sk-ant-api…(ซ่อน)"}, {"st": 9, "via": [], "title": "ถ้าไม่มี key: หยุดก่อนออกเน็ต", "what": "--provider deepseek แต่ไม่มี DEEPSEEK_API_KEY บันไดตกถึงขั้นท้ายแล้ว raise AuthError", "like": "ไม่มีบัตรของเจ้านี้ ก็ไม่โทร บอกลูกค้าว่าขาดอะไร", "carry": "No usable credentials found for provider 'deepseek'. Set DEEPSEEK_API_KEY."}]</script>
+    </div>
+    <p class="meta">ถ้าเครื่องตั้งค่า "ลดการเคลื่อนไหว" (prefers-reduced-motion) ก้อนข้อมูลจะกระโดดไปสถานีถัดไปเลยไม่วิ่ง</p>
+
+    <h3 id="stations">9 สถานี ทีละสถานี: โปรแกรมจริง เทียบ ร้านอาหาร</h3>
+    <ol class="stations">
+      <li class="station">
+        <h3>คุณเริ่ม turn (หรือรัน provider.py)</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ทุก turn ก่อนเรียก model agent ต้องได้ runtime (provider, api_mode, base_url, key) · บทนี้เรียกบันไดตัวเดียวกันตรง ๆ ด้วย <code>provider.py</code> โดยไม่ส่งอะไรออกเน็ต</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ลูกค้าสั่งอาหาร ก่อนโทรหาที่ปรึกษาร้านต้องตอบ 3 ข้อ: โทรหาใคร กรอกแบบฟอร์มแบบไหน แสดงบัตรใบไหน</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>docker compose exec -T -u hermes hermes python3 - &lt; lab33\provider.py</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 10<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_cli/runtime_provider.py" data-line="1268" data-expect="def resolve_runtime_provider">hermes_cli/runtime_provider.py:1268</a></p>
+      </li>
+      <li class="station">
+        <h3>.env: ที่เก็บ key ที่เดียว</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>load_hermes_dotenv()</code> อ่าน <code>/opt/data/.env</code> (= <code>hermes-data\.env</code>) เข้า environment · บทนี้ดูแค่ชื่อตัวแปรด้วย <code>grep -o</code> ไม่ให้ค่า key ขึ้นจอ</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ตู้เซฟเก็บบัตรสมาชิกตัวจริง</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>ANTHROPIC_API_KEY=</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 5<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_cli/env_loader.py" data-line="986" data-expect="def load_hermes_dotenv">hermes_cli/env_loader.py:986</a></p>
+      </li>
+      <li class="station">
+        <h3>config.yaml: ขอใช้ provider ไหน</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>model.provider</code> ใน <code>hermes-data\config.yaml</code> (ตั้งตอน wizard บท 22) คือ provider ที่ขอ · <code>--provider</code> ในคำสั่งทับค่านี้ได้เฉพาะครั้งนั้น</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>กระดานเมนูเขียนว่าวันนี้ใช้ที่ปรึกษาเจ้าไหน</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>default: claude-sonnet-5-5
+provider: anthropic</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 4<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_cli/auth.py" data-line="1611" data-expect="def resolve_provider">hermes_cli/auth.py:1611</a></p>
+      </li>
+      <li class="station">
+        <h3>บันได provider: ขั้นแรกที่ตอบได้ชนะ</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>_ladder_rungs()</code> ไล่ทีละขั้น: provider ที่ปิด → shortcut → custom → local endpoint → <code>--api-key</code> ที่ใส่ตรง → <b>credential pool</b> → env/OAuth → fallback · ขั้นไหนตอบได้ก็คืนผลทันที</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ผู้จัดการเช็กรายการทีละข้อ ข้อแรกที่ใช้ได้คือคำตอบ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>shortcut ✗ · custom ✗ · local ✗ · explicit ✗ · pool ✓</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> หัวข้อ 2.2<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_cli/runtime_provider.py" data-line="1335" data-expect="def _ladder_rungs">hermes_cli/runtime_provider.py:1335</a></p>
+      </li>
+      <li class="station loopy">
+        <h3>credential pool: เครื่องคุณหยุดที่ขั้นนี้</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>load_pool()</code> สร้างแถวจาก <code>ANTHROPIC_API_KEY</code> ใน env ให้เอง (<code>_seed_from_env()</code>) แล้วเลือกแถวนั้น ช่อง <code>source</code> จึงเป็น <code>env:ANTHROPIC_API_KEY</code></div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>หยิบบัตรใบที่ลงทะเบียนไว้ในสมุด</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>anthropic (1 credentials):
+  #1  ANTHROPIC_API_KEY    api_key id=3b53f6 priority=0 env:ANTHROPIC_API_KEY ←</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 6 (<code>hermes auth list</code>)<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_cli/runtime_provider.py" data-line="814" data-expect="def _resolve_from_pool">hermes_cli/runtime_provider.py:814</a> · <a class="code-ref" data-path="agent/credential_pool.py" data-line="2686" data-expect="def _seed_from_env">agent/credential_pool.py:2686</a></p>
+      </li>
+      <li class="station loopy">
+        <h3>auth.json: ทะเบียนบัตร ไม่ใช่ตัวบัตร</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>hermes-data\auth.json</code> ช่อง <code>credential_pool</code> จดที่มา, base_url, <code>secret_fingerprint</code> และ <code>request_count</code> ซึ่งนับ<b>การเลือก</b> ไม่ใช่จำนวนคำขอที่ส่ง (provider.py ไม่ส่งอะไรก็ +1)</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>สมุดทะเบียนจดเลขท้ายบัตรและจำนวนครั้งที่หยิบบัตร</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>8:        &quot;label&quot;: &quot;ANTHROPIC_API_KEY&quot;,
+11:        &quot;source&quot;: &quot;env:ANTHROPIC_API_KEY&quot;,
+18:        &quot;base_url&quot;: &quot;https://api.anthropic.com&quot;,
+19:        &quot;request_count&quot;: 2,</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 7 และ 11<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/credential_pool_selection.py" data-line="394" data-expect="request_count=entry.request_count + 1">agent/credential_pool_selection.py:394</a></p>
+      </li>
+      <li class="station">
+        <h3>_auth_style: ชนิดของ key ตัดสิน header</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>runtime dict มาถึง <code>build_anthropic_client()</code> · <code>_auth_style()</code> ดู key: <code>sk-ant-api…</code> → SDK <code>api_key=</code> → header <code>x-api-key</code> · OAuth <code>sk-ant-oat…</code> → <code>auth_token=</code> → <code>Authorization: Bearer</code></div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>บัตรสมาชิกแตะช่องหนึ่ง บัตรแขกแสดงอีกช่อง</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>provider  : anthropic
+api_mode  : anthropic_messages
+base_url  : https://api.anthropic.com
+source    : env:ANTHROPIC_API_KEY
+api_key   : sk-ant-api…0000  (ยาว 60 ตัว)
+auth      : api_key  →  header x-api-key: &lt;key&gt;</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ผล provider.py ขั้นที่ 10<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/anthropic_adapter.py" data-line="510" data-expect="def _auth_style">agent/anthropic_adapter.py:510</a> · <a class="code-ref" data-path="agent/anthropic_adapter.py" data-line="553" data-expect="kwargs[&quot;auth_token&quot; if style">agent/anthropic_adapter.py:553</a></p>
+      </li>
+      <li class="station">
+        <h3>คำขอออกไป api.anthropic.com</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>SDK ตัด <code>/v1</code> ท้าย base_url แล้วเติม <code>/v1/messages</code> · body คือคำขอของบท 32 · header มี key ตามที่เลือก</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>โทรออกพร้อมแสดงบัตรทางช่องที่ถูก</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>endpoint  : https://api.anthropic.com/v1/messages</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ผล provider.py ขั้นที่ 10 · ขั้นที่ 12 ถามจริง 1 ครั้ง<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/anthropic_adapter.py" data-line="429" data-expect="normalized = re.sub(r&quot;/v1/?$&quot;">agent/anthropic_adapter.py:429</a></p>
+      </li>
+      <li class="station">
+        <h3>ไม่มี key: บันไดหยุดก่อนออกเน็ต</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>--provider deepseek</code> แต่ไม่มี <code>DEEPSEEK_API_KEY</code> · บันไดตกถึง <code>_api_key_provider_runtime()</code> แล้ว raise <code>AuthError</code> · ไม่มีคำขอไป DeepSeek</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ไม่มีบัตรของเจ้านี้ ร้านก็ไม่โทร บอกลูกค้าตรง ๆ ว่าขาดบัตรอะไร</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>Query: hi
+No usable credentials found for provider &#x27;deepseek&#x27;. Set DEEPSEEK_API_KEY.</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 14<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_cli/runtime_provider.py" data-line="1131" data-expect="No usable credentials found for provider">hermes_cli/runtime_provider.py:1131</a></p>
+      </li>
+    </ol>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (CMD, VS Code, <code>lab33</code>) → <b>Docker Desktop (WSL2)</b> → <b>container</b>: gateway / สคริปต์ของเรา เรียก <b>providers</b> (บันได provider + credential pool + ตัวสร้าง client) → <b>อินเทอร์เน็ต</b> <code>api.anthropic.com</code> · → <b>bind mount</b> <code>hermes-data\config.yaml</code>, <code>.env</code>, <code>auth.json</code> (config) · บทนี้ไฮไลต์ providers และ config</p>
+    <div class="anatomy" data-current="providers"></div>
+
+    <h2 id="concept">2. เข้าใจก่อนลงมือ</h2>
+    <h3 id="three-q">2.1 สามคำถามก่อนส่งคำขอ และไฟล์ที่ตอบ</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>คำถาม</th><th>ช่องใน runtime dict</th><th>ได้จากไหน (เครื่องคุณ)</th><th>ลับไหม</th></tr>
+<tr><td>คุยกับใคร</td><td><code>provider</code>, <code>base_url</code></td><td><code>config.yaml</code> <code>model.provider: anthropic</code> · base_url ค่าตั้งต้นของแถว anthropic ใน <code>_REGISTRY_ROWS</code> (<code>hermes_cli/auth.py:210</code>) = <code>https://api.anthropic.com</code></td><td>ไม่ลับ</td></tr>
+<tr><td>พูดภาษาอะไร</td><td><code>api_mode</code></td><td>provider anthropic → <code>anthropic_messages</code> (ตัวแปลงของบท 32) · provider แบบ OpenAI → <code>chat_completions</code></td><td>ไม่ลับ</td></tr>
+<tr><td>แสดงบัตรยังไง</td><td><code>api_key</code>, <code>source</code></td><td>ค่า key: <code>.env</code> <code>ANTHROPIC_API_KEY</code> · ทะเบียน: <code>auth.json</code> <code>credential_pool.anthropic[]</code> · header: <code>_auth_style()</code></td><td><b>ลับ</b> (เฉพาะค่า key)</td></tr></table></div>
+
+    <h3 id="ladder">2.2 บันได provider (resolve_runtime_provider)</h3>
+    <p>docstring ของ <code>resolve_runtime_provider()</code> (<code>hermes_cli/runtime_provider.py:1268</code>) บอกลำดับขั้นไว้เอง ("order is behavior — each rung returns or raises, else falls to the next") ตัวที่ไล่จริงคือ generator <code>_ladder_rungs()</code> (<code>:1335</code>):</p>
+    <pre><code>resolve_runtime_provider()                         hermes_cli/runtime_provider.py:1268
+├ resolve_requested_provider()   config.yaml model.provider (หรือ --provider)   :578
+├ ขั้น 1  provider ที่ปิดไว้ (providers.&lt;name&gt;.enabled: false) → error   _raise_if_provider_disabled
+├ ขั้น 2  shortcut (moa, anthropic@azure, vertex ...)     _resolve_requested_shortcuts  :1206
+├ ขั้น 3  custom provider ที่ตั้งชื่อไว้                     _named_custom_rung            :1251
+├ ขั้น 4  local endpoint (Ollama ฯลฯ ใน config base_url)   _local_endpoint_bypass        :1231
+├ resolve_provider()  → "anthropic"                        hermes_cli/auth.py:1611
+├ ขั้น 5  --api-key / --base-url ที่ใส่ตรง                  _resolve_explicit_runtime     :932
+├ ขั้น 6  ★ credential pool                                _resolve_from_pool            :814   ← เครื่องคุณหยุดที่นี่
+├ ขั้น 7  OAuth ของ provider อื่น (nous/codex/xai/qwen) → env ของ anthropic  _anthropic_env_runtime  :1091
+│         (resolve_anthropic_token: ANTHROPIC_TOKEN → CLAUDE_CODE_OAUTH_TOKEN → ANTHROPIC_API_KEY → ...)
+│                                                          agent/anthropic_credentials.py:703
+├         provider แบบ api_key อื่น (deepseek ...)          _api_key_provider_runtime     :1110  → AuthError :1131
+└ ขั้น 8  OpenRouter / custom fallback                     _openrouter_fallback          :1263
+(ขั้น 9 ของ docstring = overlay <code>model.openai_runtime</code> สำหรับ openai/codex ไม่เกี่ยวกับเครื่องเรา)</code></pre>
+    <p>เครื่องคุณหยุดที่ขั้น pool เพราะ Hermes สร้างแถว pool จาก <code>ANTHROPIC_API_KEY</code> ใน env ให้อัตโนมัติ (<code>_seed_from_env()</code> <code>agent/credential_pool.py:2686</code>) ช่อง <code>source</code> จึงเป็น <code>env:ANTHROPIC_API_KEY</code> · pool จะว่างเฉพาะเมื่อไม่มี key ใน env (<code>load_pool()</code> seed จาก <code>ANTHROPIC_TOKEN</code> / <code>CLAUDE_CODE_OAUTH_TOKEN</code> / <code>ANTHROPIC_API_KEY</code> ทุกครั้ง) กรณีนั้นขั้น 7 จะไปหา token ของ Claude Code แทน</p>
+
+    <h3 id="header">2.3 key สองชนิด สอง header</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th></th><th>API key (Anthropic Console)</th><th>OAuth token (Claude subscription)</th></tr>
+<tr><td>หน้าตา</td><td><code>sk-ant-api03-…</code></td><td><code>sk-ant-oat01-…</code> (ได้จาก <code>hermes auth add anthropic</code> หรือ <code>claude setup-token</code>)</td></tr>
+<tr><td>ตัวจำแนก</td><td colspan="2"><code>_is_oauth_token()</code> <code>agent/anthropic_credentials.py:62</code>: <code>sk-ant-api*</code> / <code>sk-ant-usr*</code> / <code>sk-ant-svc*</code> / <code>sk-ant-admin*</code> = API key · <code>sk-ant-*</code> อื่น, <code>eyJ…</code> (JWT), <code>cc-…</code> = OAuth · อย่างอื่น = API key</td></tr>
+<tr><td>ใส่ใน SDK</td><td><code>api_key=</code></td><td><code>auth_token=</code> (<code>agent/anthropic_adapter.py:553</code>)</td></tr>
+<tr><td>header บนสาย</td><td><code>x-api-key: …</code></td><td><code>Authorization: Bearer …</code> + user-agent แบบ Claude Code</td></tr>
+<tr><td>จ่ายเงิน</td><td>ตาม token ที่ใช้</td><td>ตามแพ็กเกจ subscription</td></tr></table></div>
+    <p>ข้อสังเกตจากบท 32: ไฟล์ request dump เขียน header เป็น <code>Authorization: Bearer</code> เสมอ (<code>agent/agent_runtime_helpers.py:1092</code>) จึงใช้ดูชนิดของ header จริงไม่ได้ ต้องดูจาก <code>_auth_style()</code> แบบ provider.py</p>
+
+    <h3 id="baseurl">2.4 base_url คือที่ที่ key ของคุณถูกส่งไป</h3>
+    <p>ถ้าตั้ง <code>ANTHROPIC_BASE_URL</code> ใน .env หรือ <code>model.base_url</code> ใน config.yaml ทุกคำขอ<b>พร้อม key</b> จะไปที่อยู่นั้นแทน <code>api.anthropic.com</code> · cloud ของคอร์สนี้ใช้ช่องนี้ชี้ไป mock server (key ปลอม) · Hermes กันไว้ชั้นหนึ่ง: <code>model.base_url</code> ที่ไม่ใช่โดเมนของ Anthropic/Claude/Azure และไม่ลงท้ายแบบ Anthropic-compatible จะถูกเมินสำหรับ provider anthropic (<code>_anthropic_base_url_override_ok()</code> <code>hermes_cli/runtime_provider.py:409</code>) · ข้อควรจำ: <b>อย่าใส่ base_url ที่ไม่รู้จัก</b></p>
+
+    <h2 id="flow">3. โปรแกรมทำงานต่อกันยังไง (ภาพรวมทั้งสาย)</h2>
+    <p>ภาพรวม: config.yaml และ .env เข้าบันได provider → ขั้น credential pool เลือกแถวใน auth.json → ได้ runtime dict → _auth_style เลือก header → SDK ส่งคำขอของบท 32 ไป api.anthropic.com · diagram ของแต่ละขั้นอยู่ใต้กล่องคำสั่งในหัวข้อ 6 (ขั้นที่ 10 มีครบทุกจุด)</p>
+    <div class="flow" data-src="flows/33-provider-auth.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+<tr><td><code>model.provider</code></td><td>string</td><td>provider ที่ขอ: <code>anthropic</code> / <code>auto</code> / ...</td><td>wizard บท 22</td><td><code>resolve_requested_provider()</code></td><td><code>/opt/data/config.yaml</code></td><td><code>hermes-data\config.yaml</code></td></tr>
+<tr><td><code>model.base_url</code></td><td>string (ไม่บังคับ)</td><td>ที่อยู่ API ที่ตั้งเอง (ถ้าไม่มีใช้ค่าตั้งต้นของ provider)</td><td>คุณ / wizard</td><td><code>_anthropic_cfg_base_url()</code> <code>:420</code></td><td><code>/opt/data/config.yaml</code></td><td><code>hermes-data\config.yaml</code></td></tr>
+<tr><td><code>ANTHROPIC_API_KEY</code></td><td>string <b>ลับ</b></td><td>key จาก Anthropic Console</td><td>wizard บท 22</td><td><code>load_hermes_dotenv()</code>, <code>_seed_from_env()</code></td><td><code>/opt/data/.env</code></td><td><code>hermes-data\.env</code></td></tr>
+<tr><td><code>credential_pool.&lt;provider&gt;[]</code></td><td>list ของ object</td><td><code>id</code>, <code>label</code>, <code>auth_type</code>, <code>priority</code>, <code>source</code>, <code>last_status</code>/<code>last_error_*</code>, <code>base_url</code>, <code>request_count</code>, <code>secret_fingerprint</code></td><td>credential pool (<code>agent/credential_pool.py</code>)</td><td><code>hermes auth list</code>, บันไดขั้น 6</td><td><code>/opt/data/auth.json</code></td><td><code>hermes-data\auth.json</code></td></tr>
+<tr><td><code>request_count</code></td><td>int</td><td>ครั้งที่แถวนี้<b>ถูกเลือก</b> (ไม่ใช่จำนวน API call) ใช้กับกลยุทธ์ <code>least_used</code></td><td><code>agent/credential_pool_selection.py:394</code></td><td><code>_strategy_pick()</code></td><td><code>/opt/data/auth.json</code></td><td><code>hermes-data\auth.json</code></td></tr>
+<tr><td>runtime dict</td><td>dict ในหน่วยความจำ</td><td><code>provider</code>, <code>api_mode</code>, <code>base_url</code>, <code>api_key</code>, <code>source</code>, <code>requested_provider</code> (+ <code>credential_pool</code>)</td><td><code>_runtime()</code> <code>hermes_cli/runtime_provider.py:362</code></td><td>agent (สร้าง client), provider.py</td><td>-</td><td>-</td></tr>
+<tr><td>header <code>x-api-key</code> / <code>Authorization</code></td><td>HTTP header</td><td>วิธีแนบ key ตามชนิด</td><td>Anthropic SDK (ตาม <code>_auth_style()</code>)</td><td>Anthropic API</td><td>-</td><td>-</td></tr></table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>เรียงตามลำดับที่ Hermes ใช้ตอบสามคำถาม (คลิกเพื่อเปิดบรรทัดบน GitHub ที่ commit ที่ปักหมุด):</p>
+    <ul>
+      <li><a class="code-ref" data-path="hermes_cli/env_loader.py" data-line="986" data-expect="def load_hermes_dotenv">hermes_cli/env_loader.py:986</a> <code>load_hermes_dotenv()</code> · <a class="code-ref" data-path="hermes_cli/auth.py" data-line="175" data-expect="_REGISTRY_ROWS">hermes_cli/auth.py:175</a> ตาราง provider · <a class="code-ref" data-path="hermes_cli/auth.py" data-line="210" data-expect="(&quot;anthropic&quot;, &quot;Anthropic&quot;, &quot;https://api.anthropic.com&quot;,">hermes_cli/auth.py:210</a> แถว anthropic · <a class="code-ref" data-path="hermes_cli/auth.py" data-line="1611" data-expect="def resolve_provider">hermes_cli/auth.py:1611</a> <code>resolve_provider()</code></li>
+      <li><a class="code-ref" data-path="hermes_cli/runtime_provider.py" data-line="1268" data-expect="def resolve_runtime_provider">hermes_cli/runtime_provider.py:1268</a> <code>resolve_runtime_provider()</code> · <a class="code-ref" data-path="hermes_cli/runtime_provider.py" data-line="1335" data-expect="def _ladder_rungs">hermes_cli/runtime_provider.py:1335</a> <code>_ladder_rungs()</code> · <a class="code-ref" data-path="hermes_cli/runtime_provider.py" data-line="814" data-expect="def _resolve_from_pool">hermes_cli/runtime_provider.py:814</a> ขั้น pool · <a class="code-ref" data-path="hermes_cli/runtime_provider.py" data-line="671" data-expect="def _resolve_runtime_from_pool_entry">hermes_cli/runtime_provider.py:671</a> แถว → runtime · <a class="code-ref" data-path="hermes_cli/runtime_provider.py" data-line="362" data-expect="def _runtime">hermes_cli/runtime_provider.py:362</a> <code>_runtime()</code> · <a class="code-ref" data-path="hermes_cli/runtime_provider.py" data-line="1091" data-expect="def _anthropic_env_runtime">hermes_cli/runtime_provider.py:1091</a> ขั้น env ของ anthropic · <a class="code-ref" data-path="hermes_cli/runtime_provider.py" data-line="1131" data-expect="No usable credentials found for provider">hermes_cli/runtime_provider.py:1131</a> AuthError</li>
+      <li><a class="code-ref" data-path="hermes_cli/runtime_provider.py" data-line="409" data-expect="def _anthropic_base_url_override_ok">hermes_cli/runtime_provider.py:409</a> กัน base_url แปลก · <a class="code-ref" data-path="agent/anthropic_credentials.py" data-line="703" data-expect="def resolve_anthropic_token">agent/anthropic_credentials.py:703</a> ลำดับ token ของ anthropic · <a class="code-ref" data-path="agent/anthropic_credentials.py" data-line="62" data-expect="def _is_oauth_token">agent/anthropic_credentials.py:62</a> <code>_is_oauth_token()</code></li>
+      <li><a class="code-ref" data-path="agent/credential_pool.py" data-line="2803" data-expect="def load_pool">agent/credential_pool.py:2803</a> <code>load_pool()</code> · <a class="code-ref" data-path="agent/credential_pool.py" data-line="2686" data-expect="def _seed_from_env">agent/credential_pool.py:2686</a> <code>_seed_from_env()</code> · <a class="code-ref" data-path="agent/credential_pool_selection.py" data-line="394" data-expect="request_count=entry.request_count + 1">agent/credential_pool_selection.py:394</a> นับการเลือก · <a class="code-ref" data-path="website/docs/user-guide/features/credential-pools.md" data-line="157" data-expect="increments `request_count`">website/docs/user-guide/features/credential-pools.md:157</a> docs: นับการเลือก</li>
+      <li><a class="code-ref" data-path="agent/anthropic_adapter.py" data-line="510" data-expect="def _auth_style">agent/anthropic_adapter.py:510</a> <code>_auth_style()</code> · <a class="code-ref" data-path="agent/anthropic_adapter.py" data-line="530" data-expect="def build_anthropic_client">agent/anthropic_adapter.py:530</a> <code>build_anthropic_client()</code> · <a class="code-ref" data-path="agent/anthropic_adapter.py" data-line="553" data-expect="kwargs[&quot;auth_token&quot; if style">agent/anthropic_adapter.py:553</a> api_key หรือ auth_token · <a class="code-ref" data-path="agent/anthropic_adapter.py" data-line="429" data-expect="normalized = re.sub(r&quot;/v1/?$&quot;">agent/anthropic_adapter.py:429</a> ตัด /v1</li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) หน้าต่างเดียว · กล่อง 1-14 อยู่ที่ <code>D:\hermes-learn\hermes-docker</code> · ไฟล์ที่สร้างเอง: <code>lab33\provider.py</code> · <b>กล่อง 12 เรียก Claude จริง 1 ครั้ง</b> · ต้องทำบท 22 (wizard, .env) และบท 32 (api_mode, ตัวแปลง) ก่อน</p>
+    <h3 class="step" id="s1">1. เข้าโฟลเดอร์ hermes-docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทุกกล่องจนถึงขั้นที่ 15 ทำกับ Hermes ตัวจริง</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-docker</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cd /d</code> = เปลี่ยนโฟลเดอร์และไดรฟ์ (บท 01) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-docker&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่มีโฟลเดอร์ (บท 20)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 1"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 1</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b01"></div>
+    </section>
+    <h3 class="step" id="s2">2. ให้ CMD แสดง UTF-8</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ <code>→</code>, <code>…</code>, <code>←</code> และภาษาไทยในผลแสดงถูก</p>
+      <pre class="run">chcp 65001</pre>
+      <div class="explain"><b>อธิบาย:</b> บท 23 · เปลี่ยนอะไร: การแสดงผลของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Active code page: 65001</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: ปิดหน้าต่าง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 2"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 2</b> (1 ขั้นย่อย): CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b02"></div>
+    </section>
+    <h3 class="step" id="s3">3. ให้ Hermes ตัวจริงรันอยู่</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กล่องถัดไป exec เข้า container ที่วิ่งอยู่</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> บท 11 · ถ้าบท 32 ยังค้างแผ่นใส <code>compose.dump.yaml</code> คำสั่งนี้ถอดออกให้ · เปลี่ยนอะไร: ถ้าหยุดอยู่ container จะเริ่ม</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>Running</code> หรือ <code>Started</code> (ถ้าบท 32 ค้างแผ่นใสจะเห็น <code>Recreated</code> ก่อน <code>Started</code> แล้วรอราว 30 วินาที)</p><pre><code> Container hermes-learn-hermes-1 Running</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = เปิด Docker Desktop ก่อน (บท 07)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 3"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 3</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b03"></div>
+    </section>
+    <h3 class="step" id="s4">4. ดูว่าตั้งไว้ใช้ provider อะไร</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ข้อมูลชิ้นแรกที่บันได provider อ่าน: <code>model.provider</code> ใน config.yaml (ไม่ลับ) <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes config get model</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes hermes ...</code> = รันคำสั่ง hermes ใน container ที่วิ่งอยู่ ผ่าน shim ที่สลับเป็น user hermes (บท 22) · <code>config get model</code> = พิมพ์ทั้งหมวด <code>model:</code> ของ <code>/opt/data/config.yaml</code> · <code>provider: anthropic</code> มาจาก wizard บท 22 · ถ้ามี <code>base_url:</code> แปลว่าตั้งที่อยู่เองไว้ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>อย่างน้อย 2 บรรทัดนี้ (อาจมีบรรทัดอื่นในหมวด model) (ผลจริงจาก cloud ด้วย hermes-data ทดลองที่ตั้งแค่ <code>ANTHROPIC_API_KEY</code> ปลอม ไม่มี <code>ANTHROPIC_BASE_URL</code> ให้เหมือนเครื่องคุณ · id, ตัวเลข และความยาว key ของคุณต่างไป)</p><pre><code>default: claude-sonnet-5-5
+provider: anthropic</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>provider: auto</code> = ยังไม่ได้เลือกในบท 22 Hermes จะเดาเองจาก key ที่มี (บันไดขั้น 5)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 4"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 4</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes (CLI ใน container, user hermes) → hermes-data\config.yaml (model.*)</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b04"></div>
+    </section>
+    <h3 class="step" id="s5">5. ดูว่า .env มี key ชื่ออะไรบ้าง (ไม่โชว์ค่า)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ข้อมูลชิ้นที่สอง: key อยู่ในตัวแปรชื่ออะไร โดยไม่ให้ค่า key ขึ้นจอ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes sh -c &quot;grep -o &#x27;^ANTHROPIC_[A-Z_]*=&#x27; /opt/data/.env&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>sh -c "..."</code> = ให้ shell ใน container รันข้อความในเครื่องหมายคำพูดคู่ (บท 31) · ข้างในใช้ <code>'...'</code> (คำพูดเดี่ยว) ได้ เพราะ CMD สนใจแค่ <code>"</code> · <code>grep -o</code> = พิมพ์<b>เฉพาะส่วนที่ตรง</b>รูปแบบ ไม่ใช่ทั้งบรรทัด · <code>^ANTHROPIC_[A-Z_]*=</code> = ขึ้นต้นบรรทัดด้วย <code>ANTHROPIC_</code> ตามด้วยตัวพิมพ์ใหญ่หรือ <code>_</code> แล้วจบที่ <code>=</code> → ได้แค่ชื่อตัวแปร ค่าหลัง <code>=</code> ไม่ถูกพิมพ์ · รันเป็น root (ไม่ใช่คำสั่ง hermes) แต่แค่อ่าน · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>อย่างน้อย 1 บรรทัด <b>ห้ามแก้คำสั่งให้พิมพ์ทั้งบรรทัด</b> · ถ้ามี <code>ANTHROPIC_BASE_URL=</code> แปลว่า key ถูกส่งไปที่อื่นที่ไม่ใช่ api.anthropic.com (ดูหัวข้อ 2.4) (ผลจริงจาก cloud ด้วย hermes-data ทดลองที่ตั้งแค่ <code>ANTHROPIC_API_KEY</code> ปลอม ไม่มี <code>ANTHROPIC_BASE_URL</code> ให้เหมือนเครื่องคุณ · id, ตัวเลข และความยาว key ของคุณต่างไป)</p><pre><code>ANTHROPIC_API_KEY=</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีอะไรขึ้น = ไม่มีตัวแปรชื่อขึ้นต้น <code>ANTHROPIC_</code> (ใช้ provider อื่น หรือยังไม่ทำบท 22)</li><li>ขึ้นค่า key ด้วย = ลืม <code>-o</code> <b>อย่าแปะ</b> ปิดหน้าต่างแล้วพิมพ์ใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 5"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 5</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → sh -c grep -o → hermes-data\.env ↔ /opt/data/.env</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b05"></div>
+    </section>
+    <h3 class="step" id="s6">6. ดู credential pool ด้วยคำสั่ง hermes</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ข้อมูลชิ้นที่สาม: Hermes ลงทะเบียน key ไว้ในคลังกี่ตัว ตัวไหนถูกใช้ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes auth list</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes hermes ...</code> = รันคำสั่ง hermes ใน container ที่วิ่งอยู่ ผ่าน shim ที่สลับเป็น user hermes (บท 22) · <code>auth list</code> = แสดง credential pool ของทุก provider · <code>#1</code> = ลำดับ · <code>api_key</code> = ชนิด (อีกแบบคือ OAuth) · <code>priority=0</code> = ลองก่อน · <code>env:ANTHROPIC_API_KEY</code> = ที่มา: Hermes สร้างแถวนี้เองจากตัวแปรใน .env (<code>_seed_from_env()</code> <code>agent/credential_pool.py:2686</code>) · <code>←</code> = ตัวที่จะถูกเลือก · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud ด้วย hermes-data ทดลองที่ตั้งแค่ <code>ANTHROPIC_API_KEY</code> ปลอม ไม่มี <code>ANTHROPIC_BASE_URL</code> ให้เหมือนเครื่องคุณ · id, ตัวเลข และความยาว key ของคุณต่างไป)</p><pre><code>anthropic (1 credentials):
+  #1  ANTHROPIC_API_KEY    api_key id=3b53f6 priority=0 <mark class="hl-see">env:ANTHROPIC_API_KEY</mark><sup class="hl-see">1</sup> <mark class="hl-see">←</mark><sup class="hl-see">2</sup></code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> แถวนี้มาจาก .env</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> ตัวที่ถูกเลือก</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีบล็อก <code>anthropic (...)</code> เลย = ไม่มี key ใน .env (บท 22)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 6"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 6</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes (CLI ใน container, user hermes) → hermes-data\auth.json (credential_pool)</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b06"></div>
+    </section>
+    <h3 class="step" id="s7">7. เปิดดู auth.json เฉพาะช่องที่ไม่ลับ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นไฟล์จริงที่เก็บ pool ใน hermes-data บน D: และช่อง <code>request_count</code> <span class="badge">📋</span></p>
+      <pre class="run">findstr /n &quot;label source base_url request_count&quot; D:\hermes-learn\hermes-data\auth.json</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>findstr</code> = ค้นข้อความในไฟล์ของ Windows (บท 24) · คำในเครื่องหมายคำพูดคั่นด้วยช่องว่าง = <b>คำใดคำหนึ่ง</b> (OR) · <code>/n</code> = ใส่เลขบรรทัด · ไฟล์นี้ไม่มี key ของแถวที่มาจาก env (เก็บแค่ <code>secret_fingerprint</code> = ลายนิ้วมือของ key) แต่ถ้าเคย login OAuth จะมี token ในไฟล์ จึงเลือกแสดงแค่ 4 คำ · <code>request_count</code> = จำนวนครั้งที่ key นี้<b>ถูกเลือก</b> (<code>agent/credential_pool_selection.py:394</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>จดเลข <code>request_count</code> ไว้เทียบกับขั้นที่ 11 (ผลจริงจาก cloud ด้วย hermes-data ทดลองที่ตั้งแค่ <code>ANTHROPIC_API_KEY</code> ปลอม ไม่มี <code>ANTHROPIC_BASE_URL</code> ให้เหมือนเครื่องคุณ · id, ตัวเลข และความยาว key ของคุณต่างไป)</p><pre><code>8:        &quot;label&quot;: &quot;ANTHROPIC_API_KEY&quot;,
+11:        &quot;source&quot;: &quot;env:ANTHROPIC_API_KEY&quot;,
+18:        &quot;base_url&quot;: &quot;https://api.anthropic.com&quot;,
+19:        &quot;request_count&quot;: 1,</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>มีบรรทัดเกินมา เช่น <code>secret_source</code> หรือ <code>inference_base_url</code> = ปกติ (findstr จับคำที่อยู่ในคำอื่นด้วย) ไม่ลับ</li><li><code>FINDSTR: Cannot open</code> = ยังไม่มี auth.json (Hermes สร้างตอนใช้ key ครั้งแรก)</li><li>เห็นบรรทัดที่มี token ยาว ๆ = <b>อย่าแปะ</b> บรรทัดนั้น</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 7"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 7</b> (3 ขั้นย่อย): CMD (cmd.exe) → findstr (Windows) → hermes-data\auth.json (credential_pool)</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b07"></div>
+    </section>
+    <h3 class="step" id="s8">8. สร้างโฟลเดอร์ lab33</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่เก็บสคริปต์ของบทนี้</p>
+      <pre class="run">mkdir lab33</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: มีโฟลเดอร์ใหม่ <code>hermes-docker\lab33</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความถ้าสำเร็จ</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file lab33 already exists.</code> = มีแล้ว ข้ามได้</li><li>undo: <code>rmdir /s lab33</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 8"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 8</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b08"></div>
+    </section>
+    <h3 class="step" id="s9">9. เขียน provider.py (ถามบันได provider)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เรียกฟังก์ชันตัวจริงที่ agent ใช้เลือก provider แล้วพิมพ์ผลแบบปิด key</p>
+      <pre class="run">code lab33\provider.py</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab33\provider.py" data-version="v1">
+        <pre class="file-code"># provider.py: ถาม Hermes ว่า turn ถัดไปจะใช้ provider, api_mode, base_url, key และ header แบบไหน (บท 33)
+# รัน: docker compose exec -T -u hermes hermes python3 - &lt; lab33\provider.py
+import sys
+
+sys.path.insert(0, &quot;/opt/hermes&quot;)
+from hermes_cli.env_loader import load_hermes_dotenv
+from hermes_cli.runtime_provider import resolve_runtime_provider
+from agent.anthropic_adapter import _auth_style, _base_client_kwargs
+
+load_hermes_dotenv()                      # อ่าน /opt/data/.env เหมือนที่ gateway ทำตอนเริ่ม
+rt = resolve_runtime_provider()           # ไล่บันได provider แบบเดียวกับ agent
+for k in (&quot;provider&quot;, &quot;api_mode&quot;, &quot;base_url&quot;, &quot;source&quot;):
+    print(f&quot;{k:10}: {rt.get(k)}&quot;)
+key = rt.get(&quot;api_key&quot;) or &quot;&quot;
+masked = f&quot;{key[:10]}…{key[-4:]}&quot; if len(key) &gt; 24 else &quot;(สั้นผิดปกติ ไม่แสดง)&quot;
+print(f&quot;{&#x27;api_key&#x27;:10}: {masked}  (ยาว {len(key)} ตัว)&quot;)
+
+if rt.get(&quot;api_mode&quot;) == &quot;anthropic_messages&quot;:
+    norm = _base_client_kwargs(rt[&quot;base_url&quot;], None)[0]   # ตัด /v1 ท้ายออกแบบเดียวกับ SDK client
+    style = _auth_style(key, rt[&quot;base_url&quot;], norm, rt[&quot;provider&quot;])
+    header = &quot;Authorization: Bearer &lt;key&gt;&quot; if style in (&quot;bearer&quot;, &quot;oauth&quot;) else &quot;x-api-key: &lt;key&gt;&quot;
+    print(f&quot;{&#x27;auth&#x27;:10}: {style}  →  header {header}&quot;)
+    print(f&quot;{&#x27;endpoint&#x27;:10}: {norm}/v1/messages&quot;)</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-2</td><td><code># provider.py ...</code></td><td>คอมเมนต์: ไฟล์นี้ทำอะไร รันยังไง</td><td>รันเป็น user hermes เหมือนบท 32</td></tr>
+<tr><td>3-8</td><td><code>import sys / sys.path.insert / from ... import</code></td><td>ให้ import โค้ดของ Hermes ได้ แล้วดึง 4 ฟังก์ชันตัวจริงมาใช้</td><td><code>load_hermes_dotenv()</code> <code>hermes_cli/env_loader.py:986</code> · <code>resolve_runtime_provider()</code> <code>hermes_cli/runtime_provider.py:1268</code> · <code>_auth_style()</code> <code>agent/anthropic_adapter.py:510</code> · <code>_base_client_kwargs()</code> <code>:422</code></td></tr>
+<tr><td>10</td><td><code>load_hermes_dotenv()</code></td><td>อ่าน <code>/opt/data/.env</code> เข้า <code>os.environ</code> ของ process นี้</td><td>gateway ทำแบบเดียวกันตอนเริ่ม จึงต้อง restart เมื่อแก้ .env (บท 22)</td></tr>
+<tr><td>11</td><td><code>rt = resolve_runtime_provider()</code></td><td>ถามว่าถ้าเริ่ม turn ตอนนี้ จะใช้ provider อะไร · ไม่ส่งอะไรออกเน็ต</td><td>บันไดเดียวกับที่ agent ใช้ · <b>ผลข้างเคียง:</b> การเลือก key จาก credential pool บวก <code>request_count</code> ใน auth.json 1 ครั้ง (<code>agent/credential_pool_selection.py:394</code>)</td></tr>
+<tr><td>12-13</td><td><code>for k in (&quot;provider&quot;, ...)</code></td><td>พิมพ์ 4 ช่องของผล: provider, api_mode, base_url, source (key มาจากไหน)</td><td><code>_runtime()</code> <code>hermes_cli/runtime_provider.py:362</code> สร้าง dict นี้</td></tr>
+<tr><td>14-16</td><td><code>key = rt.get(&quot;api_key&quot;) ... / masked = ...</code></td><td>พิมพ์ key แบบ<b>ปิดตรงกลาง</b> 10 ตัวแรก + 4 ตัวท้าย และความยาว · key ที่สั้นไม่เกิน 24 ตัวไม่แสดงเลย (ไม่งั้น 10+4 ตัวจะครบทั้ง key)</td><td>ห้ามพิมพ์ key เต็มในสคริปต์ใด ๆ</td></tr>
+<tr><td>18-22</td><td><code>if rt.get(&quot;api_mode&quot;) == &quot;anthropic_messages&quot;:</code></td><td>ถ้าเป็น Anthropic ตัด <code>/v1</code> ท้าย base_url แบบเดียวกับ SDK (<code>norm</code>) แล้วถาม <code>_auth_style()</code> ว่าจะแนบ key แบบไหน แล้วแปลเป็นชื่อ header</td><td><code>build_anthropic_client()</code> ใช้ผลเดียวกันที่ <code>agent/anthropic_adapter.py:553</code>: <code>bearer</code>/<code>oauth</code> → <code>auth_token</code> (Authorization: Bearer) · อื่น ๆ → <code>api_key</code> (x-api-key)</td></tr>
+<tr><td>23</td><td><code>print(f&quot;{&#x27;endpoint&#x27;:10}: {norm}/v1/messages&quot;)</code></td><td>ที่อยู่ที่ SDK จะ POST ไป: <code>norm</code> + <code>/v1/messages</code></td><td><code>_base_client_kwargs()</code> ตัด <code>/v1</code> ท้าย base_url ออกก่อน เพราะ SDK เติมเอง (<code>:429</code>)</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>lab33\provider.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>undo: <code>del lab33\provider.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 9"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 9</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab33\provider.py</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b09"></div>
+    </section>
+    <h3 class="step" id="s10">10. รัน provider.py</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นผลของบันได: provider, api_mode, base_url, ที่มาของ key และ header ที่จะใช้ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab33\provider.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> (บท 30) · <code>-u hermes</code> = รันเป็น user hermes (บท 32) เพราะสคริปต์นี้<b>เขียน</b> auth.json (บวก request_count) ไฟล์ต้องยังเป็นของ hermes · <b>อ่านผล:</b> <code>source: env:ANTHROPIC_API_KEY</code> = key มาจาก pool แถวที่สร้างจาก .env · <code>api_mode: anthropic_messages</code> = ใช้ตัวแปลงของบท 32 · <code>auth: api_key</code> = key แบบ <code>sk-ant-api…</code> ส่งใน header <code>x-api-key</code> (ถ้าเป็น OAuth token จะเป็น <code>Authorization: Bearer</code>) · ไม่มีอะไรถูกส่งออกอินเทอร์เน็ต · เปลี่ยนอะไร: <code>request_count</code> ใน auth.json +1</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud ด้วย hermes-data ทดลองที่ตั้งแค่ <code>ANTHROPIC_API_KEY</code> ปลอม ไม่มี <code>ANTHROPIC_BASE_URL</code> ให้เหมือนเครื่องคุณ · id, ตัวเลข และความยาว key ของคุณต่างไป) · <b>แปะได้</b> เพราะ key ถูกปิดตรงกลางแล้ว</p><pre><code>provider  : anthropic
+api_mode  : anthropic_messages
+base_url  : https://api.anthropic.com
+<mark class="hl-see">source    : env:ANTHROPIC_API_KEY</mark><sup class="hl-see">1</sup>
+api_key   : sk-ant-api…0000  (ยาว 60 ตัว)
+auth      : api_key  →  <mark class="hl-see">header x-api-key: &lt;key&gt;</mark><sup class="hl-see">2</sup>
+endpoint  : https://api.anthropic.com/v1/messages</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ที่มาของ key</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> วิธีแนบ key บนสาย</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>AuthError: No Anthropic credentials found</code> = ไม่มี key ใน .env (บท 22)</li><li><code>ModuleNotFoundError</code> = ลืมบรรทัด <code>sys.path.insert</code></li><li><code>the input device is not a TTY</code> = ลืม <code>-T</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 10"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 10</b> (9 ขั้นย่อย): CMD (cmd.exe) → lab33\provider.py → docker compose (CLI) → Docker Engine (WSL2) → python3 ใน container (user hermes) → hermes-data\.env ↔ /opt/data/.env → resolve_runtime_provider() (บันได provider) → hermes-data\auth.json (credential_pool) → _auth_style() → header</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b10"></div>
+    </section>
+    <h3 class="step" id="s11">11. ดู request_count อีกครั้ง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> พิสูจน์ว่าแค่&lt;b&gt;เลือก&lt;/b&gt; key (ยังไม่ได้เรียก API) ก็นับแล้ว <span class="badge">📋</span></p>
+      <pre class="run">findstr /n &quot;label source base_url request_count&quot; D:\hermes-learn\hermes-data\auth.json</pre>
+      <div class="explain"><b>อธิบาย:</b> คำสั่งเดิมของขั้นที่ 7 · docs <code>website/docs/user-guide/features/credential-pools.md:157</code> เขียนว่า "Every successful pool selection increments <code>request_count</code>" ตรงกับโค้ด · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>request_count</code> มากกว่าขั้นที่ 7 อยู่ 1</p><pre><code>8:        &quot;label&quot;: &quot;ANTHROPIC_API_KEY&quot;,
+11:        &quot;source&quot;: &quot;env:ANTHROPIC_API_KEY&quot;,
+18:        &quot;base_url&quot;: &quot;https://api.anthropic.com&quot;,
+19:        <mark class="hl-see">&quot;request_count&quot;: 2,</mark><sup class="hl-see">1</sup></code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> +1 จาก provider.py</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>เท่าเดิม = ขั้นที่ 10 ไม่ได้รันจริง หรือ error</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 11"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 11</b> (3 ขั้นย่อย): CMD (cmd.exe) → findstr (Windows) → hermes-data\auth.json (credential_pool)</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b11"></div>
+    </section>
+    <h3 class="step" id="s12">12. ถามหนึ่งคำถาม แล้วนับอีกครั้ง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบว่า turn จริงหนึ่ง turn เลือก key กี่ครั้ง</p>
+      <pre class="run">docker compose exec hermes hermes chat -q &quot;Reply with just: ok&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> บท 23, 31 · เรียก Claude จริง 1 ครั้ง (สั้นมาก) · gateway ใช้บันไดเดียวกับ provider.py ตอนสร้าง agent และงานเสริมอื่น (เช่นตั้งชื่อ session) ก็เลือก key ของตัวเอง · เปลี่ยนอะไร: session ใหม่ใน state.db, request_count เพิ่ม</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บนเครื่องคุณ Claude ตอบ <code>ok</code> · ขั้นที่ 12-13 ใน cloud รันกับ Hermes ตัวหลักของ cloud ที่ตั้ง <code>ANTHROPIC_BASE_URL</code> ชี้ไป mock server (key ปลอมจึงไม่ออกไป Anthropic) คำตอบในตัวอย่างจึงเป็นของ mock · บรรทัด <code>Resume this session ...</code> ตัดออกในตัวอย่าง</p><pre><code>Query: Reply with just: ok
+
+────────────────────────────────────────
+☤ Hermes
+Hello! I am Hermes, your AI agent (mock reply).
+────────────────────────────────────────
+...
+Messages:       2 (1 user, 0 tool calls)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>401</code> / <code>authentication_error</code> = key ผิดหรือถูกยกเลิก (บท 22) ห้ามแปะ key</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 12"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 12</b> (6 ขั้นย่อย): CMD (cmd.exe) → AIAgent (gateway) → resolve_runtime_provider() (บันได provider) → hermes-data\auth.json (credential_pool) → Anthropic SDK client → api.anthropic.com/v1/messages</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b12"></div>
+    </section>
+    <h3 class="step" id="s13">13. นับ request_count หลังถาม</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า request_count ไม่เท่ากับจำนวน API call <span class="badge">📋</span></p>
+      <pre class="run">findstr /n &quot;label source base_url request_count&quot; D:\hermes-learn\hermes-data\auth.json</pre>
+      <div class="explain"><b>อธิบาย:</b> คำสั่งเดิม · ใน cloud หนึ่งคำถามเพิ่ม 6 ครั้ง ทั้งที่ API ถูกเรียก 1 ครั้ง เพราะนับทุกครั้งที่&lt;b&gt;เลือก&lt;/b&gt; key (สร้าง agent, งานเสริม ฯลฯ) · ใช้ตัวเลขนี้เป็นตัวเปรียบเทียบระหว่าง key ในกลยุทธ์ <code>least_used</code> ไม่ใช่ตัวนับค่าใช้จ่าย · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>เลขมากกว่าขั้นที่ 11 มากกว่า 1 · ตัวอย่างมาจาก Hermes ตัวหลักของ cloud (base_url ชี้ mock, เลขก่อนถาม 44 หลังถาม 50) ของคุณ base_url เป็น <code>https://api.anthropic.com</code> และเลขต่างไป (+6 พอดีหรือไม่ <b>ยังไม่ยืนยัน</b>บน Windows)</p><pre><code>8:        &quot;label&quot;: &quot;ANTHROPIC_API_KEY&quot;,
+11:        &quot;source&quot;: &quot;env:ANTHROPIC_API_KEY&quot;,
+18:        &quot;base_url&quot;: &quot;http://host.docker.internal:8765&quot;,
+19:        &quot;request_count&quot;: 50,</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>เท่าเดิม = ขั้นที่ 12 ไม่สำเร็จ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (3 ขั้นย่อย): CMD (cmd.exe) → findstr (Windows) → hermes-data\auth.json (credential_pool)</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b13"></div>
+    </section>
+    <h3 class="step" id="s14">14. ลองเลือก provider ที่ไม่มี key</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นบันไดตกถึงขั้นสุดท้ายแล้วหยุดพร้อมบอกว่าขาดอะไร โดยไม่มีอะไรออกเน็ต <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes chat -q &quot;hi&quot; --provider deepseek</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--provider deepseek</code> = บังคับ provider เฉพาะคำสั่งนี้ (ไม่แก้ config.yaml) · DeepSeek อยู่ในตาราง <code>_REGISTRY_ROWS</code> (<code>hermes_cli/auth.py:175</code>) ด้วย env <code>DEEPSEEK_API_KEY</code> ซึ่งเราไม่มี · บันไดผ่านทุกขั้นแล้วถึง <code>_api_key_provider_runtime()</code> ที่หา key ไม่เจอ จึง <code>raise AuthError("No usable credentials found for provider ...")</code> (<code>hermes_cli/runtime_provider.py:1131</code>) · ไม่มีคำขอไป DeepSeek · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Query: hi
+No usable credentials found for provider &#x27;deepseek&#x27;. Set DEEPSEEK_API_KEY.
+
+Goodbye! ☤</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ถ้าตอบได้ = คุณมี <code>DEEPSEEK_API_KEY</code> ใน .env อยู่แล้ว (บท 22 เปลี่ยน provider) ไม่เป็นไร</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (4 ขั้นย่อย): CMD (cmd.exe) → AIAgent (gateway) → resolve_runtime_provider() (บันได provider) → hermes-data\.env ↔ /opt/data/.env</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b14"></div>
+    </section>
+    <h3 class="step" id="s15">15. กลับไปที่ repo บทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นตอน GitHub ท้ายบทต้องรันใน repo <code>hermes-anatomy</code></p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-anatomy&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b15"></div>
+    </section>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #72 ตามผลจริง · <b>ลำดับ merge:</b> PR #71 (บท 32) ก่อน แล้วค่อย PR นี้ (บท 33) เพราะ PR นี้ต่อจาก branch ของบท 32</p>
+    <h3 class="step" id="s16">16. ดึง branch ของ PR มาดูบนเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้หน้าเว็บและ notes ของบท 33 ที่ยังอยู่ใน PR #72</p>
+      <pre class="run">gh pr checkout 72</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch <code>claude/project-thread-w5993o-33</code> แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 33 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Switched to a new branch &#x27;claude/project-thread-w5993o-33&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b16"></div>
+    </section>
+    <h3 class="step" id="s17">17. เปิดเว็บบทเรียนดูบท 33</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าเว็บและ diagram รายขั้นก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ไม่ใช่ <code>hermes-learn</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/33-provider-auth.html</code> · เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>port ชน: <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li>undo: <code>docker compose down</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b17"></div>
+    </section>
+    <h3 class="step" id="s18">18. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลัง Claude อัปเดต PR ตามผลที่คุณแปะ</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น · เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>There is no tracking information</code> = รัน <code>gh pr checkout 72</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b18"></div>
+    </section>
+    <h3 class="step" id="s19">19. เช็ก build ของ PR</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้าม merge ถ้า check ไม่ผ่าน</p>
+      <pre class="run">gh pr checks 72</pre>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติ (<code>pages / build</code> รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fail</code> = ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><code>pending</code> = รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b19"></div>
+    </section>
+    <h3 class="step" id="s20">20. merge บท 33</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมบท 33 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 72 --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) · เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 33 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#72 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude</li><li>undo: ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b20"></div>
+    </section>
+    <h3 class="step" id="s21">21. กลับ main</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก branch ของ PR</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 33 หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ...</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b21"></div>
+    </section>
+    <h3 class="step" id="s22">22. ดึง main ล่าสุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้บท 33 บน main ในเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #72 · เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 22"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 22</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b22"></div>
+    </section>
+    <h3 class="step" id="s23">23. ให้ submodule ตรงหมุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hermes-agent ตรงกับ commit ที่ปักหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: ...</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 23"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 23</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b23"></div>
+    </section>
+    <h3 class="step" id="s24">24. เช็กว่า merge ลงเครื่องแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสถานะก่อนติด tag</p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #72 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น #72 = ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 24"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 24</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b24"></div>
+    </section>
+    <h3 class="step" id="s25">25. ติด tag lesson-33</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำ snapshot ของบทนี้บน GitHub</p>
+      <pre class="run">gh release create lesson-33 --target main --title &quot;Lesson 33&quot; --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-33</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง · เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-33</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>tag already exists</code> = ติดไปแล้ว ข้ามได้</li><li>undo: <code>gh release delete lesson-33 --cleanup-tag</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 25"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 25</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b25"></div>
+    </section>
+    <h3 class="step" id="s26">26. build เว็บและ /v/33/</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ snapshot <code>/v/33/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag จึงยังไม่มี <code>/v/33/</code> ต้องสั่งอีกรอบ · เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #70</p><pre><code>✓ Created workflow_dispatch event for pages.yml at main</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>HTTP 403</code> = token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 26"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 26</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b26"></div>
+    </section>
+    <h3 class="step" id="s27">27. ปิดเว็บบทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด container ของเว็บเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network · เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 27"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 27</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
+      <div class="flow step-flow" data-src="flows/33-provider-auth.json" data-key="b27"></div>
+    </section>
+
+    <h2 id="design">8. ใช้ต่อยอดตอนออกแบบระบบยังไง</h2>
+    <p><b>(1) แยก "เลือก provider" ออกจาก "ใช้ provider":</b> ทุกส่วนของ Hermes (agent หลัก, งานเสริม, delegation) เรียกบันไดเดียวกัน ระบบที่มี Hermes หลายตัวควรมีจุดตัดสินใจ provider/key จุดเดียวแบบนี้ ไม่กระจาย key ไปทุกที่ · <b>(2) key ผูกกับ instance:</b> key อยู่ใน <code>.env</code> และ pool อยู่ใน <code>auth.json</code> ของแต่ละ hermes-data ถ้ารัน Hermes หลายตัว แต่ละตัวมี pool และตัวนับของตัวเอง (บท 72 memory/state) · <b>(3) pool = หมุนเวียนในเจ้าเดียว, fallback = ข้ามเจ้า:</b> ใช้กลไกสองชั้นนี้ออกแบบความทนทานเมื่อ rate limit · <b>(4) plugin เพิ่ม provider ได้:</b> profile ใต้ <code>plugins/model-providers/</code> ถูกรวมเข้า <code>PROVIDER_REGISTRY</code> (<code>hermes_cli/auth.py:256</code>) จะลงลึกในบท 54, 71</p>
+
+    <h2 id="checklist">9. Checklist</h2>
+    <ul class="checklist" data-key="lesson-33">
+      <li data-id="c1">บอกได้ว่า provider, api_mode, base_url และ key มาจากไฟล์ไหน</li>
+      <li data-id="c2">ดูชื่อตัวแปร key ใน .env ได้โดยไม่ให้ค่าขึ้นจอ</li>
+      <li data-id="c3">รัน provider.py แล้วอ่าน <code>source</code> และ header ได้</li>
+      <li data-id="c4">อธิบายได้ว่า <code>request_count</code> นับอะไร</li>
+      <li data-id="c5">อธิบายความต่างของ API key กับ OAuth token (header ต่างกัน)</li>
+      <li data-id="c6">ตอบ quiz ครบ</li>
+      <li data-id="c7">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #72, ติด tag <code>lesson-33</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">10. Quiz</h2>
+    <div class="quiz" data-answer="2">
+      <p class="q">บนเครื่องคุณ key ที่ Hermes ใช้ถูกเลือกที่ขั้นไหนของบันได provider</p>
+      <ol><li>ขั้น shortcut</li><li>ขั้น local endpoint</li><li>ขั้น credential pool (แถว <code>env:ANTHROPIC_API_KEY</code>)</li><li>ขั้น OpenRouter fallback</li></ol>
+      <p class="why">provider.py แสดง <code>source: env:ANTHROPIC_API_KEY</code> ซึ่งเป็น source ของแถว pool (<code>_resolve_runtime_from_pool_entry()</code> <code>:671</code>)</p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q"><code>request_count</code> ใน auth.json นับอะไร</p>
+      <ol><li>จำนวนครั้งที่ key ถูกเลือกจาก pool</li><li>จำนวน API call ที่สำเร็จ</li><li>จำนวน token ที่ใช้</li><li>จำนวน session</li></ol>
+      <p class="why">provider.py ไม่ได้เรียก API แต่ request_count +1 · docs <code>credential-pools.md:157</code></p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">key แบบ <code>sk-ant-api03-…</code> ถูกแนบในคำขอแบบไหน</p>
+      <ol><li><code>Authorization: Bearer</code></li><li>header <code>x-api-key</code></li><li>ใน body</li><li>ใน URL</li></ol>
+      <p class="why"><code>_auth_style()</code> คืน <code>api_key</code> → SDK <code>api_key=</code> (<code>agent/anthropic_adapter.py:553</code>)</p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">ทำไมขั้นที่ 5 ใช้ <code>grep -o</code></p>
+      <ol><li>เร็วกว่า</li><li>Windows บังคับ</li><li>เพื่อนับบรรทัด</li><li>พิมพ์แค่ส่วนที่ตรงรูปแบบ (ชื่อตัวแปร) ค่า key จึงไม่ขึ้นจอ</li></ol>
+      <p class="why">รูปแบบจบที่ <code>=</code> ส่วนหลัง <code>=</code> ไม่ถูกพิมพ์</p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">ถ้ามีคนแอบใส่ <code>ANTHROPIC_BASE_URL</code> ที่ไม่รู้จักใน .env จะเกิดอะไร</p>
+      <ol><li>ไม่มีผล</li><li>Hermes ปฏิเสธทันที</li><li>คำขอพร้อม key ของคุณถูกส่งไปที่อยู่นั้น</li><li>แค่ช้าลง</li></ol>
+      <p class="why">pool บันทึก base_url ของแถวจาก env และ SDK ส่งไปที่นั่น (cloud ของคอร์สใช้ช่องนี้ชี้ไป mock server)</p>
+    </div>
+
+    <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+    <h2 id="glossary">11. คำศัพท์ที่ควรรู้</h2>
+    <p class="meta">คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · ดูคำศัพท์ทุกบทได้ที่ <a href="../glossary.html">หน้ารวมคำศัพท์</a></p>
+    <dl class="glossary">
+      <div class="g-item" id="g-runtime-provider">
+        <dt>runtime provider (provider ที่ใช้จริงตอนรัน)</dt>
+        <dd><p class="g-simple">ผลของ <code>resolve_runtime_provider()</code>: dict ที่บอกว่า turn นี้ใช้ <code>provider</code>, <code>api_mode</code>, <code>base_url</code>, <code>api_key</code> ตัวไหน และได้มาจากไหน (<code>source</code>) Hermes ไล่หาตามลำดับขั้นบันไดจาก config.yaml, credential pool และ env</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนใบสั่งงานที่บอกว่าวันนี้ส่งของด้วยบริษัทไหน ทางไหน และใช้บัตรใบไหน</p></dd>
+      </div>
+      <div class="g-item" id="g-api-mode">
+        <dt><code>api_mode</code> (ภาษาของ API)</dt>
+        <dd><p class="g-simple">รูปแบบคำขอที่ provider รับ เช่น <code>anthropic_messages</code> (Anthropic Messages API), <code>chat_completions</code> (แบบ OpenAI) <code>api_mode</code> เลือกว่า Hermes จะใช้ transport และตัวแปลงตัวไหน (บท 32)</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนเลือกแบบฟอร์มให้ตรงกับหน่วยงานที่จะยื่น</p></dd>
+      </div>
+      <div class="g-item" id="g-base-url">
+        <dt><code>base_url</code></dt>
+        <dd><p class="g-simple">ที่อยู่ต้นทางของ API เช่น <code>https://api.anthropic.com</code> SDK ต่อท้ายด้วย <code>/v1/messages</code> เอง ถ้าเปลี่ยน base_url คำขอทั้งหมดจะไปที่อื่น (เช่น proxy หรือ server จำลอง) พร้อม key ของคุณ</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนเบอร์โทรของร้าน ถ้าเบอร์ผิด ออร์เดอร์และเลขบัตรของคุณไปถึงคนอื่น</p></dd>
+      </div>
+      <div class="g-item" id="g-credential-pool">
+        <dt>credential pool (คลัง key)</dt>
+        <dd><p class="g-simple">รายการ key/ token ของแต่ละ provider ใน <code>hermes-data\auth.json</code> ช่อง <code>credential_pool</code> เก็บที่มา (<code>source</code> เช่น <code>env:ANTHROPIC_API_KEY</code>), ลำดับ, สถานะ error และ <code>request_count</code> ส่วน key จริงของแถวที่มาจาก env อยู่ใน <code>.env</code> (ในไฟล์เก็บแค่ลายนิ้วมือ <code>secret_fingerprint</code>)</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนสมุดทะเบียนบัตรของร้าน จดว่ามีบัตรใบไหน ใช้ไปกี่ครั้ง แต่ตัวบัตรอยู่ในตู้เซฟ</p></dd>
+      </div>
+      <div class="g-item" id="g-auth-header">
+        <dt><code>x-api-key</code> vs <code>Authorization: Bearer</code></dt>
+        <dd><p class="g-simple">สองวิธีแนบรหัสในคำขอ HTTP Anthropic API key (<code>sk-ant-api…</code>) ส่งใน header <code>x-api-key</code> ส่วน OAuth token (<code>sk-ant-oat…</code> จาก Claude subscription) ส่งเป็น <code>Authorization: Bearer</code> Hermes เลือกด้วย <code>_auth_style()</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนประตูที่รับทั้งบัตรพนักงาน (แตะช่องหนึ่ง) และบัตรแขก (แสดงอีกช่อง)</p></dd>
+      </div>
+      <div class="g-item" id="g-oauth-token">
+        <dt>OAuth token</dt>
+        <dd><p class="g-simple">รหัสชั่วคราวที่ได้จากการ login ผ่านเบราว์เซอร์ (เช่น <code>hermes auth add anthropic</code>) แทนการใช้ API key ถาวร มีวันหมดอายุและ refresh ได้ Hermes เก็บไว้ในไฟล์ของ Hermes เช่น <code>.anthropic_oauth.json</code> หรือใน credential pool</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนบัตรผ่านรายวันที่ต่ออายุได้ แทนกุญแจถาวร</p></dd>
+      </div>
+    </dl>
+    <p class="g-seealso"><b>คำที่เคยอธิบายแล้วและใช้ในบทนี้:</b> <a href="22-setup-wizard.html#g-provider">provider</a> (บท 22) · <a href="22-setup-wizard.html#g-api-key">API key</a> (บท 22) · <a href="20-compose-hermes.html#g-two-dotenv"><code>.env</code> สองไฟล์</a> (บท 20) · <a href="22-setup-wizard.html#g-setup-wizard">setup wizard (<code>hermes setup</code>)</a> (บท 22) · <a href="22-setup-wizard.html#g-env-override">override (ค่าไหนชนะ)</a> (บท 22) · <a href="12-compose-env.html#g-precedence">ลำดับค่า (precedence)</a> (บท 12) · <a href="12-compose-env.html#g-secret">secret</a> (บท 12) · <a href="32-message-json.html#g-request-dump">request dump (<code>HERMES_DUMP_REQUESTS</code>)</a> (บท 32) · <a href="32-message-json.html#g-message-format">รูปแบบ message (OpenAI vs Anthropic)</a> (บท 32)</p>
+    <!-- glossary:end -->
+  </main>
+</body>
+</html>
