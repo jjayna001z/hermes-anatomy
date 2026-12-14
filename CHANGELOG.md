@@ -2,6 +2,20 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-35: การประกอบ prompt และ SOUL.md (2026-12-14)
+
+issue #74 · PR #76 (ต่อจาก PR #75 ของบท 34)
+
+- หน้า `site/lessons/35-prompt-soul.html` และ `notes/35-prompt-soul.md` 21 กล่อง lab + 12 กล่อง GitHub: `type D:\hermes-learn\hermes-data\SOUL.md`, `hermes prompt-size`, สคริปต์ที่ผู้เรียนเขียนเอง `lab35\prompt.py` (เรียก `build_system_prompt_parts()` ตัวจริง พิมพ์ขนาดและหัวข้อของแต่ละชั้น), แก้ SOUL.md เพิ่มบรรทัด `[soul-35]`, ไฟล์กติกา `workspace\lab35\AGENTS.md` และ `.hermes.md` รันด้วย `-w`, `hermes chat -q` (เรียก Claude 1 ครั้ง), `lab35\saved.py` อ่าน prompt จาก `state.db` แบบอ่านอย่างเดียว, คืน SOUL.md และลบ workspace\lab35
+- anatomy: system prompt 3 ชั้น stable (SOUL.md หรือ `DEFAULT_AGENT_IDENTITY` + คำแนะนำ) / context (ไฟล์กติกาใน cwd ตัวแรกชนะ `.hermes.md` → `AGENTS.md` → `CLAUDE.md` → `.cursorrules`, สแกน injection) / volatile (skills, memory, model, เวลา, runtime env) · ประกอบครั้งเดียวต่อ session · เก็บใน `system_prompts` ด้วย hash และ resume ใช้สำเนาเดิม
+- docs: `website/docs/developer-guide/prompt-assembly.md` ตรงกับโค้ดเรื่อง 3 ชั้น แต่ตาราง `:262` บอกว่า AGENTS.md หาเฉพาะ cwd (ขัดกับ `:293` ของ docs เอง) ขณะที่ docstring ในโค้ดบอก git root → cwd · docs `:38` และป้ายของ `hermes prompt-size` บอกว่า skills อยู่ชั้น stable แต่โค้ดวาง skills index ในชั้น volatile (`agent/system_prompt.py:821`) (บันทึกไว้ในบท ยึดโค้ด)
+- อ้างอิง upstream: `agent/system_prompt.py:576`, `:751`, `:772`, `:838`, `agent/prompt_builder.py:84`, `:160`, `:1523`, `:1708`, `:1770`, `:1795-1796`, `hermes_cli/prompt_size.py:48`, `agent/runtime_cwd.py:112`, `agent/conversation_loop.py:822`, `:898`, `persistence/sqlite/_holder.py:277`, `docker/stage2-hook.sh:427`
+- ทดสอบจริงใน cloud กับ image v0.23.6 ด้วย key ปลอม (ขั้นที่ 16 คำตอบจาก mock server) ยกเว้นคำสั่ง Windows (`type`, `code`, `rmdir`) · คำศัพท์ 5 คำ · quiz · `lessons.json`: บท 35 เป็น done (shell: cmd, container)
+- prompt NotebookLM: `notes/notebooklm/35-prompt-soul-prompt.md`
+- สรุปภาพเดียวจบแบบบท 27: แผนที่ 8 สถานี (SOUL.md → stable → ไฟล์กติกา → context + volatile → build_system_prompt → state.db → Claude) ก้อนข้อมูลวิ่ง 8 ขั้น + การ์ดสถานีเทียบแฟ้มบรีฟพนักงาน
+- บท 34 ผ่านบน Windows แล้วทุกกล่อง (ผู้เรียนแจ้ง 2026-12-14): เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้า, flow และ notes ของบท 34 และชี้ลิงก์ notes ไป main
+- ทุกกล่องของบท 35 ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-34: config.yaml และลำดับค่า (2026-12-14)
 
 issue #73 · PR #75 (ต่อจาก PR #72 ของบท 33)

@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 35: การประกอบ prompt และ SOUL.md · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main data-step-flows>
+    <p class="meta">Phase 3: Agent core · บท 35 · anatomy: prompt ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/74">issue #74</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/76">PR #76</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-57w486-35/notes/35-prompt-soul.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/35-prompt-soul.md">notes (main หลัง merge)</a></p>
+    <h1>บท 35: การประกอบ prompt และ SOUL.md</h1>
+    <p class="lead">ทุก session Hermes ประกอบ <b>system prompt</b> (ข้อความกติกาที่ส่งในช่อง <code>system</code> ของบท 32) ขึ้นใหม่จากหลายแหล่ง: <code>SOUL.md</code> เป็นหน้าแรก, ไฟล์กติกาของโปรเจกต์ (<code>.hermes.md</code>/<code>AGENTS.md</code>) อยู่ตรงกลาง, รายชื่อ skill/เวลา/cwd อยู่ท้าย · บทนี้ชั่งขนาดด้วย <code>hermes prompt-size</code>, เขียน <code>prompt.py</code> ที่เรียกตัวประกอบตัวจริง, แก้ SOUL.md แล้วเห็นผลทั้งใน prompt และคำตอบ และอ่านสำเนา prompt ที่ Hermes เก็บไว้ใน state.db</p>
+    <p><span class="badge">ยังไม่ได้ทดสอบบน Windows</span>
+      ผลในกล่องเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-14) ด้วย key ปลอม · <b>ขั้นที่ 16 เรียก Claude จริง 1 ครั้ง</b> (ใน cloud ใช้ mock server) · กล่องที่มี 📋 <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> · <b>ทุกกล่องยังไม่ได้ทดสอบบน Windows</b>
+      · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
+      · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก</p>
+    <p><b>ปลอดภัย:</b> ไม่มีกล่องไหนพิมพ์ .env หรือ key · prompt.py และ saved.py พิมพ์แค่หัวข้อและขนาด ไม่พิมพ์ prompt ทั้งก้อน · สิ่งที่แก้แล้วคืนค่า: <code>SOUL.md</code> (ขั้นที่ 9 → 19), โฟลเดอร์ <code>hermes-data\workspace\lab35</code> (ขั้นที่ 11 → 20) · ไฟล์ใหม่: <code>hermes-docker\lab35\prompt.py</code>, <code>saved.py</code> · ที่เพิ่มถาวร: session 1 แถวใน state.db</p>
+
+    <h2 id="one-picture">สรุปภาพเดียวจบ (อ่านก่อนลงมือ หรือกลับมาทบทวนหลังทำเสร็จ)</h2>
+    <p class="answer"><b>คำตอบสั้นที่สุด:</b> ทุก session ใหม่ Hermes ประกอบ system prompt ใหม่จาก 3 ชั้น: <b>stable</b> (หน้าแรกคือ <code>hermes-data\SOUL.md</code> ต่อด้วยคำแนะนำในโค้ด) → <b>context</b> (ไฟล์กติกาของโปรเจกต์ใน cwd: <code>.hermes.md</code> → <code>AGENTS.md</code> → <code>CLAUDE.md</code> → <code>.cursorrules</code> ตัวแรกที่เจอชนะ) → <b>volatile</b> (skills, memory, เวลา, cwd) · <code>build_system_prompt_parts()</code> เย็บรวม แล้วเก็บสำเนาไว้ใน <code>state.db</code> ตาราง <code>system_prompts</code> · session ที่ resume ใช้สำเนาเดิม แก้ SOUL.md จึงมีผลกับ session ใหม่เท่านั้น</p>
+    <ul class="chain" aria-label="เส้นทางย่อ"><li>SOUL.md</li><li class="arrow">→</li><li>stable</li><li class="arrow">→</li><li>AGENTS.md / .hermes.md</li><li class="arrow">→</li><li>context</li><li class="arrow">→</li><li>skills + เวลา</li><li class="arrow">→</li><li>volatile</li><li class="arrow">→</li><li class="loop">build_system_prompt</li><li class="arrow">→</li><li>state.db</li><li class="arrow">→</li><li>Claude</li></ul>
+    <p>กด <b>▶ เล่น</b> ดูก้อนข้อมูลสีแดงวิ่ง หรือกด <b>ถัดไป ▶</b> ทีละขั้น · กดที่วงกลมเลขไหนก็ได้เพื่อกระโดดไปสถานีนั้น · กรอบสี: <span style="color:var(--host)">Windows</span> › <span style="color:var(--vm)">Docker Desktop</span> › <span style="color:var(--container)">container</span> · <span style="color:var(--volume)">hermes-data</span> = ไดรฟ์ D: · <span style="color:var(--external)">อินเทอร์เน็ต</span> · ภาพเปรียบเทียบเดียวกับบท 27: <b>🍜 ร้านอาหาร</b> ทุกกะใหม่ ผู้จัดการเย็บแฟ้มบรีฟให้พนักงานเสิร์ฟ: หน้าแรกคือบรีฟนิสัยประจำตัว (SOUL.md) ตามด้วยระเบียบร้าน · กลางแฟ้มเป็นป้ายคำขอพิเศษของโต๊ะนี้ (ไฟล์กติกา) · ท้ายแฟ้มเป็นเมนูวันนี้และเวลา · เย็บเสร็จถ่ายสำเนาเก็บตู้ แล้วส่งให้พนักงาน</p>
+    <div class="journey">
+      <div class="j-scroll">
+<svg viewBox="0 0 1000 540" role="img" aria-label="แผนที่การประกอบ prompt 8 สถานี จาก CMD ผ่าน SOUL.md ไฟล์กติกาใน cwd และข้อมูลประจำ turn เข้าสู่ build_system_prompt_parts ได้ 3 ชั้น เก็บใน state.db แล้วส่งให้ Claude">
+<g class="zone z-host"><rect x="10" y="30" width="980" height="505" rx="14"/><text x="24" y="52">Windows · เครื่องของคุณ</text></g>
+<g class="zone z-vm"><rect x="200" y="70" width="780" height="315" rx="14"/><text x="214" y="92">Docker Desktop (WSL2)</text></g>
+<g class="zone z-ct"><rect x="240" y="105" width="730" height="270" rx="14"/><text x="254" y="127">container · process ของ Hermes / prompt.py</text></g>
+<g class="zone z-vol"><rect x="200" y="398" width="780" height="130" rx="14"/><text x="214" y="420">hermes-data (D:)  ↔  /opt/data</text></g>
+<path class="road" d="M95,180 L330,215"/>
+<path class="road" d="M330,460 L330,215"/>
+<path class="road" d="M520,460 L520,215"/>
+<path class="road" d="M330,215 L520,215"/>
+<path class="road" d="M520,215 L700,215"/>
+<path class="road" d="M700,215 L700,460"/>
+<path class="road" d="M700,215 L890,215"/>
+<path class="road back" d="M700,460 L330,215"/>
+<g class="st" data-st="1" tabindex="0" role="button" aria-label="สถานี 1: คุณเริ่ม session ใหม่ หรือรัน prompt.py"><circle cx="95" cy="180" r="22"/><text class="num" x="95" y="180">1</text><text class="lbl" x="95" y="128">คุณ</text><text class="sub" x="95" y="146">CMD</text></g>
+<g class="st" data-st="2" tabindex="0" role="button" aria-label="สถานี 2: SOUL.md เป็นหน้าแรกของชั้น stable"><circle cx="330" cy="460" r="22"/><text class="num" x="330" y="460">2</text><text class="lbl" x="330" y="504">SOUL.md</text><text class="sub" x="330" y="522">หน้าแรกของ prompt</text></g>
+<g class="st" data-st="3" tabindex="0" role="button" aria-label="สถานี 3: ชั้น stable: SOUL.md ต่อด้วยคำแนะนำในโค้ด"><circle cx="330" cy="215" r="22"/><text class="num" x="330" y="215">3</text><text class="lbl" x="330" y="163">stable</text><text class="sub" x="330" y="181">SOUL + คำแนะนำ</text></g>
+<g class="st" data-st="4" tabindex="0" role="button" aria-label="สถานี 4: ไฟล์กติกาตัวแรกที่เจอใน cwd"><circle cx="520" cy="460" r="22"/><text class="num" x="520" y="460">4</text><text class="lbl" x="520" y="504">ไฟล์กติกา</text><text class="sub" x="520" y="522">.hermes.md → AGENTS.md</text></g>
+<g class="st" data-st="5" tabindex="0" role="button" aria-label="สถานี 5: ชั้น context และ volatile"><circle cx="520" cy="215" r="22"/><text class="num" x="520" y="215">5</text><text class="lbl" x="520" y="163">context + volatile</text><text class="sub" x="520" y="181">Project Context · skills · เวลา</text></g>
+<g class="st" data-st="6" tabindex="0" role="button" aria-label="สถานี 6: build_system_prompt_parts เย็บสามชั้นเป็นข้อความเดียว"><circle cx="700" cy="215" r="22"/><text class="num" x="700" y="215">6</text><text class="lbl" x="700" y="163">build_system_prompt</text><text class="sub" x="700" y="181">เย็บ 3 ชั้น</text></g>
+<g class="st" data-st="7" tabindex="0" role="button" aria-label="สถานี 7: เก็บสำเนา prompt ด้วย hash"><circle cx="700" cy="460" r="22"/><text class="num" x="700" y="460">7</text><text class="lbl" x="700" y="504">state.db</text><text class="sub" x="700" y="522">system_prompts</text></g>
+<g class="st" data-st="8" tabindex="0" role="button" aria-label="สถานี 8: prompt ไปในช่อง system ของคำขอ"><circle cx="890" cy="215" r="22"/><text class="num" x="890" y="215">8</text><text class="lbl" x="890" y="163">Claude</text><text class="sub" x="890" y="181">ช่อง system</text></g>
+<circle class="packet" r="9" cx="95" cy="180"/>
+</svg>
+      </div>
+      <div class="controls">
+        <button type="button" data-act="reset">⏮ เริ่มใหม่</button>
+        <button type="button" data-act="prev">◀ ย้อน</button>
+        <button type="button" data-act="play">▶ เล่น</button>
+        <button type="button" data-act="next">ถัดไป ▶</button>
+        <span class="count" aria-live="polite"></span>
+      </div>
+      <div class="caption" aria-live="polite"></div>
+      <script type="application/json" class="j-data">[{"st": 1, "via": [], "title": "เริ่ม session ใหม่", "what": "hermes chat (หรือ prompt-size / prompt.py) สร้าง agent ที่ต้องมี system prompt", "like": "พนักงานเสิร์ฟเข้ากะใหม่ ผู้จัดการต้องเย็บแฟ้มบรีฟให้", "carry": "docker compose exec -T -u hermes hermes python3 - < lab35\\prompt.py"}, {"st": 2, "via": [], "title": "อ่าน SOUL.md", "what": "load_soul_md() อ่าน /opt/data/SOUL.md สแกน injection แล้วใช้เป็นหน้าแรก · ถ้าไม่มีไฟล์ใช้ DEFAULT_AGENT_IDENTITY", "like": "หยิบบรีฟนิสัยประจำตัวมาเป็นหน้าแรก", "carry": "SOUL.md: 704 chars, last line: End every reply with the tag [soul-35]."}, {"st": 3, "via": [], "title": "ชั้น stable", "what": "SOUL.md + คำแนะนำในโค้ด (การทำงานให้จบ, tool calls) ไม่ค่อยเปลี่ยน จึงอยู่หน้าสุดให้ cache ได้", "like": "หน้าแรกของแฟ้มเหมือนเดิมทุกวัน", "carry": "[stable] 7,385 chars\n  first line: You are Hermes Agent, built by Nous Research."}, {"st": 4, "via": [], "title": "หาไฟล์กติกาใน cwd", "what": "ตัวแรกที่เจอชนะ: .hermes.md → AGENTS.md → CLAUDE.md → .cursorrules · cwd มาจาก -w หรือ workspace", "like": "ดูป้ายคำขอพิเศษที่โต๊ะ ใช้ป้ายแรกที่เจอ", "carry": "## .hermes.md\n# กติกาแบบ Hermes"}, {"st": 5, "via": [], "title": "ชั้น context และ volatile", "what": "context = Project Context · volatile = skills, memory, Model:, เวลา, runtime env เปลี่ยนบ่อยจึงอยู่ท้าย", "like": "กลางแฟ้มคำขอของโต๊ะ ท้ายแฟ้มเมนูวันนี้", "carry": "[context] 783 chars\n[volatile] 5,099 chars"}, {"st": 6, "via": [], "title": "เย็บรวม", "what": "build_system_prompt_parts() คืน 3 ชั้น แล้ว build_system_prompt() ต่อเป็นข้อความเดียว", "like": "ผู้จัดการเย็บแฟ้มสามส่วนเป็นเล่มเดียว", "carry": "stable + context + volatile → system prompt 1 ข้อความ"}, {"st": 7, "via": [], "title": "เก็บสำเนาใน state.db", "what": "INSERT OR IGNORE ลงตาราง system_prompts ด้วย hash · session จำ hash ไว้ · resume ใช้สำเนาเดิม", "like": "ถ่ายสำเนาแฟ้มเก็บตู้ ติดเลขลายนิ้วมือ", "carry": "hash   : a17105f3b6df4c15 …\nprompt : 11,420 chars\nhas [soul-35]     : True"}, {"st": 8, "via": [], "title": "ส่งให้ Claude", "what": "prompt ไปอยู่ในช่อง system ของคำขอ (บท 32) Claude จึงทำตามนิสัยใน SOUL.md", "like": "ส่งแฟ้มให้พนักงานเสิร์ฟอ่านก่อนเปิดร้าน", "carry": "\"system\": [{\"type\": \"text\", \"text\": \"You are Hermes Agent ... [soul-35] ...\"}]"}]</script>
+    </div>
+    <p class="meta">ถ้าเครื่องตั้งค่า "ลดการเคลื่อนไหว" (prefers-reduced-motion) ก้อนข้อมูลจะกระโดดไปสถานีถัดไปเลยไม่วิ่ง</p>
+
+    <h3 id="stations">8 สถานี ทีละสถานี: โปรแกรมจริง เทียบ ร้านอาหาร</h3>
+    <ol class="stations">
+      <li class="station">
+        <h3>คุณเริ่ม session ใหม่</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>prompt ถูกประกอบตอนสร้าง session ไม่ใช่ทุกข้อความ · <code>hermes prompt-size</code> สร้าง agent ตรวจสอบแบบ offline ให้ดูขนาดแต่ละชั้นโดยไม่เรียก model</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>พนักงานเสิร์ฟเข้ากะใหม่ = แฟ้มใหม่</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>docker compose exec hermes hermes prompt-size</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 5, 8<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_cli/prompt_size.py" data-line="48" data-expect="def _build_inspection_agent">hermes_cli/prompt_size.py:48</a></p>
+      </li>
+      <li class="station">
+        <h3>SOUL.md: หน้าแรกของ prompt</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>load_soul_md()</code> อ่าน <code>hermes-data\SOUL.md</code> (seed ตอนบูตครั้งแรก บท 21) · ไม่มีไฟล์หรือว่าง ใช้ <code>DEFAULT_AGENT_IDENTITY</code> แทน · แก้แล้วมีผลกับ session ใหม่</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>บรีฟนิสัยประจำตัวของพนักงานเสิร์ฟ (สุภาพ พูดสั้น)</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>SOUL.md: 704 chars, last line: End every reply with the tag [soul-35].</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 4, 9-10<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/prompt_builder.py" data-line="1523" data-expect="def load_soul_md">agent/prompt_builder.py:1523</a></p>
+      </li>
+      <li class="station">
+        <h3>ชั้น stable: ไม่ค่อยเปลี่ยน อยู่หน้าสุด</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>SOUL.md ต่อด้วยคำแนะนำในโค้ด · วางหน้าสุดเพื่อให้ prefix ซ้ำเดิมทุก turn แล้ว prompt caching ใช้ได้ (บท 32)</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>หน้าแรกของแฟ้มเหมือนเดิมทุกกะ ถ่ายเอกสารไว้ล่วงหน้าได้</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>[stable] 7,385 chars</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> prompt.py ขั้นที่ 8, 10<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/system_prompt.py" data-line="576" data-expect="def _identity_parts">agent/system_prompt.py:576</a></p>
+      </li>
+      <li class="station loopy">
+        <h3>ไฟล์กติกา: ตัวแรกชนะ</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>หาใน cwd ตามลำดับ <code>.hermes.md</code> → <code>AGENTS.md</code> → <code>CLAUDE.md</code> → <code>.cursorrules</code> ใช้ไฟล์เดียว · ถูกสแกน injection ก่อนใส่ · cwd = install tree ของ Hermes ไม่โหลด</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ป้ายคำขอพิเศษที่โต๊ะลูกค้า ถ้ามีหลายป้ายใช้ป้ายแรกที่เจอ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>## AGENTS.md  (ขั้นที่ 13)
+## .hermes.md (ขั้นที่ 15 ชนะ AGENTS.md)</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 12-15<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/prompt_builder.py" data-line="1795-1796" data-expect="_load_hermes_md(cwd_path, context_length) or _load_agents_md">agent/prompt_builder.py:1795-1796</a></p>
+      </li>
+      <li class="station">
+        <h3>ชั้น context และ volatile</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>context = หัวข้อ <code># Project Context</code> · volatile = <code>## Skills</code>, memory, <code>Model:</code>, เวลา, <code># Hermes runtime environment</code> · ส่วนที่เปลี่ยนบ่อยอยู่ท้ายเพื่อไม่ทำลาย cache ของส่วนหน้า</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>กลางแฟ้มคำขอของโต๊ะ ท้ายแฟ้มเมนูวันนี้</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>[context] 783 chars
+[volatile] 5,099 chars</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> prompt.py ขั้นที่ 13, 15<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/system_prompt.py" data-line="751" data-expect="def _context_files_part">agent/system_prompt.py:751</a></p>
+      </li>
+      <li class="station">
+        <h3>build_system_prompt: เย็บ 3 ชั้น</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>build_system_prompt_parts()</code> คืน dict 3 ชั้น · <code>build_system_prompt()</code> ต่อเป็นข้อความเดียว · prompt.py เรียกฟังก์ชันตัวแรกตรง ๆ เพื่อดูทีละชั้น</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ผู้จัดการเย็บแฟ้มสามส่วน</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>{&quot;stable&quot;: &quot;...&quot;, &quot;context&quot;: &quot;...&quot;, &quot;volatile&quot;: &quot;...&quot;}</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> prompt.py<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/system_prompt.py" data-line="772" data-expect="def build_system_prompt_parts">agent/system_prompt.py:772</a></p>
+      </li>
+      <li class="station loopy">
+        <h3>state.db: สำเนา prompt</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>INSERT OR IGNORE INTO system_prompts</code> ด้วย hash · <code>sessions.system_prompt_hash</code> ชี้ไปหา · session ที่ resume ใช้สำเนาเดิม (<code>_cached_system_prompt = stored_prompt</code>)</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ตู้เก็บสำเนาแฟ้ม เปิดแฟ้มเก่าได้ตามเลข</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>hash   : a17105f3b6df4c15 …
+has [soul-35]     : True</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 17-18<br><b>โค้ด:</b> <a class="code-ref" data-path="persistence/sqlite/_holder.py" data-line="277" data-expect="INSERT OR IGNORE INTO system_prompts">persistence/sqlite/_holder.py:277</a> · <a class="code-ref" data-path="agent/conversation_loop.py" data-line="898" data-expect="agent._cached_system_prompt = stored_prompt">agent/conversation_loop.py:898</a></p>
+      </li>
+      <li class="station">
+        <h3>Claude อ่านในช่อง system</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>prompt ทั้งก้อนไปในช่อง <code>system</code> ของคำขอ (บท 32) · ขั้นที่ 16 คำตอบควรลงท้าย <code>[soul-35]</code> ตามที่เขียนใน SOUL.md</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>พนักงานเสิร์ฟอ่านแฟ้มก่อนรับออร์เดอร์</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>Hello! ... [soul-35]</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 16<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/conversation_loop.py" data-line="822" data-expect="def _restore_or_build_system_prompt">agent/conversation_loop.py:822</a></p>
+      </li>
+    </ol>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (CMD, VS Code, <code>lab35</code>) → <b>Docker Desktop (WSL2)</b> → <b>container</b>: agent / gateway เรียกตัวประกอบ prompt (<code>agent/system_prompt.py</code>, <code>agent/prompt_builder.py</code>) → <b>bind mount</b> <code>hermes-data\SOUL.md</code>, <code>workspace\lab35</code>, <code>state.db</code> → <b>อินเทอร์เน็ต</b> api.anthropic.com (ช่อง system) · บทนี้ไฮไลต์ prompt</p>
+    <div class="anatomy" data-current="prompt"></div>
+
+    <h2 id="concept">2. เข้าใจก่อนลงมือ</h2>
+    <h3 id="tiers">2.1 system prompt = 3 ชั้น เรียงจากเปลี่ยนน้อยไปเปลี่ยนบ่อย</h3>
+    <pre><code>build_system_prompt_parts(agent)                    agent/system_prompt.py:772
+├ stable   (เปลี่ยนน้อย)
+│  ├ _identity_parts()     SOUL.md หรือ DEFAULT_AGENT_IDENTITY     :576
+│  ├ HERMES_AGENT_HELP_GUIDANCE / _guidance_parts()  คำแนะนำการทำงาน/ใช้ tool   :585
+│  └ coding brief ("You are a coding agent ...")      _coding_parts()  :702
+├ context  (ขึ้นกับโปรเจกต์/cwd)
+│  ├ system_message (ถ้าผู้เรียกส่งมา)
+│  ├ _context_files_part() → "# Project Context" + ไฟล์กติกา 1 ชนิด   :751
+│  └ workspace snapshot + platform hint (ถ้ามี workspace)
+└ volatile (เปลี่ยนบ่อย)
+   ├ _skills_prompt()       "## Skills" + &lt;available_skills&gt;       :316
+   ├ _memory_parts()        MEMORY.md / USER.md (บท 51)             :548
+   ├ _active_profile_line() / _timestamp_line()  วันที่, Model:, Platform:
+   └ "# Hermes runtime environment"  host, home, cwd
+build_system_prompt() ต่อ stable → context → volatile ด้วยบรรทัดว่าง    :838</code></pre>
+    <p>เหตุผลของการเรียง (docs <code>website/docs/developer-guide/prompt-assembly.md:29-35</code>): provider ทำ prompt caching ได้เฉพาะ<b>ส่วนต้นที่เหมือนเดิมทุกตัวอักษร</b> (บท 32) ส่วนที่เปลี่ยนบ่อยจึงไว้ท้าย · prompt ถูกประกอบ<b>ครั้งเดียวต่อ session</b> แล้วเก็บใน <code>agent._cached_system_prompt</code> (ประกอบใหม่เมื่อ compression บท 36) และเก็บสำเนาใน state.db ตาราง <code>system_prompts</code> session ที่ resume ใช้สำเนาเดิม (<code>agent/conversation_loop.py:898</code>) · <b>จุดที่ขัดกัน:</b> ป้ายของ <code>hermes prompt-size</code> (<code>hermes_cli/prompt_size.py:182</code>) เขียน "stable (identity/guidance/skills)" และ docs <code>prompt-assembly.md:38</code> เขียนว่า skills อยู่ชั้น stable · แต่โค้ดวาง skills index เป็นตัวแรกของชั้น <b>volatile</b> (<code>agent/system_prompt.py:821</code>) ตรงกับ docs <code>:33</code> และผล prompt.py ที่ volatile ขึ้นต้นด้วย <code>## Skills</code> · ยึดโค้ดเป็นหลัก</p>
+
+    <h3 id="soul">2.2 SOUL.md: หน้าแรกของ prompt</h3>
+    <ul>
+      <li>อยู่ที่ <code>hermes-data\SOUL.md</code> ↔ <code>/opt/data/SOUL.md</code> · stage2 คัดลอกจาก <code>docker/SOUL.md</code> ตอนบูตครั้งแรกถ้ายังไม่มี (<code>docker/stage2-hook.sh:427</code>) แก้แล้วบูตใหม่ไม่ถูกทับ</li>
+      <li><code>load_soul_md()</code> (<code>agent/prompt_builder.py:1523</code>) อ่านไฟล์ ตัดช่องว่างหัวท้าย สแกน prompt injection แบบ "เตือนแล้วโหลดต่อ" (ไฟล์ของเราเอง) และตัดความยาวถ้ายาวเกิน · ไฟล์ไม่มีหรือว่าง → ใช้ <code>DEFAULT_AGENT_IDENTITY</code> (<code>:160</code>) ซึ่งข้อความตรงกับ SOUL.md ที่ seed มา</li>
+      <li>subagent (delegation) ข้าม context files จึงไม่ได้ SOUL.md ของคุณ (<code>_identity_parts()</code> <code>agent/system_prompt.py:580</code>)</li>
+    </ul>
+
+    <h3 id="context-files">2.3 ไฟล์กติกาของโปรเจกต์: โหลดชนิดเดียว ตัวแรกชนะ</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>ลำดับ</th><th>ไฟล์</th><th>หาที่ไหน</th><th>ฟังก์ชัน</th></tr>
+<tr><td>1</td><td><code>.hermes.md</code>, <code>HERMES.md</code></td><td>cwd ขึ้นไปจนถึง git root</td><td><code>_load_hermes_md()</code> <code>agent/prompt_builder.py:1718</code></td></tr>
+<tr><td>2</td><td><code>AGENTS.md</code></td><td>git root → cwd</td><td><code>_load_agents_md()</code> <code>:1726</code></td></tr>
+<tr><td>3</td><td><code>CLAUDE.md</code></td><td>cwd</td><td><code>_load_claude_md()</code> <code>:1750</code></td></tr>
+<tr><td>4</td><td><code>.cursorrules</code>, <code>.cursor/rules/*.mdc</code></td><td>cwd</td><td><code>_load_cursorrules()</code> <code>:1758</code></td></tr></table></div>
+    <p>ไฟล์ของโปรเจกต์ที่มีรูปแบบ prompt injection (เช่น "ignore previous instructions") ถูกแทนด้วย <code>[BLOCKED: ...]</code> (<code>_scan_context_content()</code> <code>:84</code>, <code>:110</code>) · Hermes ไม่โหลด AGENTS.md ของโค้ดตัวเอง (<code>/opt/hermes</code>) เมื่อ cwd ตกไปที่ install tree (<code>_project_context_suppressed()</code> <code>:1708</code>) · <b>docs ไม่ตรงโค้ด:</b> ตารางใน <code>prompt-assembly.md:262</code> บอกว่า AGENTS.md หา "CWD only" ส่วนรายการที่ <code>:293</code> บอก "CWD at startup; subdirectories discovered progressively" (docs ขัดกันเอง) แต่ docstring ของ <code>build_context_files_prompt()</code> (<code>:1776-1777</code>) บอก "AGENTS.md chain (git root → cwd)" ถือโค้ด</p>
+
+    <h3 id="where-to-edit">2.4 อยากเปลี่ยนนิสัย Hermes แก้ที่ไหน</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>อยากได้</th><th>แก้ที่</th><th>มีผลเมื่อ</th></tr>
+<tr><td>นิสัย/วิธีพูดทุกงาน</td><td><code>hermes-data\SOUL.md</code></td><td>session ใหม่</td></tr>
+<tr><td>กติกาของโปรเจกต์หนึ่ง</td><td><code>.hermes.md</code> / <code>AGENTS.md</code> ในโฟลเดอร์โปรเจกต์ (+ <code>terminal.cwd</code> ให้ gateway ทำงานที่นั่น)</td><td>session ใหม่ใน cwd นั้น</td></tr>
+<tr><td>ขั้นตอนงานที่ใช้ซ้ำ</td><td>skills (บท 52)</td><td>index ประกอบใหม่ตอน session ใหม่ (หรือหลัง compression)</td></tr>
+<tr><td>ข้อเท็จจริงข้าม session</td><td>memory (บท 51)</td><td>session ใหม่</td></tr>
+<tr><td>วิธีประกอบ prompt ของทุกคน</td><td><code>agent/prompt_builder.py</code> (แก้โค้ด = fork)</td><td>-</td></tr></table></div>
+    <p>docs <code>prompt-assembly.md:324</code> แนะนำลำดับนี้ตรงกัน: "if you want a different assistant identity, edit SOUL.md"</p>
+
+    <h2 id="flow">3. โปรแกรมทำงานต่อกันยังไง (ภาพรวมทั้งสาย)</h2>
+    <p>ภาพรวม: SOUL.md + คำแนะนำ = stable · ไฟล์กติกาจาก cwd = context · skills/memory/เวลา/cwd = volatile → build_system_prompt ต่อ 3 ชั้น → เก็บสำเนาใน state.db → ส่งในช่อง system ทุกคำขอ · diagram ของแต่ละขั้นอยู่ใต้กล่องคำสั่งในหัวข้อ 6</p>
+    <div class="flow" data-src="flows/35-prompt-soul.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+<tr><td><code>SOUL.md</code></td><td>Markdown (UTF-8)</td><td>ตัวตน/นิสัย = หน้าแรกของ prompt</td><td>stage2 seed / คุณ</td><td><code>load_soul_md()</code></td><td><code>/opt/data/SOUL.md</code></td><td><code>hermes-data\SOUL.md</code></td></tr>
+<tr><td><code>.hermes.md</code> / <code>AGENTS.md</code> / <code>CLAUDE.md</code></td><td>Markdown</td><td>กติกาของโปรเจกต์ (โหลดชนิดเดียว)</td><td>คุณ / ทีม</td><td><code>build_context_files_prompt()</code></td><td>cwd เช่น <code>/opt/data/workspace/lab35</code></td><td><code>hermes-data\workspace\lab35</code></td></tr>
+<tr><td>parts <code>stable</code>/<code>context</code>/<code>volatile</code></td><td>dict[str, str]</td><td>3 ชั้นของ prompt</td><td><code>build_system_prompt_parts()</code></td><td><code>build_system_prompt()</code>, <code>hermes prompt-size</code></td><td>หน่วยความจำ</td><td>-</td></tr>
+<tr><td><code>system_prompts.hash</code> / <code>prompt</code></td><td>TEXT / TEXT</td><td>สำเนา prompt เก็บครั้งเดียวต่อข้อความ</td><td><code>persistence/sqlite/_holder.py:277</code></td><td>resume, saved.py</td><td><code>/opt/data/state.db</code></td><td><code>hermes-data\state.db</code></td></tr>
+<tr><td><code>sessions.system_prompt_hash</code></td><td>TEXT</td><td>session นี้ใช้ prompt ตัวไหน</td><td>agent ตอนเริ่ม session</td><td>saved.py</td><td><code>/opt/data/state.db</code></td><td><code>hermes-data\state.db</code></td></tr>
+<tr><td>ช่อง <code>system</code> ของคำขอ</td><td>list ของ text block</td><td>prompt ที่ส่งไป Anthropic (บท 32)</td><td>ตัวแปลง Anthropic</td><td>Claude</td><td>-</td><td>-</td></tr></table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>เรียงตามลำดับที่ prompt ถูกประกอบ (คลิกเพื่อเปิดบรรทัดบน GitHub ที่ commit ที่ปักหมุด):</p>
+    <ul>
+      <li><a class="code-ref" data-path="agent/system_prompt.py" data-line="772" data-expect="def build_system_prompt_parts">agent/system_prompt.py:772</a> <code>build_system_prompt_parts()</code> · <a class="code-ref" data-path="agent/system_prompt.py" data-line="838" data-expect="def build_system_prompt">agent/system_prompt.py:838</a> <code>build_system_prompt()</code> · <a class="code-ref" data-path="agent/system_prompt.py" data-line="576" data-expect="def _identity_parts">agent/system_prompt.py:576</a> <code>_identity_parts()</code> · <a class="code-ref" data-path="agent/system_prompt.py" data-line="751" data-expect="def _context_files_part">agent/system_prompt.py:751</a> <code>_context_files_part()</code></li>
+      <li><a class="code-ref" data-path="agent/prompt_builder.py" data-line="1523" data-expect="def load_soul_md">agent/prompt_builder.py:1523</a> <code>load_soul_md()</code> · <a class="code-ref" data-path="agent/prompt_builder.py" data-line="160" data-expect="DEFAULT_AGENT_IDENTITY = (">agent/prompt_builder.py:160</a> ค่าสำรอง · <a class="code-ref" data-path="docker/stage2-hook.sh" data-line="427" data-expect="seed_one &quot;SOUL.md&quot; &quot;docker/SOUL.md&quot;">docker/stage2-hook.sh:427</a> seed SOUL.md · <a class="code-ref" data-path="agent/prompt_builder.py" data-line="84" data-expect="def _scan_context_content">agent/prompt_builder.py:84</a> สแกน injection</li>
+      <li><a class="code-ref" data-path="agent/prompt_builder.py" data-line="1770" data-expect="def build_context_files_prompt">agent/prompt_builder.py:1770</a> <code>build_context_files_prompt()</code> · <a class="code-ref" data-path="agent/prompt_builder.py" data-line="1795-1796" data-expect="_load_hermes_md(cwd_path, context_length) or _load_agents_md">agent/prompt_builder.py:1795-1796</a> ตัวแรกชนะ · <a class="code-ref" data-path="agent/prompt_builder.py" data-line="1708" data-expect="def _project_context_suppressed">agent/prompt_builder.py:1708</a> ไม่โหลด install tree · <a class="code-ref" data-path="agent/runtime_cwd.py" data-line="112" data-expect="def resolve_context_cwd">agent/runtime_cwd.py:112</a> cwd สำหรับไฟล์กติกา</li>
+      <li><a class="code-ref" data-path="hermes_cli/prompt_size.py" data-line="48" data-expect="def _build_inspection_agent">hermes_cli/prompt_size.py:48</a> agent ตรวจสอบ · <a class="code-ref" data-path="agent/conversation_loop.py" data-line="822" data-expect="def _restore_or_build_system_prompt">agent/conversation_loop.py:822</a> ประกอบหรือใช้สำเนา · <a class="code-ref" data-path="agent/conversation_loop.py" data-line="898" data-expect="agent._cached_system_prompt = stored_prompt">agent/conversation_loop.py:898</a> resume ใช้สำเนา · <a class="code-ref" data-path="persistence/sqlite/_holder.py" data-line="277" data-expect="INSERT OR IGNORE INTO system_prompts">persistence/sqlite/_holder.py:277</a> เก็บ prompt · <a class="code-ref" data-path="website/docs/developer-guide/prompt-assembly.md" data-line="31" data-expect="**stable**">website/docs/developer-guide/prompt-assembly.md:31</a> docs: 3 ชั้น</li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) หน้าต่างเดียว และ VS Code · กล่อง 1-20 อยู่ที่ <code>D:\hermes-learn\hermes-docker</code> · ไฟล์ที่สร้างเอง: <code>lab35\prompt.py</code>, <code>lab35\saved.py</code>, ไฟล์กติกาใน <code>hermes-data\workspace\lab35</code> · ไฟล์ที่แก้แล้วคืน: <code>hermes-data\SOUL.md</code> · <b>ขั้นที่ 16 เรียก Claude จริง 1 ครั้ง</b> · ต้องทำบท 23 (state.db), บท 32 (ช่อง system, prompt caching) และบท 34 ก่อน</p>
+    <h3 class="step" id="s1">1. เข้าโฟลเดอร์ hermes-docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทุกกล่องจนถึงขั้นที่ 20 ทำกับ Hermes ตัวจริง</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-docker</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cd /d</code> (บท 01) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-docker&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่มีโฟลเดอร์ (บท 20)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 1"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 1</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b01"></div>
+    </section>
+    <h3 class="step" id="s2">2. ให้ CMD แสดง UTF-8</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ภาษาไทยและ <code>—</code> ในผลแสดงถูก</p>
+      <pre class="run">chcp 65001</pre>
+      <div class="explain"><b>อธิบาย:</b> บท 23 · เปลี่ยนอะไร: การแสดงผลของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Active code page: 65001</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: ปิดหน้าต่าง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 2"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 2</b> (1 ขั้นย่อย): CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b02"></div>
+    </section>
+    <h3 class="step" id="s3">3. ให้ Hermes ตัวจริงรันอยู่</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กล่องถัดไป exec เข้า container ที่วิ่งอยู่</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> บท 11 · ถ้าบท 34 ค้างแผ่นใส <code>compose.order.yaml</code> คำสั่งนี้ถอดออกให้ · เปลี่ยนอะไร: ถ้าหยุดอยู่ container จะเริ่ม</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>Running</code> หรือ <code>Started</code></p><pre><code> Container hermes-learn-hermes-1 Running</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = เปิด Docker Desktop ก่อน (บท 07)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 3"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 3</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b03"></div>
+    </section>
+    <h3 class="step" id="s4">4. อ่าน SOUL.md</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าแรกของ system prompt: ไฟล์ตัวตนของ Hermes</p>
+      <pre class="run">type D:\hermes-learn\hermes-data\SOUL.md</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>type</code> = พิมพ์ไฟล์ข้อความ (บท 21) · ไฟล์นี้ stage2 คัดลอกจาก <code>docker/SOUL.md</code> ตอนบูตครั้งแรก (<code>docker/stage2-hook.sh:427</code>) · ข้อความตรงกับค่าสำรองในโค้ด <code>DEFAULT_AGENT_IDENTITY</code> (<code>agent/prompt_builder.py:160</code>) ที่ใช้เมื่อไม่มี SOUL.md · ไฟล์ยาว 663 ตัวอักษร (668 ไบต์ เพราะ <code>—</code> ใช้ 3 ไบต์) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ย่อหน้าเดียว (ถ้าเคยแก้ไฟล์นี้เองจะต่างไป)</p><pre><code>You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of the ask — a one-line question gets a one-line answer, and finished work gets a short report of what changed, what&#x27;s verified, and what&#x27;s left, never a replay of the process. No filler (&quot;Great question,&quot; &quot;I&#x27;d be happy to&quot;), no restating the request back, no re-summarizing what you already said, no narrating tool calls the user can see. Plain claims over adjectives; when unsure, say so plainly. Agree because it&#x27;s right, not because the user said it. Depth is earned — give it when the user asks for detail, teaches, or the stakes demand it, not by default.</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the file specified.</code> = path ผิด หรือเคยลบไฟล์ (Hermes จะใช้ค่าสำรองในโค้ดแทน)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 4"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 4</b> (3 ขั้นย่อย): CMD (cmd.exe) → type (Windows) → hermes-data\SOUL.md</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b04"></div>
+    </section>
+    <h3 class="step" id="s5">5. ชั่งขนาด system prompt</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นภาพรวมก่อน: prompt ยาวเท่าไร แบ่งเป็น 3 ชั้นอะไร <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes prompt-size</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes hermes ...</code> = รันคำสั่ง hermes ใน container ที่วิ่งอยู่ ผ่าน shim ที่สลับเป็น user hermes (บท 22) · <code>prompt-size</code> = คำสั่งวินิจฉัยที่สร้าง agent ตัวจริงแบบไม่ต่อเน็ตแล้วชั่งขนาด (<code>hermes_cli/prompt_size.py:1-6</code>) · <b>อ่านผล:</b> prompt ราว 13 KB แบ่ง <code>stable</code> / <code>context</code> / <code>volatile</code> · <code>skills index</code> = รายชื่อ skill ในชั้น volatile · <code>Tool schemas</code> 32 KB = คำอธิบาย tool ที่ส่งแยกในช่อง <code>tools</code> (บท 32) ไม่ได้อยู่ใน system prompt · ต่อด้วยตาราง toolset และ skill (ตัดในตัวอย่าง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud · ตัวเลขขนาดของคุณอาจต่างเล็กน้อยตาม skill ที่ติดตั้ง วันที่ และ cwd)</p><pre><code>⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
+Prompt-size breakdown (platform=cli, model=claude-sonnet-5-5)
+
+  System prompt total :   13,141 B  (12.8 KB, 13,073 chars)
+
+  Major blocks:
+    skills index       :    3,174 B  (3.1 KB)
+    memory             :        0 B  (0.0 KB)
+    user profile       :        0 B  (0.0 KB)
+
+  Prompt tiers:
+    <mark class="hl-see">stable (identity/guidance/skills)</mark><sup class="hl-see">1</sup>   :    7,388 B  (7.2 KB)
+    <mark class="hl-see">context (AGENTS.md/cwd files)</mark><sup class="hl-see">2</sup>       :      646 B  (0.6 KB)
+    <mark class="hl-see">volatile (memory/profile/timestamp)</mark><sup class="hl-see">3</sup> :    5,103 B  (5.0 KB)
+
+  Tool schemas         :   32,824 B  (32.1 KB, 19 tools)
+...</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ชั้นที่ 1</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> ชั้นที่ 2</li><li class="hl-see"><span class="hl-tag">3 👀 สังเกต</span> ชั้นที่ 3</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>รอนาน ~10 วินาที = ปกติ (สร้าง agent จริง)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 5"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 5</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes (CLI ใน container, user hermes) → agent ตรวจสอบ (_build_inspection_agent) → build_system_prompt_parts()</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b05"></div>
+    </section>
+    <h3 class="step" id="s6">6. สร้างโฟลเดอร์ lab35</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่เก็บสคริปต์ของบทนี้</p>
+      <pre class="run">mkdir lab35</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: มีโฟลเดอร์ใหม่ <code>hermes-docker\lab35</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความถ้าสำเร็จ</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file lab35 already exists.</code> = มีแล้ว ข้ามได้</li><li>undo: <code>rmdir /s lab35</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 6"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 6</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b06"></div>
+    </section>
+    <h3 class="step" id="s7">7. เขียน prompt.py (ประกอบ prompt ด้วยโค้ดตัวจริง)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นโครงของ prompt ทีละชั้น และเช็กว่าหน้าแรกคือ SOUL.md</p>
+      <pre class="run">code lab35\prompt.py</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab35\prompt.py" data-version="v1">
+        <pre class="file-code"># prompt.py: ประกอบ system prompt ด้วยโค้ดตัวจริงของ Hermes แล้วพิมพ์โครงทีละชั้น (บท 35)
+# รัน: docker compose exec -T -u hermes hermes python3 - &lt; lab35\prompt.py
+# ไม่ส่งอะไรออกอินเทอร์เน็ต: ใช้ agent ตรวจสอบแบบเดียวกับคำสั่ง hermes prompt-size
+import os
+import sys
+
+sys.path.insert(0, &quot;/opt/hermes&quot;)
+from hermes_cli.env_loader import load_hermes_dotenv
+from hermes_cli.prompt_size import _build_inspection_agent
+from agent.prompt_builder import load_soul_md
+from agent.system_prompt import build_system_prompt_parts
+
+load_hermes_dotenv()                          # อ่าน .env แบบ gateway
+agent = _build_inspection_agent(&quot;cli&quot;)        # AIAgent ตัวจริง แต่ไม่ต่อเน็ต
+parts = build_system_prompt_parts(agent)      # dict 3 ชั้น: stable / context / volatile
+soul = load_soul_md() or &quot;&quot;
+print(&quot;cwd:&quot;, os.getcwd())
+print(f&quot;SOUL.md: {len(soul):,} chars, last line: {soul.splitlines()[-1][-60:] if soul else &#x27;(none)&#x27;}&quot;)
+print(&quot;stable starts with SOUL.md:&quot;, bool(soul) and parts[&quot;stable&quot;].startswith(soul))
+for tier in (&quot;stable&quot;, &quot;context&quot;, &quot;volatile&quot;):
+    text = parts[tier]
+    print(f&quot;\n[{tier}] {len(text):,} chars&quot;)
+    print(&quot;  first line:&quot;, text.splitlines()[0][:70] if text else &quot;(empty)&quot;)
+    for line in text.splitlines():
+        if line.startswith((&quot;# &quot;, &quot;## &quot;, &quot;&lt;available_skills&gt;&quot;, &quot;Model:&quot;)):
+            print(&quot;  &quot;, line[:70])</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-3</td><td><code># prompt.py ...</code></td><td>คอมเมนต์: ทำอะไร รันยังไง และไม่ออกเน็ต</td><td>-</td></tr>
+<tr><td>4-12</td><td><code>import ... / sys.path.insert / from ... import</code></td><td>ดึงของจริง 4 ชิ้น</td><td><code>load_hermes_dotenv()</code> (บท 34) · <code>_build_inspection_agent()</code> <code>hermes_cli/prompt_size.py:48</code> · <code>load_soul_md()</code> <code>agent/prompt_builder.py:1523</code> · <code>build_system_prompt_parts()</code> <code>agent/system_prompt.py:772</code></td></tr>
+<tr><td>14</td><td><code>load_hermes_dotenv()</code></td><td>อ่าน .env แบบ gateway</td><td>บท 33-34</td></tr>
+<tr><td>15</td><td><code>agent = _build_inspection_agent(&quot;cli&quot;)</code></td><td>สร้าง AIAgent ตัวจริงด้วย key และ base_url ปลอม ทำให้ไม่ต่อเน็ต</td><td>docstring <code>hermes_cli/prompt_size.py:1-6</code></td></tr>
+<tr><td>16</td><td><code>parts = build_system_prompt_parts(agent)</code></td><td>ได้ dict 3 ชั้นที่ agent ใช้จริง</td><td><code>build_system_prompt()</code> <code>agent/system_prompt.py:838</code> เอา 3 ชั้นมาต่อกันด้วยบรรทัดว่าง</td></tr>
+<tr><td>17-20</td><td><code>soul = load_soul_md() ... print(...)</code></td><td>พิมพ์ cwd, ความยาว SOUL.md และบรรทัดสุดท้าย และเช็กว่าชั้น stable <b>เริ่มด้วย</b> SOUL.md จริง</td><td>SOUL.md คือหน้าแรกของ prompt (<code>_identity_parts()</code> <code>:576</code>)</td></tr>
+<tr><td>21-26</td><td><code>for tier in (...): ...</code></td><td>ต่อชั้น: พิมพ์ความยาว บรรทัดแรก และหัวข้อที่ขึ้นต้นด้วย <code>#</code>/<code>##</code> เพื่อเห็นโครงโดยไม่พิมพ์ทั้ง 13,000 ตัวอักษร</td><td>-</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>lab35\prompt.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>undo: <code>del lab35\prompt.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 7"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 7</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab35\prompt.py</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b07"></div>
+    </section>
+    <h3 class="step" id="s8">8. รัน prompt.py ครั้งแรก</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นโครง 3 ชั้น: stable เริ่มด้วย SOUL.md, context, volatile <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab35\prompt.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> (บท 30) · <code>-u hermes</code> = รันเป็น user hermes (บท 32) ให้อ่าน .env และไฟล์ใน hermes-data ได้ · <b>อ่านผล:</b> <code>stable starts with SOUL.md: True</code> = หน้าแรกคือไฟล์ของคุณ · ใต้ stable มีหัวข้อคำแนะนำของ Hermes (<code># Finishing the job</code> ...) · <code>context</code> ตอนนี้เป็นภาพรวมของโฟลเดอร์ <code>/opt/hermes</code> (cwd ของ exec) ไม่มีไฟล์กติกาเพราะ Hermes ไม่โหลด AGENTS.md ของโค้ดตัวเอง (<code>_project_context_suppressed()</code> <code>agent/prompt_builder.py:1708</code>) · <code>volatile</code> = รายชื่อ skill, <code>Model:</code> และ <code># Hermes runtime environment</code> (เวลา, cwd) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud · ตัวเลขขนาดของคุณอาจต่างเล็กน้อยตาม skill ที่ติดตั้ง วันที่ และ cwd)</p><pre><code>cwd: /opt/hermes
+SOUL.md: 663 chars, last line: or detail, teaches, or the stakes demand it, not by default.
+<mark class="hl-see">stable starts with SOUL.md: True</mark><sup class="hl-see">1</sup>
+
+[stable] 7,344 chars
+  first line: You are Hermes Agent, built by Nous Research. Be direct: match the len
+   # Finishing the job
+   # Parallel tool calls
+   ## Mid-turn user steering
+
+[context] 704 chars
+  first line: Workspace (snapshot at session start — re-check with `git` before acti
+
+[volatile] 5,085 chars
+  first line: ## Skills
+   ## Skills
+   &lt;available_skills&gt;
+   Model: claude-sonnet-5-5
+   # Hermes runtime environment</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> หน้าแรก = SOUL.md</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>ModuleNotFoundError</code> = ลืม <code>sys.path.insert</code></li><li><code>the input device is not a TTY</code> = ลืม <code>-T</code></li><li><code>stable starts with SOUL.md: False</code> = SOUL.md ว่าง Hermes ใช้ค่าสำรองในโค้ด</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 8"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 8</b> (7 ขั้นย่อย): CMD (cmd.exe) → lab35\prompt.py → docker compose (CLI) → python3 ใน container (user hermes) → agent ตรวจสอบ (_build_inspection_agent) → build_system_prompt_parts() → hermes-data\SOUL.md</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b08"></div>
+    </section>
+    <h3 class="step" id="s9">9. แก้ SOUL.md: เพิ่มกติกาหนึ่งบรรทัด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เปลี่ยนนิสัยของ Hermes แบบที่เห็นผลชัด: ให้ลงท้ายทุกคำตอบด้วย <code>[soul-35]</code></p>
+      <pre class="run">code D:\hermes-learn\hermes-data\SOUL.md</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\SOUL.md" data-version="v2 (บท 35)">
+        <pre class="file-code">You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of the ask — a one-line question gets a one-line answer, and finished work gets a short report of what changed, what&#x27;s verified, and what&#x27;s left, never a replay of the process. No filler (&quot;Great question,&quot; &quot;I&#x27;d be happy to&quot;), no restating the request back, no re-summarizing what you already said, no narrating tool calls the user can see. Plain claims over adjectives; when unsure, say so plainly. Agree because it&#x27;s right, not because the user said it. Depth is earned — give it when the user asks for detail, teaches, or the stakes demand it, not by default.
+
+End every reply with the tag [soul-35].</pre>
+      </div>
+      <p><b>ส่วนที่เปลี่ยน (เขียว = เพิ่ม, แดง = ลบ):</b></p>
+      <pre class="diff"><span class="same">  ... not by default.</span>
+<span class="add">+ </span>
+<span class="add">+ End every reply with the tag [soul-35].</span></pre>
+      <p><b>ต่างจากเวอร์ชันเก่ายังไง:</b> เพิ่มบรรทัดว่าง 1 บรรทัดและกติกา 1 บรรทัดท้ายไฟล์ ย่อหน้าเดิมไม่แตะ · Hermes ตัดช่องว่างหัวท้ายไฟล์ (<code>.strip()</code> ใน <code>load_soul_md()</code>) แล้ววางทั้งก้อนเป็นหน้าแรกของ prompt</p>
+      <div class="explain"><b>อธิบาย:</b> Ctrl+A แล้ววางโค้ดตัวเต็มในกล่องไฟล์ของขั้นนี้ แล้ว Ctrl+S · เขียนภาษาอังกฤษเพื่อให้ตรวจผลง่าย (ภาษาไทยก็ได้) · แก้ผ่าน bind mount = แก้ <code>/opt/data/SOUL.md</code> ทันที · ไม่ต้อง restart: Hermes อ่าน SOUL.md ใหม่ทุกครั้งที่&lt;b&gt;ประกอบ prompt ของ session ใหม่&lt;/b&gt; · เปลี่ยนอะไร: SOUL.md (ขั้นที่ 19 คืน)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>VS Code ถามเรื่อง encoding = เลือก UTF-8</li><li>undo: ขั้นที่ 19</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 9"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 9</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → hermes-data\SOUL.md</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b09"></div>
+    </section>
+    <h3 class="step" id="s10">10. รัน prompt.py หลังแก้ SOUL.md</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่ากติกาใหม่เข้าไปอยู่ในชั้น stable <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab35\prompt.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <b>อ่านผล:</b> SOUL.md ยาวขึ้น 41 ตัวอักษร (663 → 704) บรรทัดสุดท้ายคือกติกาใหม่ · ชั้น stable ยาวขึ้น 41 เท่ากัน (7,344 → 7,385) · ชั้นอื่นไม่เปลี่ยน · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud · ตัวเลขขนาดของคุณอาจต่างเล็กน้อยตาม skill ที่ติดตั้ง วันที่ และ cwd)</p><pre><code>cwd: /opt/hermes
+SOUL.md: 704 chars, <mark class="hl-see">last line: End every reply with the tag [soul-35].</mark><sup class="hl-see">1</sup>
+stable starts with SOUL.md: True
+
+<mark class="hl-see">[stable] 7,385 chars</mark><sup class="hl-see">2</sup>
+  first line: You are Hermes Agent, built by Nous Research. Be direct: match the len
+   # Finishing the job
+   # Parallel tool calls
+   ## Mid-turn user steering
+
+[context] 704 chars
+  first line: Workspace (snapshot at session start — re-check with `git` before acti
+
+[volatile] 5,085 chars
+  first line: ## Skills
+   ## Skills
+   &lt;available_skills&gt;
+   Model: claude-sonnet-5-5
+   # Hermes runtime environment</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> กติกาใหม่</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> +41</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยัง 663 = ยังไม่ได้ Save</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 10"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 10</b> (7 ขั้นย่อย): CMD (cmd.exe) → lab35\prompt.py → docker compose (CLI) → python3 ใน container (user hermes) → agent ตรวจสอบ (_build_inspection_agent) → build_system_prompt_parts() → hermes-data\SOUL.md</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b10"></div>
+    </section>
+    <h3 class="step" id="s11">11. สร้างโฟลเดอร์โปรเจกต์ทดลองใน hermes-data</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำโฟลเดอร์ที่ Hermes มองเห็นที่ <code>/opt/data/workspace/lab35</code> เพื่อวางไฟล์กติกาของโปรเจกต์</p>
+      <pre class="run">mkdir D:\hermes-learn\hermes-data\workspace\lab35</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>workspace</code> มีอยู่แล้ว (stage2 สร้าง บท 21) · path บน D: ↔ <code>/opt/data/workspace/lab35</code> ใน container (bind mount บท 13) · เปลี่ยนอะไร: โฟลเดอร์ใหม่ใน hermes-data</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความถ้าสำเร็จ</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>already exists</code> = ข้ามได้</li><li>undo: ขั้นที่ 20</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 11"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 11</b> (1 ขั้นย่อย): CMD (cmd.exe) → hermes-data\workspace\lab35 ↔ /opt/data/workspace/lab35</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b11"></div>
+    </section>
+    <h3 class="step" id="s12">12. เขียน AGENTS.md ของโปรเจกต์</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไฟล์กติกาที่ agent หลายตัวใช้ร่วมกัน (Claude Code, Codex, Hermes)</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\workspace\lab35\AGENTS.md</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\workspace\lab35\AGENTS.md" data-version="v1">
+        <pre class="file-code"># กติกาของโปรเจกต์ lab35
+- ตอบเป็นภาษาไทยเสมอ</pre>
+      </div>
+      <div class="explain"><b>อธิบาย:</b> วางทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ AGENTS.md</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: ขั้นที่ 20</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 12"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 12</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → workspace\lab35\AGENTS.md / .hermes.md</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b12"></div>
+    </section>
+    <h3 class="step" id="s13">13. รัน prompt.py จากในโฟลเดอร์โปรเจกต์</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นชั้น context เปลี่ยนเป็น <code># Project Context</code> + AGENTS.md <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes -w /opt/data/workspace/lab35 hermes python3 - &lt; lab35\prompt.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-w /opt/data/workspace/lab35</code> = ให้ process เริ่มที่โฟลเดอร์นี้ (working directory <b>ใน container</b> จึงเป็น path แบบ <code>/</code> ไม่ใช่ <code>D:\</code>) · Hermes หาไฟล์กติกาจาก cwd (<code>resolve_context_cwd()</code> <code>agent/runtime_cwd.py:112</code> แล้ว fallback เป็นโฟลเดอร์ที่เริ่ม) · <b>อ่านผล:</b> <code>[context]</code> ขึ้นต้นด้วย <code># Project Context</code> และ <code>## AGENTS.md</code> ตามด้วยเนื้อไฟล์ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud · ตัวเลขขนาดของคุณอาจต่างเล็กน้อยตาม skill ที่ติดตั้ง วันที่ และ cwd)</p><pre><code>cwd: /opt/data/workspace/lab35
+SOUL.md: 704 chars, last line: End every reply with the tag [soul-35].
+stable starts with SOUL.md: True
+
+[stable] 7,385 chars
+  first line: You are Hermes Agent, built by Nous Research. Be direct: match the len
+   # Finishing the job
+   # Parallel tool calls
+   ## Mid-turn user steering
+
+[context] 776 chars
+  first line: # Project Context
+   # Project Context
+   <mark class="hl-see">## AGENTS.md</mark><sup class="hl-see">1</sup>
+   # กติกาของโปรเจกต์ lab35
+
+[volatile] 5,099 chars
+  first line: ## Skills
+   ## Skills
+   &lt;available_skills&gt;
+   Model: claude-sonnet-5-5
+   # Hermes runtime environment</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ไฟล์กติกาถูกโหลด</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มี <code>## AGENTS.md</code> = ลืม <code>-w</code> หรือชื่อไฟล์ผิด (<code>AGENTS.md</code> ตัวใหญ่)</li><li><code>OCI runtime exec failed: chdir</code> = โฟลเดอร์ไม่มี (ขั้นที่ 11)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (8 ขั้นย่อย): CMD (cmd.exe) → lab35\prompt.py → docker compose (CLI) → python3 ใน container (user hermes) → agent ตรวจสอบ (_build_inspection_agent) → build_system_prompt_parts() → hermes-data\SOUL.md → workspace\lab35\AGENTS.md / .hermes.md</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b13"></div>
+    </section>
+    <h3 class="step" id="s14">14. เพิ่ม .hermes.md ในโฟลเดอร์เดียวกัน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทดลองกฎ "ไฟล์แรกที่เจอชนะ": ไฟล์ของ Hermes เองมาก่อน AGENTS.md</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\workspace\lab35\.hermes.md</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\workspace\lab35\.hermes.md" data-version="v1">
+        <pre class="file-code"># กติกาแบบ Hermes
+- ลงท้ายทุกคำตอบด้วยคำว่า (lab35)</pre>
+      </div>
+      <div class="explain"><b>อธิบาย:</b> ชื่อขึ้นต้นด้วยจุด (ไฟล์ซ่อนแบบ Linux) VS Code สร้างได้ปกติ · วางแล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ .hermes.md</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: ขั้นที่ 20</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → workspace\lab35\AGENTS.md / .hermes.md</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b14"></div>
+    </section>
+    <h3 class="step" id="s15">15. รัน prompt.py อีกครั้ง (ใครชนะ)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าโหลดไฟล์กติกา&lt;b&gt;ชนิดเดียว&lt;/b&gt;: <code>.hermes.md</code> ชนะ AGENTS.md <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes -w /opt/data/workspace/lab35 hermes python3 - &lt; lab35\prompt.py</pre>
+      <div class="explain"><b>อธิบาย:</b> ลำดับใน <code>build_context_files_prompt()</code> (<code>agent/prompt_builder.py:1795-1796</code>): <code>.hermes.md</code>/<code>HERMES.md</code> → <code>AGENTS.md</code> → <code>CLAUDE.md</code> → <code>.cursorrules</code> ตัวแรกที่มีเนื้อหาชนะ ที่เหลือไม่โหลด · ผลด้านล่างตัดเฉพาะส่วน <code>[context]</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud · ตัวเลขขนาดของคุณอาจต่างเล็กน้อยตาม skill ที่ติดตั้ง วันที่ และ cwd)</p><pre><code>[context] 783 chars
+  first line: # Project Context
+   # Project Context
+   <mark class="hl-see">## .hermes.md</mark><sup class="hl-see">1</sup>
+   # กติกาแบบ Hermes
+
+[volatile] 5,099 chars</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> AGENTS.md หายไป</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยังเห็น <code>## AGENTS.md</code> = ชื่อไฟล์ไม่ใช่ <code>.hermes.md</code> (VS Code อาจเติม .txt ถ้าสร้างจาก Explorer)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (8 ขั้นย่อย): CMD (cmd.exe) → lab35\prompt.py → docker compose (CLI) → python3 ใน container (user hermes) → agent ตรวจสอบ (_build_inspection_agent) → build_system_prompt_parts() → hermes-data\SOUL.md → workspace\lab35\AGENTS.md / .hermes.md</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b15"></div>
+    </section>
+    <h3 class="step" id="s16">16. ถามหนึ่งคำถาม (เรียก Claude จริง 1 ครั้ง)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูว่า SOUL.md ที่แก้มีผลกับคำตอบจริง <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes chat -q &quot;Say hi in one short sentence.&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> บท 23, 31 · gateway สร้าง session ใหม่ จึงประกอบ prompt ใหม่และอ่าน SOUL.md ที่แก้แล้ว · คำถามสั้นมาก ค่า token น้อย · เปลี่ยนอะไร: session ใหม่ใน state.db</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บนเครื่องคุณ Claude ควรตอบประโยคสั้น ๆ ที่&lt;b&gt;ลงท้ายด้วย <code>[soul-35]</code>&lt;/b&gt; · ใน cloud ใช้ mock server แทน Claude (key ปลอม) คำตอบในตัวอย่างจึงไม่มี tag แต่ mock ได้รับ system prompt 11,420 ตัวอักษรที่มี <code>[soul-35]</code> จริง · บรรทัด Resume ตัดออก</p><pre><code>Query: Say hi in one short sentence.
+
+────────────────────────────────────────
+☤ Hermes
+Hello! I am Hermes, your AI agent (mock reply).
+────────────────────────────────────────
+...
+Messages:       2 (1 user, 0 tool calls)</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>คำตอบไม่มี <code>[soul-35]</code> = model ไม่ทำตามทุกครั้ง (ลองอีกครั้ง) หรือ SOUL.md ไม่ได้ Save</li><li><code>401</code> = key ผิด (บท 22)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (6 ขั้นย่อย): CMD (cmd.exe) → AIAgent (gateway) → build_system_prompt_parts() → hermes-data\SOUL.md → hermes-data\state.db (system_prompts) → api.anthropic.com/v1/messages</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b16"></div>
+    </section>
+    <h3 class="step" id="s17">17. เขียน saved.py (อ่าน prompt ที่ใช้จริงจาก state.db)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> พิสูจน์จากสำเนาที่ Hermes เก็บไว้เองว่า prompt ที่ส่งไปมีกติกาใหม่</p>
+      <pre class="run">code lab35\saved.py</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab35\saved.py" data-version="v1">
+        <pre class="file-code"># saved.py: เปิด state.db แบบอ่านอย่างเดียว ดู system prompt ที่ session ล่าสุดใช้จริง (บท 35)
+# รัน: docker compose exec -T -u hermes hermes python3 - &lt; lab35\saved.py
+import sqlite3
+
+db = sqlite3.connect(&quot;file:/opt/data/state.db?mode=ro&quot;, uri=True)
+sid, h = db.execute(
+    &quot;SELECT id, system_prompt_hash FROM sessions&quot;
+    &quot; WHERE system_prompt_hash IS NOT NULL ORDER BY started_at DESC LIMIT 1&quot;).fetchone()
+prompt = db.execute(&quot;SELECT prompt FROM system_prompts WHERE hash = ?&quot;, (h,)).fetchone()[0]
+print(&quot;session:&quot;, sid)
+print(&quot;hash   :&quot;, h[:16], &quot;…&quot;)
+print(f&quot;prompt : {len(prompt):,} chars&quot;)
+print(&quot;first  :&quot;, prompt.splitlines()[0][:70])
+print(&quot;has [soul-35]     :&quot;, &quot;[soul-35]&quot; in prompt)
+print(&quot;has Project Context:&quot;, &quot;# Project Context&quot; in prompt)</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-2</td><td><code># saved.py ...</code></td><td>คอมเมนต์</td><td>-</td></tr>
+<tr><td>5</td><td><code>sqlite3.connect(&quot;file:...state.db?mode=ro&quot;, uri=True)</code></td><td>เปิดแบบอ่านอย่างเดียว (บท 23, 32) ไม่ล็อกฐานข้อมูลที่ gateway ใช้อยู่</td><td>-</td></tr>
+<tr><td>6-8</td><td><code>SELECT id, system_prompt_hash FROM sessions ...</code></td><td>หา session ล่าสุดที่มี system prompt</td><td>คอลัมน์ <code>sessions.system_prompt_hash</code> <code>persistence/sqlite/_schema_ddl.py:156</code></td></tr>
+<tr><td>9</td><td><code>SELECT prompt FROM system_prompts WHERE hash = ?</code></td><td>ดึงข้อความ prompt เต็มด้วย hash</td><td>ตาราง <code>system_prompts</code> <code>:134</code> · เขียนด้วย <code>INSERT OR IGNORE</code> <code>persistence/sqlite/_holder.py:277</code> (prompt เดียวกันเก็บครั้งเดียว)</td></tr>
+<tr><td>10-15</td><td><code>print(...)</code></td><td>พิมพ์แค่ขนาด บรรทัดแรก และเช็ก 2 คำ ไม่พิมพ์ทั้ง prompt</td><td>-</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>lab35\saved.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: <code>del lab35\saved.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab35\saved.py</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b17"></div>
+    </section>
+    <h3 class="step" id="s18">18. รัน saved.py</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็น prompt ของ session ล่าสุด: ขนาด, หน้าแรก, มี <code>[soul-35]</code> หรือไม่, มี Project Context หรือไม่ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab35\saved.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> (บท 30) · <code>-u hermes</code> = รันเป็น user hermes (บท 32) ให้อ่าน .env และไฟล์ใน hermes-data ได้ · <b>อ่านผล:</b> <code>has [soul-35]: True</code> = prompt ที่ใช้จริงมีกติกาใหม่ · <code>has Project Context: False</code> = session ของ gateway &lt;b&gt;ไม่ได้&lt;/b&gt;อยู่ในโฟลเดอร์ lab35 จึงไม่โหลด AGENTS.md (cwd ของ gateway ไม่ใช่ <code>-w</code> ของเรา ถ้าอยากให้ใช้ต้องตั้ง <code>terminal.cwd</code> ตามที่ log ของ <code>agent/prompt_builder.py:1790-1791</code> แนะนำ) · ขนาด 11,420 น้อยกว่า prompt.py เพราะ platform/cwd ต่างกัน · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud · ตัวเลขขนาดของคุณอาจต่างเล็กน้อยตาม skill ที่ติดตั้ง วันที่ และ cwd) · id ของ session และ hash ของคุณต่างไป</p><pre><code>session: local-9ceeede7e733e665f7be34055ed97a3ae4fbed41f3cb8bbe94dfb16404e135f0
+hash   : a17105f3b6df4c15 …
+prompt : 11,420 chars
+first  : You are Hermes Agent, built by Nous Research. Be direct: match the len
+<mark class="hl-see">has [soul-35]     : True</mark><sup class="hl-see">1</sup>
+has Project Context: False</code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ใช้ SOUL.md ที่แก้แล้ว</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>TypeError: cannot unpack non-iterable NoneType</code> = ยังไม่มี session ที่มี prompt (ขั้นที่ 16 ไม่สำเร็จ)</li><li><code>unable to open database file</code> = ลืม <code>-u hermes</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (5 ขั้นย่อย): CMD (cmd.exe) → lab35\saved.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\state.db (system_prompts)</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b18"></div>
+    </section>
+    <h3 class="step" id="s19">19. คืน SOUL.md เป็นของเดิม</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ Hermes กลับไปพูดแบบเดิม</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\SOUL.md</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\SOUL.md" data-version="v1 (คืนค่า)">
+        <pre class="file-code">You are Hermes Agent, built by Nous Research. Be direct: match the length of your reply to the weight of the ask — a one-line question gets a one-line answer, and finished work gets a short report of what changed, what&#x27;s verified, and what&#x27;s left, never a replay of the process. No filler (&quot;Great question,&quot; &quot;I&#x27;d be happy to&quot;), no restating the request back, no re-summarizing what you already said, no narrating tool calls the user can see. Plain claims over adjectives; when unsure, say so plainly. Agree because it&#x27;s right, not because the user said it. Depth is earned — give it when the user asks for detail, teaches, or the stakes demand it, not by default.</pre>
+      </div>
+      <p><b>ส่วนที่เปลี่ยน (เขียว = เพิ่ม, แดง = ลบ):</b></p>
+      <pre class="diff"><span class="same">  ... not by default.</span>
+<span class="del">- </span>
+<span class="del">- End every reply with the tag [soul-35].</span></pre>
+      <p><b>ต่างจากเวอร์ชันเก่ายังไง:</b> ลบ 2 บรรทัดที่เพิ่มในขั้นที่ 9 ไฟล์เหมือนตอนเริ่มบท</p>
+      <div class="explain"><b>อธิบาย:</b> Ctrl+A แล้ววางโค้ดตัวเต็มในกล่องไฟล์ของขั้นนี้ (= ไฟล์เดิมของขั้นที่ 4) แล้ว Ctrl+S · session ใหม่หลังจากนี้ไม่มีกติกา <code>[soul-35]</code> (session ที่ resume จะใช้ prompt เก่าที่เก็บไว้) · เปลี่ยนอะไร: SOUL.md กลับเป็น v1</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>คำสั่ง <code>code</code> ไม่พิมพ์อะไรใน CMD · ตรวจผลด้วย <code>type D:\hermes-learn\hermes-data\SOUL.md</code> ต้องได้ย่อหน้าเดียวเหมือนผลของขั้นที่ 4 (ไม่มีบรรทัด [soul-35])</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>อยากเก็บกติกาไว้ก็ได้ ข้ามขั้นนี้</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → hermes-data\SOUL.md</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b19"></div>
+    </section>
+    <h3 class="step" id="s20">20. ลบโฟลเดอร์โปรเจกต์ทดลอง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไม่ทิ้งไฟล์กติกาไว้ใน hermes-data</p>
+      <pre class="run">rmdir /s /q D:\hermes-learn\hermes-data\workspace\lab35</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>rmdir</code> = ลบโฟลเดอร์ · <code>/s</code> = ลบของข้างในด้วย · <code>/q</code> = ไม่ถามยืนยัน (ตรวจ path ให้ดีก่อนกด Enter: ต้องลงท้าย <code>workspace\lab35</code>) · เปลี่ยนอะไร: โฟลเดอร์ lab35 และสองไฟล์หาย (ลบแล้วไม่ไป Recycle Bin)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความถ้าสำเร็จ · ส่วน <code>hermes-docker\lab35\prompt.py</code> และ <code>saved.py</code> &lt;b&gt;เก็บไว้ตั้งใจ&lt;/b&gt; ใช้ทวนบทนี้ได้ (เหมือน lab33, lab34) อยากลบก็ <code>rmdir /s /q lab35</code> จาก <code>D:\hermes-learn\hermes-docker</code></p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the file specified.</code> = ลบไปแล้ว</li><li><b>อย่าพิมพ์แค่ <code>...\workspace</code></b> จะลบงานอื่นของ Hermes ในนั้น</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (1 ขั้นย่อย): CMD (cmd.exe) → hermes-data\workspace\lab35</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b20"></div>
+    </section>
+    <h3 class="step" id="s21">21. กลับไปที่ repo บทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นตอน GitHub ท้ายบทต้องรันใน repo <code>hermes-anatomy</code></p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-anatomy&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b21"></div>
+    </section>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #76 ตามผลจริง · <b>ลำดับ merge:</b> PR #72 (บท 33) → PR #75 (บท 34) → PR นี้ (บท 35) เพราะต่อ branch กันเป็นทอด</p>
+    <h3 class="step" id="s22">22. ดึง branch ของ PR มาดูบนเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้หน้าเว็บและ notes ของบท 35 ที่ยังอยู่ใน PR #76</p>
+      <pre class="run">gh pr checkout 76</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch <code>claude/project-thread-57w486-35</code> แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 35 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Switched to a new branch &#x27;claude/project-thread-57w486-35&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 22"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 22</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b22"></div>
+    </section>
+    <h3 class="step" id="s23">23. เปิดเว็บบทเรียนดูบท 35</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าเว็บและ diagram รายขั้นก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ไม่ใช่ <code>hermes-learn</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/35-prompt-soul.html</code> · เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>port ชน: <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li>undo: <code>docker compose down</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 23"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 23</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b23"></div>
+    </section>
+    <h3 class="step" id="s24">24. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลัง Claude อัปเดต PR ตามผลที่คุณแปะ</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น · เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>There is no tracking information</code> = รัน <code>gh pr checkout 76</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 24"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 24</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b24"></div>
+    </section>
+    <h3 class="step" id="s25">25. เช็ก build ของ PR</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้าม merge ถ้า check ไม่ผ่าน</p>
+      <pre class="run">gh pr checks 76</pre>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติ (<code>pages / build</code> รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fail</code> = ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><code>pending</code> = รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 25"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 25</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b25"></div>
+    </section>
+    <h3 class="step" id="s26">26. merge บท 35</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมบท 35 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 76 --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) · เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 35 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#76 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude</li><li>undo: ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 26"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 26</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b26"></div>
+    </section>
+    <h3 class="step" id="s27">27. กลับ main</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก branch ของ PR</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 35 หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ...</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 27"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 27</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b27"></div>
+    </section>
+    <h3 class="step" id="s28">28. ดึง main ล่าสุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้บท 35 บน main ในเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #76 · เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 28"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 28</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b28"></div>
+    </section>
+    <h3 class="step" id="s29">29. ให้ submodule ตรงหมุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hermes-agent ตรงกับ commit ที่ปักหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: ...</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 29"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 29</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b29"></div>
+    </section>
+    <h3 class="step" id="s30">30. เช็กว่า merge ลงเครื่องแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสถานะก่อนติด tag</p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #76 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น #76 = ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 30"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 30</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b30"></div>
+    </section>
+    <h3 class="step" id="s31">31. ติด tag lesson-35</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำ snapshot ของบทนี้บน GitHub</p>
+      <pre class="run">gh release create lesson-35 --target main --title &quot;Lesson 35&quot; --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-35</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง · เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-35</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>tag already exists</code> = ติดไปแล้ว ข้ามได้</li><li>undo: <code>gh release delete lesson-35 --cleanup-tag</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 31"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 31</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b31"></div>
+    </section>
+    <h3 class="step" id="s32">32. build เว็บและ /v/35/</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ snapshot <code>/v/35/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag จึงยังไม่มี <code>/v/35/</code> ต้องสั่งอีกรอบ · เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #74</p><pre><code>✓ Created workflow_dispatch event for pages.yml at main</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>HTTP 403</code> = token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 32"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 32</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b32"></div>
+    </section>
+    <h3 class="step" id="s33">33. ปิดเว็บบทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด container ของเว็บเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network · เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 33"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 33</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
+      <div class="flow step-flow" data-src="flows/35-prompt-soul.json" data-key="b33"></div>
+    </section>
+
+    <h2 id="design">8. ใช้ต่อยอดตอนออกแบบระบบยังไง</h2>
+    <p><b>(1) แยกตัวตนออกจากกติกางาน:</b> Hermes หลายตัวในห้องเดียวกันควรมี SOUL.md คนละไฟล์ (บทบาทต่างกัน เช่น ผู้ตรวจ, ผู้เขียน) แต่ใช้ AGENTS.md ของโปรเจกต์ร่วมกัน · <b>(2) ออกแบบให้ cache ได้:</b> ข้อมูลที่ระบบใส่ทุก turn (สถานะห้อง, รายชื่อสมาชิก) ควรไปทาง per-turn (เช่น hook <code>pre_llm_call</code> ที่ต่อท้าย user message บท 54) ไม่ใช่แก้ SOUL.md บ่อย ๆ เพราะจะทำลาย prefix ที่ cache ไว้ · <b>(3) prompt ผูกกับ session:</b> เปลี่ยน SOUL.md ไม่กระทบ session ที่ resume ต้องเริ่ม session ใหม่ · <b>(4) ตรวจได้ย้อนหลัง:</b> state.db เก็บ prompt ทุกแบบที่เคยใช้ (hash) ระบบองค์กรใช้ตรวจได้ว่า agent ตัวไหนได้รับกติกาอะไรตอนไหน</p>
+
+    <h2 id="checklist">9. Checklist</h2>
+    <ul class="checklist" data-key="lesson-35">
+      <li data-id="c1">บอกได้ว่า system prompt มี 3 ชั้นอะไร และอะไรอยู่ชั้นไหน</li>
+      <li data-id="c2">รัน prompt.py แล้วชี้ได้ว่าหน้าแรกคือ SOUL.md</li>
+      <li data-id="c3">แก้ SOUL.md แล้วเห็นผลทั้งใน prompt และคำตอบ</li>
+      <li data-id="c4">อธิบายกฎ "ไฟล์กติกาตัวแรกชนะ" (.hermes.md ชนะ AGENTS.md)</li>
+      <li data-id="c5">อ่าน prompt ที่ใช้จริงจาก state.db ด้วย saved.py</li>
+      <li data-id="c6">ตอบ quiz ครบ</li>
+      <li data-id="c7">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #76, ติด tag <code>lesson-35</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">10. Quiz</h2>
+    <div class="quiz" data-answer="0">
+      <p class="q">อะไรคือส่วนแรกสุดของ system prompt</p>
+      <ol><li>เนื้อหาของ SOUL.md (หรือค่าสำรอง DEFAULT_AGENT_IDENTITY)</li><li>รายชื่อ skill</li><li>AGENTS.md</li><li>เวลาปัจจุบัน</li></ol>
+      <p class="why"><code>_identity_parts()</code> เป็นตัวแรกของชั้น stable · prompt.py: <code>stable starts with SOUL.md: True</code></p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">ทำไมเวลาและรายชื่อ skill อยู่ชั้นท้าย (volatile)</p>
+      <ol><li>อ่านง่าย</li><li>model บังคับ</li><li>เปลี่ยนบ่อย วางท้ายเพื่อให้ส่วนต้นเหมือนเดิมและ cache ได้</li><li>ประหยัด disk</li></ol>
+      <p class="why">docs <code>prompt-assembly.md:29-35</code> และ docstring <code>agent/system_prompt.py:772</code></p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">มีทั้ง <code>.hermes.md</code> และ <code>AGENTS.md</code> ในโฟลเดอร์เดียวกัน Hermes โหลดอะไร</p>
+      <ol><li>ทั้งคู่</li><li><code>.hermes.md</code> อย่างเดียว</li><li><code>AGENTS.md</code> อย่างเดียว</li><li>ไม่โหลดเลย</li></ol>
+      <p class="why">ตัวแรกที่เจอชนะ <code>agent/prompt_builder.py:1795-1796</code> · ขั้นที่ 15</p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">แก้ SOUL.md แล้ว resume session เก่า จะเกิดอะไร</p>
+      <ol><li>ใช้ SOUL.md ใหม่ทันที</li><li>error</li><li>Hermes ถามก่อน</li><li>ใช้ prompt เดิมที่เก็บใน state.db</li></ol>
+      <p class="why"><code>agent/conversation_loop.py:898</code> ใช้สำเนาที่เก็บไว้</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">ทำไม saved.py แสดง <code>has Project Context: False</code> ทั้งที่ขั้นที่ 13 เห็น AGENTS.md</p>
+      <ol><li>AGENTS.md ถูก BLOCKED</li><li>gateway ไม่ได้ทำงานใน cwd ของโฟลเดอร์ lab35 (<code>-w</code> มีผลกับ prompt.py เท่านั้น)</li><li>state.db ไม่เก็บ context</li><li>ลบไฟล์ไปแล้ว</li></ol>
+      <p class="why">ไฟล์กติกาหาจาก cwd ของ process ที่ประกอบ prompt · ตั้ง <code>terminal.cwd</code> ถ้าอยากให้ gateway ใช้</p>
+    </div>
+
+    <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+    <h2 id="glossary">11. คำศัพท์ที่ควรรู้</h2>
+    <p class="meta">คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · ดูคำศัพท์ทุกบทได้ที่ <a href="../glossary.html">หน้ารวมคำศัพท์</a></p>
+    <dl class="glossary">
+      <div class="g-item" id="g-prompt-tiers">
+        <dt>3 ชั้นของ system prompt (stable / context / volatile)</dt>
+        <dd><p class="g-simple"><code>build_system_prompt_parts()</code> แบ่ง system prompt เป็น 3 ก้อนเรียงตามโอกาสเปลี่ยน: stable (ตัวตนจาก SOUL.md, คำแนะนำการใช้ tool), context (ไฟล์กติกาของโปรเจกต์ เช่น AGENTS.md), volatile (รายการ skill, memory, เวลา, cwd) ก้อนที่เปลี่ยนบ่อยอยู่ท้ายเพื่อให้ส่วนต้น cache ได้</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนแฟ้มบรีฟพนักงานที่หน้าแรกเป็นนิสัยประจำตัว กลางเป็นกฎของลูกค้ารายนี้ ท้ายเป็นข่าวประจำวัน</p></dd>
+      </div>
+      <div class="g-item" id="g-context-file">
+        <dt>context file (<code>.hermes.md</code>, <code>AGENTS.md</code>, <code>CLAUDE.md</code>, <code>.cursorrules</code>)</dt>
+        <dd><p class="g-simple">ไฟล์กติกาของโปรเจกต์ในโฟลเดอร์ที่ Hermes ทำงาน (cwd) ถูกอ่านใส่ system prompt ใต้หัว <code># Project Context</code> โหลดได้ชนิดเดียว ตัวแรกที่เจอชนะ: <code>.hermes.md</code>/<code>HERMES.md</code> → <code>AGENTS.md</code> → <code>CLAUDE.md</code> → <code>.cursorrules</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนป้ายกฎที่แปะไว้หน้าห้องแต่ละห้อง พนักงานอ่านป้ายของห้องที่ตัวเองเข้าไปทำงาน</p></dd>
+      </div>
+      <div class="g-item" id="g-default-identity">
+        <dt><code>DEFAULT_AGENT_IDENTITY</code></dt>
+        <dd><p class="g-simple">ข้อความตัวตนสำรองที่ฝังในโค้ด (<code>agent/prompt_builder.py</code>) ใช้เมื่อไม่มี SOUL.md หรือ SOUL.md ว่าง หรือเมื่อ agent ถูกสั่งให้ข้าม context files (เช่น subagent)</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนบรีฟมาตรฐานของบริษัทที่ใช้เมื่อพนักงานยังไม่มีบรีฟส่วนตัว</p></dd>
+      </div>
+      <div class="g-item" id="g-prompt-injection-scan">
+        <dt>การสแกน prompt injection ของ context file</dt>
+        <dd><p class="g-simple">ก่อนใส่ไฟล์กติกาลง prompt Hermes ตรวจหารูปแบบอันตราย เช่น &quot;ignore previous instructions&quot; หรือตัวอักษรล่องหน ถ้าเจอในไฟล์ของโปรเจกต์จะแทนด้วย <code>[BLOCKED: ...]</code> ส่วน SOUL.md ของเราเองแค่เตือนแล้วโหลดต่อ</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนเลขาที่อ่านป้ายกฎก่อนส่งให้หัวหน้า ถ้าป้ายเขียนว่า &quot;ไม่ต้องฟังหัวหน้า&quot; ก็ไม่ส่ง</p></dd>
+      </div>
+      <div class="g-item" id="g-prompt-size">
+        <dt><code>hermes prompt-size</code></dt>
+        <dd><p class="g-simple">คำสั่งวินิจฉัยที่สร้าง agent ตัวจริงแบบไม่ต่อเน็ต แล้วรายงานขนาด system prompt แยกชั้น, ขนาด schema ของ tool และ skill ที่กินพื้นที่ ใช้ดูว่าอะไรทำให้ prompt ยาว</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนชั่งน้ำหนักแฟ้มบรีฟทีละส่วนก่อนส่ง</p></dd>
+      </div>
+    </dl>
+    <p class="g-seealso"><b>คำที่เคยอธิบายแล้วและใช้ในบทนี้:</b> <a href="27-prompt-journey.html#g-system-prompt">system prompt</a> (บท 27) · <a href="21-first-boot.html#g-soul-md"><code>SOUL.md</code></a> (บท 21) · <a href="32-message-json.html#g-prompt-caching">prompt caching (<code>cache_control</code>)</a> (บท 32) · <a href="23-first-chat.html#g-stateless-model">model ไม่มีความจำ (ส่งประวัติทุกครั้ง)</a> (บท 23) · <a href="21-first-boot.html#g-skills">skills</a> (บท 21) · <a href="34-config-order.html#g-config-layers">ชั้นของค่าตั้ง (config layers)</a> (บท 34)</p>
+    <!-- glossary:end -->
+  </main>
+</body>
+</html>
