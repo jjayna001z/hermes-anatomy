@@ -4,7 +4,7 @@
 - issue #69 · PR #71 · หน้าเว็บ `site/lessons/32-message-json.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows ทุกขั้น** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-14) กับ image v0.23.6 · **cloud ไม่มี API key จริง** จึงชี้ Hermes ไปที่ mock server: รูปแบบ JSON เป็นของจริง แต่ข้อความคำตอบเป็นของ mock · **ขั้นที่ 8 เรียก Claude จริง 2 ครั้ง**
+> **ผ่านบน Windows แล้ว (2026-12-14)** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-14) กับ image v0.23.6 · **cloud ไม่มี API key จริง** จึงชี้ Hermes ไปที่ mock server: รูปแบบ JSON เป็นของจริง แต่ข้อความคำตอบเป็นของ mock · **ขั้นที่ 8 เรียก Claude จริง 2 ครั้ง**
 > **ไฟล์ที่สร้างเอง:** `hermes-docker\compose.dump.yaml`, `hermes-docker\lab32\wire.py`, `lab32\rows.py`, `lab32\convert.py`
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
@@ -321,7 +321,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** ทุกกล่องจนถึงขั้นที่ 19 ทำกับ Hermes ตัวจริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -338,7 +338,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 #### ขั้นที่ 2: ให้ CMD แสดง UTF-8
 
 1. **ทำไปเพื่ออะไร:** ให้ `☤`, `─`, `…` และภาษาไทยในผลแสดงถูก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    chcp 65001
@@ -355,7 +355,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 #### ขั้นที่ 3: ให้ Hermes ตัวจริงรันอยู่
 
 1. **ทำไปเพื่ออะไร:** จุดเริ่มเหมือนเดิม: compose.yaml v4 ไม่มีแผ่นใส
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -373,7 +373,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 #### ขั้นที่ 4: สร้างโฟลเดอร์ lab32
 
 1. **ทำไปเพื่ออะไร:** ที่เก็บสคริปต์อ่านข้อมูลของบทนี้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir lab32
@@ -390,7 +390,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 #### ขั้นที่ 5: เขียน compose.dump.yaml (แผ่นใสเปิดสวิตช์ dump)
 
 1. **ทำไปเพื่ออะไร:** เปิดสวิตช์ที่ Hermes มีอยู่แล้ว ให้บันทึกคำขอทุกครั้งก่อนส่งไป Anthropic
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code compose.dump.yaml
@@ -426,7 +426,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 #### ขั้นที่ 6: Recreate ด้วยแผ่นใส
 
 1. **ทำไปเพื่ออะไร:** ให้ gateway เริ่มใหม่พร้อมตัวแปร `HERMES_DUMP_REQUESTS=1`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose -f compose.yaml -f compose.dump.yaml up -d
@@ -450,7 +450,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 #### ขั้นที่ 7: เช็กว่า container เห็นตัวแปร 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันก่อนถาม ว่าสวิตช์เปิดแล้วจริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes printenv HERMES_DUMP_REQUESTS
@@ -472,7 +472,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 #### ขั้นที่ 8: ถามคำถามที่ต้องใช้ tool 📋
 
 1. **ทำไปเพื่ออะไร:** ได้ turn ที่มีครบทุกชนิดของ message: user → assistant (ขอใช้ tool) → tool → assistant (คำตอบ)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes chat -q "What is today's date in UTC? Run date -u with the terminal tool, then answer in one line."
@@ -522,7 +522,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 #### ขั้นที่ 9: ดูไฟล์ dump ที่ได้ 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่าคำถามเดียวได้คำขอ 2 ไฟล์ อยู่ใน hermes-data บน D:
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    dir /b D:\hermes-learn\hermes-data\sessions\request_dump_*
@@ -543,7 +543,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 #### ขั้นที่ 10: เขียน wire.py (อ่านคำขอที่ส่งจริง)
 
 1. **ทำไปเพื่ออะไร:** ไฟล์ dump ยาวราว 55 KB (system prompt + tool 18 ตัว) สคริปต์นี้สรุปเฉพาะโครงสร้างให้อ่านง่าย
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab32\wire.py
@@ -621,7 +621,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 #### ขั้นที่ 11: รัน wire.py 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นรูปแบบ Anthropic Messages ที่ Hermes ส่งจริงทั้งสองรอบ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab32\wire.py
@@ -664,7 +664,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 #### ขั้นที่ 12: เขียน rows.py (อ่านแถวใน state.db)
 
 1. **ทำไปเพื่ออะไร:** ดูว่า message ชุดเดียวกันถูก**เก็บ**ในรูปแบบไหน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab32\rows.py
@@ -718,7 +718,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 #### ขั้นที่ 13: รัน rows.py 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นรูปแบบภายในของ Hermes (แบบ OpenAI) ใน state.db
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab32\rows.py
@@ -756,7 +756,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 #### ขั้นที่ 14: เขียน convert.py (เรียกตัวแปลงของ Hermes เอง)
 
 1. **ทำไปเพื่ออะไร:** พิสูจน์ว่ารูปแบบใน state.db กลายเป็นรูปแบบใน dump ด้วยฟังก์ชันไหน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab32\convert.py
@@ -814,7 +814,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 #### ขั้นที่ 15: รัน convert.py 📋
 
 1. **ทำไปเพื่ออะไร:** ได้ message ชุดเดียวกับคำขอที่ 2 ของ wire.py โดยแปลงจาก state.db เอง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab32\convert.py
@@ -874,7 +874,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 #### ขั้นที่ 16: ถอดแผ่นใส (ปิดสวิตช์ dump)
 
 1. **ทำไปเพื่ออะไร:** ไม่ให้ Hermes เขียนไฟล์ dump ทุกคำขอไปเรื่อย ๆ (ไฟล์ละ ~55 KB)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -897,7 +897,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 #### ขั้นที่ 17: เช็กว่าสวิตช์ปิดแล้ว
 
 1. **ทำไปเพื่ออะไร:** ตัวแปรต้องหายไปจาก container
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes printenv HERMES_DUMP_REQUESTS
@@ -918,7 +918,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 #### ขั้นที่ 18: ดู exit code ของคำสั่งก่อนหน้า 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันด้วยตัวเลขว่าไม่มีตัวแปร (ไม่ใช่ว่าคำสั่งพัง)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    echo %ERRORLEVEL%
@@ -936,7 +936,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 #### ขั้นที่ 19: ลบไฟล์ dump
 
 1. **ทำไปเพื่ออะไร:** ไฟล์ dump มี system prompt และข้อความที่คุยทั้งหมด ไม่ควรเก็บไว้เกินจำเป็น
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    del D:\hermes-learn\hermes-data\sessions\request_dump_*.json
@@ -953,7 +953,7 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 #### ขั้นที่ 20: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -979,10 +979,10 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
    ```cmd
    gh pr checkout 71
    ```
-4. **อธิบาย:** ดึง branch `claude/project-thread-w5993o` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 32 · GitHub ไม่เปลี่ยน
+4. **อธิบาย:** ดึง branch `main` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 32 · GitHub ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** (ตัวอย่าง)
    ```text
-   Switched to a new branch 'claude/project-thread-w5993o'
+   Switched to a new branch 'main'
    ```
 6. **ถ้า error:** `Your local changes ... would be overwritten` = แปะ `git status` · undo: `git switch main`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
@@ -1236,7 +1236,6 @@ AIAgent.run_conversation()                     agent/conversation_loop.py:1820  
 
 ## 11. คำถามค้าง
 
-- ทุกกล่องยังไม่ได้ทดสอบบน Windows (รอผล 📋)
 - Claude จริงจะส่ง block `thinking` มาในรอบแรกหรือไม่ และ wire.py จะเห็นกี่บรรทัด ยังไม่ยืนยัน (mock ไม่มี thinking)
 - terminal tool ใน gateway ขออนุญาตก่อนรัน `date -u` หรือไม่บนเครื่องจริง ยังไม่ยืนยัน (cloud ไม่ถาม)
 

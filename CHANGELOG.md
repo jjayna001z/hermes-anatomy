@@ -39,6 +39,8 @@ issue #70 · PR #72 (ต่อจาก PR #71 ของบท 32)
 - ทดสอบจริงใน cloud กับ image v0.23.6 ด้วย key ปลอม และ hermes-data ทดลองที่ไม่มี `ANTHROPIC_BASE_URL` (เหมือนเครื่องผู้เรียน) ยกเว้นคำสั่ง Windows (`findstr`, `code`) · คำศัพท์ 6 คำ · quiz 5 ข้อ · `lessons.json`: บท 33 เป็น done (shell: cmd, container)
 - prompt NotebookLM: `notes/notebooklm/33-provider-auth-prompt.md`
 - หัวข้อใหม่ "สรุปภาพเดียวจบ" แบบบท 27: แผนที่ 9 สถานี (config.yaml + .env → บันได provider → credential pool ⇄ auth.json → `_auth_style` → api.anthropic.com และทางตันเมื่อไม่มี key) ก้อนข้อมูลวิ่ง 9 ขั้น + การ์ดสถานีเทียบร้านอาหาร (เว็บ + notes)
+- บท 32 ผ่านบน Windows แล้วทุกกล่อง (ผู้เรียนแจ้ง 2026-12-14): เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้า, flow และ notes ของบท 32 และชี้ลิงก์ notes ไป main
+- บท 33 ผ่านบน Windows แล้วทุกกล่อง (ผู้เรียนแจ้ง 2026-12-14): เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้า, flow และ notes ของบท 33 และชี้ลิงก์ notes ไป main (ส่งไปกับ PR ของบทถัดไป)
 - ทุกกล่องของบท 33 ยังไม่ได้ทดสอบบน Windows
 
 ## lesson-32: รูปแบบ message JSON (2026-12-14)
