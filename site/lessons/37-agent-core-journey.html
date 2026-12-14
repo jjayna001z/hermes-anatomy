@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 37: สรุป phase 3: ข้างใน agent core 1 คำขอผ่านอะไรบ้าง · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main class="story">
+    <p class="meta">Phase 3: Agent core · บท 37 (สรุปท้าย phase) · anatomy: cli, gateway, agent-loop, config, providers, prompt, sessions ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/79">issue #79</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/pull/81">PR #81</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-ndlf0g-37/notes/37-agent-core-journey.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/37-agent-core-journey.md">notes (main หลัง merge)</a></p>
+
+    <header class="hero">
+      <p class="meta">สรุป phase 3 · อ่านจบในราว 10 นาที · ไม่มีคำสั่งให้รัน ใช้ของจริงที่คุณเห็นแล้วในบท 30-36</p>
+      <h1>ข้างใน agent core: คำขอ 1 ข้อผ่านอะไรบ้างก่อนถึง Claude</h1>
+      <p class="answer"><b>คำตอบสั้นที่สุด:</b> บท 27 เห็นว่าคำถามเดินทางจาก CMD ไปถึง agent loop · phase 3 เปิดฝาดูข้างใน: ทุก turn gateway อ่านค่าตั้งใหม่ หา provider และดึงประวัติ แล้วจึงปลุก agent loop ซึ่งประกอบ system prompt (ครั้งเดียวต่อ session) เช็กว่าแฟ้มหนาเกินไหม และทุกครั้งที่เรียก Claude จะแปลงแฟ้มเป็นแบบของ Anthropic แล้วแปะป้าย cache จากนั้นจดผลทุกอย่างลง <code>hermes-data</code> บนไดรฟ์ D:</p>
+      <ul class="chain" aria-label="เส้นทางย่อ"><li>คุณ</li><li class="arrow">→</li><li>ค่าตั้ง</li><li class="arrow">→</li><li>provider</li><li class="arrow">→</li><li>ประวัติ</li><li class="arrow">→</li><li>agent loop</li><li class="arrow">→</li><li>prompt</li><li class="arrow">→</li><li>ตัวย่อ</li><li class="arrow">→</li><li>แปลง+ป้าย</li><li class="arrow">⇄</li><li class="loop">Claude ⇄ tool</li><li class="arrow">→</li><li>state.db + log</li><li class="arrow">→</li><li>คุณ</li></ul>
+      <p class="meta">ภาพเปรียบเทียบเดียวกับบท 27: <b>🍜 ร้านอาหาร</b> คุณคือลูกค้า, Hermes คือร้าน, Claude คือที่ปรึกษาทางโทรศัพท์ · หน้านี้ส่องเข้าไปใน "ครัว" ว่าเชฟเตรียมแฟ้มยังไงก่อนยกหู · ตัวอย่างคือคำถามของบท 32 และ 36: <code>What is today&#x27;s date in UTC? Run date -u with the terminal tool, then answer in one line.</code></p>
+    </header>
+
+    <h2 id="one-picture"><span class="n">1</span>ภาพเดียวจบ</h2>
+    <p>กด <b>▶ เล่น</b> ดูก้อนข้อมูลสีแดงวิ่ง หรือกด <b>ถัดไป ▶</b> ทีละขั้น · กดที่วงกลมเลขไหนก็ได้เพื่อกระโดดไปสถานีนั้น · สถานี 2-8 อยู่ใน process เดียวกัน (gateway) · 2-4 ทำทุก turn ก่อนเข้า agent loop · 6 ทำครั้งเดียวต่อ session · 8 ทำทุกครั้งที่เรียก Claude ใน <span style="color:var(--container)">container</span> · เส้นประสีเหลืองคือไฟล์ใน <span style="color:var(--volume)">hermes-data</span> ที่สถานีนั้นอ่าน · <span style="color:var(--external)">อินเทอร์เน็ต</span> คือที่อยู่ของ Claude</p>
+    <div class="journey">
+      <div class="j-scroll">
+<svg viewBox="0 0 1000 545" role="img" aria-label="แผนที่ 10 สถานีที่คำขอหนึ่งข้อผ่านข้างใน agent core ของ Hermes จาก hermes chat ไป Claude แล้วจดลง hermes-data">
+<g class="zone z-host"><rect x="10" y="30" width="740" height="510" rx="14"/><text x="24" y="52">Windows · เครื่องของคุณ</text></g>
+<g class="zone z-vm"><rect x="120" y="62" width="622" height="345" rx="14"/><text x="134" y="84">Docker Desktop (WSL2)</text></g>
+<g class="zone z-ct"><rect x="148" y="96" width="586" height="302" rx="14"/><text x="162" y="118">container · process ของ gateway</text></g>
+<g class="zone z-vol"><rect x="120" y="422" width="622" height="108" rx="14"/><text x="134" y="516">D:\hermes-learn\hermes-data  ↔  /opt/data</text></g>
+<g class="zone z-net"><rect x="770" y="30" width="220" height="510" rx="14"/><text x="784" y="52">อินเทอร์เน็ต</text></g>
+<path d="M200,428 L200,262" fill="none" stroke="#f2b544" stroke-opacity="0.55" stroke-width="1.6" stroke-dasharray="3 5"/>
+<text x="206" y="446" fill="#f2b544" font-size="12" font-family="monospace" text-anchor="start">config.yaml</text>
+<path d="M200,428 L200,262" fill="none" stroke="#f2b544" stroke-opacity="0.55" stroke-width="1.6" stroke-dasharray="3 5"/>
+<text x="206" y="462" fill="#f2b544" font-size="12" font-family="monospace" text-anchor="start">.env</text>
+<path d="M295,428 L295,262" fill="none" stroke="#f2b544" stroke-opacity="0.55" stroke-width="1.6" stroke-dasharray="3 5"/>
+<text x="301" y="446" fill="#f2b544" font-size="12" font-family="monospace" text-anchor="start">auth.json</text>
+<path d="M580,428 L580,262" fill="none" stroke="#f2b544" stroke-opacity="0.55" stroke-width="1.6" stroke-dasharray="3 5"/>
+<text x="586" y="446" fill="#f2b544" font-size="12" font-family="monospace" text-anchor="start">SOUL.md</text>
+<path d="M390,454 L390,262" fill="none" stroke="#f2b544" stroke-opacity="0.55" stroke-width="1.6" stroke-dasharray="3 5"/>
+<path class="road" d="M65,250 L200,190 L295,190 L390,190 L485,190 L580,190 L675,190 L675,320"/>
+<path class="road loop" d="M675,320 L880,255"/>
+<path class="road" d="M675,320 L390,478"/>
+<text x="880" y="335" text-anchor="middle" fill="#f2b544" font-size="14">⇄ วนได้หลายรอบ</text>
+<text x="880" y="355" text-anchor="middle" fill="#f2b544" font-size="12.5" font-family="monospace">tool_use / tool_result</text>
+<text x="880" y="375" text-anchor="middle" fill="#8b98a9" font-size="12">(tool รันใน container)</text>
+<g class="st" data-st="1" tabindex="0" role="button" aria-label="สถานี 1: คุณพิมพ์คำถาม hermes chat ส่งต่อให้ gateway"><circle cx="65" cy="250" r="22"/><text class="num" x="65" y="250">1</text><text class="lbl" x="65" y="294">คุณ</text><text class="sub" x="65" y="312">hermes chat</text></g>
+<g class="st" data-st="2" tabindex="0" role="button" aria-label="สถานี 2: gateway อ่านค่าตั้งใหม่ ชั้นบนทับชั้นล่าง"><circle cx="200" cy="190" r="22"/><text class="num" x="200" y="190">2</text><text class="lbl" x="200" y="234">ค่าตั้ง</text><text class="sub" x="200" y="252">ทุก turn</text></g>
+<g class="st" data-st="3" tabindex="0" role="button" aria-label="สถานี 3: ไล่บันได provider หาว่าจะโทรหาใคร ด้วยบัตรใบไหน"><circle cx="295" cy="190" r="22"/><text class="num" x="295" y="190">3</text><text class="lbl" x="295" y="234">provider</text><text class="sub" x="295" y="252">ทุก turn</text></g>
+<g class="st" data-st="4" tabindex="0" role="button" aria-label="สถานี 4: ดึงประวัติของห้องเป็น message แบบของร้าน"><circle cx="390" cy="190" r="22"/><text class="num" x="390" y="190">4</text><text class="lbl" x="390" y="234">ประวัติ</text><text class="sub" x="390" y="252">state.db</text></g>
+<g class="st" data-st="5" tabindex="0" role="button" aria-label="สถานี 5: gateway ปลุก agent loop ตัวจริง"><circle cx="485" cy="190" r="22"/><text class="num" x="485" y="190">5</text><text class="lbl" x="485" y="234">agent loop</text><text class="sub" x="485" y="252">AIAgent</text></g>
+<g class="st" data-st="6" tabindex="0" role="button" aria-label="สถานี 6: ประกอบ system prompt (ครั้งเดียวต่อ session)"><circle cx="580" cy="190" r="22"/><text class="num" x="580" y="190">6</text><text class="lbl" x="580" y="234">prompt</text><text class="sub" x="580" y="252">SOUL.md</text></g>
+<g class="st" data-st="7" tabindex="0" role="button" aria-label="สถานี 7: ตัวย่อเช็กว่าแฟ้มหนาเกินเส้นไหม"><circle cx="675" cy="190" r="22"/><text class="num" x="675" y="190">7</text><text class="lbl" x="675" y="234">ตัวย่อ</text><text class="sub" x="675" y="252">เส้นย่อ</text></g>
+<g class="st" data-st="8" tabindex="0" role="button" aria-label="สถานี 8: แปลงเป็นแบบของ Anthropic และแปะป้าย cache (ทุกครั้งที่เรียก Claude)"><circle cx="675" cy="320" r="22"/><text class="num" x="675" y="320">8</text><text class="lbl" x="643" y="316" style="text-anchor:end">แปลง+ป้าย</text><text class="sub" x="643" y="336" style="text-anchor:end">ทุกครั้งที่เรียก</text></g>
+<g class="st" data-st="9" tabindex="0" role="button" aria-label="สถานี 9: Claude อ่านทั้งแฟ้ม ขอ tool หรือตอบ"><circle cx="880" cy="255" r="22"/><text class="num" x="880" y="255">9</text><text class="lbl" x="880" y="299">Claude</text><text class="sub" x="880" y="317">/v1/messages</text></g>
+<g class="st" data-st="10" tabindex="0" role="button" aria-label="สถานี 10: จดทุกอย่างลง state.db และ agent.log"><circle cx="390" cy="478" r="22"/><text class="num" x="390" y="478">10</text><text class="lbl" x="424" y="474" style="text-anchor:start">state.db + log</text><text class="sub" x="424" y="494" style="text-anchor:start">hermes-data</text></g>
+<circle class="packet" r="9" cx="65" cy="250"/>
+</svg>
+      </div>
+      <div class="controls">
+        <button type="button" data-act="reset">⏮ เริ่มใหม่</button>
+        <button type="button" data-act="prev">◀ ย้อน</button>
+        <button type="button" data-act="play">▶ เล่น</button>
+        <button type="button" data-act="next">ถัดไป ▶</button>
+        <span class="count" aria-live="polite"></span>
+      </div>
+      <div class="caption" aria-live="polite"></div>
+      <script type="application/json" class="j-data">[{"st": 1, "via": [], "title": "คุณพิมพ์คำถาม", "what": "hermes chat เป็นแค่ client ส่ง prompt.submit ให้ gateway", "like": "บอกพนักงานหน้าร้าน", "carry": "docker compose exec hermes hermes chat -q \"What is today's date in UTC? Run date -u with the terminal tool, then answer in one line.\"\n→ RPC prompt.submit {session_id, text}"}, {"st": 2, "via": [], "title": "gateway อ่านค่าตั้งใหม่", "what": "ทุก turn: ค่าตั้งต้น → compose → .env → config.yaml (สะพาน terminal.* ทับสุดท้าย)", "like": "ผู้จัดการอ่านกระดานก่อนรับออเดอร์", "carry": "terminal.timeout:\n  ค่าตั้งต้น 180 → compose 111 → .env 60 → config.yaml 180\n  → สะพาน terminal.* ทับสุดท้าย → terminal tool ใช้ 180"}, {"st": 3, "via": [], "title": "ไล่บันได provider", "what": "ทุก turn: ได้ runtime dict และรู้ว่าจะใช้ header ไหน", "like": "รู้ว่าโทรหาใคร แตะบัตรที่ช่องไหน", "carry": "provider  : anthropic\napi_mode  : anthropic_messages\nbase_url  : https://api.anthropic.com\nsource    : env:ANTHROPIC_API_KEY\nheader    : x-api-key (ตัว key ไม่แสดง)"}, {"st": 4, "via": [], "title": "ดึงประวัติของห้อง", "what": "ข้อความแบบของร้าน (OpenAI) จาก state.db · ห้องใหม่ history=0", "like": "หยิบใบสั่งเก่าของโต๊ะนี้", "carry": "[{\"role\": \"user\",\n  \"content\": \"What is today's date in UTC? Run date -u with the terminal tool, then answer in one line.\"}]\n(JSON จาก lab บท 32 · ห้องใหม่ไม่มีข้อความเก่า)"}, {"st": 5, "via": [], "title": "ปลุก agent loop", "what": "run_classic_cli_turn → AIAgent.run_conversation() ตัวจริง", "like": "ยื่นแฟ้มให้เชฟ", "carry": "thread hermes-gateway_1\n  gateway/turn_executor.py:139\n  gateway/run_turn_runner.py:1497  run_classic_cli_turn(...)\n  gateway/session_cli_turn.py:244  run()\n  agent/turn_facade.py:174         run_conversation(...)\n  agent/conversation_loop.py:1820  def run_conversation("}, {"st": 6, "via": [], "title": "ประกอบ system prompt", "what": "session ใหม่: stable (SOUL.md) + context + volatile แล้วเก็บสำเนา", "like": "เย็บแฟ้มบรีฟพนักงาน", "carry": "[stable]   7,385 chars  ← SOUL.md อยู่หน้าแรก\n[context]    783 chars\n[volatile] 5,099 chars\n(ตัวเลขจาก lab บท 35 ที่มี AGENTS.md ใน cwd)"}, {"st": 7, "via": [], "title": "เช็กเส้นย่อ", "what": "แฟ้มยังไม่ถึงเส้นเริ่มย่อ จึงผ่านไปเลย", "like": "แฟ้มยังบาง ยัดซองได้", "carry": "claude-sonnet-5-5: หน้าต่าง 1,000,000 × 0.50 = เส้น 500,000 token\nแฟ้มนี้ ~10,300 token (ตัวนับของ mock server ใน cloud,\n ของจริงราว 9,000-12,000) → ไม่ต้องย่อ"}, {"st": 8, "via": [], "title": "แปลง + แปะป้าย (รอบ 1)", "what": "แปลงเป็น content blocks ของ Anthropic และใส่ cache_control", "like": "คัดลอกลงแบบฟอร์มบริษัท ติดโน้ต \"เหมือนเดิม\"", "carry": "system[0]  6,571 chars  {'type': 'ephemeral'}\nsystem[1]  4,808 chars  {'type': 'ephemeral'}\nmessages[0] user  มีป้าย\ntools: 18 ตัว (ไม่มีป้าย แต่อยู่ในส่วนต้น)\n(ตัวเลขจาก lab บท 36 ต่าง lab กับสถานี 6 จึงไม่เท่ากัน)"}, {"st": 9, "via": [], "title": "Claude รอบ 1: ขอใช้ tool", "what": "Claude อ่านทั้งแฟ้ม ตอบเป็น tool_use ขอรัน date -u", "like": "ที่ปรึกษาบอก \"ไปดูนาฬิกาก่อน\"", "carry": "{\"type\": \"tool_use\", \"name\": \"terminal\", \"input\": {\"command\": \"date -u\"}}\nlog: API call #1 ... write=10211"}, {"st": 8, "via": [], "title": "tool รัน แล้วแปลงใหม่ (รอบ 2)", "what": "normalize_response → run_tool_round รัน date -u ใน container → แฟ้มยาวขึ้น 2 ข้อความ → แปลงใหม่และย้ายป้ายไป 2 ข้อความท้าย", "like": "ลูกมือรายงาน เชฟแนบลงแฟ้มแล้วคัดลอกใหม่", "carry": "messages: user → assistant(tool_use) → user(tool_result) ← ป้ายอยู่ 2 อันท้าย\nsystem[0], system[1] มีป้ายเหมือนเดิม"}, {"st": 9, "via": [], "title": "Claude รอบ 2: ตอบจริง", "what": "ส่วนต้นเหมือนรอบ 1 จึงอ่านจาก cache · Claude ตอบเป็นข้อความ = ออกจากวง", "like": "ที่ปรึกษาจำหน้าเดิมได้ อ่านแค่หน้าใหม่แล้วตอบ", "carry": "log: API call #2 ... cache=10211/10419 (98%)\nfinish_reason = stop"}, {"st": 10, "via": [], "title": "จดลง state.db + agent.log", "what": "messages, session_model_usage และบรรทัด API call # ลง hermes-data", "like": "แคชเชียร์จดสมุดบัญชี", "carry": "API call #1: ... in=10318 out=20 ... write=10211\nAPI call #2: ... in=10419 out=20 ... cache=10211/10419 (98%)\nsession_model_usage: calls=2 input=315 cache_write=10,211 cache_read=10,211"}, {"st": 1, "via": [5], "title": "คำตอบกลับถึงคุณ", "what": "gateway ส่ง event กลับทาง websocket เส้นเดิม hermes chat พิมพ์คำตอบลง CMD", "like": "พนักงานคนเดิมยกจานมาเสิร์ฟ", "carry": "CMD: คำตอบหนึ่งบรรทัดของ Claude"}]</script>
+    </div>
+    <p class="meta">ถ้าเครื่องตั้งค่า "ลดการเคลื่อนไหว" (prefers-reduced-motion) ก้อนข้อมูลจะกระโดดไปสถานีถัดไปเลยไม่วิ่ง</p>
+
+    <h2 id="stations"><span class="n">2</span>10 สถานี ทีละสถานี</h2>
+    <p>แต่ละสถานีมีสองฝั่งเทียบกัน: ซ้ายคือโปรแกรมทำอะไรจริง ขวาคือเรื่องเดียวกันในร้านอาหาร · หัวการ์ดบอกว่าเรียนละเอียดในบทไหน · ใต้กล่องคือของที่ถืออยู่ในมือ ณ ตอนนั้น และลิงก์โค้ดที่ commit ที่ปักหมุด</p>
+    <ol class="stations">
+      <li class="station" id="st-1">
+        <h3>คุณพิมพ์คำถาม hermes chat ส่งต่อให้ gateway <span class="meta">· บท 31</span></h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>hermes chat -q</code> ใน container เป็นแค่ client: โค้ดเขียนไว้ว่า CLI process ไม่สร้าง agent ไม่รัน tool และไม่เขียน <code>state.db</code> · <code>GatewayAgent.run_conversation()</code> ชื่อเหมือนของจริงแต่แค่ส่ง <code>prompt.submit</code> ให้ gateway แล้วรอฟังผล · ตั้งแต่สถานี 2 ทุกอย่างเกิดใน process ของ gateway (thread <code>hermes-gateway_1</code>)</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ลูกค้าบอกพนักงานหน้าร้าน พนักงานไม่ได้ทำอาหาร แค่ส่งใบสั่งเข้าครัว</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจาก lab ของบทนั้น)</span><pre>docker compose exec hermes hermes chat -q &quot;What is today&#x27;s date in UTC? Run date -u with the terminal tool, then answer in one line.&quot;
+→ RPC prompt.submit {session_id, text}</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> บท 31: คอลัมน์ <code>client</code> ของ whereis.py และ trace-stacks.txt<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_cli/gateway_chat.py" data-line="1" data-expect="never AIAgent">hermes_cli/gateway_chat.py:1</a> · <a class="code-ref" data-path="hermes_cli/gateway_agent.py" data-line="5" data-expect="never builds an agent">hermes_cli/gateway_agent.py:5</a> · <a class="code-ref" data-path="hermes_cli/gateway_agent.py" data-line="763" data-expect="def run_conversation">hermes_cli/gateway_agent.py:763</a></p>
+      </li>
+      <li class="station" id="st-2">
+        <h3>gateway อ่านค่าตั้งใหม่ ชั้นบนทับชั้นล่าง <span class="meta">· บท 34</span></h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ทุก turn gateway โหลด <code>.env</code> และสะพาน terminal.* ใหม่ก่อนเริ่มงาน · ค่าหนึ่งค่ามีได้หลายชั้น: ค่าตั้งต้นในโค้ด → <code>environment:</code> ของ compose → <code>hermes-data\.env</code> → <code>hermes-data\config.yaml</code> · <code>load_hermes_dotenv()</code> ให้ .env ทับ environment แล้ว**สะพาน terminal.*** ทำงานคนสุดท้าย key ที่เขียนไว้ใน config.yaml จึงชนะ</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ก่อนรับแต่ละออเดอร์ ผู้จัดการอ่านกระดานใหม่: สูตรกลางของสำนักงานใหญ่ ถูกทับด้วยโน้ตสาขา และกระดานของผู้จัดการ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจาก lab ของบทนั้น)</span><pre>terminal.timeout:
+  ค่าตั้งต้น 180 → compose 111 → .env 60 → config.yaml 180
+  → สะพาน terminal.* ทับสุดท้าย → terminal tool ใช้ 180</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> บท 34: <code>layers.py</code> และ <code>hermes config get terminal.timeout</code><br><b>โค้ด:</b> <a class="code-ref" data-path="gateway/run_turn_runner.py" data-line="1401" data-expect="_reload_runtime_env_preserving_config_authority()">gateway/run_turn_runner.py:1401</a> · <a class="code-ref" data-path="hermes_cli/env_loader.py" data-line="986" data-expect="def load_hermes_dotenv">hermes_cli/env_loader.py:986</a> · <a class="code-ref" data-path="hermes_cli/env_loader.py" data-line="1127" data-expect="_reapply_terminal_config_bridge(home_path)">hermes_cli/env_loader.py:1127</a> · <a class="code-ref" data-path="hermes_cli/config.py" data-line="1866" data-expect="def load_config">hermes_cli/config.py:1866</a></p>
+      </li>
+      <li class="station" id="st-3">
+        <h3>ไล่บันได provider หาว่าจะโทรหาใคร ด้วยบัตรใบไหน <span class="meta">· บท 33</span></h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ทุก turn gateway หา runtime ของห้องนี้ ซึ่งไล่บันได <code>resolve_runtime_provider()</code>: อ่าน <code>config.yaml</code> (ใช้ใคร) กับ <code>.env</code> (key) แล้วหยุดที่ credential pool ซึ่งจดแถวของ key ไว้ใน <code>auth.json</code> ได้ runtime dict · ตอนสร้าง client <code>_auth_style()</code> ดูหัวของ key แล้วเลือก header: key จาก Console → <code>x-api-key</code></div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ก่อนโทรหาที่ปรึกษา ร้านต้องรู้ว่าบริษัทไหน กรอกแบบฟอร์มแบบไหน และแตะบัตรสมาชิกที่ช่องไหน</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจาก lab ของบทนั้น)</span><pre>provider  : anthropic
+api_mode  : anthropic_messages
+base_url  : https://api.anthropic.com
+source    : env:ANTHROPIC_API_KEY
+header    : x-api-key (ตัว key ไม่แสดง)</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> บท 33: <code>provider.py</code> และ <code>auth.json</code> ช่อง <code>request_count</code><br><b>โค้ด:</b> <a class="code-ref" data-path="gateway/run_turn_runner.py" data-line="1411" data-expect="_resolve_session_agent_runtime(">gateway/run_turn_runner.py:1411</a> · <a class="code-ref" data-path="hermes_cli/runtime_provider.py" data-line="1268" data-expect="def resolve_runtime_provider">hermes_cli/runtime_provider.py:1268</a> · <a class="code-ref" data-path="agent/credential_pool_selection.py" data-line="394" data-expect="request_count=entry.request_count + 1">agent/credential_pool_selection.py:394</a> · <a class="code-ref" data-path="agent/anthropic_adapter.py" data-line="510" data-expect="def _auth_style">agent/anthropic_adapter.py:510</a></p>
+      </li>
+      <li class="station" id="st-4">
+        <h3>ดึงประวัติของห้องเป็น message แบบของร้าน <span class="meta">· บท 32</span></h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>gateway โหลดประวัติของห้องจาก <code>state.db</code> · ข้างใน Hermes แฟ้มเป็น list ของ dict แบบ OpenAI (<code>role</code> user / assistant / tool + <code>content</code> และ <code>tool_calls</code>) ทุกส่วนข้างในเห็นแบบนี้แบบเดียว · ห้องใหม่จึงมีแค่คำถามของคุณ (log <code>history=0</code>)</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>หยิบใบสั่งเก่าทุกใบของโต๊ะนี้ ที่เขียนด้วยแบบฟอร์มของร้านเอง</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจาก lab ของบทนั้น)</span><pre>[{&quot;role&quot;: &quot;user&quot;,
+  &quot;content&quot;: &quot;What is today&#x27;s date in UTC? Run date -u with the terminal tool, then answer in one line.&quot;}]
+(JSON จาก lab บท 32 · ห้องใหม่ไม่มีข้อความเก่า)</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> บท 32: <code>rows.py</code> (ขั้นที่ 13) อ่านตาราง <code>messages</code> · บรรทัด log <code>conversation turn ... history=0</code> (บท 24)<br><b>โค้ด:</b> <a class="code-ref" data-path="gateway/run_turn_runner.py" data-line="1489" data-expect="self._load_turn_history(">gateway/run_turn_runner.py:1489</a> · <a class="code-ref" data-path="agent/turn_context.py" data-line="1278" data-expect="conversation turn">agent/turn_context.py:1278</a> · <a class="code-ref" data-path="persistence/sqlite/_schema_ddl.py" data-line="210" data-expect="CREATE TABLE IF NOT EXISTS messages">persistence/sqlite/_schema_ddl.py:210</a></p>
+      </li>
+      <li class="station" id="st-5">
+        <h3>gateway ปลุก agent loop ตัวจริง <span class="meta">· บท 31</span></h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>เตรียมของครบแล้ว gateway จึงเรียก <code>run_classic_cli_turn()</code> → <code>AIAgent.run_conversation()</code> ตัวจริงใน <code>agent/conversation_loop.py</code> · สถานี 6-9 ทั้งหมดเกิดข้างใน agent loop นี้</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ผู้จัดการยื่นแฟ้มให้เชฟตัวจริงในครัว</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจาก lab ของบทนั้น)</span><pre>thread hermes-gateway_1
+  gateway/turn_executor.py:139
+  gateway/run_turn_runner.py:1497  run_classic_cli_turn(...)
+  gateway/session_cli_turn.py:244  run()
+  agent/turn_facade.py:174         run_conversation(...)
+  agent/conversation_loop.py:1820  def run_conversation(</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> บท 31: <code>pid=</code> ใน trace-stacks.txt ตรงกับ <code>pgrep</code> ของ gateway<br><b>โค้ด:</b> <a class="code-ref" data-path="gateway/run_turn_runner.py" data-line="1497" data-expect="run_classic_cli_turn(">gateway/run_turn_runner.py:1497</a> · <a class="code-ref" data-path="gateway/session_cli_turn.py" data-line="244" data-expect="result = run()">gateway/session_cli_turn.py:244</a> · <a class="code-ref" data-path="agent/turn_facade.py" data-line="174" data-expect="result = run_conversation(">agent/turn_facade.py:174</a> · <a class="code-ref" data-path="agent/conversation_loop.py" data-line="1820" data-expect="def run_conversation(">agent/conversation_loop.py:1820</a></p>
+      </li>
+      <li class="station" id="st-6">
+        <h3>ประกอบ system prompt (ครั้งเดียวต่อ session) <span class="meta">· บท 35</span></h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ถ้า agent ยังไม่มี system prompt: session ใหม่ <code>build_system_prompt_parts()</code> เย็บ 3 ชั้น **stable** (<code>SOUL.md</code> เป็นหน้าแรก + คำแนะนำในโค้ด) → **context** (<code>.hermes.md</code> / <code>AGENTS.md</code> ใน cwd) → **volatile** (skills, เวลา, cwd) แล้วเก็บสำเนาไว้ในตาราง <code>system_prompts</code> · session เดิมใช้สำเนาเดิม แก้ SOUL.md จึงมีผลกับ session ใหม่</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>แฟ้มบรีฟพนักงาน: หน้าแรกคือตัวตนของร้าน ต่อด้วยกติกาของงานนี้ และโน้ตประจำวัน · ทำครั้งเดียวต่อลูกค้าหนึ่งโต๊ะ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจาก lab ของบทนั้น)</span><pre>[stable]   7,385 chars  ← SOUL.md อยู่หน้าแรก
+[context]    783 chars
+[volatile] 5,099 chars
+(ตัวเลขจาก lab บท 35 ที่มี AGENTS.md ใน cwd)</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> บท 35: <code>prompt.py</code> และ <code>saved.py</code><br><b>โค้ด:</b> <a class="code-ref" data-path="agent/turn_context.py" data-line="1330" data-expect="if agent._cached_system_prompt is None">agent/turn_context.py:1330</a> · <a class="code-ref" data-path="agent/conversation_loop.py" data-line="822" data-expect="def _restore_or_build_system_prompt">agent/conversation_loop.py:822</a> · <a class="code-ref" data-path="agent/system_prompt.py" data-line="772" data-expect="def build_system_prompt_parts">agent/system_prompt.py:772</a> · <a class="code-ref" data-path="agent/prompt_builder.py" data-line="1523" data-expect="def load_soul_md">agent/prompt_builder.py:1523</a> · <a class="code-ref" data-path="persistence/sqlite/_schema_ddl.py" data-line="134" data-expect="CREATE TABLE IF NOT EXISTS system_prompts">persistence/sqlite/_schema_ddl.py:134</a></p>
+      </li>
+      <li class="station" id="st-7">
+        <h3>ตัวย่อเช็กว่าแฟ้มหนาเกินเส้นไหม <span class="meta">· บท 36</span></h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ก่อนเรียก Claude <code>ContextCompressor</code> เทียบขนาดแฟ้มกับเส้นเริ่มย่อ (หน้าต่าง × threshold: ค่าตั้งต้น 0.50 แต่หน้าต่าง &lt; 512K ใช้อย่างน้อย 0.75) · ไม่เกิน = ผ่าน · เกิน = กันหัวกับหางไว้ ให้ Claude เขียนสรุปช่วงกลางแทน แล้วใช้ session เดิมต่อ</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>แฟ้มหนาเกินจะยัดซอง ผู้ช่วยย่อหน้ากลางให้เหลือหน้าเดียว แต่เก็บหน้าแรกและหน้าล่าสุดไว้ครบ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจาก lab ของบทนั้น)</span><pre>claude-sonnet-5-5: หน้าต่าง 1,000,000 × 0.50 = เส้น 500,000 token
+แฟ้มนี้ ~10,300 token (ตัวนับของ mock server ใน cloud,
+ ของจริงราว 9,000-12,000) → ไม่ต้องย่อ</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> บท 36: <code>budget.py</code> (เส้น) และ <code>squeeze.py</code> (ย่อจริง 26 → 14 ข้อความ)<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/turn_context_compaction.py" data-line="280" data-expect="def _preflight_compression">agent/turn_context_compaction.py:280</a> · <a class="code-ref" data-path="agent/context_compressor.py" data-line="2867" data-expect="def should_compress">agent/context_compressor.py:2867</a></p>
+      </li>
+      <li class="station" id="st-8">
+        <h3>แปลงเป็นแบบของ Anthropic และแปะป้าย cache (ทุกครั้งที่เรียก Claude) <span class="meta">· บท 32, 36</span></h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ทุกครั้งที่จะเรียก Claude ตัวแปะป้ายใส่ <code>cache_control</code> ไม่เกิน 4 อัน (เมื่อมีชั้น stable: system 2 ก้อน + 2 ข้อความท้าย · ถ้าไม่มี: system 1 + 3 ข้อความท้าย) แล้ว <code>convert_messages_to_anthropic()</code> แปลงทั้งแฟ้ม: system แยกเป็นช่องของตัวเอง, <code>tool_calls</code> → block <code>tool_use</code>, role <code>tool</code> → block <code>tool_result</code> · ส่วนต้นที่เหมือนเดิม Anthropic อ่านจาก cache ได้</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>พนักงานคัดลอกแฟ้มลงแบบฟอร์มของบริษัทที่ปรึกษา แล้วติดกระดาษโน้ตว่า &quot;หน้าเหล่านี้เหมือนครั้งก่อน&quot;</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจาก lab ของบทนั้น)</span><pre>system[0]  6,571 chars  {&#x27;type&#x27;: &#x27;ephemeral&#x27;}
+system[1]  4,808 chars  {&#x27;type&#x27;: &#x27;ephemeral&#x27;}
+messages[0] user  มีป้าย
+tools: 18 ตัว (ไม่มีป้าย แต่อยู่ในส่วนต้น)
+(ตัวเลขจาก lab บท 36 ต่าง lab กับสถานี 6 จึงไม่เท่ากัน)</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> บท 32: dump คำขอ (<code>compose.dump.yaml</code>) · บท 36: <code>markers.py</code><br><b>โค้ด:</b> <a class="code-ref" data-path="agent/prompt_caching.py" data-line="503" data-expect="def apply_anthropic_cache_control">agent/prompt_caching.py:503</a> · <a class="code-ref" data-path="agent/anthropic_adapter.py" data-line="718" data-expect="def build_anthropic_kwargs">agent/anthropic_adapter.py:718</a> · <a class="code-ref" data-path="agent/anthropic_message_convert.py" data-line="761" data-expect="def convert_messages_to_anthropic">agent/anthropic_message_convert.py:761</a></p>
+      </li>
+      <li class="station loopy" id="st-9">
+        <h3>Claude อ่านทั้งแฟ้ม ขอ tool หรือตอบ <span class="meta">· บท 32, 33</span></h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>คำขอวิ่งไป <code>api.anthropic.com</code> พร้อม header ที่เลือกในสถานี 3 · ขากลับ <code>normalize_response()</code> แปลงคำตอบกลับเป็นแบบของร้าน (<code>tool_use</code> → <code>tool_calls</code> ที่ <code>arguments</code> เป็น string) · มี <code>tool_calls</code> → <code>run_tool_round()</code> รัน tool ใน container ได้ข้อความ role <code>tool</code> (<code>make_tool_result_message()</code>) แล้ววนกลับไปสถานี 8 · ไม่มี → จบ</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ที่ปรึกษาตอบว่า &quot;ไปดูนาฬิกาก่อน&quot; ลูกมือไปดูแล้วรายงาน เชฟแนบรายงานแล้วโทรอีกรอบ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจาก lab ของบทนั้น)</span><pre>รอบ 1: {&quot;type&quot;: &quot;tool_use&quot;, &quot;name&quot;: &quot;terminal&quot;, &quot;input&quot;: {&quot;command&quot;: &quot;date -u&quot;}}
+       → tool terminal รัน date -u ใน container → tool_result
+รอบ 2: ข้อความคำตอบ (finish_reason = stop)</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> บท 32: dump รอบ 1 และรอบ 2 · log <code>API call #1</code> / <code>#2</code><br><b>โค้ด:</b> <a class="code-ref" data-path="agent/transports/anthropic.py" data-line="71" data-expect="def normalize_response">agent/transports/anthropic.py:71</a> · <a class="code-ref" data-path="agent/conversation_loop.py" data-line="1800" data-expect="run_tool_round if">agent/conversation_loop.py:1800</a> · <a class="code-ref" data-path="agent/turn_tool_round.py" data-line="50" data-expect="def run_tool_round(">agent/turn_tool_round.py:50</a> · <a class="code-ref" data-path="agent/tool_dispatch_helpers.py" data-line="436" data-expect="def make_tool_result_message">agent/tool_dispatch_helpers.py:436</a></p>
+      </li>
+      <li class="station" id="st-10">
+        <h3>จดทุกอย่างลง state.db และ agent.log <span class="meta">· บท 32, 35, 36</span></h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ทุกข้อความของ turn ถูกเขียนลงตาราง <code>messages</code> · ตัวเลข token และ cache รวมต่อ session ลง <code>session_model_usage</code> · ทุกการเรียก Claude มีบรรทัด <code>API call #</code> ใน <code>logs\agent.log</code> พร้อม <code>write=</code> (เขียน cache) หรือ <code>cache=</code> (อ่าน cache) · ทั้งหมดอยู่ใน <code>/opt/data</code> = <code>D:\hermes-learn\hermes-data</code></div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>แคชเชียร์จดสมุดบัญชีของโต๊ะ แยกบรรทัดค่าโทรที่ได้ส่วนลด</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจาก lab ของบทนั้น)</span><pre>API call #1: ... in=10318 out=20 ... write=10211
+API call #2: ... in=10419 out=20 ... cache=10211/10419 (98%)
+session_model_usage: calls=2 input=315 cache_write=10,211 cache_read=10,211</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> บท 36: <code>markers.py</code> (ตัวเลขจาก cloud กับ mock server)<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_state.py" data-line="420" data-expect="def append_message">hermes_state.py:420</a> · <a class="code-ref" data-path="persistence/sqlite/_schema_ddl.py" data-line="243" data-expect="session_model_usage">persistence/sqlite/_schema_ddl.py:243</a> · <a class="code-ref" data-path="agent/turn_usage.py" data-line="280" data-expect="API call #">agent/turn_usage.py:280</a></p>
+      </li>
+    </ol>
+
+    <h2 id="file"><span class="n">3</span>หัวใจของเรื่อง: แฟ้ม 1 คำขอหน้าตาเป็นยังไง</h2>
+    <p>สถานี 2-8 ทั้งหมดทำงานเพื่อสร้างของชิ้นเดียว คือ "แฟ้ม" ที่ส่งไป Claude · Claude ไม่มีความจำ จึงต้องได้ทั้งแฟ้มใหม่ทุกครั้ง เรียงจากบนลงล่างแบบนี้ (<a class="code-ref" data-path="agent/prompt_caching.py" data-line="1" data-expect="Anthropic prompt caching">agent/prompt_caching.py:1</a>):</p>
+    <div class="j-scroll">
+<svg viewBox="0 0 800 330" style="display:block;width:100%;min-width:640px;height:auto" role="img" aria-label="ชั้นของคำขอหนึ่งครั้งที่ส่งไป Claude: tools, system 2 ก้อน, ข้อความหัว กลาง ท้าย พร้อมป้าย cache_control 4 อัน">
+<rect x="20" y="14" width="520" height="42" rx="8" fill="#8b98a9" fill-opacity="0.14" stroke="#8b98a9" stroke-width="1.5"/>
+<text x="36" y="40" fill="#e6edf3" font-size="15" font-family="monospace">tools</text>
+<text x="200" y="40" fill="#c9d1d9" font-size="13.5">18 ตัว (schema ของ tool)</text>
+<text x="530" y="40" fill="#8b98a9" font-size="12" text-anchor="end">phase 4</text>
+<rect x="20" y="64" width="520" height="42" rx="8" fill="#a371f7" fill-opacity="0.14" stroke="#a371f7" stroke-width="1.5"/>
+<text x="36" y="90" fill="#e6edf3" font-size="15" font-family="monospace">system[0]</text>
+<text x="200" y="90" fill="#c9d1d9" font-size="13.5">ชั้น stable: SOUL.md + คำแนะนำในโค้ด</text>
+<text x="530" y="90" fill="#8b98a9" font-size="12" text-anchor="end">บท 35</text>
+<text x="552" y="90" fill="#f2b544" font-size="13">🏷 cache_control</text>
+<rect x="20" y="114" width="520" height="42" rx="8" fill="#a371f7" fill-opacity="0.14" stroke="#a371f7" stroke-width="1.5"/>
+<text x="36" y="140" fill="#e6edf3" font-size="15" font-family="monospace">system[1]</text>
+<text x="200" y="140" fill="#c9d1d9" font-size="13.5">ชั้น context + volatile</text>
+<text x="530" y="140" fill="#8b98a9" font-size="12" text-anchor="end">บท 35</text>
+<text x="552" y="140" fill="#f2b544" font-size="13">🏷 cache_control</text>
+<rect x="20" y="164" width="520" height="42" rx="8" fill="#4f8cc9" fill-opacity="0.14" stroke="#4f8cc9" stroke-width="1.5"/>
+<text x="36" y="190" fill="#e6edf3" font-size="15" font-family="monospace">messages (หัว)</text>
+<text x="200" y="190" fill="#c9d1d9" font-size="13.5">ข้อความแรก ๆ ของห้อง</text>
+<text x="530" y="190" fill="#8b98a9" font-size="12" text-anchor="end">บท 32</text>
+<rect x="20" y="214" width="520" height="42" rx="8" fill="#4f8cc9" fill-opacity="0.14" stroke="#4f8cc9" stroke-width="1.5"/>
+<text x="36" y="240" fill="#e6edf3" font-size="15" font-family="monospace">messages (กลาง)</text>
+<text x="200" y="240" fill="#c9d1d9" font-size="13.5">ถ้าเกินเส้น → แทนด้วยข้อความสรุป</text>
+<text x="530" y="240" fill="#8b98a9" font-size="12" text-anchor="end">บท 36</text>
+<rect x="20" y="264" width="520" height="42" rx="8" fill="#4f8cc9" fill-opacity="0.14" stroke="#4f8cc9" stroke-width="1.5"/>
+<text x="36" y="290" fill="#e6edf3" font-size="15" font-family="monospace">2 ข้อความท้าย</text>
+<text x="200" y="290" fill="#c9d1d9" font-size="13.5">รวมคำถามใหม่ หรือ tool_result ล่าสุด</text>
+<text x="530" y="290" fill="#8b98a9" font-size="12" text-anchor="end">บท 32</text>
+<text x="552" y="290" fill="#f2b544" font-size="13">🏷 cache_control</text>
+<path d="M690,14 L700,14 L700,264 L690,264" fill="none" stroke="#3fb950" stroke-width="2"/>
+<text x="708" y="122" fill="#3fb950" font-size="12.5">ส่วนต้น</text><text x="708" y="140" fill="#3fb950" font-size="12.5">เหมือนรอบก่อน</text><text x="708" y="158" fill="#3fb950" font-size="12.5">= อ่าน cache</text>
+<text x="20" y="322" fill="#8b98a9" font-size="12.5">ป้ายรวมไม่เกิน 4 อัน เมื่อมีชั้น stable (agent/prompt_caching.py:1-5) · ไม่มี: system 1 + 3 ข้อความท้าย</text>
+</svg>
+    </div>
+    <div class="versus">
+      <div>
+        <h3>turn แรกของห้องใหม่</h3>
+        <ol>
+          <li>system prompt ประกอบใหม่ แล้วเก็บสำเนาลง <code>system_prompts</code></li>
+          <li>ประวัติ <code>history=0</code> มีแค่คำถาม</li>
+          <li>แฟ้มบาง ไม่ถึงเส้นย่อ</li>
+          <li>คำขอแรก: ส่วนต้นถูก<b>เขียน</b>ลง cache (<code>write=</code>)</li>
+        </ol>
+        <p class="meta">🍜 ลูกค้าใหม่ เชฟเย็บแฟ้มบรีฟใหม่ทั้งเล่ม</p>
+      </div>
+      <div>
+        <h3>turn ถัดไปในห้องเดิม</h3>
+        <ol>
+          <li>ใช้สำเนา system prompt เดิม (<a class="code-ref" data-path="agent/conversation_loop.py" data-line="898" data-expect="agent._cached_system_prompt = stored_prompt">agent/conversation_loop.py:898</a>)</li>
+          <li>ประวัติยาวขึ้น <code>history=N</code></li>
+          <li>ถ้าเกินเส้น ตัวย่อแทนช่วงกลางด้วยสรุป</li>
+          <li>ส่วนต้นเหมือนเดิมและยังไม่หมดอายุ (5 นาที / 1 ชั่วโมง) จึง<b>อ่าน</b>จาก cache (<code>cache=</code>)</li>
+        </ol>
+        <p class="meta">🍜 ลูกค้าประจำ เชฟหยิบแฟ้มเดิมมาต่อหน้าใหม่ หน้าไหนเหมือนเดิมที่ปรึกษาอ่านผ่าน ๆ</p>
+      </div>
+    </div>
+
+    <h2 id="trace"><span class="n">4</span>หลักฐาน: ตามรอยใน agent.log และไฟล์บน D:</h2>
+    <p>บรรทัดเหล่านี้คือผลจริงจาก lab ของบท 24 และ 36 ซึ่ง<b>เป็นคนละ session คนละคำถาม</b> (บท 24 ถามให้รัน <code>date</code>, บท 36 ถามคำถามของบท 32) เอามาเรียงให้เห็นลำดับสถานี · รันใน cloud กับ mock server ตัวเลข token จึงไม่ใช่ของ Claude จริง · เลขในวงกลมคือสถานีบนแผนที่ · อยากเห็นของคุณเองให้ทำกล่อง <code>findstr</code> ของบท 24 หรือ <code>markers.py</code> ของบท 36 ซ้ำ</p>
+    <ul class="trace">
+      <li><span class="chip" title="สถานี 5">5</span><span><code>agent.turn_context: conversation turn: session=local-… model=claude-sonnet-5-5 provider=anthropic platform=cli history=0 msg=&#x27;Use the terminal tool to run the dat…&#x27;</code><span class="what">agent loop เริ่ม turn ห้องใหม่ ประวัติ 0 (บท 24, session local-dad6d020)</span></span></li>
+      <li><span class="chip" title="สถานี 9">9</span><span><code>API call #1: model=claude-sonnet-5-5 provider=anthropic in=10318 out=20 total=10338 latency=0.2s write=10211</code><span class="what">รอบ 1 ส่วนต้นถูกเขียนลง cache (บท 36, session local-363b2c5a)</span></span></li>
+      <li><span class="chip" title="สถานี 9">9</span><span><code>agent.tool_executor: tool terminal completed (0.16s, 73 chars)</code><span class="what">tool รันใน container เสร็จ (บท 24)</span></span></li>
+      <li><span class="chip" title="สถานี 9">9</span><span><code>API call #2: model=claude-sonnet-5-5 provider=anthropic in=10419 out=20 total=10439 latency=0.2s cache=10211/10419 (98%)</code><span class="what">รอบ 2 อ่านส่วนต้นจาก cache 98% (บท 36)</span></span></li>
+      <li><span class="chip" title="สถานี 10">10</span><span><code>Turn ended: reason=text_response(finish_reason=stop) ... api_calls=2/500 ... tool_turns=1</code><span class="what">จบ turn แล้วจดลง state.db (บท 24)</span></span></li>
+    </ul>
+    <div class="table-wrap"><table class="shape">
+<tr><th>ไฟล์บน D:</th><th>path ใน container</th><th>สถานีที่ใช้</th><th>เก็บอะไร</th><th>บทที่สอน</th></tr>
+<tr><td><code>hermes-data\config.yaml</code></td><td><code>/opt/data/config.yaml</code></td><td>2, 3, 7</td><td>ค่าตั้งทั้งหมด: model, provider, compression, prompt_caching</td><td>บท 34, 36</td></tr>
+<tr><td><code>hermes-data\.env</code></td><td><code>/opt/data/.env</code></td><td>2, 3</td><td>API key และค่า env · ห้ามแชร์</td><td>บท 33, 34</td></tr>
+<tr><td><code>hermes-data\auth.json</code></td><td><code>/opt/data/auth.json</code></td><td>3</td><td>แถวของ credential pool (แถวจาก .env ไม่มีตัว key · ถ้าเคย login แบบ OAuth จะมี token ห้ามแชร์)</td><td>บท 33</td></tr>
+<tr><td><code>hermes-data\SOUL.md</code></td><td><code>/opt/data/SOUL.md</code></td><td>6</td><td>ตัวตนของ Hermes หน้าแรกของ system prompt</td><td>บท 35</td></tr>
+<tr><td><code>hermes-data\state.db</code></td><td><code>/opt/data/state.db</code></td><td>อ่าน 4, 6 · เขียน 6, 10</td><td>system_prompts, messages, session_model_usage</td><td>บท 32, 35, 36</td></tr>
+<tr><td><code>hermes-data\logs\agent.log</code></td><td><code>/opt/data/logs/agent.log</code></td><td>5-10</td><td>บรรทัด conversation turn, API call #, Turn ended</td><td>บท 24, 36</td></tr>
+<tr><td><code>hermes-data\sessions\request_dump_*.json</code></td><td><code>/opt/data/sessions/</code></td><td>8 (เฉพาะตอนเปิด dump)</td><td>สำเนาคำขอทั้งก้อน (key ถูกปิด)</td><td>บท 32, 36</td></tr>
+    </table></div>
+
+    <h2 id="phase3"><span class="n">5</span>phase 3 ทั้ง 7 บท ให้ชิ้นไหนของเส้นทาง</h2>
+    <div class="recap">
+      <a class="card" href="30-code-map.html"><span class="num">บท 30</span> แผนที่โค้ดทั้ง repo<span class="gave">แผนที่ 8 ชั้น: ทุกสถานีในหน้านี้อยู่ในชั้นไหนของ repo และหา path:line เองได้</span><span class="sts">ทุกสถานี</span></a>
+      <a class="card" href="31-cli-to-loop.html"><span class="num">บท 31</span> จากคำสั่ง hermes ถึง agent loop<span class="gave">client กับ gateway คนละ process และเส้นทางถึง run_conversation()</span><span class="sts">สถานี 1, 5</span></a>
+      <a class="card" href="32-message-json.html"><span class="num">บท 32</span> รูปแบบ message JSON<span class="gave">แบบของร้าน (OpenAI) กับแบบของ Anthropic และตัวแปลงไป-กลับ</span><span class="sts">สถานี 4, 8, 9</span></a>
+      <a class="card" href="33-provider-auth.html"><span class="num">บท 33</span> provider และ auth<span class="gave">บันได provider, credential pool, auth.json และ header</span><span class="sts">สถานี 3, 9</span></a>
+      <a class="card" href="34-config-order.html"><span class="num">บท 34</span> config.yaml และลำดับค่า<span class="gave">ชั้นค่า 4 ชั้นและสะพาน terminal.*</span><span class="sts">สถานี 2</span></a>
+      <a class="card" href="35-prompt-soul.html"><span class="num">บท 35</span> การประกอบ prompt และ SOUL.md<span class="gave">system prompt 3 ชั้นและสำเนาใน state.db</span><span class="sts">สถานี 6</span></a>
+      <a class="card" href="36-compression.html"><span class="num">บท 36</span> context compression และ caching<span class="gave">เส้นย่อ, สรุปช่วงกลาง และป้าย cache 4 อัน</span><span class="sts">สถานี 7, 8, 10</span></a>
+    </div>
+    <p>บทนี้อยู่ตรงนี้บนแผนที่ใหญ่ (ชิ้นที่เรียนแล้วสว่าง):</p>
+    <div class="anatomy" data-current="cli,gateway,agent-loop,config,providers,prompt,sessions"></div>
+
+    <h2 id="keep"><span class="n">6</span>จำ 3 ข้อนี้ก็พอ</h2>
+    <ol class="keep">
+      <li><b>คำขอหนึ่งข้อ = แฟ้มที่ประกอบใหม่ทั้งก้อน</b> จากค่าตั้ง (บท 34) + provider (บท 33) + ประวัติ (บท 32) + system prompt (บท 35) ทุกชิ้นอ่านจากไฟล์ใน <code>hermes-data</code> บนไดรฟ์ D: ของคุณ</li>
+      <li><b>ข้างในพูดภาษาเดียว ขาออกค่อยแปล</b> แฟ้มอยู่ในแบบ OpenAI ตลอด แปลงเป็นแบบของ Anthropic ทุกรอบก่อนส่ง และแปลงกลับทันทีที่คำตอบมาถึง</li>
+      <li><b>แฟ้มหนาขึ้นทุก turn จึงมีสองตัวช่วย</b> ตัวย่อ (ย่อช่วงกลางเมื่อเกินเส้น) กับป้าย cache (ส่วนต้นที่เหมือนเดิมอ่านถูกกว่า) ดูผลได้ใน <code>agent.log</code></li>
+    </ol>
+    <p><b>ต่อไป phase 4 (บท 40 ขึ้นไป)</b> จะเปิดชั้น tools: tool registry และ schema ที่อยู่บนสุดของแฟ้ม, การรัน tool ในสถานี 9 และ sandbox</p>
+
+    <h2 id="check"><span class="n">7</span>เช็กความเข้าใจ</h2>
+    <ul class="checklist" data-key="lesson-37">
+      <li data-id="picture">เล่นภาพเดียวจบจนครบ 13 ขั้น และเล่า 10 สถานีด้วยคำพูดตัวเองได้</li>
+      <li data-id="file">วาดแฟ้ม 1 คำขอได้ว่ามีชั้นอะไรบ้าง และป้าย cache อยู่ตรงไหน</li>
+      <li data-id="files">บอกได้ว่าสถานีไหนอ่านไฟล์ไหนใน hermes-data</li>
+      <li data-id="turns">อธิบายได้ว่า turn แรกกับ turn ถัดไปในห้องเดิมต่างกันยังไง</li>
+    </ul>
+    <div class="quiz" data-answer="1">
+      <p class="q">1. process ไหนเรียก Claude และเขียน <code>state.db</code></p>
+      <ol><li><code>hermes chat</code> ที่คุณพิมพ์</li><li>gateway (ใน thread ของมัน)</li><li>Docker Desktop</li><li>VS Code</li></ol>
+      <p class="why">สถานี 1 และ 5 · <code>hermes_cli/gateway_agent.py:5</code> เขียนว่า CLI process never builds an agent และ never writes state.db (บท 31)</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">2. ใส่ <code>terminal.timeout</code> ทั้งใน <code>.env</code> (60) และ <code>config.yaml</code> (180) terminal tool ใช้ค่าไหน</p>
+      <ol><li>60 เพราะ .env มาทีหลัง</li><li>180 เพราะสะพาน terminal.* ทำงานคนสุดท้าย</li><li>111 จาก compose</li><li>ค่าตั้งต้นในโค้ดเสมอ</li></ol>
+      <p class="why">สถานี 2 · <code>_reapply_terminal_config_bridge()</code> ถูกเรียกท้าย <code>load_hermes_dotenv()</code> (บท 34)</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">3. แก้ <code>SOUL.md</code> แล้วถามต่อในห้องเดิม ทำไมยังไม่เห็นผล</p>
+      <ol><li>ต้อง restart Docker Desktop</li><li>ห้องเดิมใช้สำเนา system prompt ที่เก็บไว้ใน state.db</li><li>SOUL.md ถูก cache ที่ Anthropic ตลอดไป</li><li>ต้องแก้ใน config.yaml</li></ol>
+      <p class="why">สถานี 6 · <code>_restore_or_build_system_prompt()</code> ใช้สำเนาเดิมของ session (บท 35)</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">4. ข้อมูลในแฟ้มเป็นรูปแบบไหนตอนอยู่ข้างใน Hermes และตอนส่งไป Claude</p>
+      <ol><li>Anthropic ทั้งสองที่</li><li>แบบ OpenAI ข้างใน แปลงเป็น Anthropic ทุกรอบก่อนส่ง</li><li>แบบ OpenAI ทั้งสองที่</li><li>YAML</li></ol>
+      <p class="why">สถานี 4 และ 8 · <code>convert_messages_to_anthropic()</code> แปลงทั้งแฟ้มใหม่ทุกรอบ (บท 32)</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">5. <code>cache=10211/10419 (98%)</code> ใน log รอบ 2 หมายความว่าอะไร</p>
+      <ol><li>แฟ้มถูกย่อไป 98%</li><li>ส่วนต้นของคำขอ 10,211 จาก 10,419 token อ่านจาก cache</li><li>Claude ตอบ 98% ถูก</li><li>ใช้ key ไปแล้ว 98%</li></ol>
+      <p class="why">สถานี 10 · <code>agent/turn_usage.py:280</code> ต่อท้าย <code>cache=อ่าน/ทั้งหมด</code> (บท 36) · การย่อเป็นอีกเรื่องที่สถานี 7</p>
+    </div>
+    <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+    <h2 id="glossary">คำศัพท์ที่ควรรู้</h2>
+    <p class="meta">คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · ดูคำศัพท์ทุกบทได้ที่ <a href="../glossary.html">หน้ารวมคำศัพท์</a></p>
+    <dl class="glossary">
+      <div class="g-item" id="g-agent-core">
+        <dt>agent core (แกนของ agent)</dt>
+        <dd><p class="g-simple">ส่วนที่ทำงานหนึ่ง turn: gateway (<code>gateway/</code>, <code>hermes_cli/</code>) อ่านค่าตั้ง หา provider ดึงประวัติ แล้ว agent loop (<code>agent/</code>) ประกอบ system prompt ย่อแฟ้มถ้ายาวเกิน แปลงคำขอ เรียก model และจดผล ทั้งหมดรันใน process ของ gateway ไม่ใช่ใน <code>hermes chat</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนครัวหลังร้าน ลูกค้าไม่เห็น แต่ทุกจานผ่านมือเชฟในครัวนี้</p></dd>
+      </div>
+      <div class="g-item" id="g-request-assembly">
+        <dt>การประกอบคำขอ (request assembly)</dt>
+        <dd><p class="g-simple">การเอา tools + system prompt + ประวัติ + คำถามใหม่มาเรียงเป็นคำขอหนึ่งก้อนแล้วแปลงเป็นรูปแบบของ provider ทำใหม่ทั้งก้อนทุกครั้งที่เรียก model เพราะ model จำอะไรไม่ได้</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนเย็บแฟ้มใหม่ทั้งเล่มทุกครั้งก่อนโทรหาที่ปรึกษา เพราะที่ปรึกษาไม่เก็บแฟ้มเก่าไว้</p></dd>
+      </div>
+      <div class="g-item" id="g-cache-prefix">
+        <dt>ส่วนต้นของคำขอ (prompt prefix)</dt>
+        <dd><p class="g-simple">ช่วงตั้งแต่ต้นคำขอ (tools → system → ข้อความเก่า) จนถึงป้าย <code>cache_control</code> ถ้าช่วงนี้เหมือนคำขอก่อนหน้าทุกตัวอักษรและยังไม่หมดอายุ Anthropic อ่านจาก cache ได้ แก้ตัวอักษรเดียวในช่วงนี้ cache ก็ใช้ไม่ได้</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนหน้าแรก ๆ ของแฟ้มที่ถ่ายเอกสารเหมือนเดิมทุกครั้ง ที่ปรึกษาจำได้ว่าเคยอ่านแล้ว อ่านแค่หน้าใหม่</p></dd>
+      </div>
+    </dl>
+    <p class="g-seealso"><b>คำที่เคยอธิบายแล้วและใช้ในบทนี้:</b> <a href="27-prompt-journey.html#g-agent-loop">agent loop (<code>run_conversation()</code>)</a> (บท 27) · <a href="27-prompt-journey.html#g-turn">turn (หนึ่งรอบถาม-ตอบ)</a> (บท 27) · <a href="23-first-chat.html#g-client-gateway">client กับ gateway</a> (บท 23) · <a href="34-config-order.html#g-config-layers">ชั้นของค่าตั้ง (config layers)</a> (บท 34) · <a href="33-provider-auth.html#g-runtime-provider">runtime provider (provider ที่ใช้จริงตอนรัน)</a> (บท 33) · <a href="35-prompt-soul.html#g-prompt-tiers">3 ชั้นของ system prompt (stable / context / volatile)</a> (บท 35) · <a href="32-message-json.html#g-message-format">รูปแบบ message (OpenAI vs Anthropic)</a> (บท 32) · <a href="36-compression.html#g-context-compression">context compression (การย่อบทสนทนา)</a> (บท 36) · <a href="36-compression.html#g-cache-breakpoint">ป้าย <code>cache_control</code> (cache breakpoint) และ TTL 5m / 1h</a> (บท 36) · <a href="36-compression.html#g-cache-read-write">cache write / cache read (ใน usage)</a> (บท 36)</p>
+    <!-- glossary:end -->
+  </main>
+</body>
+</html>
