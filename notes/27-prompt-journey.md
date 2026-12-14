@@ -85,8 +85,8 @@ RPC prompt.submit
 ```text
 log: inbound message: platform=local user=h:5fb0fde2e4 chat=h:f1ae98e0a5 msg_len=69
 ```
-- **เห็นได้ที่:** log: `inbound message ... msg_len=69` (69 = ความยาวคำถาม เห็นจริงในบท 24) · ในโค้ด `prompt.submit` วิ่งตรงไป `run_conversation()` และจดบรรทัด `tui prompt accepted` ส่วนบรรทัด `inbound message` มาจาก `gateway/run_turn.py:172` ซึ่งเป็นทางของ messaging platform: ยังไม่ยืนยันว่า turn ของ `hermes chat` ผ่านโค้ดนั้นจุดไหน
-- **โค้ด:** `tui_gateway/methods_prompt.py:856` · `tui_gateway/prompt_turn.py:1181` · `tui_gateway/prompt_turn.py:830`
+- **เห็นได้ที่:** log: `inbound message ... msg_len=69` (69 = ความยาวคำถาม เห็นจริงในบท 24) · ในโค้ด `prompt.submit` วิ่งตรงไป `run_conversation()` และจดบรรทัด `tui prompt accepted` (ทางนี้ใช้เมื่อ gateway ไม่มี session authority) · **อัปเดตจากบท 31 (ยืนยันด้วย call stack จริงใน lab):** image v0.23.6 ที่ตั้งแบบบท 20 ส่ง `prompt.submit` เข้า `SessionAuthority` (`tui_gateway/ws.py:406-408`) แล้วไป `GatewayRunner._handle_message_with_agent()` ซึ่งจดบรรทัด `inbound message` (`gateway/run_turn.py:171-172`) ไม่ผ่าน `tui_gateway/prompt_turn.py` ดูเส้นทางเต็มในบท 31
+- **โค้ด:** `tui_gateway/methods_prompt.py:856` · `tui_gateway/prompt_turn.py:1181` · `tui_gateway/prompt_turn.py:830` · `tui_gateway/ws.py:408` · `gateway/run_turn.py:172`
 
 ### สถานี 5: agent loop จัดแฟ้มส่งให้ Claude
 
@@ -161,8 +161,8 @@ state.db › messages ของห้องนี้:
 log: response ready: ... time=3.9s api_calls=2 response=73 chars
 CMD: ข้อความคำตอบของ Claude (73 ตัวอักษร)
 ```
-- **เห็นได้ที่:** ในโค้ด คำตอบส่งกลับเป็น event `message.complete` ทาง websocket · log ที่เห็นในบท 24: `response ready` แล้ว `ws closed ... reason=client_disconnect` (`response ready` มาจาก `gateway/run_turn_persistence.py:164` ทางของ messaging platform: ยังไม่ยืนยันว่า turn ของ `hermes chat` ผ่านจุดนั้นยังไง)
-- **โค้ด:** `tui_gateway/prompt_turn.py:1223` · `tui_gateway/ws.py:768`
+- **เห็นได้ที่:** ในโค้ด คำตอบส่งกลับเป็น event `message.complete` ทาง websocket · log ที่เห็นในบท 24: `response ready` แล้ว `ws closed ... reason=client_disconnect` · **อัปเดตจากบท 31 (ยืนยันแล้ว):** turn ของ `hermes chat` วิ่งใน `GatewayRunner` จริง จึงจด `response ready` ที่ `gateway/run_turn_persistence.py:163-164` แล้วส่ง `message.complete` ผ่าน `_publish_completion()` (`gateway/session_settlement_recovery.py:95`, `:108`) ส่วน `tui_gateway/prompt_turn.py:1223` เป็นทางสำรองเมื่อไม่มี session authority
+- **โค้ด:** `tui_gateway/prompt_turn.py:1223` · `tui_gateway/ws.py:768` · `gateway/run_turn_persistence.py:164` · `gateway/session_settlement_recovery.py:108`
 
 ## 3. หัวใจของเรื่อง: วงวน tool
 

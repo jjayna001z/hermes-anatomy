@@ -2,6 +2,20 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-30: แผนที่โค้ดทั้ง repo (2026-12-14)
+
+issue #65 · PR #67
+
+- หน้า `site/lessons/30-code-map.html` และ `notes/30-code-map.md` 18 กล่อง lab + 12 กล่อง GitHub: ฝั่ง repo บทเรียน (`git submodule status`, `dir /b /ad`, `dir /b *.py`, `findstr` หา `[project.scripts]`, นับ `agent\*.py` ด้วย pipe, `git -C ... grep -n`, เปิด `AGENTS.md`) และฝั่ง container (`ls -d` เทียบโฟลเดอร์ที่มี/ไม่มีใน image, `findstr` ใน `.dockerignore`, `install-stamp.json`, สคริปต์ `lab30\codemap.py` ที่ผู้เรียนเขียนเองแล้วรันด้วย `exec -T ... python3 - <`, `grep -rn` ใน `/opt/hermes`)
+- anatomy: ประตูเข้า 3 คำสั่งใน `pyproject.toml` · โฟลเดอร์หลัก (agent, hermes_cli, gateway, tui_gateway, tools, plugins, terminal_backends ...) และไฟล์ facade ระดับบนสุด (`run_agent.py`, `cli.py`) · image ไม่มี `tests/`, `website/`, `nix/` เพราะ `.dockerignore`
+- docs ขัดกับโค้ด: `website/docs/developer-guide/architecture.md` ยังวาง backend ไว้ที่ `tools/environments/` แต่โค้ดย้ายไป `terminal_backends/` (ถือโค้ด; `tools/environments/` ที่เหลือใช้ทำอะไร ยังไม่ยืนยัน)
+- อ้างอิง upstream: `pyproject.toml:606-609`, `hermes_cli/main.py:3206`, `cli.py:883`, `run_agent.py:216`, `AGENTS.md:74`, `:92`, `:148`, `website/docs/developer-guide/architecture.md:11`, `agent/conversation_loop.py:1820`, `agent/turn_facade.py:41`, `hermes_cli/gateway_agent.py:763`, `gateway/run.py:3161`, `tools/registry.py:531`, `hermes_constants.py:208`, `.dockerignore:111`, `:114`, `:131`, `Dockerfile:406`
+- ทดสอบจริงใน cloud กับ image v0.23.6 (ยกเว้นคำสั่ง Windows: `dir`, `findstr`, `find`, `code`) · คำศัพท์ 6 คำ · quiz 4 ข้อ · `lessons.json`: บท 30 เป็น done (shell: cmd, container) และย้ายบท 30-31 เข้า track "เรียนก่อน" ก่อนบท 54 และ 71
+- บท 27: ปิดคำถามค้างเรื่อง `inbound message` / `response ready` ด้วยผลจาก call stack จริงของบท 31 (สถานี 4 และ 9 ชี้ไปบท 31 และเพิ่มลิงก์ `tui_gateway/ws.py:408`, `gateway/run_turn.py:172`, `gateway/run_turn_persistence.py:164`, `gateway/session_settlement_recovery.py:108`)
+- `style.css`: การ์ดตัวละครใน diagram ตัดคำยาว (path) ไม่ให้ล้นกรอบ (`overflow-wrap: anywhere`)
+- prompt NotebookLM: `notes/notebooklm/30-code-map-prompt.md`
+- ทุกกล่องของบท 30 ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-27: สรุป phase 2 — 1 prompt เดินทางยังไงจนได้คำตอบ (2026-12-13)
 
 issue #61 · PR #62
