@@ -2,6 +2,19 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-34: config.yaml และลำดับค่า (2026-12-14)
+
+issue #73 · PR #75 (ต่อจาก PR #72 ของบท 33)
+
+- หน้า `site/lessons/34-config-order.html` และ `notes/34-config-order.md` 21 กล่อง lab + 12 กล่อง GitHub: `hermes config get terminal.timeout`, `findstr /n /b /c:"  timeout:" ...\config.yaml`, `findstr /n "TERMINAL_TIMEOUT" ...\.env`, สคริปต์ที่ผู้เรียนเขียนเอง `lab34\layers.py` (อ่าน 4 ชั้นด้วยโค้ดตัวจริงแล้วบอกค่าที่ terminal tool ใช้), แผ่นใส `compose.order.yaml` (`TERMINAL_TIMEOUT: "111"`), comment key ใน config.yaml ด้วย VS Code, `hermes config set terminal.timeout 240` แล้ว findstr สองไฟล์, คืนค่าและถอดแผ่นใส
+- anatomy: ค่าเดียวมี 5 ชั้น (flag, config.yaml, .env, environment ของ compose, `DEFAULT_CONFIG` + managed) · `load_config()` = DEFAULT_CONFIG ทาบ config.yaml (`hermes config get` ไม่ดู .env) · `load_hermes_dotenv()` ให้ .env ทับ environment (`override=True`) แล้วสะพาน `terminal.*` ทำสุดท้าย: key ที่เขียนใน config.yaml ทับ env, ไม่เขียน = env ชนะ · `.env` ที่ seed มี `TERMINAL_TIMEOUT=60` ไม่ตรงกับ config.yaml 180 · `config set terminal.*` เขียนสองไฟล์ และเขียน config.yaml ใหม่ทั้งไฟล์
+- docs: `website/docs/user-guide/configuration.md:57-66` ตรงกับโค้ดสำหรับ terminal.* แต่ไม่พูดถึง environment ของ compose และชั้น managed
+- อ้างอิง upstream: `hermes_cli/config.py:1345`, `:1441`, `:1728`, `:1866`, `:1902`, `:1948`, `:1994`, `:2058`, `:2136`, `:2150`, `:3142`, `:3244`, `:3264`, `:3361`, `hermes_cli/env_loader.py:966`, `:986`, `:993`, `:1063`, `:1127`, `hermes_cli/config_defaults.py:22`, `:302`, `tools/terminal_tool.py:889`, `:930`, `docker/stage2-hook.sh:425-426`, `.env.example:248`
+- ทดสอบจริงใน cloud กับ image v0.23.6 (ไม่มีคำขอออกเน็ต) ยกเว้นคำสั่ง Windows (`findstr`, `code`) · คำศัพท์ 6 คำ · quiz 5 ข้อ · `lessons.json`: บท 34 เป็น done และเพิ่มบท 34-35 เข้า track "เรียนก่อน" ต่อจากบท 33
+- prompt NotebookLM: `notes/notebooklm/34-config-order-prompt.md`
+- สรุปภาพเดียวจบแบบบท 27: แผนที่ 8 สถานี (ค่าตั้งต้น → compose env → .env ทับ → load_config → config.yaml → สะพาน terminal.* → terminal tool) ก้อนข้อมูลวิ่ง 9 ขั้น + การ์ดสถานีเทียบร้านอาหาร
+- ทุกกล่องของบท 34 ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-33: provider และ auth (2026-12-14)
 
 issue #70 · PR #72 (ต่อจาก PR #71 ของบท 32)
