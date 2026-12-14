@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 34: config.yaml และลำดับค่า · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main data-step-flows>
+    <p class="meta">Phase 3: Agent core · บท 34 · anatomy: config ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/73">issue #73</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/75">PR #75</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-57w486/notes/34-config-order.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/34-config-order.md">notes (main หลัง merge)</a></p>
+    <h1>บท 34: config.yaml และลำดับค่า</h1>
+    <p class="lead">ค่าเดียวของ Hermes อยู่ได้หลายที่พร้อมกัน: ค่าตั้งต้นในโค้ด, <code>environment:</code> ของ compose, <code>hermes-data\.env</code>, <code>hermes-data\config.yaml</code> และ flag ในคำสั่ง · บทนี้ไล่ค่าตัวอย่างหนึ่งตัว <code>terminal.timeout</code> ที่ไฟล์ของคุณ<b>เขียนไว้ไม่ตรงกันอยู่แล้ว</b> (.env = 60, config.yaml = 180) ด้วยสคริปต์ที่เรียกโค้ดตัวจริง แล้วเปิด/ปิดทีละชั้นจนเห็นกฎว่าใครชนะ และทำไม <code>hermes config get</code> บางครั้งไม่ใช่ค่าที่ใช้จริง</p>
+    <p><span class="badge">ยังไม่ได้ทดสอบบน Windows</span>
+      ผลในกล่องเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-14) · <b>ไม่มีกล่องไหนเรียก Claude</b> · กล่องที่มี 📋 <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> · <b>ทุกกล่องยังไม่ได้ทดสอบบน Windows</b>
+      · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
+      · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก</p>
+    <p><b>ปลอดภัยกับ key ของคุณ:</b> ทุกคำสั่งที่อ่าน <code>.env</code> ค้นแค่คำว่า <code>TERMINAL_TIMEOUT</code> และ layers.py อ่านแค่ตัวแปรนั้นตัวเดียว · สิ่งที่แก้แล้วคืนค่า: <code>config.yaml</code> 1 บรรทัด (ขั้นที่ 13 → 15) และ <code>terminal.timeout</code> (ขั้นที่ 16 → 18) · ที่เปลี่ยนถาวร: <code>.env</code> บรรทัด <code>TERMINAL_TIMEOUT</code> จาก 60 เป็น 180 (ไม่มีผลกับการทำงาน เพราะ config.yaml ชนะอยู่แล้ว) · ไฟล์ใหม่: <code>hermes-docker\lab34\layers.py</code>, <code>hermes-docker\compose.order.yaml</code> · container ถูกสร้างใหม่ 2 ครั้ง (ขั้นที่ 11, 19) ข้อมูลไม่หาย</p>
+
+    <h2 id="one-picture">สรุปภาพเดียวจบ (อ่านก่อนลงมือ หรือกลับมาทบทวนหลังทำเสร็จ)</h2>
+    <p class="answer"><b>คำตอบสั้นที่สุด:</b> ค่าหนึ่งค่าของ Hermes มีได้หลายชั้น ตัวอย่าง <code>terminal.timeout</code>: ค่าตั้งต้นในโค้ด (180) → <code>environment:</code> ของ compose → <code>hermes-data\.env</code> (60) → <code>hermes-data\config.yaml</code> (180) · <code>load_hermes_dotenv()</code> ให้ .env <b>ทับ</b> environment แล้วให้<b>สะพาน terminal.*</b> ทำงานเป็นคนสุดท้าย: key ที่<b>เขียนไว้</b>ใน config.yaml ทับ env เสมอ terminal tool จึงใช้ 180 · ถ้า config.yaml ไม่เขียน key นั้น .env ชนะ · <code>hermes config get</code> เห็นแค่ config.yaml + ค่าตั้งต้น และ <code>config set terminal.*</code> เขียนสองไฟล์</p>
+    <ul class="chain" aria-label="เส้นทางย่อ"><li>ค่าตั้งต้น 180</li><li class="arrow">→</li><li>compose env 111</li><li class="arrow">→</li><li>.env 60 ทับ</li><li class="arrow">→</li><li>config.yaml 180</li><li class="arrow">→</li><li class="loop">สะพาน terminal.* ทับสุดท้าย</li><li class="arrow">→</li><li>terminal tool = 180</li></ul>
+    <p>กด <b>▶ เล่น</b> ดูก้อนข้อมูลสีแดงวิ่ง หรือกด <b>ถัดไป ▶</b> ทีละขั้น · กดที่วงกลมเลขไหนก็ได้เพื่อกระโดดไปสถานีนั้น · กรอบสี: <span style="color:var(--host)">Windows</span> › <span style="color:var(--vm)">Docker Desktop</span> › <span style="color:var(--container)">container</span> · <span style="color:var(--volume)">hermes-data</span> = ไดรฟ์ D: · <span style="color:var(--external)">อินเทอร์เน็ต</span> · ภาพเปรียบเทียบเดียวกับบท 27: <b>🍜 ร้านอาหาร</b> คำสั่งเรื่องเดียวกัน (ต้มนานกี่นาที) มีได้หลายที่: สูตรมาตรฐานของสำนักงานใหญ่, โน้ตหน้าประตู, โน้ตในลิ้นชัก, กระดานของผู้จัดการ · พ่อครัวทำตามโน้ตใบสุดท้ายที่ผู้จัดการเขียนทับ</p>
+    <div class="journey">
+      <div class="j-scroll">
+<svg viewBox="0 0 1000 540" role="img" aria-label="แผนที่ลำดับค่า 8 สถานี จาก CMD ผ่านค่าตั้งต้นในโค้ด environment ของ compose .env และ config.yaml เข้าสะพาน terminal ถึง terminal tool และคำสั่ง config set ที่เขียนสองไฟล์">
+<g class="zone z-host"><rect x="10" y="30" width="980" height="505" rx="14"/><text x="24" y="52">Windows · เครื่องของคุณ</text></g>
+<g class="zone z-vm"><rect x="200" y="70" width="780" height="315" rx="14"/><text x="214" y="92">Docker Desktop (WSL2)</text></g>
+<g class="zone z-ct"><rect x="240" y="105" width="730" height="270" rx="14"/><text x="254" y="127">container · process ของ Hermes / layers.py</text></g>
+<g class="zone z-vol"><rect x="200" y="398" width="780" height="130" rx="14"/><text x="745" y="518">hermes-data (D:)  ↔  /opt/data</text></g>
+<path class="road" d="M95,180 L330,215"/>
+<path class="road" d="M95,180 L95,330"/>
+<path class="road" d="M95,330 L420,460"/>
+<path class="road" d="M330,215 L560,215"/>
+<path class="road" d="M420,460 L560,215"/>
+<path class="road" d="M640,460 L560,215"/>
+<path class="road loop" d="M640,460 L730,215"/>
+<path class="road" d="M560,215 L730,215"/>
+<path class="road" d="M730,215 L890,215"/>
+<path class="road back" d="M890,215 L640,460"/>
+<text x="790" y="300" text-anchor="middle" fill="#f2b544" font-size="13">เขียนใน config.yaml → ทับ</text>
+<text x="790" y="318" text-anchor="middle" fill="#f2b544" font-size="13">ไม่เขียน → env ชนะ</text>
+<g class="st" data-st="1" tabindex="0" role="button" aria-label="สถานี 1: คุณรัน layers.py หรือ Hermes เริ่ม turn"><circle cx="95" cy="180" r="22"/><text class="num" x="95" y="180">1</text><text class="lbl" x="95" y="128">คุณ</text><text class="sub" x="95" y="146">CMD</text></g>
+<g class="st" data-st="2" tabindex="0" role="button" aria-label="สถานี 2: ค่าตั้งต้นในโค้ด 180"><circle cx="330" cy="215" r="22"/><text class="num" x="330" y="215">2</text><text class="lbl" x="330" y="163">ค่าตั้งต้น</text><text class="sub" x="330" y="181">DEFAULT_CONFIG 180</text></g>
+<g class="st" data-st="3" tabindex="0" role="button" aria-label="สถานี 3: environment ของ compose ใส่ 111 ให้ process"><circle cx="95" cy="330" r="22"/><text class="num" x="95" y="330">3</text><text class="lbl" x="95" y="374">compose env</text><text class="sub" x="95" y="392">compose.order.yaml 111</text></g>
+<g class="st" data-st="4" tabindex="0" role="button" aria-label="สถานี 4: .env ทับ environment ด้วย override"><circle cx="420" cy="460" r="22"/><text class="num" x="420" y="460">4</text><text class="lbl" x="420" y="504">.env</text><text class="sub" x="420" y="522">TERMINAL_TIMEOUT=60</text></g>
+<g class="st" data-st="5" tabindex="0" role="button" aria-label="สถานี 5: load_config รวมค่าตั้งต้นกับ config.yaml"><circle cx="560" cy="215" r="22"/><text class="num" x="560" y="215">5</text><text class="lbl" x="560" y="163">load_config</text><text class="sub" x="560" y="181">ค่าตั้งต้น + ไฟล์</text></g>
+<g class="st" data-st="6" tabindex="0" role="button" aria-label="สถานี 6: config.yaml เขียน timeout 180 ไว้"><circle cx="640" cy="460" r="22"/><text class="num" x="640" y="460">6</text><text class="lbl" x="640" y="504">config.yaml</text><text class="sub" x="640" y="522">terminal.timeout: 180</text></g>
+<g class="st" data-st="7" tabindex="0" role="button" aria-label="สถานี 7: สะพานเอาค่าที่เขียนใน config.yaml ทับ env เป็นคนสุดท้าย"><circle cx="730" cy="215" r="22"/><text class="num" x="730" y="215">7</text><text class="lbl" x="730" y="163">สะพาน terminal.*</text><text class="sub" x="730" y="181">→ TERMINAL_*</text></g>
+<g class="st" data-st="8" tabindex="0" role="button" aria-label="สถานี 8: terminal tool อ่าน TERMINAL_TIMEOUT ตัวสุดท้าย"><circle cx="890" cy="215" r="22"/><text class="num" x="890" y="215">8</text><text class="lbl" x="890" y="163">terminal tool</text><text class="sub" x="890" y="181">timeout = 180</text></g>
+<circle class="packet" r="9" cx="95" cy="180"/>
+</svg>
+      </div>
+      <div class="controls">
+        <button type="button" data-act="reset">⏮ เริ่มใหม่</button>
+        <button type="button" data-act="prev">◀ ย้อน</button>
+        <button type="button" data-act="play">▶ เล่น</button>
+        <button type="button" data-act="next">ถัดไป ▶</button>
+        <span class="count" aria-live="polite"></span>
+      </div>
+      <div class="caption" aria-live="polite"></div>
+      <script type="application/json" class="j-data">[{"st": 1, "via": [], "title": "เริ่ม process", "what": "layers.py (หรือ gateway ตอนเริ่ม turn) ต้องรู้ว่า timeout เท่าไร", "like": "ลูกค้าสั่งต้มยำ พ่อครัวต้องรู้ว่าต้มนานกี่นาที", "carry": "docker compose exec -T -u hermes hermes python3 - < lab34\\layers.py"}, {"st": 2, "via": [], "title": "ค่าตั้งต้นในโค้ด", "what": "DEFAULT_CONFIG มี terminal.timeout = 180 เสมอ เป็นชั้นล่างสุด", "like": "สูตรมาตรฐานของสำนักงานใหญ่", "carry": "1 default in code (DEFAULT_CONFIG)  : 180"}, {"st": 3, "via": [1], "title": "environment จาก compose", "what": "แผ่นใส compose.order.yaml ใส่ TERMINAL_TIMEOUT=111 ให้ process ตั้งแต่เกิด", "like": "เจ้าของตึกแปะโน้ตไว้หน้าประตู", "carry": "2 compose environment:              : 111"}, {"st": 4, "via": [], "title": ".env ทับ environment", "what": "load_hermes_dotenv() อ่าน .env แบบ override=True ค่า 60 ทับ 111", "like": "โน้ตในลิ้นชักของร้านทับโน้ตหน้าประตู", "carry": "3 hermes-data\\.env                  : 60"}, {"st": 5, "via": [], "title": "load_config รวมไฟล์", "what": "สำเนา DEFAULT_CONFIG ทาบด้วย config.yaml ทีละ key · นี่คือสิ่งที่ hermes config get เห็น", "like": "สูตรมาตรฐานที่สาขาเขียนทับบางข้อ", "carry": "hermes config get (load_config)     : 180"}, {"st": 6, "via": [], "title": "config.yaml เขียน timeout ไว้", "what": "ไฟล์ของคุณมี terminal.timeout: 180 อยู่จริง (seed จาก cli-config.yaml.example)", "like": "กระดานของผู้จัดการเขียนไว้ชัด ๆ ว่า 180", "carry": "4 hermes-data\\config.yaml           : 180"}, {"st": 7, "via": [], "title": "สะพานทับเป็นคนสุดท้าย", "what": "key ที่เขียนใน config.yaml ทับ TERMINAL_TIMEOUT · ถ้าไม่เขียน ไม่ทับ (ขั้นที่ 14 ได้ 60)", "like": "ผู้จัดการเดินมาเขียนทับโน้ตตามกระดาน เฉพาะเรื่องที่กระดานเขียนไว้", "carry": "เขียนใน config.yaml → ทับ\nไม่เขียน → env ที่มีอยู่ชนะ"}, {"st": 8, "via": [], "title": "terminal tool ใช้ค่าสุดท้าย", "what": "_get_env_config() อ่าน TERMINAL_TIMEOUT = 180", "like": "พ่อครัวตั้งนาฬิกาตามโน้ตใบสุดท้าย", "carry": "= terminal tool uses                : 180"}, {"st": 6, "via": [8], "title": "config set เขียนสองไฟล์", "what": "hermes config set terminal.timeout 240 เขียน config.yaml แล้ว sync .env ให้ตรงกัน", "like": "ผู้จัดการแก้กระดานพร้อมแก้โน้ตในลิ้นชักทีเดียว", "carry": "D:\\hermes-learn\\hermes-data\\config.yaml:141:  timeout: 240\nD:\\hermes-learn\\hermes-data\\.env:248:TERMINAL_TIMEOUT=240"}]</script>
+    </div>
+    <p class="meta">ถ้าเครื่องตั้งค่า "ลดการเคลื่อนไหว" (prefers-reduced-motion) ก้อนข้อมูลจะกระโดดไปสถานีถัดไปเลยไม่วิ่ง</p>
+
+    <h3 id="stations">8 สถานี ทีละสถานี: โปรแกรมจริง เทียบ ร้านอาหาร</h3>
+    <ol class="stations">
+      <li class="station">
+        <h3>คุณเริ่ม process (layers.py หรือ turn ของ gateway)</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ค่าไม่ได้ถูกอ่านครั้งเดียวตอนบูต: ทุก process ใหม่ (และ gateway ทุก turn) ไล่ชั้นใหม่ · บทนี้ใช้ <code>layers.py</code> เรียกโค้ดตัวจริงอ่านทุกชั้นแล้วพิมพ์ทีละบรรทัด</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ทุกออร์เดอร์ พ่อครัวต้องเช็กว่าวันนี้สั่งให้ต้มนานกี่นาที</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>docker compose exec -T -u hermes hermes python3 - &lt; lab34\layers.py</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 9, 12, 14, 20<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_cli/env_loader.py" data-line="986" data-expect="def load_hermes_dotenv">hermes_cli/env_loader.py:986</a></p>
+      </li>
+      <li class="station">
+        <h3>ค่าตั้งต้นในโค้ด: ชั้นล่างสุด</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>DEFAULT_CONFIG</code> อยู่ใน image แก้ไม่ได้ · <code>load_config()</code> เริ่มจากสำเนาของมันเสมอ · สะพาน terminal.* ใช้ค่าตั้งต้นเติมให้<b>เฉพาะตอนที่ env ว่าง</b></div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>สูตรมาตรฐานจากสำนักงานใหญ่ ใช้เมื่อไม่มีใครสั่งอะไร</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>terminal:
+  timeout: 180</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> layers.py ชั้น 1<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_cli/config_defaults.py" data-line="302" data-expect="&quot;timeout&quot;: 180">hermes_cli/config_defaults.py:302</a></p>
+      </li>
+      <li class="station">
+        <h3>environment จาก compose: ชั้นนอกสุด</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>environment:</code> ใน compose.yaml หรือแผ่นใส ใส่ตัวแปรให้ทุก process ใน container ตั้งแต่เกิด · <b>แพ้ .env</b> ของ Hermes</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>โน้ตที่เจ้าของตึกแปะประตูไว้ก่อนร้านเปิด</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>services:
+  hermes:
+    environment:
+      TERMINAL_TIMEOUT: &quot;111&quot;</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 10-12<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_cli/env_loader.py" data-line="993" data-expect="overrides stale shell exports">hermes_cli/env_loader.py:993</a></p>
+      </li>
+      <li class="station loopy">
+        <h3>.env ของ Hermes ทับ environment</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>load_hermes_dotenv()</code> อ่าน <code>hermes-data\.env</code> ด้วย <code>override=True</code> · .env ที่ seed มีบรรทัด <code>TERMINAL_TIMEOUT=60</code> มาตั้งแต่บูตครั้งแรก (<code>.env.example:248</code>)</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>โน้ตในลิ้นชักของร้านทับโน้ตหน้าประตู</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>248:TERMINAL_TIMEOUT=60</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 6<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_cli/env_loader.py" data-line="1063" data-expect="if has_user_env and _load_user_dotenv">hermes_cli/env_loader.py:1063</a></p>
+      </li>
+      <li class="station">
+        <h3>load_config: สิ่งที่ config get เห็น</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>สำเนา DEFAULT_CONFIG → ทาบ config.yaml (<code>_deep_merge</code>) → แทน <code>${VAR}</code> → managed · <b>ไม่ดู .env</b> จึงบอก 180 แม้ของจริงจะเป็น 60 (ขั้นที่ 14)</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>สูตรมาตรฐานที่สาขาเขียนทับ แต่ไม่ได้เปิดลิ้นชักดู</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>hermes config get (load_config)     : 180
+= terminal tool uses                : 60</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 4, 14<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_cli/config.py" data-line="2150" data-expect="config = _deep_merge(config, user_config)">hermes_cli/config.py:2150</a></p>
+      </li>
+      <li class="station">
+        <h3>config.yaml: ที่เดียวที่ควรตั้ง</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>hermes-data\config.yaml</code> ของคุณ<b>เขียน</b> <code>timeout: 180</code> ไว้ใต้ <code>terminal:</code> (ไม่ใช่แค่ใช้ค่าตั้งต้น) · การบันทึกด้วย hermes เขียนไฟล์ใหม่ทั้งไฟล์ เลขบรรทัดจึงต่างกันได้</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>กระดานของผู้จัดการที่เขียนสั่งไว้ชัด ๆ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>141:  timeout: 180</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 5<br><b>โค้ด:</b> <a class="code-ref" data-path="docker/stage2-hook.sh" data-line="426" data-expect="seed_one &quot;config.yaml&quot; &quot;cli-config.yaml.example&quot;">docker/stage2-hook.sh:426</a></p>
+      </li>
+      <li class="station loopy">
+        <h3>สะพาน terminal.*: ทับเป็นคนสุดท้าย</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>apply_terminal_config_to_env()</code> คัดลอก <code>terminal.&lt;key&gt;</code> เป็น <code>TERMINAL_&lt;KEY&gt;</code> · key ที่เขียนใน config.yaml ทับ env เสมอ · ไม่เขียน = ไม่ทับ · ถูกเรียกหลังอ่าน .env ทุกครั้ง</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ผู้จัดการเดินมาเป็นคนสุดท้าย เขียนทับโน้ตตามกระดาน แต่ไม่แตะเรื่องที่กระดานว่าง</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>if (เขียนไว้ใน config.yaml) or (env ยังไม่มี):
+    os.environ[&quot;TERMINAL_TIMEOUT&quot;] = ค่าจาก config</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> layers.py ขั้นที่ 9 (180) เทียบขั้นที่ 14 (60)<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_cli/config.py" data-line="1994" data-expect="if (should_override and cfg_key in explicit_keys) or env_var not in target">hermes_cli/config.py:1994</a> · <a class="code-ref" data-path="hermes_cli/env_loader.py" data-line="1127" data-expect="_reapply_terminal_config_bridge(home_path)">hermes_cli/env_loader.py:1127</a></p>
+      </li>
+      <li class="station">
+        <h3>terminal tool อ่าน env ตัวสุดท้าย</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>_get_env_config()</code> อ่านแค่ <code>TERMINAL_TIMEOUT</code> (ไม่มีใช้ 180) · <code>hermes config set terminal.*</code> จึงเขียน .env ให้ตรงด้วย ("Keep .env in sync")</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>พ่อครัวดูโน้ตใบสุดท้ายแล้วตั้งนาฬิกา</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>= terminal tool uses                : 180</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> layers.py บรรทัดสุดท้าย · ขั้นที่ 16-17<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/terminal_tool.py" data-line="930" data-expect="&quot;timeout&quot;: _parse_env_var(&quot;TERMINAL_TIMEOUT&quot;, &quot;180&quot;)">tools/terminal_tool.py:930</a> · <a class="code-ref" data-path="hermes_cli/config.py" data-line="3244" data-expect="Keep .env in sync">hermes_cli/config.py:3244</a></p>
+      </li>
+    </ol>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (CMD, VS Code, <code>lab34</code>, <code>compose.order.yaml</code>) → <b>Docker Desktop (WSL2)</b> → <b>container</b>: process ของ Hermes อ่าน environment, <code>load_hermes_dotenv()</code>, <code>load_config()</code>, สะพาน terminal.* → <b>bind mount</b> <code>hermes-data\config.yaml</code> และ <code>.env</code> · บทนี้ไฮไลต์ config</p>
+    <div class="anatomy" data-current="config"></div>
+
+    <h2 id="concept">2. เข้าใจก่อนลงมือ</h2>
+    <h3 id="layers">2.1 ค่าเดียวอยู่ได้ 5 ชั้น</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>ชั้น</th><th>อยู่ที่ไหน (เครื่องคุณ)</th><th>ใครอ่าน</th><th>ตัวอย่าง timeout ในบทนี้</th></tr>
+<tr><td>flag ในคำสั่ง</td><td><code>hermes chat --model ...</code>, <code>--provider ...</code> (บท 33)</td><td>คำสั่งนั้นครั้งเดียว</td><td>ไม่มี flag ของ timeout (ใช้ไม่ได้ในบทนี้)</td></tr>
+<tr><td><code>config.yaml</code></td><td><code>hermes-data\config.yaml</code></td><td><code>load_config()</code> <code>hermes_cli/config.py:1866</code></td><td><code>terminal.timeout: 180</code></td></tr>
+<tr><td><code>.env</code> ของ Hermes</td><td><code>hermes-data\.env</code></td><td><code>load_hermes_dotenv()</code> <code>hermes_cli/env_loader.py:986</code></td><td><code>TERMINAL_TIMEOUT=60</code></td></tr>
+<tr><td>environment ของ process</td><td><code>environment:</code> ใน compose.yaml / แผ่นใส</td><td>มีอยู่ตั้งแต่ process เกิด (<code>os.environ</code>)</td><td><code>TERMINAL_TIMEOUT: "111"</code> (ขั้นที่ 10)</td></tr>
+<tr><td>ค่าตั้งต้นในโค้ด</td><td>ใน image: <code>DEFAULT_CONFIG</code></td><td><code>hermes_cli/config_defaults.py:22</code></td><td><code>180</code> (<code>:302</code>)</td></tr></table></div>
+    <p>อย่าสับสนกับ <code>hermes-docker\.env</code> (ของ compose บท 20): ไฟล์นั้นแค่แทน <code>${HERMES_IMAGE}</code>, <code>${HERMES_DATA}</code> ใน compose.yaml · Hermes ใน container มองไม่เห็น</p>
+
+    <h3 id="config-load">2.2 load_config(): config.yaml ทาบบนค่าตั้งต้น</h3>
+    <pre><code>load_config()                                       hermes_cli/config.py:1866
+└ _load_config_impl()
+  ├ config = copy.deepcopy(DEFAULT_CONFIG)            :2136   สำเนาค่าตั้งต้นทั้งหมด
+  ├ config = _deep_merge(config, user_config)         :2150   ทับด้วย config.yaml ทีละ key (:1345)
+  ├ _canonicalize_config()                            :2170   จัดรูปชื่อเก่า/ใหม่
+  ├ _expand_env_vars()                                :2171   แทน ${VAR} ด้วยค่าใน environment (:1441)
+  └ _merge_managed_overlay()                          :2171   ค่าที่ผู้ดูแลระบบปักไว้ใน /etc/hermes ชนะทุกอย่าง</code></pre>
+    <p><code>hermes config get</code> พิมพ์ผลของฟังก์ชันนี้ (<code>get_config_value()</code> <code>:3264</code>) จึง<b>ไม่ดู .env</b> · ส่วน <code>read_raw_config()</code> (<code>:1728</code>) คือไฟล์ดิบไม่รวมค่าตั้งต้น ใช้บอกว่า key ไหน "เขียนไว้จริง" · ใน container ของเราไม่มี <code>/etc/hermes</code> (<code>hermes_cli/managed_scope.py:31</code>) ชั้น managed จึงว่าง</p>
+
+    <h3 id="env-load">2.3 load_hermes_dotenv(): environment → .env → สะพาน terminal.*</h3>
+    <pre><code>load_hermes_dotenv()                                hermes_cli/env_loader.py:986
+├ (มีอยู่ก่อน) os.environ จาก compose environment:
+├ _load_user_dotenv(.env, override=True)            :1063   ค่าใน .env ทับ environment
+├ _apply_managed_env()                              :1116   (ว่างในเครื่องเรา)
+└ _reapply_terminal_config_bridge()                 :1127   ทำเป็นขั้นสุดท้าย
+  └ apply_terminal_config_to_env()                  hermes_cli/config.py:1948
+     for key in TERMINAL_CONFIG_ENV_MAP              :1902   timeout → TERMINAL_TIMEOUT, backend → TERMINAL_ENV ...
+       if (เขียนไว้ใน config.yaml) or (env ยังไม่มี):  :1994
+           os.environ[TERMINAL_...] = ค่าจาก config</code></pre>
+    <p>docstring ของ <code>load_hermes_dotenv()</code> บอกเหตุผลเอง: "~/.hermes/.env overrides stale shell exports" และคอมเมนต์ที่ <code>:1118-1126</code> อธิบายว่าเคยมีบั๊ก <code>TERMINAL_ENV=docker</code> ค้างใน .env แล้วทับ config.yaml ทุกครั้งที่โหลดใหม่ จึงย้ายสะพานมาไว้หลังสุด · terminal tool อ่านแค่ตัวแปร <code>TERMINAL_*</code> (<code>tools/terminal_tool.py:889</code>) เพราะมันต้องทำงานใน process ลูกได้ด้วย</p>
+
+    <h3 id="rules">2.4 กฎจำง่าย (ขึ้นกับชนิดของค่า)</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>ชนิดของค่า</th><th>ลำดับ (ชนะ → แพ้)</th><th>เห็นในบท</th></tr>
+<tr><td><code>terminal.*</code></td><td>config.yaml ที่<b>เขียนไว้</b> → <code>.env</code> → compose environment → ค่าตั้งต้น</td><td>บทนี้ (ขั้นที่ 9, 12, 14)</td></tr>
+<tr><td>key ลับ (<code>ANTHROPIC_API_KEY</code> ...)</td><td><code>.env</code> → compose environment (ไม่มีใน config.yaml)</td><td>บท 22, 33</td></tr>
+<tr><td><code>model.*</code></td><td>flag <code>--model</code>/<code>--provider</code> → config.yaml → บันได provider (env/pool)</td><td>บท 33</td></tr>
+<tr><td>ค่าอื่นทั่วไป</td><td>config.yaml → ค่าตั้งต้น (โค้ดที่อ่านไม่ได้ดู env)</td><td>-</td></tr></table></div>
+    <p>docs <code>website/docs/user-guide/configuration.md:57-66</code> สรุปว่า "CLI arguments → config.yaml → .env → Built-in defaults" ตรงกับโค้ดสำหรับ terminal.* แต่ docs <b>ไม่ได้พูดถึง</b> environment ที่ส่งมาจากข้างนอก (compose) ซึ่งในโค้ดแพ้ .env และไม่ได้พูดถึงชั้น managed (<code>/etc/hermes</code>) ที่ชนะทุกชั้น · ไม่ขัดกัน แค่ docs ไม่ครบ</p>
+
+    <h3 id="writer">2.5 hermes config set เขียนสองไฟล์ และเขียน config.yaml ใหม่ทั้งไฟล์</h3>
+    <ul>
+      <li>key ในหมวด <code>terminal.*</code>: <code>set_config_value()</code> เขียน config.yaml แล้ว "Keep .env in sync" (<code>hermes_cli/config.py:3244-3247</code>) · <code>unset</code> ก็ลบทั้งสองที่ (<code>:3361-3363</code>)</li>
+      <li>ชื่อตัวใหญ่ล้วน (<code>TERMINAL_TIMEOUT</code>, <code>ANTHROPIC_API_KEY</code>) → เขียนแค่ .env · ชื่อมีจุด → config.yaml (docs <code>configuration.md:54</code>)</li>
+      <li>การบันทึกแต่ละครั้งเขียน config.yaml ใหม่ทั้งไฟล์: ใน cloud ไฟล์ที่ seed ใหม่ยาว 2,463 บรรทัด (<code>timeout</code> อยู่บรรทัด 442) หลัง <code>config set</code> ครั้งแรกเหลือ 2,162 บรรทัด (<code>timeout</code> ย้ายไปบรรทัด 141) เพราะ comment ตัวอย่างบางส่วนถูกตัด · wizard บท 22 ก็บันทึกแบบนี้ เลขบรรทัดของคุณจึงอาจต่างจากบทเรียน</li>
+    </ul>
+
+    <h2 id="flow">3. โปรแกรมทำงานต่อกันยังไง (ภาพรวมทั้งสาย)</h2>
+    <p>ภาพรวม: ค่าตั้งต้นในโค้ดกับ config.yaml รวมกันใน load_config() · environment จาก compose ถูก .env ทับใน load_hermes_dotenv() · สะพาน terminal.* ทำงานสุดท้าย เอาค่าที่เขียนใน config.yaml ทับ env · terminal tool อ่าน env ตัวสุดท้าย · diagram ของแต่ละขั้นอยู่ใต้กล่องคำสั่งในหัวข้อ 6 (ขั้นที่ 9 มีครบทุกจุด)</p>
+    <div class="flow" data-src="flows/34-config-order.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+<tr><td><code>terminal.timeout</code></td><td>int (วินาที)</td><td>เวลารอสูงสุดต่อคำสั่งของ tool terminal</td><td>seed (<code>cli-config.yaml.example:442</code>) / <code>hermes config set</code></td><td><code>load_config()</code>, สะพาน terminal.*</td><td><code>/opt/data/config.yaml</code></td><td><code>hermes-data\config.yaml</code></td></tr>
+<tr><td><code>TERMINAL_TIMEOUT</code></td><td>string (ตัวเลข)</td><td>ตัวแปรที่ terminal tool อ่านจริง</td><td>seed (<code>.env.example:248</code>) / <code>config set</code> (sync)</td><td><code>load_hermes_dotenv()</code> → <code>_get_env_config()</code></td><td><code>/opt/data/.env</code></td><td><code>hermes-data\.env</code></td></tr>
+<tr><td><code>environment:</code> <code>TERMINAL_TIMEOUT</code></td><td>string</td><td>ชั้นนอกสุด ใส่ตอนสร้าง container</td><td>คุณ (<code>compose.order.yaml</code>)</td><td><code>os.environ</code> ของทุก process</td><td>-</td><td><code>hermes-docker\compose.order.yaml</code></td></tr>
+<tr><td><code>DEFAULT_CONFIG</code></td><td>dict ใน Python</td><td>ค่าตั้งต้นของทุก key</td><td>โค้ดใน image (<code>hermes_cli/config_defaults.py:22</code>)</td><td><code>load_config()</code>, สะพาน (เติมเมื่อ env ว่าง)</td><td><code>/opt/hermes/hermes_cli/config_defaults.py</code></td><td>- (อยู่ใน image)</td></tr>
+<tr><td><code>TERMINAL_CONFIG_ENV_MAP</code></td><td>dict</td><td>คู่ชื่อ <code>terminal.&lt;key&gt;</code> ↔ <code>TERMINAL_&lt;KEY&gt;</code> (<code>backend</code> ↔ <code>TERMINAL_ENV</code>)</td><td><code>hermes_cli/config.py:1902</code></td><td>สะพาน, <code>config set/unset</code></td><td>-</td><td>-</td></tr>
+<tr><td><code>${VAR}</code> ใน config.yaml</td><td>string</td><td>อ้างตัวแปร environment แทนการเขียนค่า (เช่น key)</td><td>คุณ / <code>hermes config set</code> ของ key ลับ</td><td><code>_expand_env_vars()</code> <code>:1441</code></td><td><code>/opt/data/config.yaml</code></td><td><code>hermes-data\config.yaml</code></td></tr>
+<tr><td><code>_config_version</code></td><td>int</td><td>รุ่นของรูปแบบไฟล์ (56) Hermes จัดการเอง ห้ามแก้</td><td>seed</td><td><code>hermes update</code> (migration)</td><td><code>/opt/data/config.yaml</code></td><td><code>hermes-data\config.yaml</code></td></tr></table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>เรียงตามลำดับที่ค่าไหลจากไฟล์ไปถึง terminal tool (คลิกเพื่อเปิดบรรทัดบน GitHub ที่ commit ที่ปักหมุด):</p>
+    <ul>
+      <li><a class="code-ref" data-path="hermes_cli/config_defaults.py" data-line="22" data-expect="DEFAULT_CONFIG = {">hermes_cli/config_defaults.py:22</a> <code>DEFAULT_CONFIG</code> · <a class="code-ref" data-path="hermes_cli/config_defaults.py" data-line="302" data-expect="&quot;timeout&quot;: 180">hermes_cli/config_defaults.py:302</a> terminal.timeout = 180 · <a class="code-ref" data-path="docker/stage2-hook.sh" data-line="425-426" data-expect="seed_one &quot;config.yaml&quot; &quot;cli-config.yaml.example&quot;">docker/stage2-hook.sh:425-426</a> seed .env + config.yaml · <a class="code-ref" data-path="cli-config.yaml.example" data-line="4-5" data-expect="only documented secret environment">cli-config.yaml.example:4-5</a> comment บนสุดของไฟล์ · <a class="code-ref" data-path=".env.example" data-line="248" data-expect="TERMINAL_TIMEOUT=60">.env.example:248</a> .env.example: 60</li>
+      <li><a class="code-ref" data-path="hermes_cli/config.py" data-line="1866" data-expect="def load_config">hermes_cli/config.py:1866</a> <code>load_config()</code> · <a class="code-ref" data-path="hermes_cli/config.py" data-line="2136" data-expect="config = copy.deepcopy(DEFAULT_CONFIG)">hermes_cli/config.py:2136</a> เริ่มจากค่าตั้งต้น · <a class="code-ref" data-path="hermes_cli/config.py" data-line="2150" data-expect="config = _deep_merge(config, user_config)">hermes_cli/config.py:2150</a> ทาบ config.yaml · <a class="code-ref" data-path="hermes_cli/config.py" data-line="1345" data-expect="def _deep_merge">hermes_cli/config.py:1345</a> <code>_deep_merge()</code> · <a class="code-ref" data-path="hermes_cli/config.py" data-line="1441" data-expect="def _expand_env_vars">hermes_cli/config.py:1441</a> <code>${VAR}</code> · <a class="code-ref" data-path="hermes_cli/config.py" data-line="2058" data-expect="def _merge_managed_overlay">hermes_cli/config.py:2058</a> managed · <a class="code-ref" data-path="hermes_cli/config.py" data-line="1728" data-expect="def read_raw_config">hermes_cli/config.py:1728</a> ไฟล์ดิบ</li>
+      <li><a class="code-ref" data-path="hermes_cli/env_loader.py" data-line="986" data-expect="def load_hermes_dotenv">hermes_cli/env_loader.py:986</a> <code>load_hermes_dotenv()</code> · <a class="code-ref" data-path="hermes_cli/env_loader.py" data-line="966" data-expect="override: bool = True">hermes_cli/env_loader.py:966</a> override=True · <a class="code-ref" data-path="hermes_cli/env_loader.py" data-line="1063" data-expect="if has_user_env and _load_user_dotenv">hermes_cli/env_loader.py:1063</a> โหลด .env · <a class="code-ref" data-path="hermes_cli/env_loader.py" data-line="1127" data-expect="_reapply_terminal_config_bridge(home_path)">hermes_cli/env_loader.py:1127</a> สะพานทำสุดท้าย</li>
+      <li><a class="code-ref" data-path="hermes_cli/config.py" data-line="1902" data-expect="TERMINAL_CONFIG_ENV_MAP = {">hermes_cli/config.py:1902</a> คู่ชื่อ · <a class="code-ref" data-path="hermes_cli/config.py" data-line="1948" data-expect="def apply_terminal_config_to_env">hermes_cli/config.py:1948</a> <code>apply_terminal_config_to_env()</code> · <a class="code-ref" data-path="hermes_cli/config.py" data-line="1994" data-expect="if (should_override and cfg_key in explicit_keys) or env_var not in target">hermes_cli/config.py:1994</a> กฎทับ · <a class="code-ref" data-path="tools/terminal_tool.py" data-line="889" data-expect="def _get_env_config">tools/terminal_tool.py:889</a> <code>_get_env_config()</code> · <a class="code-ref" data-path="tools/terminal_tool.py" data-line="930" data-expect="&quot;timeout&quot;: _parse_env_var(&quot;TERMINAL_TIMEOUT&quot;, &quot;180&quot;)">tools/terminal_tool.py:930</a> tool อ่าน TERMINAL_TIMEOUT</li>
+      <li><a class="code-ref" data-path="hermes_cli/config.py" data-line="3264" data-expect="def get_config_value">hermes_cli/config.py:3264</a> <code>config get</code> · <a class="code-ref" data-path="hermes_cli/config.py" data-line="3142" data-expect="def set_config_value">hermes_cli/config.py:3142</a> <code>config set</code> · <a class="code-ref" data-path="hermes_cli/config.py" data-line="3244" data-expect="Keep .env in sync">hermes_cli/config.py:3244</a> เขียน .env ด้วย · <a class="code-ref" data-path="hermes_cli/config.py" data-line="3361" data-expect="env_var = terminal_config_env_var_for_key(key) or LEFT_CORE_TERMINAL_KEYS">hermes_cli/config.py:3361</a> <code>unset</code> ลบทั้งคู่ · <a class="code-ref" data-path="website/docs/user-guide/configuration.md" data-line="57" data-expect="Configuration Precedence">website/docs/user-guide/configuration.md:57</a> docs: ลำดับค่า</li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) หน้าต่างเดียว และ VS Code · กล่อง 1-20 อยู่ที่ <code>D:\hermes-learn\hermes-docker</code> · ไฟล์ที่สร้างเอง: <code>lab34\layers.py</code>, <code>compose.order.yaml</code> · <b>ไม่มีกล่องไหนเรียก Claude</b> · ต้องทำบท 22 (.env สองไฟล์), บท 32 (แผ่นใส compose, <code>-u hermes</code>) และบท 33 ก่อน</p>
+    <h3 class="step" id="s1">1. เข้าโฟลเดอร์ hermes-docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทุกกล่องจนถึงขั้นที่ 20 ทำกับ Hermes ตัวจริง</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-docker</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cd /d</code> = เปลี่ยนโฟลเดอร์และไดรฟ์ (บท 01) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-docker&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่มีโฟลเดอร์ (บท 20)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 1"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 1</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b01"></div>
+    </section>
+    <h3 class="step" id="s2">2. ให้ CMD แสดง UTF-8</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ <code>✓</code>, <code>⚠</code> และภาษาไทยในผลแสดงถูก</p>
+      <pre class="run">chcp 65001</pre>
+      <div class="explain"><b>อธิบาย:</b> บท 23 · เปลี่ยนอะไร: การแสดงผลของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Active code page: 65001</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: ปิดหน้าต่าง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 2"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 2</b> (1 ขั้นย่อย): CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b02"></div>
+    </section>
+    <h3 class="step" id="s3">3. ให้ Hermes ตัวจริงรันอยู่</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กล่องถัดไป exec เข้า container ที่วิ่งอยู่</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> บท 11 · เปลี่ยนอะไร: ถ้าหยุดอยู่ container จะเริ่ม</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>Running</code> หรือ <code>Started</code></p><pre><code> Container hermes-learn-hermes-1 Running</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = เปิด Docker Desktop ก่อน (บท 07)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 3"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 3</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b03"></div>
+    </section>
+    <h3 class="step" id="s4">4. ถาม Hermes ว่า terminal.timeout เป็นเท่าไร</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ค่าที่เราจะไล่ทั้งบท: เวลาสูงสุด (วินาที) ที่ tool <code>terminal</code> รอคำสั่งหนึ่งคำสั่ง <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes config get terminal.timeout</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes hermes ...</code> = รันคำสั่ง hermes ใน container ที่วิ่งอยู่ ผ่าน shim ที่สลับเป็น user hermes (บท 22) · <code>config get &lt;key&gt;</code> = พิมพ์ค่าที่ Hermes อ่านได้จาก <code>config.yaml</code> รวมกับค่าตั้งต้นในโค้ด (<code>get_config_value()</code> <code>hermes_cli/config.py:3264</code>) · <code>terminal.timeout</code> = key ชื่อ <code>timeout</code> ใต้หมวด <code>terminal:</code> (จุด = ลงไปหนึ่งชั้น) · บรรทัด <code>⚠ install out of sync</code> เป็นคำเตือนของ image (บท 21) ไม่เกี่ยวกับบทนี้ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดสุดท้ายเป็น <code>180</code> (ผลจริงจาก cloud ด้วย hermes-data ที่เพิ่ง seed แล้วตั้ง model ด้วย <code>hermes config set</code> · &lt;b&gt;เลขบรรทัดของคุณอาจต่าง&lt;/b&gt; เพราะ wizard บท 22 เขียนไฟล์ใหม่ทั้งไฟล์ ให้ใช้เลขที่เครื่องคุณแสดง)</p><pre><code>⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
+<mark class="hl-see">180</mark><sup class="hl-see">1</sup></code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ค่าที่ config get เห็น จำไว้เทียบกับขั้นที่ 14</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Config key not set</code> = พิมพ์ชื่อ key ผิด (ต้องเป็น <code>terminal.timeout</code>)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 4"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 4</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes (CLI ใน container, user hermes) → DEFAULT_CONFIG (ค่าตั้งต้นในโค้ด) → hermes-data\config.yaml (terminal.timeout)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b04"></div>
+    </section>
+    <h3 class="step" id="s5">5. หาบรรทัด timeout ใน config.yaml</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูว่าค่านี้&lt;b&gt;เขียนไว้ในไฟล์ของเราจริง&lt;/b&gt; หรือเป็นแค่ค่าตั้งต้นในโค้ด และจดเลขบรรทัดไว้ใช้ขั้นที่ 13 <span class="badge">📋</span></p>
+      <pre class="run">findstr /n /b /c:&quot;  timeout:&quot; D:\hermes-learn\hermes-data\config.yaml</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>findstr</code> (บท 24) · <code>/n</code> = ใส่เลขบรรทัด · <code>/b</code> = ต้องอยู่&lt;b&gt;ต้นบรรทัด&lt;/b&gt; · <code>/c:"  timeout:"</code> = หาข้อความนี้ทั้งก้อนรวมช่องว่าง 2 ตัวข้างหน้า (ไม่มี <code>/c:</code> findstr จะแยกคำด้วยช่องว่าง) → ได้เฉพาะ key ชั้นที่สองที่ไม่ได้ถูก comment ไว้ · บรรทัด <code>141</code> อยู่ใต้หมวด <code>terminal:</code> (เริ่มบรรทัด 136) ส่วน <code>1598</code> อยู่ใต้ <code>code_execution:</code> คนละเรื่อง · ไฟล์นี้ stage2 คัดลอกจาก <code>cli-config.yaml.example</code> ตอนบูตครั้งแรก (<code>docker/stage2-hook.sh:426</code>, บท 21) แล้ว wizard เขียนใหม่ (บท 22) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>มีบรรทัด <code>timeout: 180</code> <b>จดเลขบรรทัดของคุณไว้</b> (ผลจริงจาก cloud ด้วย hermes-data ที่เพิ่ง seed แล้วตั้ง model ด้วย <code>hermes config set</code> · &lt;b&gt;เลขบรรทัดของคุณอาจต่าง&lt;/b&gt; เพราะ wizard บท 22 เขียนไฟล์ใหม่ทั้งไฟล์ ให้ใช้เลขที่เครื่องคุณแสดง)</p><pre><code><mark class="hl-do">141</mark><sup class="hl-do">1</sup>:  timeout: 180
+1598:  timeout: 300         # Max seconds per script before kill (default: 300 = 5 min)</code></pre><ol class="hl-notes"><li class="hl-do"><span class="hl-tag">1 ✋ ต้องทำ</span> เลขบรรทัดที่ต้องจด (ของคุณอาจต่าง)</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีบรรทัดไหนเลย = ลืม <code>/c:</code> หรือพิมพ์ช่องว่างหน้า <code>timeout</code> ไม่ครบ 2 ตัว</li><li><code>FINDSTR: Cannot open</code> = path ผิด</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 5"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 5</b> (3 ขั้นย่อย): CMD (cmd.exe) → findstr (Windows) → hermes-data\config.yaml (terminal.timeout)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b05"></div>
+    </section>
+    <h3 class="step" id="s6">6. หา TERMINAL_TIMEOUT ใน .env ของ Hermes</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เจอค่าเดียวกันอีกที่: <code>.env</code> ของ Hermes มีตัวแปรของ timeout ด้วย และ&lt;b&gt;ค่าไม่ตรงกับ config.yaml&lt;/b&gt; <span class="badge">📋</span></p>
+      <pre class="run">findstr /n &quot;TERMINAL_TIMEOUT&quot; D:\hermes-learn\hermes-data\.env</pre>
+      <div class="explain"><b>อธิบาย:</b> แสดงเฉพาะบรรทัดที่มีคำว่า <code>TERMINAL_TIMEOUT</code> บรรทัดเดียว ค่า key อื่นใน .env ไม่ขึ้นจอ · <code>.env</code> นี้ stage2 คัดลอกจาก <code>.env.example</code> (<code>docker/stage2-hook.sh:425</code>) ซึ่งมี <code>TERMINAL_TIMEOUT=60</code> อยู่ที่บรรทัด 248 (<code>.env.example:248</code>) · <b>ไม่ใช่</b> <code>hermes-docker\.env</code> ของ compose (บท 20, 22: .env สองไฟล์) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ค่าเป็น <code>60</code> ส่วน config.yaml เป็น <code>180</code> คำถามของบทนี้: Hermes เชื่อไฟล์ไหน (ผลจริงจาก cloud ด้วย hermes-data ที่เพิ่ง seed แล้วตั้ง model ด้วย <code>hermes config set</code> · &lt;b&gt;เลขบรรทัดของคุณอาจต่าง&lt;/b&gt; เพราะ wizard บท 22 เขียนไฟล์ใหม่ทั้งไฟล์ ให้ใช้เลขที่เครื่องคุณแสดง)</p><pre><code>248:TERMINAL_TIMEOUT=<mark class="hl-see">60</mark><sup class="hl-see">1</sup></code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ไม่ตรงกับ 180 ใน config.yaml</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีอะไรขึ้น = .env ของคุณไม่มีบรรทัดนี้ (เคยลบเอง) ไม่เป็นไร ทำต่อได้ ชั้น 3 ในขั้นถัดไปจะเป็น <code>-</code></li><li><b>ห้ามเปลี่ยนคำค้นเป็นคำกว้าง ๆ</b> เช่น <code>KEY</code> เพราะจะเห็นค่า key</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 6"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 6</b> (3 ขั้นย่อย): CMD (cmd.exe) → findstr (Windows) → hermes-data\.env (TERMINAL_TIMEOUT)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b06"></div>
+    </section>
+    <h3 class="step" id="s7">7. สร้างโฟลเดอร์ lab34</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่เก็บสคริปต์ของบทนี้</p>
+      <pre class="run">mkdir lab34</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: มีโฟลเดอร์ใหม่ <code>hermes-docker\lab34</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความถ้าสำเร็จ</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file lab34 already exists.</code> = มีแล้ว ข้ามได้</li><li>undo: <code>rmdir /s lab34</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 7"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 7</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b07"></div>
+    </section>
+    <h3 class="step" id="s8">8. เขียน layers.py (ไล่ดูทุกชั้นของค่าเดียว)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ใช้โค้ดตัวจริงของ Hermes อ่านค่า timeout จากทุกชั้น แล้วบอกว่า terminal tool ใช้ค่าไหน</p>
+      <pre class="run">code lab34\layers.py</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab34\layers.py" data-version="v1">
+        <pre class="file-code"># layers.py: ไล่ดูว่าค่า terminal.timeout มาจากชั้นไหน แล้วชั้นไหนชนะ (บท 34)
+# รัน: docker compose exec -T -u hermes hermes python3 - &lt; lab34\layers.py
+import os
+import sys
+
+sys.path.insert(0, &quot;/opt/hermes&quot;)
+from dotenv import dotenv_values
+from hermes_cli.config import load_config, read_raw_config
+from hermes_cli.config_defaults import DEFAULT_CONFIG
+from hermes_cli.env_loader import load_hermes_dotenv
+
+KEY, ENV = &quot;timeout&quot;, &quot;TERMINAL_TIMEOUT&quot;
+rows = [
+    (&quot;1 default in code (DEFAULT_CONFIG)&quot;, DEFAULT_CONFIG[&quot;terminal&quot;][KEY]),
+    (&quot;2 compose environment:&quot;, os.environ.get(ENV)),
+    (&quot;3 hermes-data\\.env&quot;, dotenv_values(&quot;/opt/data/.env&quot;).get(ENV)),
+    (&quot;4 hermes-data\\config.yaml&quot;, (read_raw_config().get(&quot;terminal&quot;) or {}).get(KEY)),
+]
+load_hermes_dotenv()                     # ทำแบบเดียวกับ gateway ตอนเริ่มทุก turn
+from tools.terminal_tool import _get_env_config
+
+for name, value in rows:
+    print(f&quot;{name:36}: {&#x27;-&#x27; if value is None else value}&quot;)
+print(f&quot;{&#x27;hermes config get (load_config)&#x27;:36}: {load_config()[&#x27;terminal&#x27;][KEY]}&quot;)
+print(f&quot;{&#x27;= terminal tool uses&#x27;:36}: {_get_env_config()[&#x27;timeout&#x27;]}&quot;)</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-2</td><td><code># layers.py ...</code></td><td>คอมเมนต์: ไฟล์นี้ทำอะไร รันยังไง</td><td>รันเป็น user hermes เหมือนบท 32-33</td></tr>
+<tr><td>3-10</td><td><code>import ... / sys.path.insert / from ... import</code></td><td>ให้ import โค้ดของ Hermes ได้ แล้วดึงของจริง 4 ชิ้น</td><td><code>DEFAULT_CONFIG</code> <code>hermes_cli/config_defaults.py:22</code> · <code>read_raw_config()</code> <code>hermes_cli/config.py:1728</code> · <code>load_config()</code> <code>:1866</code> · <code>load_hermes_dotenv()</code> <code>hermes_cli/env_loader.py:986</code></td></tr>
+<tr><td>12</td><td><code>KEY, ENV = &quot;timeout&quot;, &quot;TERMINAL_TIMEOUT&quot;</code></td><td>ค่าที่เราส่อง: <code>terminal.timeout</code> ใน config.yaml คู่กับตัวแปร <code>TERMINAL_TIMEOUT</code></td><td>คู่ชื่อนี้มาจากตาราง <code>TERMINAL_CONFIG_ENV_MAP</code> <code>hermes_cli/config.py:1902</code></td></tr>
+<tr><td>13-18</td><td><code>rows = [ ... ]</code></td><td>เก็บค่าของ 4 ชั้น<b>ก่อน</b>โหลด .env: ค่าตั้งต้นในโค้ด, environment ที่ compose ใส่, บรรทัดใน .env (อ่านด้วย <code>dotenv_values</code> แค่ชื่อเดียว ไม่แตะ key อื่น), ไฟล์ config.yaml ดิบ</td><td>ชั้น 2 ต้องอ่านก่อนบรรทัด 19 เพราะ <code>load_hermes_dotenv()</code> จะเขียนทับ</td></tr>
+<tr><td>19</td><td><code>load_hermes_dotenv()</code></td><td>ทำแบบเดียวกับ gateway ตอนเริ่มทุก turn: อ่าน .env ทับ environment แล้วให้สะพาน terminal.* ทำงานเป็นขั้นสุดท้าย</td><td><code>hermes_cli/env_loader.py:1063</code> (override) → <code>:1127</code> (สะพาน)</td></tr>
+<tr><td>20</td><td><code>from tools.terminal_tool import _get_env_config</code></td><td>import หลังโหลด .env เพื่อให้เห็นค่าแบบที่ tool เห็น</td><td><code>tools/terminal_tool.py:889</code></td></tr>
+<tr><td>22-23</td><td><code>for name, value in rows: print(...)</code></td><td>พิมพ์ 4 ชั้น ช่องว่างพิมพ์เป็น <code>-</code></td><td>-</td></tr>
+<tr><td>24</td><td><code>print(... load_config() ...)</code></td><td>สิ่งที่คำสั่ง <code>hermes config get</code> เห็น: DEFAULT_CONFIG + config.yaml (ไม่ดู .env)</td><td><code>get_config_value()</code> <code>hermes_cli/config.py:3264</code> ใช้ <code>load_config()</code></td></tr>
+<tr><td>25</td><td><code>print(... _get_env_config()[&#x27;timeout&#x27;])</code></td><td>ค่าที่ terminal tool ใช้จริง = คำตอบของบทนี้</td><td><code>tools/terminal_tool.py:930</code> อ่าน <code>TERMINAL_TIMEOUT</code> (ไม่มีใช้ 180)</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>lab34\layers.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>undo: <code>del lab34\layers.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 8"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 8</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab34\layers.py</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b08"></div>
+    </section>
+    <h3 class="step" id="s9">9. รัน layers.py ครั้งแรก</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นคำตอบแรก: .env เขียน 60 แต่ terminal tool ใช้ 180 ตาม config.yaml <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab34\layers.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> (บท 30) · <code>-u hermes</code> = รันเป็น user hermes (บท 32) เพราะ <code>.env</code> เปิดได้เฉพาะเจ้าของ (สิทธิ์ 600 บท 21) · <b>อ่านผล:</b> ชั้น 1 ค่าตั้งต้นในโค้ด <code>180</code> · ชั้น 2 compose ยังไม่ได้ใส่อะไร <code>-</code> · ชั้น 3 <code>.env</code> = <code>60</code> · ชั้น 4 config.yaml = <code>180</code> · บรรทัดสุดท้าย <code>= terminal tool uses 180</code> → <b>config.yaml ชนะ .env</b> เพราะ key นี้&lt;b&gt;เขียนไว้ใน&lt;/b&gt; config.yaml และสะพาน terminal.* ทำงานหลังอ่าน .env (<code>hermes_cli/env_loader.py:1127</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน (อ่านอย่างเดียว)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud ด้วย hermes-data ที่เพิ่ง seed แล้วตั้ง model ด้วย <code>hermes config set</code> · &lt;b&gt;เลขบรรทัดของคุณอาจต่าง&lt;/b&gt; เพราะ wizard บท 22 เขียนไฟล์ใหม่ทั้งไฟล์ ให้ใช้เลขที่เครื่องคุณแสดง)</p><pre><code>1 default in code (DEFAULT_CONFIG)  : 180
+2 compose environment:              : -
+<mark class="hl-see">3 hermes-data\.env                  : 60</mark><sup class="hl-see">1</sup>
+4 hermes-data\config.yaml           : 180
+hermes config get (load_config)     : 180
+<mark class="hl-see">= terminal tool uses                : 180</mark><sup class="hl-see">2</sup></code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ชั้น .env บอก 60</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> แต่ของจริงใช้ 180</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>ModuleNotFoundError</code> = ลืมบรรทัด <code>sys.path.insert</code></li><li><code>the input device is not a TTY</code> = ลืม <code>-T</code></li><li><code>PermissionError: ... /opt/data/.env</code> = ลืม <code>-u hermes</code></li><li>ชั้น 3 เป็น <code>-</code> = ขั้นที่ 6 ไม่เจอบรรทัด ทำต่อได้</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 9"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 9</b> (8 ขั้นย่อย): CMD (cmd.exe) → lab34\layers.py → docker compose (CLI) → python3 ใน container (user hermes) → environment ของ process (จาก compose) → hermes-data\.env (TERMINAL_TIMEOUT) → hermes-data\config.yaml (terminal.timeout) → apply_terminal_config_to_env() (สะพาน terminal.*) → terminal tool (_get_env_config)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b09"></div>
+    </section>
+    <h3 class="step" id="s10">10. เขียนแผ่นใส compose.order.yaml</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เพิ่มชั้นที่ 2: ใส่ <code>TERMINAL_TIMEOUT=111</code> ให้ container ผ่าน compose โดยไม่แก้ compose.yaml หลัก</p>
+      <pre class="run">code compose.order.yaml</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\compose.order.yaml" data-version="v1">
+        <pre class="file-code"># compose.order.yaml: แผ่นใสของบท 34 ใช้คู่กับ compose.yaml v4 (ไม่แก้ไฟล์หลัก)
+# เปิด: docker compose -f compose.yaml -f compose.order.yaml up -d
+# ปิด: docker compose up -d
+services:
+  hermes:
+    environment:
+      TERMINAL_TIMEOUT: &quot;111&quot;</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-3</td><td><code># compose.order.yaml ...</code></td><td>คอมเมนต์: แผ่นใสของบทนี้ เปิด/ปิดยังไง</td><td>แบบเดียวกับ <code>compose.dump.yaml</code> บท 32</td></tr>
+<tr><td>4-5</td><td><code>services: / hermes:</code></td><td>ชี้ไปที่ service <code>hermes</code> ใน compose.yaml หลัก</td><td>compose รวมสองไฟล์: map รวมกัน ค่าที่ซ้ำ ไฟล์หลังชนะ</td></tr>
+<tr><td>6-7</td><td><code>environment: / TERMINAL_TIMEOUT: &quot;111&quot;</code></td><td>เพิ่มตัวแปร 1 ตัวให้ process ใน container (ต้องเป็นข้อความ จึงใส่ <code>"111"</code>)</td><td>ชั้น 2 ของบทนี้ · ตัวแปรเดิม <code>HERMES_TIMEZONE</code>, <code>HERMES_DASHBOARD</code> ยังอยู่</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางทั้งไฟล์แล้ว Ctrl+S · ไฟล์เสริมแบบนี้เรียกว่าแผ่นใส (compose override บท 32) · เปลี่ยนอะไร: มีไฟล์ <code>compose.order.yaml</code> (ยังไม่มีผลกับ container จนกว่าจะ up)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: <code>del compose.order.yaml</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 10"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 10</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → hermes-docker\compose.order.yaml</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b10"></div>
+    </section>
+    <h3 class="step" id="s11">11. ใส่แผ่นใสแล้วสร้าง container ใหม่</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ process ใน container มี <code>TERMINAL_TIMEOUT=111</code> ตั้งแต่เกิด</p>
+      <pre class="run">docker compose -f compose.yaml -f compose.order.yaml up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-f</code> สองครั้ง = รวมสองไฟล์ ไฟล์หลังทับไฟล์แรก (บท 32) · environment เปลี่ยน container เดิมจึงถูก&lt;b&gt;สร้างใหม่&lt;/b&gt; (Recreate) ข้อมูลใน hermes-data ไม่หาย (bind mount บท 13) · รอราว 30 วินาทีให้ gateway ขึ้น · เปลี่ยนอะไร: container ใหม่ที่มีตัวแปรเพิ่ม 1 ตัว</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>4 บรรทัด <code>Recreate</code> → <code>Started</code></p><pre><code> Container hermes-learn-hermes-1 Recreate
+ Container hermes-learn-hermes-1 Recreated
+ Container hermes-learn-hermes-1 Starting
+ Container hermes-learn-hermes-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>yaml: line ...</code> = ย่อหน้าใน compose.order.yaml ผิด (ใช้ space ไม่ใช่ tab)</li><li>undo: <code>docker compose up -d</code> (ขั้นที่ 19)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 11"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 11</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes-docker\compose.order.yaml → Docker Engine (WSL2) → environment ของ process (จาก compose)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b11"></div>
+    </section>
+    <h3 class="step" id="s12">12. รัน layers.py หลังใส่แผ่นใส</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูว่า environment จาก compose ชนะใครได้บ้าง <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab34\layers.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <b>อ่านผล:</b> ชั้น 2 เป็น <code>111</code> แล้ว แต่ผลยังเป็น <code>180</code> · ลำดับจริงใน <code>load_hermes_dotenv()</code>: (1) environment จาก compose มีอยู่ก่อน → (2) อ่าน <code>.env</code> แบบ <code>override=True</code> ค่า <code>60</code> จึง&lt;b&gt;ทับ&lt;/b&gt; <code>111</code> (<code>hermes_cli/env_loader.py:1063</code>, docstring <code>:993</code> "~/.hermes/.env overrides stale shell exports") → (3) สะพาน terminal.* เขียน <code>180</code> จาก config.yaml ทับอีกที · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud ด้วย hermes-data ที่เพิ่ง seed แล้วตั้ง model ด้วย <code>hermes config set</code> · &lt;b&gt;เลขบรรทัดของคุณอาจต่าง&lt;/b&gt; เพราะ wizard บท 22 เขียนไฟล์ใหม่ทั้งไฟล์ ให้ใช้เลขที่เครื่องคุณแสดง)</p><pre><code>1 default in code (DEFAULT_CONFIG)  : 180
+<mark class="hl-see">2 compose environment:              : 111</mark><sup class="hl-see">1</sup>
+3 hermes-data\.env                  : 60
+4 hermes-data\config.yaml           : 180
+hermes config get (load_config)     : 180
+<mark class="hl-see">= terminal tool uses                : 180</mark><sup class="hl-see">2</sup></code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> ชั้น compose มีค่าแล้ว</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> แต่ยังแพ้</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ชั้น 2 ยังเป็น <code>-</code> = ขั้นที่ 11 ลืม <code>-f compose.order.yaml</code> หรือยังไม่ได้ Save ไฟล์</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 12"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 12</b> (8 ขั้นย่อย): CMD (cmd.exe) → lab34\layers.py → docker compose (CLI) → python3 ใน container (user hermes) → environment ของ process (จาก compose) → hermes-data\.env (TERMINAL_TIMEOUT) → hermes-data\config.yaml (terminal.timeout) → apply_terminal_config_to_env() (สะพาน terminal.*) → terminal tool (_get_env_config)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b12"></div>
+    </section>
+    <h3 class="step" id="s13">13. ปิด key timeout ใน config.yaml ชั่วคราว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทดลองว่าถ้า config.yaml&lt;b&gt;ไม่เขียน&lt;/b&gt; key นี้ ใครชนะ</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\config.yaml</pre>
+      <div class="explain"><b>อธิบาย:</b> ไฟล์ยาวราว 2,000 บรรทัด <b>ไม่ต้องวางทั้งไฟล์ แก้บรรทัดเดียว:</b> (1) กด <b>Ctrl+G</b> พิมพ์เลขบรรทัดที่จดจากขั้นที่ 5 แล้ว Enter (2) ดูให้แน่ว่าบรรทัดนั้นคือ <code>  timeout: 180</code> ใต้ <code>terminal:</code> (3) กด <b>Ctrl+/</b> VS Code ใส่ <code># </code> หน้า key = comment (YAML ไม่อ่านบรรทัดที่ขึ้นต้นด้วย <code>#</code>) (4) Ctrl+S · ทำแบบนี้แทน <code>hermes config unset</code> เพราะ unset จะลบบรรทัดใน .env ไปด้วย (<code>hermes_cli/config.py:3361</code>) และลบ comment ที่ติดอยู่ใต้ key · เปลี่ยนอะไร: config.yaml 1 บรรทัด (ขั้นที่ 15 เอากลับ)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดนั้นเปลี่ยนจากบนเป็นล่าง (ย่อหน้า 2 ช่องเท่าเดิม)</p><pre><code>  timeout: 180
+<mark class="hl-do">  # timeout: 180</mark><sup class="hl-do">1</sup></code></pre><ol class="hl-notes"><li class="hl-do"><span class="hl-tag">1 ✋ ต้องทำ</span> หลังกด Ctrl+/</li></ol></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>Ctrl+/ ไม่ทำงาน = พิมพ์ <code>#</code> และช่องว่างหน้า <code>timeout</code> เอง</li><li>เผลอแก้บรรทัดอื่น = Ctrl+Z ก่อน Save หรือปิดแท็บโดยไม่ Save</li><li>undo: ขั้นที่ 15</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → hermes-data\config.yaml</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b13"></div>
+    </section>
+    <h3 class="step" id="s14">14. รัน layers.py หลังปิด key</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นกับดัก: <code>config get</code> ยังบอก 180 แต่ของจริงใช้ 60 <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab34\layers.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <b>อ่านผล:</b> ชั้น 4 เป็น <code>-</code> (ไฟล์ไม่มี key นี้แล้ว) · สะพานเห็นว่าไม่มีใน config.yaml จึง&lt;b&gt;ไม่ทับ&lt;/b&gt; env (ค่าตั้งต้น 180 ใช้ได้แค่เมื่อ env ว่าง <code>hermes_cli/config.py:1994</code>) → ค่าจาก <code>.env</code> <code>60</code> ชนะ <code>111</code> ของ compose · แต่ <code>hermes config get</code> ยังพิมพ์ <code>180</code> เพราะมันดูแค่ DEFAULT_CONFIG + config.yaml ไม่ดู .env · <b>บทเรียน:</b> อยากรู้ค่าที่ใช้จริงของ terminal.* ต้องดูทั้งสองไฟล์ · ไม่ต้อง restart: layers.py เป็น process ใหม่ทุกครั้ง (gateway เองอ่าน .env ใหม่ทุก turn ตาม docs <code>configuration.md:86</code> และ <code>load_config()</code> อ่านไฟล์ใหม่เมื่อไฟล์เปลี่ยน <code>_load_config_cache_sig()</code> <code>hermes_cli/config.py:1999</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud ด้วย hermes-data ที่เพิ่ง seed แล้วตั้ง model ด้วย <code>hermes config set</code> · &lt;b&gt;เลขบรรทัดของคุณอาจต่าง&lt;/b&gt; เพราะ wizard บท 22 เขียนไฟล์ใหม่ทั้งไฟล์ ให้ใช้เลขที่เครื่องคุณแสดง)</p><pre><code>1 default in code (DEFAULT_CONFIG)  : 180
+2 compose environment:              : 111
+3 hermes-data\.env                  : 60
+4 hermes-data\config.yaml           : -
+<mark class="hl-see">hermes config get (load_config)     : 180</mark><sup class="hl-see">1</sup>
+<mark class="hl-see">= terminal tool uses                : 60</mark><sup class="hl-see">2</sup></code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> config get ยังบอก 180</li><li class="hl-see"><span class="hl-tag">2 👀 สังเกต</span> ของจริงใช้ 60 จาก .env</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ชั้น 4 ยังเป็น <code>180</code> = ยังไม่ได้ Save ขั้นที่ 13 หรือ comment ผิดบรรทัด</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (8 ขั้นย่อย): CMD (cmd.exe) → lab34\layers.py → docker compose (CLI) → python3 ใน container (user hermes) → environment ของ process (จาก compose) → hermes-data\.env (TERMINAL_TIMEOUT) → hermes-data\config.yaml (terminal.timeout) → apply_terminal_config_to_env() (สะพาน terminal.*) → terminal tool (_get_env_config)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b14"></div>
+    </section>
+    <h3 class="step" id="s15">15. เอา key timeout กลับ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> คืน config.yaml เป็นเหมือนเดิมก่อนทดลองต่อ</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\config.yaml</pre>
+      <div class="explain"><b>อธิบาย:</b> Ctrl+G บรรทัดเดิม → <b>Ctrl+/</b> อีกครั้ง (เอา <code># </code> ออก) → Ctrl+S · ต้องเหลือย่อหน้า 2 ช่องหน้า <code>timeout</code> (YAML ใช้ย่อหน้าบอกว่าอยู่หมวดไหน) · เปลี่ยนอะไร: config.yaml กลับเหมือนขั้นที่ 5</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดกลับเป็น</p><pre><code>  timeout: 180</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ย่อหน้าเหลือ 0 หรือ 4 ช่อง = YAML ผิดหมวด แก้ให้เป็น 2 ช่องพอดี แล้วรันขั้นที่ 5 ตรวจ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → hermes-data\config.yaml</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b15"></div>
+    </section>
+    <h3 class="step" id="s16">16. ตั้ง terminal.timeout ด้วยคำสั่ง hermes</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ใช้ทางที่ Hermes แนะนำ แล้วดูว่ามันเขียนไฟล์ไหนบ้าง</p>
+      <pre class="run">docker compose exec hermes hermes config set terminal.timeout 240</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes hermes ...</code> = รันคำสั่ง hermes ใน container ที่วิ่งอยู่ ผ่าน shim ที่สลับเป็น user hermes (บท 22) · <code>config set &lt;key&gt; &lt;ค่า&gt;</code> = เขียนค่าลง config.yaml (<code>set_config_value()</code> <code>hermes_cli/config.py:3142</code>) · ชื่อมีจุดตัวเล็ก → config.yaml · ชื่อตัวใหญ่ล้วนอย่าง <code>ANTHROPIC_API_KEY</code> → .env (docs <code>configuration.md:54</code>) · ข้อความบอกแค่ config.yaml แต่ขั้นถัดไปจะเห็นว่ามันเขียน .env ด้วย · เปลี่ยนอะไร: config.yaml และ .env</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
+✓ Set terminal.timeout = 240 in /opt/data/config.yaml</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Unknown key</code> / did-you-mean = พิมพ์ชื่อ key ผิด</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes (CLI ใน container, user hermes) → hermes-data\config.yaml (terminal.timeout) → hermes-data\.env (TERMINAL_TIMEOUT)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b16"></div>
+    </section>
+    <h3 class="step" id="s17">17. ดูสองไฟล์พร้อมกัน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> พิสูจน์ว่า <code>config set</code> เขียนทั้ง config.yaml และ .env <span class="badge">📋</span></p>
+      <pre class="run">findstr /n /c:&quot;  timeout: 240&quot; /c:&quot;TERMINAL_TIMEOUT&quot; D:\hermes-learn\hermes-data\config.yaml D:\hermes-learn\hermes-data\.env</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>/c:"..."</code> สองครั้ง = หาข้อความ&lt;b&gt;ก้อนใดก้อนหนึ่ง&lt;/b&gt; · ใส่ไฟล์สองไฟล์ findstr จึงพิมพ์ชื่อไฟล์หน้าเลขบรรทัด · ค้นแค่ <code>TERMINAL_TIMEOUT</code> ใน .env ค่า key อื่นไม่ขึ้นจอ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>สองบรรทัด ค่า <code>240</code> ทั้งคู่ (ผลจริงจาก cloud ด้วย hermes-data ที่เพิ่ง seed แล้วตั้ง model ด้วย <code>hermes config set</code> · &lt;b&gt;เลขบรรทัดของคุณอาจต่าง&lt;/b&gt; เพราะ wizard บท 22 เขียนไฟล์ใหม่ทั้งไฟล์ ให้ใช้เลขที่เครื่องคุณแสดง)</p><pre><code>D:\hermes-learn\hermes-data\config.yaml:141:  timeout: 240
+D:\hermes-learn\hermes-data\.env:248:<mark class="hl-see">TERMINAL_TIMEOUT=240</mark><sup class="hl-see">1</sup></code></pre><ol class="hl-notes"><li class="hl-see"><span class="hl-tag">1 👀 สังเกต</span> .env ถูกเขียนด้วย</li></ol><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีบรรทัด config.yaml = ย่อหน้าหน้า <code>timeout</code> ใน <code>/c:</code> ไม่ครบ 2 ช่อง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (4 ขั้นย่อย): CMD (cmd.exe) → findstr (Windows) → hermes-data\config.yaml (terminal.timeout) → hermes-data\.env (TERMINAL_TIMEOUT)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b17"></div>
+    </section>
+    <h3 class="step" id="s18">18. คืนค่า timeout เป็น 180</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> คืนค่าเดิมให้ Hermes ตัวจริง</p>
+      <pre class="run">docker compose exec hermes hermes config set terminal.timeout 180</pre>
+      <div class="explain"><b>อธิบาย:</b> คำสั่งเดิมของขั้นที่ 16 · หลังขั้นนี้ <code>.env</code> จะเป็น <code>TERMINAL_TIMEOUT=180</code> (ไม่ใช่ 60 แบบตอนเริ่ม) เพราะคำสั่งเขียนสองไฟล์ ไม่มีผลเสีย สองไฟล์ตรงกันแล้ว · เปลี่ยนอะไร: config.yaml และ .env</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
+✓ Set terminal.timeout = 180 in /opt/data/config.yaml</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>อยากได้ 60 ใน .env กลับจริง ๆ: <code>docker compose exec hermes hermes config set TERMINAL_TIMEOUT 60</code> (ชื่อตัวใหญ่ → เขียนแค่ .env) ไม่จำเป็น</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (4 ขั้นย่อย): CMD (cmd.exe) → hermes (CLI ใน container, user hermes) → hermes-data\config.yaml (terminal.timeout) → hermes-data\.env (TERMINAL_TIMEOUT)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b18"></div>
+    </section>
+    <h3 class="step" id="s19">19. ถอดแผ่นใส</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับไปใช้ compose.yaml หลักอย่างเดียว</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> ไม่ใส่ <code>-f</code> = ใช้ compose.yaml ไฟล์เดียว · environment ต่างจาก container ที่รันอยู่ จึงสร้างใหม่อีกครั้ง (บท 32) · ไฟล์ <code>compose.order.yaml</code> ยังอยู่ ไม่มีผลถ้าไม่ใส่ <code>-f</code> · เปลี่ยนอะไร: container ไม่มี <code>TERMINAL_TIMEOUT</code> แล้ว</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>4 บรรทัด <code>Recreate</code> → <code>Started</code></p><pre><code> Container hermes-learn-hermes-1 Recreate
+ Container hermes-learn-hermes-1 Recreated
+ Container hermes-learn-hermes-1 Starting
+ Container hermes-learn-hermes-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>เห็น <code>Running</code> = ไม่ได้ใส่แผ่นใสตั้งแต่ขั้นที่ 11 ไม่เป็นไร</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → environment ของ process (จาก compose)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b19"></div>
+    </section>
+    <h3 class="step" id="s20">20. รัน layers.py ครั้งสุดท้าย</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่าทุกอย่างกลับเป็นปกติ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab34\layers.py</pre>
+      <div class="explain"><b>อธิบาย:</b> ชั้น 2 กลับเป็น <code>-</code> · ชั้น 3 เป็น <code>180</code> (จากขั้นที่ 18) · ผล <code>180</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud ด้วย hermes-data ที่เพิ่ง seed แล้วตั้ง model ด้วย <code>hermes config set</code> · &lt;b&gt;เลขบรรทัดของคุณอาจต่าง&lt;/b&gt; เพราะ wizard บท 22 เขียนไฟล์ใหม่ทั้งไฟล์ ให้ใช้เลขที่เครื่องคุณแสดง)</p><pre><code>1 default in code (DEFAULT_CONFIG)  : 180
+2 compose environment:              : -
+3 hermes-data\.env                  : 180
+4 hermes-data\config.yaml           : 180
+hermes config get (load_config)     : 180
+= terminal tool uses                : 180</code></pre><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ชั้น 2 ยังเป็น <code>111</code> = ขั้นที่ 19 ยังไม่ได้รัน</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (8 ขั้นย่อย): CMD (cmd.exe) → lab34\layers.py → docker compose (CLI) → python3 ใน container (user hermes) → environment ของ process (จาก compose) → hermes-data\.env (TERMINAL_TIMEOUT) → hermes-data\config.yaml (terminal.timeout) → apply_terminal_config_to_env() (สะพาน terminal.*) → terminal tool (_get_env_config)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b20"></div>
+    </section>
+    <h3 class="step" id="s21">21. กลับไปที่ repo บทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นตอน GitHub ท้ายบทต้องรันใน repo <code>hermes-anatomy</code></p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-anatomy&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b21"></div>
+    </section>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #75 ตามผลจริง · <b>ลำดับ merge:</b> PR #72 (บท 33) ก่อน แล้วค่อย PR นี้ (บท 34) เพราะ PR นี้ต่อจาก branch ของบท 33 · PR ของบท 35 ต่อจาก PR นี้อีกที</p>
+    <h3 class="step" id="s22">22. ดึง branch ของ PR มาดูบนเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้หน้าเว็บและ notes ของบท 34 ที่ยังอยู่ใน PR #75</p>
+      <pre class="run">gh pr checkout 75</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch <code>claude/project-thread-57w486</code> แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 34 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Switched to a new branch &#x27;claude/project-thread-57w486&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 22"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 22</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b22"></div>
+    </section>
+    <h3 class="step" id="s23">23. เปิดเว็บบทเรียนดูบท 34</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าเว็บและ diagram รายขั้นก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ไม่ใช่ <code>hermes-learn</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/34-config-order.html</code> · เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>port ชน: <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li>undo: <code>docker compose down</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 23"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 23</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b23"></div>
+    </section>
+    <h3 class="step" id="s24">24. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลัง Claude อัปเดต PR ตามผลที่คุณแปะ</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น · เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>There is no tracking information</code> = รัน <code>gh pr checkout 75</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 24"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 24</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b24"></div>
+    </section>
+    <h3 class="step" id="s25">25. เช็ก build ของ PR</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้าม merge ถ้า check ไม่ผ่าน</p>
+      <pre class="run">gh pr checks 75</pre>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติ (<code>pages / build</code> รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fail</code> = ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><code>pending</code> = รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 25"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 25</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b25"></div>
+    </section>
+    <h3 class="step" id="s26">26. merge บท 34</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมบท 34 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 75 --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) · เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 34 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#75 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude</li><li>undo: ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 26"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 26</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b26"></div>
+    </section>
+    <h3 class="step" id="s27">27. กลับ main</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก branch ของ PR</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 34 หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ...</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 27"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 27</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b27"></div>
+    </section>
+    <h3 class="step" id="s28">28. ดึง main ล่าสุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้บท 34 บน main ในเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #75 · เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 28"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 28</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b28"></div>
+    </section>
+    <h3 class="step" id="s29">29. ให้ submodule ตรงหมุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hermes-agent ตรงกับ commit ที่ปักหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: ...</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 29"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 29</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b29"></div>
+    </section>
+    <h3 class="step" id="s30">30. เช็กว่า merge ลงเครื่องแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสถานะก่อนติด tag</p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #75 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น #75 = ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 30"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 30</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b30"></div>
+    </section>
+    <h3 class="step" id="s31">31. ติด tag lesson-34</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำ snapshot ของบทนี้บน GitHub</p>
+      <pre class="run">gh release create lesson-34 --target main --title &quot;Lesson 34&quot; --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-34</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง · เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-34</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>tag already exists</code> = ติดไปแล้ว ข้ามได้</li><li>undo: <code>gh release delete lesson-34 --cleanup-tag</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 31"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 31</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b31"></div>
+    </section>
+    <h3 class="step" id="s32">32. build เว็บและ /v/34/</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ snapshot <code>/v/34/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag จึงยังไม่มี <code>/v/34/</code> ต้องสั่งอีกรอบ · เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #73</p><pre><code>✓ Created workflow_dispatch event for pages.yml at main</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>HTTP 403</code> = token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 32"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 32</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b32"></div>
+    </section>
+    <h3 class="step" id="s33">33. ปิดเว็บบทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด container ของเว็บเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network · เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 33"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 33</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
+      <div class="flow step-flow" data-src="flows/34-config-order.json" data-key="b33"></div>
+    </section>
+
+    <h2 id="design">8. ใช้ต่อยอดตอนออกแบบระบบยังไง</h2>
+    <p><b>(1) ตั้งค่าที่เดียวต่อหนึ่งเรื่อง:</b> ระบบที่มี Hermes หลายตัว ควรกำหนดว่าค่าไหนมาจากไฟล์ไหน (เช่น ทุกอย่างใน config.yaml, key ใน .env, ไม่ใส่ TERMINAL_* ใน compose) ไม่งั้นต้องไล่ 5 ชั้นทุกครั้งที่ผลไม่ตรง · <b>(2) ค่าที่ผู้ดูแลต้องบังคับ:</b> ใช้ชั้น managed (<code>/etc/hermes</code> หรือ <code>HERMES_MANAGED_DIR</code>) ที่ชนะทุกชั้น เหมาะกับแอปองค์กรที่ไม่อยากให้ผู้ใช้ปิด guardrail เอง (บท 75) · <b>(3) อย่าเชื่อคำสั่งอ่านค่าตัวเดียว:</b> <code>config get</code> ไม่เห็น .env · ตอนออกแบบ dashboard ของระบบ ให้แสดง "ค่าที่ใช้จริง" แบบ layers.py · <b>(4) gateway โหลดใหม่ทุก turn:</b> แก้ .env แล้ว turn ถัดไปเห็นเลย (docs <code>configuration.md:86</code>) และ config.yaml ถูกอ่านใหม่เมื่อไฟล์เปลี่ยน (<code>hermes_cli/config.py:1999</code>) ระบบที่สั่งเปลี่ยนค่ากลางทางจึงทำได้โดยไม่ restart แต่ต้องระวังผลกับงานที่กำลังรัน</p>
+
+    <h2 id="checklist">9. Checklist</h2>
+    <ul class="checklist" data-key="lesson-34">
+      <li data-id="c1">บอกได้ว่าค่าหนึ่งค่าอยู่ได้ 5 ชั้นอะไรบ้าง และไฟล์ของแต่ละชั้นอยู่ที่ไหนบน D:</li>
+      <li data-id="c2">รัน layers.py แล้วอ่านได้ว่าชั้นไหนชนะ</li>
+      <li data-id="c3">อธิบายได้ว่าทำไม .env = 60 แต่ terminal tool ใช้ 180</li>
+      <li data-id="c4">อธิบายได้ว่าทำไม <code>hermes config get</code> บอก 180 ทั้งที่ของจริงใช้ 60 (ขั้นที่ 14)</li>
+      <li data-id="c5">รู้ว่า <code>hermes config set terminal.*</code> เขียนสองไฟล์</li>
+      <li data-id="c6">ตอบ quiz ครบ</li>
+      <li data-id="c7">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #75, ติด tag <code>lesson-34</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">10. Quiz</h2>
+    <div class="quiz" data-answer="1">
+      <p class="q">ทำไมขั้นที่ 9 terminal tool ใช้ 180 ทั้งที่ .env เขียน 60</p>
+      <ol><li>.env เสีย</li><li>config.yaml เขียน <code>terminal.timeout</code> ไว้ และสะพาน terminal.* ทำงานหลังอ่าน .env</li><li>ค่าตั้งต้นชนะทุกอย่าง</li><li>compose ทับ</li></ol>
+      <p class="why"><code>_reapply_terminal_config_bridge()</code> <code>hermes_cli/env_loader.py:1127</code> + <code>hermes_cli/config.py:1994</code></p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">environment จาก compose (<code>111</code>) กับ .env (<code>60</code>) ชนกัน ใครชนะ</p>
+      <ol><li>compose</li><li>ค่าเฉลี่ย</li><li>.env เพราะโหลดด้วย <code>override=True</code></li><li>ตัวที่ยาวกว่า</li></ol>
+      <p class="why">ขั้นที่ 14: ผล 60 · <code>hermes_cli/env_loader.py:1063</code></p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">ขั้นที่ 14 <code>hermes config get terminal.timeout</code> บอกอะไร และทำไม</p>
+      <ol><li>180 เพราะมันดูแค่ DEFAULT_CONFIG + config.yaml ไม่ดู .env</li><li>60 เหมือนของจริง</li><li>111</li><li>error</li></ol>
+      <p class="why"><code>get_config_value()</code> ใช้ <code>load_config()</code> (<code>hermes_cli/config.py:3264</code>)</p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q"><code>hermes config set terminal.timeout 240</code> เขียนไฟล์ไหน</p>
+      <ol><li>config.yaml อย่างเดียว</li><li>.env อย่างเดียว</li><li>compose.yaml</li><li>config.yaml และ .env</li></ol>
+      <p class="why">"Keep .env in sync" <code>hermes_cli/config.py:3244</code> · ขั้นที่ 17</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">ทำไมขั้นที่ 13 แก้ config.yaml ด้วย Ctrl+/ แทน <code>hermes config unset</code></p>
+      <ol><li>unset ไม่มีจริง</li><li>unset ลบบรรทัดใน .env ไปด้วย การทดลองจะไม่เห็นชั้น .env</li><li>Ctrl+/ เร็วกว่า</li><li>unset ต้อง restart</li></ol>
+      <p class="why"><code>unset_config_value()</code> ลบทั้งสองที่ <code>hermes_cli/config.py:3361-3363</code></p>
+    </div>
+
+    <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+    <h2 id="glossary">11. คำศัพท์ที่ควรรู้</h2>
+    <p class="meta">คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · ดูคำศัพท์ทุกบทได้ที่ <a href="../glossary.html">หน้ารวมคำศัพท์</a></p>
+    <dl class="glossary">
+      <div class="g-item" id="g-config-layers">
+        <dt>ชั้นของค่าตั้ง (config layers)</dt>
+        <dd><p class="g-simple">ค่าหนึ่งค่าของ Hermes มีได้หลายที่พร้อมกัน: flag ในคำสั่ง, <code>config.yaml</code>, <code>.env</code> ของ Hermes, environment ที่ compose ใส่ และค่าตั้งต้นในโค้ด (<code>DEFAULT_CONFIG</code>) โค้ดแต่ละส่วนมีกฎว่าชั้นไหนทับชั้นไหน ต้องไล่ทุกชั้นจึงรู้ค่าที่ใช้จริง</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนคำสั่งเรื่องเดียวกันที่เขียนไว้ทั้งในสูตรสำนักงานใหญ่ โน้ตหน้าประตู โน้ตในลิ้นชัก และกระดานผู้จัดการ</p></dd>
+      </div>
+      <div class="g-item" id="g-default-config">
+        <dt><code>DEFAULT_CONFIG</code> (ค่าตั้งต้นในโค้ด)</dt>
+        <dd><p class="g-simple">dict ใน <code>hermes_cli/config_defaults.py</code> ที่มีค่าตั้งต้นของทุก key <code>load_config()</code> เริ่มจากสำเนาของมันแล้วทาบด้วย <code>config.yaml</code> key ที่ไฟล์ไม่เขียนจึงยังมีค่า</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนสูตรมาตรฐานจากสำนักงานใหญ่ ที่สาขาเขียนทับได้บางข้อ</p></dd>
+      </div>
+      <div class="g-item" id="g-deep-merge">
+        <dt>deep merge (รวมแบบลงลึก)</dt>
+        <dd><p class="g-simple">การรวม dict สองชั้นโดยลงไปทีละหมวด: ถ้าทั้งสองฝั่งเป็น dict ให้รวมข้างในต่อ ถ้าไม่ใช่ ให้ค่าฝั่งหลังทับ ทำให้แก้ <code>terminal.timeout</code> ใน config.yaml แล้ว <code>terminal.backend</code> ค่าตั้งต้นยังอยู่</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนแก้เฉพาะบรรทัดที่ต้องการในแบบฟอร์ม บรรทัดอื่นยังเป็นของเดิม</p></dd>
+      </div>
+      <div class="g-item" id="g-terminal-bridge">
+        <dt>สะพาน <code>terminal.*</code> → <code>TERMINAL_*</code></dt>
+        <dd><p class="g-simple">โค้ด <code>apply_terminal_config_to_env()</code> ที่คัดลอกค่าในหมวด <code>terminal:</code> ของ config.yaml ไปเป็นตัวแปร <code>TERMINAL_*</code> ที่ terminal tool อ่าน key ที่เขียนไว้ในไฟล์ทับตัวแปรเดิมเสมอ key ที่ไม่ได้เขียนจะเติมเฉพาะตอนตัวแปรยังไม่มี และทำงานหลังอ่าน <code>.env</code> ทุกครั้ง</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนผู้จัดการที่เดินมาเป็นคนสุดท้าย เขียนทับโน้ตตามกระดานเฉพาะเรื่องที่กระดานเขียนไว้</p></dd>
+      </div>
+      <div class="g-item" id="g-explicit-key">
+        <dt>key ที่เขียนไว้ (explicit) vs ค่าตั้งต้น</dt>
+        <dd><p class="g-simple">key ที่อยู่ในไฟล์ <code>config.yaml</code> จริง (อ่านด้วย <code>read_raw_config()</code>) มีสิทธิ์มากกว่า key ที่ได้มาจากค่าตั้งต้น ค่าเดียวกัน 180 จึงมีผลต่างกันได้ ขึ้นกับว่าเขียนไว้ในไฟล์หรือไม่</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนกระดานที่เขียนว่า 180 นาที ต่างจากกระดานว่างที่พ่อครัวต้องเดาเอาจากสูตรมาตรฐาน</p></dd>
+      </div>
+      <div class="g-item" id="g-env-expansion">
+        <dt><code>${VAR}</code> ใน config.yaml</dt>
+        <dd><p class="g-simple">การเขียนชื่อตัวแปร environment แทนค่าจริงใน config.yaml เช่น <code>${HERMES_MODEL_API_KEY}</code> ตอนโหลด <code>_expand_env_vars()</code> แทนที่ด้วยค่าของตัวแปร Hermes ใช้วิธีนี้เก็บ key ไว้ใน .env แล้วให้ config.yaml แค่อ้างชื่อ</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนเขียนในใบสั่งว่า &quot;ดูรหัสในตู้เซฟช่อง 3&quot; แทนการเขียนรหัสลงไปตรง ๆ</p></dd>
+      </div>
+    </dl>
+    <p class="g-seealso"><b>คำที่เคยอธิบายแล้วและใช้ในบทนี้:</b> <a href="12-compose-env.html#g-precedence">ลำดับค่า (precedence)</a> (บท 12) · <a href="22-setup-wizard.html#g-env-override">override (ค่าไหนชนะ)</a> (บท 22) · <a href="20-compose-hermes.html#g-two-dotenv"><code>.env</code> สองไฟล์</a> (บท 20) · <a href="21-first-boot.html#g-config-yaml"><code>config.yaml</code></a> (บท 21) · <a href="31-cli-to-loop.html#g-compose-override">compose override (ไฟล์ compose ซ้อน)</a> (บท 31) · <a href="12-compose-env.html#g-container-env"><code>environment:</code> / <code>env_file:</code></a> (บท 12) · <a href="21-first-boot.html#g-seed">seed (ไฟล์ตั้งต้น)</a> (บท 21)</p>
+    <!-- glossary:end -->
+  </main>
+</body>
+</html>
