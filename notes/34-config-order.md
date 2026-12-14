@@ -135,11 +135,11 @@
 ```text
 load_config()                                       hermes_cli/config.py:1866
 └ _load_config_impl()
-├ config = copy.deepcopy(DEFAULT_CONFIG)            :2136   สำเนาค่าตั้งต้นทั้งหมด
-├ config = _deep_merge(config, user_config)         :2150   ทับด้วย config.yaml ทีละ key (:1345)
-├ _canonicalize_config()                            :2170   จัดรูปชื่อเก่า/ใหม่
-├ _expand_env_vars()                                :2171   แทน ${VAR} ด้วยค่าใน environment (:1441)
-└ _merge_managed_overlay()                          :2058   ค่าที่ผู้ดูแลระบบปักไว้ใน /etc/hermes ชนะทุกอย่าง
+  ├ config = copy.deepcopy(DEFAULT_CONFIG)            :2136   สำเนาค่าตั้งต้นทั้งหมด
+  ├ config = _deep_merge(config, user_config)         :2150   ทับด้วย config.yaml ทีละ key (:1345)
+  ├ _canonicalize_config()                            :2170   จัดรูปชื่อเก่า/ใหม่
+  ├ _expand_env_vars()                                :2171   แทน ${VAR} ด้วยค่าใน environment (:1441)
+  └ _merge_managed_overlay()                          :2171   ค่าที่ผู้ดูแลระบบปักไว้ใน /etc/hermes ชนะทุกอย่าง
 ```
 `hermes config get` พิมพ์ผลของฟังก์ชันนี้ (`get_config_value()` `:3264`) จึง**ไม่ดู .env** · ส่วน `read_raw_config()` (`:1728`) คือไฟล์ดิบไม่รวมค่าตั้งต้น ใช้บอกว่า key ไหน "เขียนไว้จริง" · ใน container ของเราไม่มี `/etc/hermes` (`hermes_cli/managed_scope.py:31`) ชั้น managed จึงว่าง
 
@@ -148,14 +148,14 @@ load_config()                                       hermes_cli/config.py:1866
 load_hermes_dotenv()                                hermes_cli/env_loader.py:986
 ├ (มีอยู่ก่อน) os.environ จาก compose environment:
 ├ _load_user_dotenv(.env, override=True)            :1063   ค่าใน .env ทับ environment
-├ _apply_managed_env()                              :1146   (ว่างในเครื่องเรา)
+├ _apply_managed_env()                              :1116   (ว่างในเครื่องเรา)
 └ _reapply_terminal_config_bridge()                 :1127   ทำเป็นขั้นสุดท้าย
-└ apply_terminal_config_to_env()                  hermes_cli/config.py:1948
- for key in TERMINAL_CONFIG_ENV_MAP              :1902   timeout → TERMINAL_TIMEOUT, backend → TERMINAL_ENV ...
-   if (เขียนไว้ใน config.yaml) or (env ยังไม่มี):  :1994
-       os.environ[TERMINAL_...] = ค่าจาก config
+  └ apply_terminal_config_to_env()                  hermes_cli/config.py:1948
+     for key in TERMINAL_CONFIG_ENV_MAP              :1902   timeout → TERMINAL_TIMEOUT, backend → TERMINAL_ENV ...
+       if (เขียนไว้ใน config.yaml) or (env ยังไม่มี):  :1994
+           os.environ[TERMINAL_...] = ค่าจาก config
 ```
-docstring ของ `load_hermes_dotenv()` บอกเหตุผลเอง: "~/.hermes/.env overrides stale shell exports" และคอมเมนต์ที่ `:1117-1126` อธิบายว่าเคยมีบั๊ก `TERMINAL_ENV=docker` ค้างใน .env แล้วทับ config.yaml ทุกครั้งที่โหลดใหม่ จึงย้ายสะพานมาไว้หลังสุด · terminal tool อ่านแค่ตัวแปร `TERMINAL_*` (`tools/terminal_tool.py:889`) เพราะมันต้องทำงานใน process ลูกได้ด้วย
+docstring ของ `load_hermes_dotenv()` บอกเหตุผลเอง: "~/.hermes/.env overrides stale shell exports" และคอมเมนต์ที่ `:1118-1126` อธิบายว่าเคยมีบั๊ก `TERMINAL_ENV=docker` ค้างใน .env แล้วทับ config.yaml ทุกครั้งที่โหลดใหม่ จึงย้ายสะพานมาไว้หลังสุด · terminal tool อ่านแค่ตัวแปร `TERMINAL_*` (`tools/terminal_tool.py:889`) เพราะมันต้องทำงานใน process ลูกได้ด้วย
 
 ### 2.4 กฎจำง่าย (ขึ้นกับชนิดของค่า)
 
@@ -170,7 +170,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
 ### 2.5 hermes config set เขียนสองไฟล์ และเขียน config.yaml ใหม่ทั้งไฟล์
 
 - key ในหมวด `terminal.*`: `set_config_value()` เขียน config.yaml แล้ว "Keep .env in sync" (`hermes_cli/config.py:3244-3247`) · `unset` ก็ลบทั้งสองที่ (`:3361-3363`)
-- ชื่อตัวใหญ่ล้วน (`TERMINAL_TIMEOUT`, `ANTHROPIC_API_KEY`) → เขียนแค่ .env · ชื่อมีจุด → config.yaml (docs `configuration.md:53`)
+- ชื่อตัวใหญ่ล้วน (`TERMINAL_TIMEOUT`, `ANTHROPIC_API_KEY`) → เขียนแค่ .env · ชื่อมีจุด → config.yaml (docs `configuration.md:54`)
 - การบันทึกแต่ละครั้งเขียน config.yaml ใหม่ทั้งไฟล์: ใน cloud ไฟล์ที่ seed ใหม่ยาว 2,463 บรรทัด (`timeout` อยู่บรรทัด 442) หลัง `config set` ครั้งแรกเหลือ 2,162 บรรทัด (`timeout` ย้ายไปบรรทัด 141) เพราะ comment ตัวอย่างบางส่วนถูกตัด · wizard บท 22 ก็บันทึกแบบนี้ เลขบรรทัดของคุณจึงอาจต่างจากบทเรียน
 
 
@@ -494,7 +494,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
    - ④ **python3 ใน container (user hermes) → environment ของ process (จาก compose)** (อ่านชั้น 2 ก่อนโหลดอะไร): `os.environ.get("TERMINAL_TIMEOUT")` = ค่าที่ compose ใส่ให้ตอนสร้าง container
    - ⑤ **python3 ใน container (user hermes) → hermes-data\.env (TERMINAL_TIMEOUT)** (load_hermes_dotenv(): อ่าน .env ทับ): `hermes_cli/env_loader.py:1063` โหลดด้วย `override=True` (`:966`) ค่าใน .env จึงทับ environment ของ process
    - ⑥ **python3 ใน container (user hermes) → hermes-data\config.yaml (terminal.timeout)** (อ่าน terminal.* ใน config.yaml): `read_raw_config()` `hermes_cli/config.py:1728` = ไฟล์ดิบไม่รวมค่าตั้งต้น
-   - ⑦ **hermes-data\config.yaml (terminal.timeout) → apply_terminal_config_to_env() (สะพาน terminal.*)** (สะพานทำงานเป็นคนสุดท้าย): สะพานคือโค้ดที่คัดลอกค่า terminal.* จาก config.yaml ไปเป็นตัวแปร TERMINAL_* ให้ terminal tool อ่าน มันทำงานหลังอ่าน .env เสมอ ค่าที่เขียนไว้ในไฟล์จึงชนะ · *เปรียบเทียบ:* ผู้จัดการเดินมาเป็นคนสุดท้าย ลบโน้ตในลิ้นชักแล้วเขียนตามกระดาน
+   - ⑦ **hermes-data\config.yaml (terminal.timeout) → apply_terminal_config_to_env() (สะพาน terminal.*)** (สะพานทำงานเป็นคนสุดท้าย): สะพานคือโค้ดที่คัดลอกค่า terminal.* จาก config.yaml ไปเป็นตัวแปร TERMINAL_* ให้ terminal tool อ่าน มันทำงานหลังอ่าน .env เสมอ ค่าที่เขียนไว้ในไฟล์จึงชนะ · *เปรียบเทียบ:* ผู้จัดการเดินมาเป็นคนสุดท้าย เขียนโน้ตใบใหม่บนเคาน์เตอร์ตามกระดาน โดยไม่แตะโน้ตในลิ้นชัก
    - ⑧ **apply_terminal_config_to_env() (สะพาน terminal.*) → terminal tool (_get_env_config)** (terminal tool อ่าน env ตัวสุดท้าย): `_get_env_config()` `tools/terminal_tool.py:930`
 
 #### ขั้นที่ 10: เขียนแผ่นใส compose.order.yaml
@@ -666,7 +666,7 @@ docs `website/docs/user-guide/configuration.md:57-66` สรุปว่า "CLI
    ```cmd
    docker compose exec hermes hermes config set terminal.timeout 240
    ```
-4. **อธิบาย:** `docker compose exec hermes hermes ...` = รันคำสั่ง hermes ใน container ที่วิ่งอยู่ ผ่าน shim ที่สลับเป็น user hermes (บท 22) · `config set <key> <ค่า>` = เขียนค่าลง config.yaml (`set_config_value()` `hermes_cli/config.py:3142`) · ชื่อมีจุดตัวเล็ก → config.yaml · ชื่อตัวใหญ่ล้วนอย่าง `ANTHROPIC_API_KEY` → .env (docs `configuration.md:53`) · ข้อความบอกแค่ config.yaml แต่ขั้นถัดไปจะเห็นว่ามันเขียน .env ด้วย · เปลี่ยนอะไร: config.yaml และ .env
+4. **อธิบาย:** `docker compose exec hermes hermes ...` = รันคำสั่ง hermes ใน container ที่วิ่งอยู่ ผ่าน shim ที่สลับเป็น user hermes (บท 22) · `config set <key> <ค่า>` = เขียนค่าลง config.yaml (`set_config_value()` `hermes_cli/config.py:3142`) · ชื่อมีจุดตัวเล็ก → config.yaml · ชื่อตัวใหญ่ล้วนอย่าง `ANTHROPIC_API_KEY` → .env (docs `configuration.md:54`) · ข้อความบอกแค่ config.yaml แต่ขั้นถัดไปจะเห็นว่ามันเขียน .env ด้วย · เปลี่ยนอะไร: config.yaml และ .env
 5. **ผลที่ควรเห็น:** 
    ```text
    ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
