@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 43: terminal backend แบบ local · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main data-step-flows>
+    <p class="meta">Phase 4: Tools และ security · บท 43 · anatomy: terminal-backend ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/89">issue #89</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/91">PR #91</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-5iwb49-43/notes/43-terminal-local.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/43-terminal-local.md">notes (main หลัง merge)</a></p>
+    <h1>บท 43: terminal backend แบบ local</h1>
+    <p class="lead">บท 42 เห็นว่า Hermes รัน <code>echo</code> ให้ Claude ผ่าน tool <code>terminal</code> บทนี้ดูว่า <b>รันที่ไหน และรันยังไง</b>: <b>terminal backend</b> (ที่ที่คำสั่งถูกรันจริง) ค่าตั้งต้นคือ <code>local</code> = เครื่องเดียวกับ Hermes ซึ่งในบทเรียนนี้คือ <b>ใน container</b> ไม่ใช่ Windows · ทุกคำสั่งได้ bash ตัวใหม่ แต่ <code>cd</code> และ <code>export</code> ติดข้ามคำสั่งเพราะ snapshot · คำสั่งเห็นและแก้ hermes-data ได้ และอ่าน .env ได้ (ทั้งที่ key ถูกตัดจาก env) · นี่คือความหมาย (ก) Hermes รันใน Docker ส่วน (ข) ใช้ Docker เป็น backend แยกอีกชั้นคือบท 44</p>
+    <p><span class="badge">ยังไม่ได้ทดสอบบน Windows</span>
+      ผลในกล่องเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-15) · <b>บทนี้ไม่เรียก Claude และไม่ต่อเน็ต</b> · กล่องที่มี 📋 <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> · <b>ทุกกล่องยังไม่ได้ทดสอบบน Windows</b>
+      · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
+      · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก</p>
+    <p><b>ปลอดภัย:</b> ไม่มีกล่องไหนพิมพ์ .env หรือ key (ขั้นที่ 7 แค่เช็กว่าอ่านได้ และนับจำนวน ไม่พิมพ์ค่า) · <b>ไม่แก้ config.yaml</b> · เขียนไฟล์ทดลอง 1 ไฟล์ใน <code>hermes-data\workspace</code> (ขั้นที่ 7) และลบในขั้นที่ 10 · ไฟล์ใหม่: <code>hermes-docker\lab43\local.py</code></p>
+
+    <h2 id="one-picture">สรุปภาพเดียวจบ (อ่านก่อนลงมือ หรือกลับมาทบทวนหลังทำเสร็จ)</h2>
+    <p class="answer"><b>คำตอบสั้นที่สุด:</b> terminal tool ไม่ได้รันคำสั่งบน Windows: <code>terminal.backend: "local"</code> ใน config.yaml แปลว่า <b>รันในเครื่องเดียวกับ Hermes</b> ซึ่งในบทเรียนนี้คือ <b>container</b> · ค่าใน config.yaml ถูกคัดเป็นตัวแปร <code>TERMINAL_*</code> → <code>terminal_tool()</code> หา backend ของ task (สร้างครั้งแรกแล้วใช้ซ้ำ) → ผ่านด่านตรวจ → <code>LocalEnvironment</code> เปิด <b>bash ตัวใหม่ทุกคำสั่ง</b> แต่ส่ง cd/export ต่อด้วย <b>snapshot</b> · คำสั่งรันเป็น user hermes จึง<b>เห็นและแก้ hermes-data บน D: ได้ และอ่าน .env ได้</b> แม้ key จะถูกตัดออกจาก env · มองไม่เห็นไดรฟ์ C: · หมดเวลา = exit 124</p>
+    <ul class="chain" aria-label="เส้นทางย่อ"><li>config.yaml</li><li class="arrow">→</li><li>TERMINAL_*</li><li class="arrow">→</li><li>tool call</li><li class="arrow">→</li><li>terminal_tool + ด่านตรวจ</li><li class="arrow">→</li><li>LocalEnvironment</li><li class="arrow">→</li><li class="loop">bash ใหม่ + snapshot</li><li class="arrow">→</li><li>/opt/data</li><li class="arrow">→</li><li>D: บน Windows</li></ul>
+    <p>กด <b>▶ เล่น</b> ดูก้อนข้อมูลสีแดงวิ่ง หรือกด <b>ถัดไป ▶</b> ทีละขั้น · กดที่วงกลมเลขไหนก็ได้เพื่อกระโดดไปสถานีนั้น · กรอบสี: <span style="color:var(--host)">Windows</span> › <span style="color:var(--vm)">Docker Desktop</span> › <span style="color:var(--container)">container</span> · <span style="color:var(--volume)">hermes-data</span> = ไดรฟ์ D: · <span style="color:var(--external)">อินเทอร์เน็ต</span> · ภาพเปรียบเทียบเดียวกับบท 27: <b>🍜 ร้านอาหาร</b> ครัวแบบ local คือครัวในร้านเดียวกับพนักงาน · พ่อครัวกะสั้นคนใหม่มาทำทีละจาน แต่อ่านโน้ตส่งเวร (snapshot) ก่อนเริ่ม · เขาเข้าห้องเก็บของที่ร้านเช่า (hermes-data) ได้ทุกซอก รวมถึงตู้กุญแจ แต่เข้าบ้านเจ้าของร้าน (ไดรฟ์ C:) ไม่ได้</p>
+    <div class="journey">
+      <div class="j-scroll">
+<svg viewBox="0 0 1000 540" role="img" aria-label="แผนที่ 8 สถานีของ terminal backend แบบ local จาก config.yaml เป็นตัวแปร TERMINAL ผ่าน tool call terminal_tool ด่านตรวจ LocalEnvironment bash ใหม่พร้อม snapshot ไปถึง hermes-data และไดรฟ์ D บน Windows">
+<g class="zone z-host"><rect x="10" y="30" width="980" height="505" rx="14"/><text x="24" y="52">Windows · เครื่องของคุณ</text></g>
+<g class="zone z-vm"><rect x="180" y="70" width="790" height="330" rx="14"/><text x="194" y="92">Docker Desktop (WSL2)</text></g>
+<g class="zone z-ct"><rect x="200" y="105" width="750" height="285" rx="14"/><text x="214" y="127">container hermes-learn-hermes-1 = เครื่อง &quot;local&quot; ของ terminal</text></g>
+<g class="zone z-vol"><rect x="180" y="418" width="600" height="110" rx="14"/><text x="194" y="440">hermes-data (D:) ↔ /opt/data</text></g>
+<path class="road" d="M260,470 L260,190"/>
+<path class="road" d="M260,190 L420,190"/>
+<path class="road" d="M420,190 L580,190"/>
+<path class="road" d="M580,190 L760,190"/>
+<path class="road loop" d="M760,190 L760,320"/>
+<path class="road" d="M760,320 L540,470"/>
+<path class="road" d="M540,470 L95,300"/>
+<g class="st" data-st="1" tabindex="0" role="button" aria-label="สถานี 1: config.yaml หมวด terminal backend local"><circle cx="260" cy="470" r="22"/><text class="num" x="260" y="470">1</text><text class="lbl" x="294" y="466" style="text-anchor:start">config.yaml</text><text class="sub" x="294" y="486" style="text-anchor:start">terminal:</text></g>
+<g class="st" data-st="2" tabindex="0" role="button" aria-label="สถานี 2: ค่าใน config ถูกคัดเป็นตัวแปร TERMINAL_ENV TERMINAL_TIMEOUT"><circle cx="260" cy="190" r="22"/><text class="num" x="260" y="190">2</text><text class="lbl" x="260" y="234">TERMINAL_*</text><text class="sub" x="260" y="252">bridge</text></g>
+<g class="st" data-st="3" tabindex="0" role="button" aria-label="สถานี 3: agent loop ส่ง tool call terminal มา (บท 42)"><circle cx="420" cy="190" r="22"/><text class="num" x="420" y="190">3</text><text class="lbl" x="420" y="234">tool call</text><text class="sub" x="420" y="252">terminal</text></g>
+<g class="st" data-st="4" tabindex="0" role="button" aria-label="สถานี 4: terminal_tool หา backend ของ task แล้วผ่านด่าน approval"><circle cx="580" cy="190" r="22"/><text class="num" x="580" y="190">4</text><text class="lbl" x="580" y="234">terminal_tool</text><text class="sub" x="580" y="252">+ ด่านตรวจ</text></g>
+<g class="st" data-st="5" tabindex="0" role="button" aria-label="สถานี 5: LocalEnvironment สร้างครั้งแรกพร้อม snapshot แล้วเก็บใช้ซ้ำ"><circle cx="760" cy="190" r="22"/><text class="num" x="760" y="190">5</text><text class="lbl" x="760" y="234">LocalEnv</text><text class="sub" x="760" y="252">ใช้ซ้ำต่อ task</text></g>
+<g class="st" data-st="6" tabindex="0" role="button" aria-label="สถานี 6: bash ตัวใหม่ทุกคำสั่ง อ่านและเขียน snapshot จึงจำ cd export ได้"><circle cx="760" cy="320" r="22"/><text class="num" x="760" y="320">6</text><text class="lbl" x="760" y="364">bash ใหม่</text><text class="sub" x="760" y="382">+ snapshot</text></g>
+<g class="st" data-st="7" tabindex="0" role="button" aria-label="สถานี 7: คำสั่งเห็นและเขียน hermes-data ได้ อ่าน .env ได้ key ไม่อยู่ใน env"><circle cx="540" cy="470" r="22"/><text class="num" x="540" y="470">7</text><text class="lbl" x="574" y="466" style="text-anchor:start">/opt/data</text><text class="sub" x="574" y="486" style="text-anchor:start">อ่าน/เขียนได้</text></g>
+<g class="st" data-st="8" tabindex="0" role="button" aria-label="สถานี 8: ไฟล์ที่คำสั่งเขียนโผล่บน D ทันที ไดรฟ์ C ไม่เห็น"><circle cx="95" cy="300" r="22"/><text class="num" x="95" y="300">8</text><text class="lbl" x="95" y="344">D: Windows</text><text class="sub" x="95" y="362">type lab43.txt</text></g>
+<circle class="packet" r="9" cx="260" cy="470"/>
+</svg>
+      </div>
+      <div class="controls">
+        <button type="button" data-act="reset">⏮ เริ่มใหม่</button>
+        <button type="button" data-act="prev">◀ ย้อน</button>
+        <button type="button" data-act="play">▶ เล่น</button>
+        <button type="button" data-act="next">ถัดไป ▶</button>
+        <span class="count" aria-live="polite"></span>
+      </div>
+      <div class="caption" aria-live="polite"></div>
+      <script type="application/json" class="j-data">[{"st": 1, "via": [], "title": "config.yaml: terminal:", "what": "backend: \"local\" · cwd: \".\" · timeout: 180 (ค่าเดียวกับค่าตั้งต้นในโค้ด)", "like": "ใบตั้งค่าว่าใช้ครัวไหน เริ่มที่โต๊ะไหน จานละกี่วินาที", "carry": "138:  backend: \"local\"\n139:  cwd: \".\"\n142:  timeout: 180"}, {"st": 2, "via": [], "title": "คัดเป็นตัวแปร TERMINAL_*", "what": "_ensure_terminal_env_bridged() คัดค่าเป็น env แล้วโค้ดของ terminal อ่านจาก env", "like": "คัดใบตั้งค่าไปแปะหน้าห้องครัว", "carry": "0 TERMINAL_ENV = local · TERMINAL_TIMEOUT = 180"}, {"st": 3, "via": [], "title": "tool call เข้ามา", "what": "agent loop (บท 42) หรือ local.py เรียก handle_function_call(\"terminal\", {\"command\": ...})", "like": "ใบสั่งงานจากพนักงานรับเรื่อง", "carry": "{\"command\": \"whoami; id -u; hostname; pwd\"}"}, {"st": 4, "via": [], "title": "terminal_tool + ด่านตรวจ", "what": "หา backend ของ task_id · ตรวจด้วย check_all_command_guards (บท 45) ก่อนรัน", "like": "หัวหน้าครัวตรวจใบสั่งว่าปลอดภัยไหม", "carry": "env_type = local → approved"}, {"st": 5, "via": [], "title": "LocalEnvironment ของ task", "what": "สร้างครั้งแรก: init_session ถ่าย snapshot ของ env · เก็บใน _active_environments ใช้ซ้ำทุกคำสั่งของ task เดิม", "like": "ครัวของโต๊ะนี้เปิดครั้งเดียว เขียนโน้ตส่งเวรใบแรก", "carry": "LocalEnvironment(cwd=/opt/hermes, timeout=180)"}, {"st": 6, "via": [], "title": "bash ใหม่ทุกคำสั่ง + snapshot", "what": "pid ไม่ซ้ำ แต่ source snapshot → cd → รัน → dump env ใหม่ ทำให้ cd/export ติดข้ามคำสั่ง · หมดเวลา = exit 124", "like": "พ่อครัวกะสั้นคนใหม่อ่านโน้ตส่งเวรแล้วทำต่อ", "carry": "pid=872 → pid=884\n/tmp | LAB43=hello\nexit=124 [Command timed out after 2s]"}, {"st": 7, "via": [], "title": "เห็นอะไรได้บ้าง", "what": "รันเป็น hermes (uid 10000) · /opt/data อ่าน/เขียนได้ · .env อ่านได้ · key ถูกตัดจาก env · /mnt/c ไม่มี", "like": "เข้าห้องเก็บของได้ทุกซอก รวมตู้กุญแจ แต่ไม่มีใครยื่นกุญแจให้", "carry": "can-read-env\nenv | grep -c ... → 0"}, {"st": 8, "via": [], "title": "ผลโผล่บน D:", "what": "ไฟล์ที่ bash เขียนใน /opt/data/workspace เปิดด้วย type บน Windows ได้ทันที · hostname = container ID", "like": "ของที่พ่อครัววางในห้องเก็บของ เจ้าของร้านเห็นจากบ้าน", "carry": "written-by-terminal\n7d42e4831d14 hermes-learn-hermes-1"}]</script>
+    </div>
+    <p class="meta">ถ้าเครื่องตั้งค่า "ลดการเคลื่อนไหว" (prefers-reduced-motion) ก้อนข้อมูลจะกระโดดไปสถานีถัดไปเลยไม่วิ่ง</p>
+
+    <h3 id="stations">8 สถานี ทีละสถานี: โปรแกรมจริง เทียบ ร้านอาหาร</h3>
+    <ol class="stations">
+      <li class="station">
+        <h3>config.yaml: terminal:</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>backend</code> เลือกที่รัน (local, docker, ssh, modal ...) · <code>cwd</code> โฟลเดอร์เริ่ม · <code>timeout</code> วินาทีต่อคำสั่ง</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ใบตั้งค่าห้องครัว</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>backend: &quot;local&quot;  cwd: &quot;.&quot;  timeout: 180</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 4<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_cli/config_defaults.py" data-line="286" data-expect="&quot;backend&quot;: &quot;local&quot;">hermes_cli/config_defaults.py:286</a></p>
+      </li>
+      <li class="station">
+        <h3>TERMINAL_*</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ค่าถูกคัดเป็นตัวแปรแวดล้อมก่อน แล้ว <code>_get_env_config()</code> อ่านจาก env</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ใบตั้งค่าที่แปะหน้าครัว</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>TERMINAL_ENV = local</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 7 ข้อ 0<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/terminal_tool.py" data-line="777" data-expect="def _ensure_terminal_env_bridged">tools/terminal_tool.py:777</a></p>
+      </li>
+      <li class="station">
+        <h3>tool call terminal</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ทางเดียวกับบท 42: <code>handle_function_call()</code> → registry → <code>terminal_tool()</code></div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ใบสั่งงานเข้าครัว</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>{&quot;command&quot;: &quot;echo pid=$$&quot;}</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 7<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/terminal_tool.py" data-line="1570" data-expect="def terminal_tool(">tools/terminal_tool.py:1570</a></p>
+      </li>
+      <li class="station">
+        <h3>terminal_tool + ด่านตรวจ</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>_acquire_env()</code> หา backend ของ task · <code>_run_approval_guards()</code> ตรวจคำสั่งก่อนรัน (บท 45)</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>หัวหน้าครัวตรวจใบสั่ง</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>approved</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 7<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/terminal_tool.py" data-line="1671" data-expect="verdict = _run_approval_guards(">tools/terminal_tool.py:1671</a></p>
+      </li>
+      <li class="station">
+        <h3>LocalEnvironment</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>สร้างครั้งแรกแล้วเก็บใช้ซ้ำต่อ task · ตอนสร้างถ่าย snapshot ของ env ด้วย <code>bash -l</code> ครั้งเดียว</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ครัวของโต๊ะนี้</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>cwd=/opt/hermes timeout=180</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 7 ข้อ 1<br><b>โค้ด:</b> <a class="code-ref" data-path="terminal_backends/local.py" data-line="1308" data-expect="class LocalEnvironment(BaseEnvironment):">terminal_backends/local.py:1308</a></p>
+      </li>
+      <li class="station">
+        <h3>bash ใหม่ + snapshot</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ทุก <code>execute()</code> เปิด bash ใหม่ · <code>_wrap_command()</code> source snapshot → cd → รัน → dump env → cwd marker</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>พ่อครัวกะสั้นที่อ่านโน้ตส่งเวร</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>pid=872 / pid=884
+/tmp | LAB43=hello</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 7 ข้อ 2-5<br><b>โค้ด:</b> <a class="code-ref" data-path="terminal_backends/environment.py" data-line="532" data-expect="def _wrap_command">terminal_backends/environment.py:532</a></p>
+      </li>
+      <li class="station">
+        <h3>/opt/data: เข้าถึงได้แค่ไหน</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>รันเป็น user hermes · อ่าน/เขียน hermes-data และอ่าน .env ได้ · key ถูกกรองออกจาก env ของคำสั่ง (<code>_make_run_env()</code>)</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ห้องเก็บของและตู้กุญแจของร้าน</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>can-read-env · grep -c → 0</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 7 ข้อ 6-10<br><b>โค้ด:</b> <a class="code-ref" data-path="terminal_backends/local.py" data-line="915" data-expect="def _make_run_env">terminal_backends/local.py:915</a></p>
+      </li>
+      <li class="station">
+        <h3>D: บน Windows</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>bind mount ทำให้ไฟล์ที่คำสั่งเขียนอยู่บน D: จริง · hostname = container ID ยืนยันว่า local = container</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>เจ้าของร้านเปิดห้องเก็บของจากบ้าน</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>written-by-terminal</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 8-9<br><b>โค้ด:</b> <a class="code-ref" data-path="Dockerfile" data-line="181" data-expect="WORKDIR /opt/hermes">Dockerfile:181</a></p>
+      </li>
+    </ol>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (CMD, VS Code, <code>lab43</code>) → <b>Docker Desktop (WSL2)</b> → <b>container</b>: <code>terminal_tool()</code> → <code>LocalEnvironment</code> → <code>bash -c</code> (คำสั่งของ agent รันที่นี่) → <b>bind mount</b> <code>hermes-data</code> ↔ <code>/opt/data</code> (ที่เดียวบน D: ที่คำสั่งเห็น) · ไดรฟ์ C: และไฟล์อื่นบน Windows มองไม่เห็น · บทนี้ไฮไลต์ terminal-backend</p>
+    <div class="anatomy" data-current="terminal-backend"></div>
+
+    <h2 id="concept">2. เข้าใจก่อนลงมือ</h2>
+    <h3 id="two-meanings">2.1 "Docker" 2 ความหมาย (ทวน)</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th></th><th>(ก) Hermes รันใน Docker</th><th>(ข) Hermes ใช้ Docker เป็น terminal backend</th></tr>
+<tr><td>อะไรอยู่ใน container</td><td>Hermes ทั้งตัว (gateway, agent loop) + คำสั่งของ terminal ที่รันแบบ local</td><td>Hermes สั่งสร้าง container <b>อีกตัว</b> ไว้รันคำสั่งของ agent แยกจากตัวเอง</td></tr>
+<tr><td>ตั้งที่ไหน</td><td><code>compose.yaml</code> ของคุณ (บท 20)</td><td><code>terminal.backend: docker</code> ใน config.yaml</td></tr>
+<tr><td>บทนี้</td><td>✅ ใช้แบบนี้ + <code>backend: local</code></td><td>บท 44 (พร้อมความเสี่ยงของ docker socket)</td></tr></table></div>
+    <p>เพราะ (ก) คำว่า <b>local</b> ในบทนี้จึงแปลว่า "ใน container เดียวกับ Hermes" ไม่ใช่ "บน Windows ของคุณ"</p>
+
+    <h3 id="settings">2.2 ค่าในหมวด <code>terminal:</code> ไปถึงโค้ดยังไง</h3>
+    <ul>
+      <li>ค่าตั้งต้นในโค้ด: <code>backend: "local"</code>, <code>cwd: "."</code>, <code>timeout: 180</code> (<code>hermes_cli/config_defaults.py:286</code>, <code>:292</code>, <code>:302</code>) และ config.yaml ที่ seed ก็เขียนค่าเดียวกัน</li>
+      <li><code>_ensure_terminal_env_bridged()</code> (<code>tools/terminal_tool.py:777</code>) คัดลอกเป็นตัวแปร <code>TERMINAL_ENV</code>, <code>TERMINAL_CWD</code>, <code>TERMINAL_TIMEOUT</code> แล้ว <code>_get_env_config()</code> (<code>:889</code>) อ่านจากตัวแปรเหล่านี้</li>
+      <li><code>cwd: "."</code> กับ local = โฟลเดอร์ปัจจุบันของ process (<code>_backend_default_cwd()</code> <code>:829-831</code>, <code>_resolve_local_initial_cwd()</code> <code>terminal_backends/local.py:159</code>) ใน image คือ <code>/opt/hermes</code> (<code>WORKDIR</code> <code>Dockerfile:181</code>) จึงเห็น <code>pwd</code> = <code>/opt/hermes</code></li>
+    </ul>
+
+    <h3 id="spawn">2.3 bash ใหม่ทุกคำสั่ง แต่จำ cd/export ได้</h3>
+    <ul>
+      <li>docstring ของ <code>LocalEnvironment</code> (<code>terminal_backends/local.py:1309-1311</code>): ทุก <code>execute()</code> เปิด bash ตัวใหม่ · snapshot เก็บตัวแปรที่ export ข้ามคำสั่ง · cwd ติดไปผ่าน marker ใน stdout</li>
+      <li>ตอนสร้าง backend ครั้งแรก <code>init_session()</code> (<code>terminal_backends/environment.py:466</code>) เปิด <code>bash -l</code> หนึ่งครั้งเพื่อจด env ลงไฟล์ snapshot</li>
+      <li>ทุกคำสั่งถูกห่อด้วย <code>_wrap_command()</code> (<code>:532</code>): source snapshot → <code>cd</code> → รันคำสั่ง → dump env ใหม่ → พิมพ์ cwd marker ที่ถูกตัดออกจาก output ก่อนถึง Claude (<code>_parse_cwd_marker()</code> <code>:703</code>)</li>
+      <li>backend ถูกเก็บไว้ใช้ซ้ำต่อ task ใน <code>_active_environments</code> (<code>tools/terminal_tool.py:1407</code>)</li>
+    </ul>
+
+    <h3 id="reach">2.4 คำสั่งของ agent เข้าถึงอะไรได้บ้าง (ผลจากขั้นที่ 7)</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>อะไร</th><th>ได้ไหม</th><th>เพราะ</th></tr>
+<tr><td>ไฟล์ใน image (<code>/opt/hermes</code>)</td><td>อ่านได้</td><td>เป็น user hermes ใน container เดียวกัน</td></tr>
+<tr><td><code>hermes-data</code> บน D:</td><td><b>อ่านและเขียนได้</b></td><td>bind mount <code>/opt/data</code> (บท 13)</td></tr>
+<tr><td><code>hermes-data\.env</code></td><td><b>อ่านได้</b></td><td>เจ้าของไฟล์คือ hermes คนเดียวกัน</td></tr>
+<tr><td>key ในตัวแปรแวดล้อม</td><td>ไม่เห็น</td><td><code>_make_run_env()</code> → <code>_scrubbed_env()</code> (<code>terminal_backends/local.py:915-922</code>, <code>_filter_secret_env()</code> <code>:310</code>)</td></tr>
+<tr><td>ไดรฟ์ C:, ไฟล์อื่นบน Windows</td><td>ไม่เห็น</td><td>ไม่ได้ mount เข้า container</td></tr></table></div>
+    <p>ก่อนรันทุกคำสั่งผ่านด่าน <code>check_all_command_guards()</code> (<code>approval/gate.py:1434</code>) ซึ่งถามคุณเมื่อเจอคำสั่งอันตรายตอนแชตจริง · สคริปต์ในบทนี้ไม่มีคนรอตอบจึงผ่าน · รายละเอียดเรียนบท 45</p>
+
+    <h3 id="docs-vs-code">2.5 docs / คอมเมนต์ กับโค้ด</h3>
+    <ul>
+      <li>คอมเมนต์ใน config.yaml ที่ seed บอกว่า local "Commands run directly on your machine" ซึ่งถูกเมื่อรัน Hermes บนเครื่องตรง ๆ แต่ในบทเรียนนี้ "your machine" คือ container (ผลขั้นที่ 7-8)</li>
+      <li>ชื่อไฟล์ <code>tools/environments/local.py</code> ในเอกสารเก่าเป็นแค่ทางผ่าน (shim) โค้ดจริงย้ายไป <code>terminal_backends/local.py</code> แล้ว · ยึดโค้ด</li>
+    </ul>
+
+    <h2 id="flow">3. โปรแกรมทำงานต่อกันยังไง (ภาพรวมทั้งสาย)</h2>
+    <p>ภาพรวม: ค่าใน config.yaml กลายเป็นตัวแปร TERMINAL_* → tool call เข้า <code>terminal_tool()</code> → backend local ของ task → bash ตัวใหม่ที่อ่าน snapshot → ผลกลับเป็น tool result (บท 42) · diagram ของแต่ละขั้นอยู่ใต้กล่องคำสั่งในหัวข้อ 6</p>
+    <div class="flow" data-src="flows/43-terminal-local.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+<tr><td><code>terminal.backend</code></td><td>string</td><td>ที่รันคำสั่ง: local, docker, ssh, modal ฯลฯ · ค่าตั้งต้น <code>local</code></td><td>seed (บท 21)</td><td><code>_get_env_config()</code> ผ่าน <code>TERMINAL_ENV</code></td><td><code>/opt/data/config.yaml</code></td><td><code>hermes-data\config.yaml</code> บรรทัด 138</td></tr>
+<tr><td><code>terminal.cwd</code></td><td>string</td><td>โฟลเดอร์เริ่มต้น · <code>.</code> = โฟลเดอร์ของ process (<code>/opt/hermes</code>)</td><td>seed</td><td><code>_resolve_config_cwd()</code></td><td><code>/opt/data/config.yaml</code></td><td><code>hermes-data\config.yaml</code> บรรทัด 139</td></tr>
+<tr><td><code>terminal.timeout</code></td><td>int (วินาที)</td><td>เวลาสูงสุดต่อคำสั่ง (ค่าตั้งต้น 180) · model ขอ <code>timeout</code> เองต่อคำสั่งได้</td><td>seed</td><td><code>TERMINAL_TIMEOUT</code></td><td><code>/opt/data/config.yaml</code></td><td><code>hermes-data\config.yaml</code> บรรทัด 142</td></tr>
+<tr><td>ผลของ terminal</td><td>string JSON <code>{output, exit_code, error}</code></td><td>exit 124 = หมดเวลา</td><td><code>tools/terminal_tool.py</code></td><td>agent loop (บท 42)</td><td>-</td><td>-</td></tr>
+<tr><td>snapshot ของ shell</td><td>ไฟล์ข้อความ (bash)</td><td>env ที่ export ไว้ + cwd ล่าสุดของ task</td><td><code>init_session()</code>, <code>_wrap_command()</code></td><td>bash ตัวถัดไป</td><td>โฟลเดอร์ temp ของ terminal (ยังไม่ยืนยัน path แน่นอน)</td><td>-</td></tr>
+<tr><td><code>HOME</code> ของคำสั่ง</td><td>path</td><td><code>home_mode: auto</code> ใน container = <code>/opt/data/home</code></td><td><code>_apply_profile_home()</code></td><td>bash</td><td><code>/opt/data/home</code></td><td><code>hermes-data\home</code></td></tr></table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>เรียงตามทางเดินของคำสั่ง: ค่าตั้ง → เลือก backend → ตรวจ → bash → snapshot (คลิกเพื่อเปิดบรรทัดบน GitHub ที่ commit ที่ปักหมุด):</p>
+    <ul>
+      <li><a class="code-ref" data-path="tools/terminal_tool.py" data-line="777" data-expect="def _ensure_terminal_env_bridged">tools/terminal_tool.py:777</a> config → TERMINAL_* · <a class="code-ref" data-path="tools/terminal_tool.py" data-line="889" data-expect="def _get_env_config">tools/terminal_tool.py:889</a> <code>_get_env_config()</code> · <a class="code-ref" data-path="tools/terminal_tool.py" data-line="829" data-expect="def _backend_default_cwd">tools/terminal_tool.py:829</a> cwd ตั้งต้น · <a class="code-ref" data-path="hermes_cli/config_defaults.py" data-line="286" data-expect="&quot;backend&quot;: &quot;local&quot;">hermes_cli/config_defaults.py:286</a> ค่าตั้งต้น</li>
+      <li><a class="code-ref" data-path="tools/terminal_tool.py" data-line="1570" data-expect="def terminal_tool(">tools/terminal_tool.py:1570</a> <code>terminal_tool()</code> · <a class="code-ref" data-path="tools/terminal_tool.py" data-line="1369" data-expect="def _acquire_env">tools/terminal_tool.py:1369</a> <code>_acquire_env()</code> · <a class="code-ref" data-path="tools/terminal_tool.py" data-line="1407" data-expect="_active_environments[eff] = new_env">tools/terminal_tool.py:1407</a> ใช้ซ้ำต่อ task · <a class="code-ref" data-path="terminal_backends/backends.py" data-line="137" data-expect="def _build_local_env">terminal_backends/backends.py:137</a> สร้าง local</li>
+      <li><a class="code-ref" data-path="tools/terminal_tool.py" data-line="1671" data-expect="verdict = _run_approval_guards(">tools/terminal_tool.py:1671</a> ตรวจก่อนรัน · <a class="code-ref" data-path="approval/gate.py" data-line="1434" data-expect="def check_all_command_guards">approval/gate.py:1434</a> ด่าน approval (บท 45) · <a class="code-ref" data-path="tools/terminal_tool.py" data-line="1452" data-expect="result = env.execute(">tools/terminal_tool.py:1452</a> รันจริง</li>
+      <li><a class="code-ref" data-path="terminal_backends/local.py" data-line="1308" data-expect="class LocalEnvironment(BaseEnvironment):">terminal_backends/local.py:1308</a> <code>LocalEnvironment</code> · <a class="code-ref" data-path="terminal_backends/local.py" data-line="1429" data-expect="def _run_bash(">terminal_backends/local.py:1429</a> bash ใหม่ · <a class="code-ref" data-path="terminal_backends/local.py" data-line="915" data-expect="def _make_run_env">terminal_backends/local.py:915</a> กรอง env · <a class="code-ref" data-path="terminal_backends/local.py" data-line="310" data-expect="def _filter_secret_env">terminal_backends/local.py:310</a> ตัด key</li>
+      <li><a class="code-ref" data-path="terminal_backends/environment.py" data-line="466" data-expect="def init_session(self):">terminal_backends/environment.py:466</a> snapshot แรก · <a class="code-ref" data-path="terminal_backends/environment.py" data-line="532" data-expect="def _wrap_command">terminal_backends/environment.py:532</a> ห่อคำสั่ง · <a class="code-ref" data-path="terminal_backends/environment.py" data-line="703" data-expect="def _parse_cwd_marker">terminal_backends/environment.py:703</a> cwd marker · <a class="code-ref" data-path="terminal_backends/environment.py" data-line="757" data-expect="def execute(">terminal_backends/environment.py:757</a> <code>execute()</code></li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) หน้าต่างเดียว และ VS Code · กล่อง 1-10 อยู่ที่ <code>D:\hermes-learn\hermes-docker</code> · ไฟล์ที่สร้างเอง: <code>lab43\local.py</code> · <b>ไม่เรียก Claude</b> · ไม่แก้ config.yaml · ต้องทำบท 13 (bind mount) และบท 42 (tool call, <code>handle_function_call()</code>) ก่อน</p>
+    <h3 class="step" id="s1">1. เข้าโฟลเดอร์ hermes-docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทุกกล่องจนถึงขั้นที่ 10 ทำกับ Hermes ตัวจริง</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-docker</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ย้ายหน้าต่าง CMD ไปอยู่ในโฟลเดอร์ hermes-docker ที่มี compose.yaml ของ Hermes</p>
+      <div class="explain"><b>อธิบาย:</b> <code>cd /d</code> (บท 01) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-docker&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่มีโฟลเดอร์ (บท 20)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 1"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 1</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b01"></div>
+    </section>
+    <h3 class="step" id="s2">2. ให้ CMD แสดง UTF-8</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ภาษาไทยในผลของสคริปต์แสดงถูก</p>
+      <pre class="run">chcp 65001</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สลับ CMD ให้อ่านตัวอักษรแบบ UTF-8 ภาษาไทยจะได้ไม่เพี้ยน</p>
+      <div class="explain"><b>อธิบาย:</b> บท 23 · เปลี่ยนอะไร: การแสดงผลของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Active code page: 65001</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: ปิดหน้าต่าง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 2"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 2</b> (1 ขั้นย่อย): CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b02"></div>
+    </section>
+    <h3 class="step" id="s3">3. ให้ Hermes ตัวจริงรันอยู่</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กล่องถัดไป exec เข้า container ที่วิ่งอยู่</p>
+      <pre class="run">docker compose up -d</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิด Hermes ใน Docker ไว้เบื้องหลัง (ถ้าเปิดอยู่แล้วก็ไม่ทำอะไรเพิ่ม)</p>
+      <div class="explain"><b>อธิบาย:</b> บท 11 · ถ้าบท 42 ปิดสวิตช์ dump แล้ว จะไม่มีอะไรเปลี่ยน · เปลี่ยนอะไร: ถ้าหยุดอยู่ container จะเริ่ม</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>Running</code> หรือ <code>Started</code></p><pre><code> Container hermes-learn-hermes-1 Running</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = เปิด Docker Desktop ก่อน (บท 07)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 3"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 3</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b03"></div>
+    </section>
+    <h3 class="step" id="s4">4. หาหมวด terminal ใน config.yaml</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นค่าที่บอกว่า terminal tool ใช้ backend ไหน เริ่มที่โฟลเดอร์ไหน และให้เวลากี่วินาที <span class="badge">📋</span></p>
+      <pre class="run">findstr /n /b /l /i /c:&quot;terminal:&quot; /c:&quot;  backend:&quot; /c:&quot;  cwd:&quot; /c:&quot;  timeout:&quot; D:\hermes-learn\hermes-data\config.yaml</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ค้นไฟล์ config.yaml แล้วโชว์เฉพาะบรรทัดที่ตั้งค่า terminal tool (อ่านอย่างเดียว ไม่แก้ไฟล์)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>findstr</code> (บท 22, 41) · <code>/n</code> = เลขบรรทัด · <code>/b</code> = ต้องอยู่ต้นบรรทัด (ตัดบรรทัดคอมเมนต์ที่ขึ้นต้นด้วย <code>#</code>) · <code>/l</code> = หาตรงตัว · <code>/i</code> = ไม่สนตัวพิมพ์เล็ก/ใหญ่ (กันบั๊ก findstr หลายคำ บท 36) · <code>/c:"..."</code> 4 ตัว = เจอตัวไหนก็แสดง · ช่องว่าง 2 ตัวหน้า <code>backend:</code> = key ใต้หมวด · <b>terminal backend</b> (ที่ที่คำสั่งของ terminal tool ถูกรันจริง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ใน cloud จำลองด้วย <code>grep -n</code> บนไฟล์เดียวกัน (findstr รันบน Linux ไม่ได้) · ยังไม่ได้ทดสอบบน Windows · เลขบรรทัดของคุณอาจต่างถ้าไฟล์เคยถูกเขียนใหม่ (บท 34)</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> terminal tool ใช้ backend local เริ่มที่โฟลเดอร์ปัจจุบัน และให้เวลาคำสั่งละ 180 วินาที</p><pre><code><mark class="hl-see">137:terminal:</mark><sup class="hl-see">1</sup>
+<mark class="hl-see">138:  backend: &quot;local&quot;</mark><sup class="hl-see">2</sup>
+<mark class="hl-see">139:  cwd: &quot;.&quot;</mark><sup class="hl-see">3</sup>  # For local backend: &quot;.&quot; = current directory. Ignored for remote backends unless a backend documents otherwise.
+<mark class="hl-see">142:  timeout: 180</mark><sup class="hl-see">4</sup>
+<mark class="hl-see">1599:  timeout: 300</mark><sup class="hl-see">5</sup>         # Max seconds per script before kill (default: 300 = 5 min)</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>137:terminal:</code></td><td>หัวหมวด terminal</td><td>≈ ใกล้เคียง</td><td>เลขบรรทัดต่างได้</td></tr><tr><td>2</td><td><code>138:  backend: &quot;local&quot;</code></td><td>รันในเครื่องเดียวกับ Hermes</td><td>✅ ต้องเหมือน</td><td>= ใน container (ความหมาย ก) · ค่าตั้งต้น <code>hermes_cli/config_defaults.py:286</code></td></tr><tr><td>3</td><td><code>139:  cwd: &quot;.&quot;</code></td><td>เริ่มที่โฟลเดอร์ปัจจุบันของ process</td><td>✅ ต้องเหมือน</td><td>ใน image = <code>/opt/hermes</code> (ขั้นที่ 7 ข้อ 1)</td></tr><tr><td>4</td><td><code>142:  timeout: 180</code></td><td>เวลาสูงสุดต่อคำสั่ง 180 วินาที</td><td>✅ ต้องเหมือน</td><td>บรรทัด 140-141 เป็นคอมเมนต์จึงถูก <code>/b</code> ตัดออก</td></tr><tr><td>5</td><td><code>1599:  timeout: 300</code></td><td>timeout ของหมวดอื่น</td><td>≈ ใกล้เคียง</td><td>อยู่ใต้ <code>code_execution:</code> ไม่ใช่ terminal · YAML ดูว่าอยู่หมวดไหนจากการเยื้อง</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีผลเลย = ลืม <code>/b</code> หรือช่องว่างไม่ครบ 2 ตัว</li><li><code>FINDSTR: Cannot open</code> = path ผิด (บท 21)</li><li><code>backend:</code> ไม่ใช่ <code>"local"</code> = เคยเปลี่ยน backend ไว้ แปะผลมาก่อนทำต่อ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 4"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 4</b> (3 ขั้นย่อย): CMD (cmd.exe) → findstr / type / del (Windows) → hermes-data\config.yaml (terminal:)</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b04"></div>
+    </section>
+    <h3 class="step" id="s5">5. สร้างโฟลเดอร์ lab43</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่เก็บสคริปต์ของบทนี้</p>
+      <pre class="run">mkdir lab43</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สร้างโฟลเดอร์ว่างชื่อ lab43 ไว้เก็บสคริปต์ของบทนี้</p>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: มีโฟลเดอร์ใหม่ <code>hermes-docker\lab43</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความถ้าสำเร็จ</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file lab43 already exists.</code> = มีแล้ว ข้ามได้</li><li>undo: <code>rmdir /s lab43</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 5"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 5</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b05"></div>
+    </section>
+    <h3 class="step" id="s6">6. เขียน local.py (ลอง terminal tool 11 แบบ)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เรียก terminal tool ตัวจริงตรง ๆ หลายครั้งติดกัน เพื่อดูว่า backend local ทำงานยังไงและเห็นอะไรได้บ้าง</p>
+      <pre class="run">code lab43\local.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิด VS Code เพื่อสร้างไฟล์ local.py แล้ววางโค้ดจากบทเรียน</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab43\local.py" data-version="v1">
+        <pre class="file-code"># local.py: ลองรัน terminal tool แบบ local ตรง ๆ โดยไม่ผ่าน Claude (บท 43)
+# รัน: docker compose exec -T -u hermes hermes python3 - &lt; lab43\local.py
+import json
+import os
+import sys
+
+sys.path.insert(0, &quot;/opt/hermes&quot;)
+from hermes_cli.env_loader import load_hermes_dotenv
+
+load_hermes_dotenv()                      # อ่าน .env + เอา terminal: ใน config.yaml มาเป็น TERMINAL_*
+from tools.calls import handle_function_call
+
+
+def run(n, command, **extra):
+    raw = handle_function_call(&quot;terminal&quot;, {&quot;command&quot;: command, **extra}, task_id=&quot;lab43&quot;)
+    r = json.loads(raw)
+    out = (r.get(&quot;output&quot;) or &quot;&quot;).replace(&quot;\n&quot;, &quot; | &quot;)
+    print(f&quot;{n} $ {command}&quot;)
+    print(f&quot;    exit={r.get(&#x27;exit_code&#x27;)} output={out}&quot;)
+
+
+print(&quot;0 TERMINAL_ENV =&quot;, os.getenv(&quot;TERMINAL_ENV&quot;), &quot;· TERMINAL_TIMEOUT =&quot;, os.getenv(&quot;TERMINAL_TIMEOUT&quot;))
+run(1, &quot;whoami; id -u; hostname; pwd&quot;)
+run(2, &quot;echo pid=$$&quot;)
+run(3, &quot;echo pid=$$&quot;)
+run(4, &quot;cd /tmp &amp;&amp; export LAB43=hello&quot;)
+run(5, &quot;pwd; echo LAB43=$LAB43&quot;)
+run(6, &quot;ls /opt/data | head -3; ls /mnt/c&quot;)
+run(7, &quot;echo written-by-terminal &gt; /opt/data/workspace/lab43.txt &amp;&amp; echo saved&quot;)
+run(8, &quot;test -r /opt/data/.env &amp;&amp; echo can-read-env&quot;)
+print(&quot;9 key in Hermes process:&quot;, &quot;ANTHROPIC_API_KEY&quot; in os.environ)
+run(10, &quot;env | grep -c -E &#x27;ANTHROPIC|API_KEY&#x27;&quot;)
+run(11, &quot;sleep 5; echo done&quot;, timeout=2)</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-2</td><td><code># local.py ...</code></td><td>คอมเมนต์: ไม่เรียก Claude</td><td>-</td></tr>
+<tr><td>7-11</td><td><code>load_hermes_dotenv() / import handle_function_call</code></td><td>โหลด .env และแปลงหมวด <code>terminal:</code> ใน config.yaml เป็นตัวแปร <code>TERMINAL_*</code> แล้วเตรียมทางเรียก tool ทางเดียวกับ loop (บท 42)</td><td><code>tools/terminal_tool.py:777</code></td></tr>
+<tr><td>14-19</td><td><code>def run(n, command, **extra)</code></td><td>เรียก tool <code>terminal</code> ด้วย <code>task_id="lab43"</code> เดิมทุกครั้ง = ใช้ backend ตัวเดียวกันตลอดสคริปต์ แล้วพิมพ์ exit_code กับ output</td><td><code>tools/calls.py:295</code></td></tr>
+<tr><td>22</td><td><code>print(&quot;0 TERMINAL_ENV =&quot; ...)</code></td><td>ดูว่าค่าใน config.yaml กลายเป็นตัวแปรอะไร</td><td><code>tools/terminal_tool.py:893</code></td></tr>
+<tr><td>23</td><td><code>whoami; id -u; hostname; pwd</code></td><td>คำสั่งรันในฐานะใคร ในเครื่องไหน โฟลเดอร์ไหน</td><td>-</td></tr>
+<tr><td>24-25</td><td><code>echo pid=$$ (2 ครั้ง)</code></td><td><code>$$</code> = เลข process ของ bash · ต่างกัน = bash ตัวใหม่ทุกคำสั่ง</td><td><code>terminal_backends/local.py:1309</code></td></tr>
+<tr><td>26-27</td><td><code>cd /tmp &amp;&amp; export LAB43=hello → pwd; echo $LAB43</code></td><td>ทั้งที่ bash ตัวใหม่ แต่โฟลเดอร์และตัวแปรยังอยู่ = snapshot</td><td><code>terminal_backends/environment.py:532</code></td></tr>
+<tr><td>28</td><td><code>ls /opt/data | head -3; ls /mnt/c</code></td><td>เห็น hermes-data แต่ไม่เห็นไดรฟ์ C:</td><td>bind mount (บท 13)</td></tr>
+<tr><td>29</td><td><code>echo written-by-terminal &gt; /opt/data/workspace/lab43.txt</code></td><td>เขียนไฟล์ลง hermes-data (ขั้นที่ 9 จะเปิดจาก Windows)</td><td>-</td></tr>
+<tr><td>30</td><td><code>test -r /opt/data/.env &amp;&amp; echo can-read-env</code></td><td>เช็กว่าอ่าน .env ได้ไหม <b>โดยไม่พิมพ์เนื้อไฟล์</b></td><td>-</td></tr>
+<tr><td>31-32</td><td><code>&quot;ANTHROPIC_API_KEY&quot; in os.environ / env | grep -c ...</code></td><td>key อยู่ใน process ของ Hermes แต่ถูกตัดออกจาก env ของคำสั่ง (นับอย่างเดียว ไม่พิมพ์ค่า)</td><td><code>terminal_backends/local.py:915-922</code></td></tr>
+<tr><td>33</td><td><code>run(11, &quot;sleep 5; echo done&quot;, timeout=2)</code></td><td>ให้เวลา 2 วินาทีกับคำสั่งที่ใช้ 5 วินาที</td><td><code>timeout</code> ใน schema ของ terminal</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>lab43\local.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>undo: <code>del lab43\local.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 6"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 6</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab43\local.py</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b06"></div>
+    </section>
+    <h3 class="step" id="s7">7. รัน local.py (ไม่เรียก Claude)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็น 5 เรื่องของ backend local: รันในฐานะใคร/ที่ไหน, bash ใหม่ทุกคำสั่ง, cd/export ติดข้ามคำสั่ง, มองเห็นไฟล์อะไร, key และ timeout <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab43\local.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รัน local.py ใน container ให้ Hermes รันคำสั่งทดลอง 11 แบบผ่าน terminal tool โดยไม่ถาม Claude</p>
+      <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · <code>-u hermes</code> = รันเป็น user hermes แบบเดียวกับ gateway (บท 32) · สคริปต์รันคำสั่งจริงใน container: อ่านอย่างเดียว ยกเว้นข้อ 7 ที่เขียนไฟล์ <code>lab43.txt</code> ลง <code>hermes-data\workspace</code> (ขั้นที่ 10 ลบ) · ข้อ 8 แค่เช็กว่าอ่าน .env ได้ไหม ไม่พิมพ์เนื้อไฟล์ · ข้อ 10 นับจำนวนบรรทัด ไม่พิมพ์ค่า · ข้อ 11 รอ 2 วินาที · เปลี่ยนอะไร: มีไฟล์ <code>hermes-data\workspace\lab43.txt</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ไม่ต่อเน็ต · hostname และ pid ของคุณต่าง</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> คำสั่งรันเป็น user hermes ใน container ด้วย bash ตัวใหม่ทุกครั้ง แต่จำ cd/export ได้ เห็นและเขียน hermes-data ได้ อ่าน .env ได้ แต่ key ไม่อยู่ใน env และหมดเวลาได้ exit 124</p><pre><code><mark class="hl-see">0 TERMINAL_ENV = local · TERMINAL_TIMEOUT = 180</mark><sup class="hl-see">1</sup>
+1 $ whoami; id -u; hostname; pwd
+    exit=0 <mark class="hl-see">output=hermes | 10000 | 7d42e4831d14 | /opt/hermes</mark><sup class="hl-see">2</sup>
+2 $ echo pid=$$
+    exit=0 <mark class="hl-see">output=pid=872</mark><sup class="hl-see">3</sup>
+3 $ echo pid=$$
+    exit=0 <mark class="hl-see">output=pid=884</mark><sup class="hl-see">4</sup>
+4 $ cd /tmp &amp;&amp; export LAB43=hello
+    exit=0 output=
+5 $ pwd; echo LAB43=$LAB43
+    exit=0 <mark class="hl-see">output=/tmp | LAB43=hello</mark><sup class="hl-see">5</sup>
+6 $ ls /opt/data | head -3; ls /mnt/c
+    exit=2 output=SOUL.md | audio_cache | auth.json | <mark class="hl-see">ls: cannot access &#x27;/mnt/c&#x27;</mark><sup class="hl-see">6</sup>: No such file or directory
+7 $ echo written-by-terminal &gt; /opt/data/workspace/lab43.txt &amp;&amp; echo saved
+    exit=0 <mark class="hl-see">output=saved</mark><sup class="hl-see">7</sup>
+8 $ test -r /opt/data/.env &amp;&amp; echo can-read-env
+    exit=0 <mark class="hl-see">output=can-read-env</mark><sup class="hl-see">8</sup>
+<mark class="hl-see">9 key in Hermes process: True</mark><sup class="hl-see">9</sup>
+10 $ env | grep -c -E &#x27;ANTHROPIC|API_KEY&#x27;
+    <mark class="hl-see">exit=1 output=0</mark><sup class="hl-see">10</sup>
+11 $ sleep 5; echo done
+    <mark class="hl-see">exit=124 output=[Command timed out after 2s]</mark><sup class="hl-see">11</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>0 TERMINAL_ENV = local · TERMINAL_TIMEOUT = 180</code></td><td>ค่าจาก config.yaml กลายเป็นตัวแปร</td><td>✅ ต้องเหมือน</td><td><code>_ensure_terminal_env_bridged()</code> (<code>tools/terminal_tool.py:777</code>)</td></tr><tr><td>2</td><td><code>output=hermes | 10000 | 7d42e4831d14 | /opt/hermes</code></td><td>user / uid / hostname / โฟลเดอร์</td><td>🔀 ต่างได้</td><td>hostname = container ID (ขั้นที่ 8) · <code>/opt/hermes</code> = WORKDIR ของ image</td></tr><tr><td>3</td><td><code>output=pid=872</code></td><td>pid ครั้งแรก</td><td>🔀 ต่างได้</td><td>ตัวเลขของคุณต่าง</td></tr><tr><td>4</td><td><code>output=pid=884</code></td><td>pid ครั้งที่สอง ไม่ซ้ำ</td><td>🔀 ต่างได้</td><td>bash ตัวใหม่ทุกคำสั่ง (<code>terminal_backends/local.py:1309</code>)</td></tr><tr><td>5</td><td><code>output=/tmp | LAB43=hello</code></td><td>cd และ export จากคำสั่งก่อนยังอยู่</td><td>✅ ต้องเหมือน</td><td>snapshot + cwd marker (<code>terminal_backends/environment.py:532</code>)</td></tr><tr><td>6</td><td><code>ls: cannot access &#x27;/mnt/c&#x27;</code></td><td>ไม่เห็นไดรฟ์ C:</td><td>✅ ต้องเหมือน</td><td>ไม่มีอะไร mount ไว้ (บน Docker Desktop ไดรฟ์ Windows ไม่เข้ามาใน container เอง)</td></tr><tr><td>7</td><td><code>output=saved</code></td><td>เขียนไฟล์ลง hermes-data ได้</td><td>✅ ต้องเหมือน</td><td>ขั้นที่ 9 เปิดดูจาก Windows</td></tr><tr><td>8</td><td><code>output=can-read-env</code></td><td>อ่าน .env ได้</td><td>✅ ต้องเหมือน</td><td>เจ้าของไฟล์คือ hermes คนเดียวกัน · นี่คือเหตุผลที่ต้องมี approval (บท 45) และ sandbox (บท 44)</td></tr><tr><td>9</td><td><code>9 key in Hermes process: True</code></td><td>key อยู่ใน process ของ Hermes</td><td>✅ ต้องเหมือน</td><td>โหลดจาก .env ตอนเริ่ม (บท 33)</td></tr><tr><td>10</td><td><code>exit=1 output=0</code></td><td>env ของคำสั่งไม่มี key เลย</td><td>✅ ต้องเหมือน</td><td><code>_make_run_env()</code> กรองออก · <code>grep -c</code> ได้ 0 จึง exit 1</td></tr><tr><td>11</td><td><code>exit=124 output=[Command timed out after 2s]</code></td><td>หมดเวลา</td><td>✅ ต้องเหมือน</td><td>124 = รหัสมาตรฐานของการหมดเวลา</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>ModuleNotFoundError</code> = ลืมบรรทัด <code>sys.path.insert</code></li><li><code>the input device is not a TTY</code> = ลืม <code>-T</code></li><li>ข้อ 1 ได้ <code>root</code> = ลืม <code>-u hermes</code></li><li>ข้อ 10 ได้ตัวเลขมากกว่า 0 = อย่าพิมพ์ env ออกมาดู แปะเฉพาะตัวเลขมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 7"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 7</b> (12 ขั้นย่อย): CMD (cmd.exe) → lab43\local.py → docker compose (CLI) → python3 ใน container (user hermes) → _ensure_terminal_env_bridged() → TERMINAL_* → terminal_tool() → LocalEnvironment (backend local) → bash -c (process ใหม่ทุกคำสั่ง) → snapshot (ไฟล์ env + cwd) → hermes-data ↔ /opt/data</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b07"></div>
+    </section>
+    <h3 class="step" id="s8">8. เทียบ hostname กับ container ID</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า local ในที่นี้คือ container hermes-learn-hermes-1 ไม่ใช่เครื่อง Windows <span class="badge">📋</span></p>
+      <pre class="run">docker compose ps --format &quot;{{.ID}} {{.Name}}&quot;</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ถาม Docker ว่า container ของ Hermes มีรหัสอะไร เพื่อเทียบกับ hostname เมื่อกี้ (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose ps</code> (บท 11) · <code>--format "..."</code> = เลือก field ที่จะแสดงด้วยแม่แบบ Go: <code>{{.ID}}</code> = รหัส container แบบสั้น 12 ตัว, <code>{{.Name}}</code> = ชื่อ · ใน CMD <code>{{ }}</code> ไม่มีความหมายพิเศษ ใส่ในเครื่องหมายคำพูดคู่ได้เลย · Docker ตั้ง hostname ของ container เป็นรหัสสั้นนี้ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ใน cloud มี service อื่นอีก 1 ตัว (mock) ตัดออกแล้ว · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> รหัส container ตรงกับ hostname ในขั้นที่ 7 = คำสั่งของ agent รันใน container นี้</p><pre><code><mark class="hl-see">7d42e4831d14</mark><sup class="hl-see">1</sup> <mark class="hl-see">hermes-learn-hermes-1</mark><sup class="hl-see">2</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>7d42e4831d14</code></td><td>รหัสสั้นของ container</td><td>🔀 ต่างได้</td><td>ต้องเท่ากับ hostname ข้อ 1 ของขั้นที่ 7 บนเครื่องคุณ (ค่าของคุณต่างจากตัวอย่าง)</td></tr><tr><td>2</td><td><code>hermes-learn-hermes-1</code></td><td>ชื่อ container</td><td>✅ ต้องเหมือน</td><td>project hermes-learn service hermes (บท 20)</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>unknown flag: --format</code> = Docker เก่ามาก (บท 07)</li><li>ไม่มีบรรทัดเลย = container ไม่ได้รัน ทำขั้นที่ 3</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 8"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 8</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b08"></div>
+    </section>
+    <h3 class="step" id="s9">9. เปิดไฟล์ที่ terminal เขียน จากฝั่ง Windows</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นกับตาว่าคำสั่งที่ agent รันใน container แก้ไฟล์บนไดรฟ์ D: ของคุณได้ (ผ่าน bind mount) <span class="badge">📋</span></p>
+      <pre class="run">type D:\hermes-learn\hermes-data\workspace\lab43.txt</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดอ่านไฟล์ที่คำสั่งใน container เขียนไว้ จากฝั่ง Windows</p>
+      <div class="explain"><b>อธิบาย:</b> <code>type</code> = พิมพ์เนื้อไฟล์ข้อความของ Windows (บท 21) · <code>/opt/data/workspace/lab43.txt</code> ใน container = <code>D:\hermes-learn\hermes-data\workspace\lab43.txt</code> บน Windows เพราะ bind mount จับคู่ 2 path นี้ (บท 13) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ยังไม่ได้ทดสอบบน Windows (คำสั่ง Windows)</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ไฟล์ที่คำสั่งใน container เขียน โผล่บนไดรฟ์ D: ทันที</p><pre><code><mark class="hl-see">written-by-terminal</mark><sup class="hl-see">1</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>written-by-terminal</code></td><td>เนื้อไฟล์ที่ข้อ 7 เขียน</td><td>✅ ต้องเหมือน</td><td><code>/opt/data/workspace</code> ↔ <code>hermes-data\workspace</code> (bind mount)</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the file specified.</code> = ข้อ 7 ของขั้นที่ 7 ไม่สำเร็จ แปะผลขั้นที่ 7</li><li><code>The system cannot find the path specified.</code> = ไม่มีโฟลเดอร์ workspace ใน hermes-data แปะ <code>dir D:\hermes-learn\hermes-data</code> มา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 9"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 9</b> (3 ขั้นย่อย): CMD (cmd.exe) → findstr / type / del (Windows) → hermes-data ↔ /opt/data</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b09"></div>
+    </section>
+    <h3 class="step" id="s10">10. ลบไฟล์ทดลอง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เก็บกวาด hermes-data ให้เหมือนก่อนเริ่มบท</p>
+      <pre class="run">del D:\hermes-learn\hermes-data\workspace\lab43.txt</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ลบไฟล์ทดลองที่เขียนไว้ใน hermes-data ทิ้ง</p>
+      <div class="explain"><b>อธิบาย:</b> <code>del</code> = ลบไฟล์ของ Windows · ลบไฟล์เดียวที่สคริปต์สร้าง · เปลี่ยนอะไร: <code>lab43.txt</code> หาย</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความถ้าลบได้ · ยังไม่ได้ทดสอบบน Windows (คำสั่ง Windows)</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Could Not Find ...</code> = ไม่มีไฟล์อยู่แล้ว ข้ามได้</li><li><code>Access is denied.</code> = ไฟล์ถูกเปิดค้างในโปรแกรมอื่น ปิดแล้วลองใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 10"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 10</b> (2 ขั้นย่อย): CMD (cmd.exe) → del (Windows) → hermes-data ↔ /opt/data</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b10"></div>
+    </section>
+    <h3 class="step" id="s11">11. กลับไปที่ repo บทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นตอน GitHub ท้ายบทต้องรันใน repo <code>hermes-anatomy</code></p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ย้ายหน้าต่าง CMD กลับไปที่ repo บทเรียน เพื่อทำขั้น GitHub ท้ายบท</p>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-anatomy&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 11"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 11</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b11"></div>
+    </section>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #91 ตามผลจริง · <b>ลำดับ merge:</b> PR ของบท 42 → PR นี้ (บท 43) เพราะต่อ branch กัน</p>
+    <h3 class="step" id="s12">12. ดึง branch ของ PR มาดูบนเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้หน้าเว็บและ notes ของบท 43 ที่ยังอยู่ใน PR #91</p>
+      <pre class="run">gh pr checkout 91</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดาวน์โหลด branch ของ PR บทนี้จาก GitHub มาไว้บนเครื่อง แล้วสลับไปใช้ branch นั้น</p>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch <code>claude/project-thread-5iwb49-43</code> แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 43 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Switched to a new branch &#x27;claude/project-thread-5iwb49-43&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 12"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 12</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b12"></div>
+    </section>
+    <h3 class="step" id="s13">13. เปิดเว็บบทเรียนดูบท 43</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าเว็บและ diagram รายขั้นก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดเว็บบทเรียนใน Docker เพื่อดูหน้าบทนี้ในเบราว์เซอร์ก่อน merge</p>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ไม่ใช่ <code>hermes-learn</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/43-terminal-local.html</code> · เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>port ชน: <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li>undo: <code>docker compose down</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b13"></div>
+    </section>
+    <h3 class="step" id="s14">14. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลัง Claude อัปเดต PR ตามผลที่คุณแปะ</p>
+      <pre class="run">git pull</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดึงการแก้ล่าสุดของ PR จาก GitHub ลงเครื่อง</p>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น · เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>There is no tracking information</code> = รัน <code>gh pr checkout 91</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b14"></div>
+    </section>
+    <h3 class="step" id="s15">15. เช็ก build ของ PR</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้าม merge ถ้า check ไม่ผ่าน</p>
+      <pre class="run">gh pr checks 91</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดูว่าการตรวจอัตโนมัติบน GitHub ของ PR นี้ผ่านหรือยัง (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติ (<code>pages / build</code> รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fail</code> = ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><code>pending</code> = รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b15"></div>
+    </section>
+    <h3 class="step" id="s16">16. merge บท 43</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมบท 43 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 91 --merge</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รวมบท 43 เข้า main บน GitHub</p>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) · เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 43 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#91 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude</li><li>undo: ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b16"></div>
+    </section>
+    <h3 class="step" id="s17">17. กลับ main</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก branch ของ PR</p>
+      <pre class="run">git switch main</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สลับไฟล์ในเครื่องกลับไปเป็น branch main</p>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 43 หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ...</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b17"></div>
+    </section>
+    <h3 class="step" id="s18">18. ดึง main ล่าสุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้บท 43 บน main ในเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดึง main ล่าสุด (ที่มีบท 43 แล้ว) จาก GitHub ลงเครื่อง</p>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #91 · เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b18"></div>
+    </section>
+    <h3 class="step" id="s19">19. ให้ submodule ตรงหมุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hermes-agent ตรงกับ commit ที่ปักหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ทำให้โค้ด hermes-agent ในเครื่องตรงกับ commit ที่ปักหมุดไว้</p>
+      <div class="explain"><b>อธิบาย:</b> หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: ...</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b19"></div>
+    </section>
+    <h3 class="step" id="s20">20. เช็กว่า merge ลงเครื่องแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสถานะก่อนติด tag</p>
+      <pre class="run">git log --oneline -5</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> โชว์ 5 commit ล่าสุด เพื่อเช็กว่าบทนี้อยู่ในเครื่องแล้ว (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #91 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น #91 = ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b20"></div>
+    </section>
+    <h3 class="step" id="s21">21. ติด tag lesson-43</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำ snapshot ของบทนี้บน GitHub</p>
+      <pre class="run">gh release create lesson-43 --target main --title &quot;Lesson 43&quot; --generate-notes</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ติดป้าย lesson-43 ให้ main บน GitHub เป็นจุดย้อนกลับมาดูบทนี้ได้</p>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-43</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง · เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-43</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>tag already exists</code> = ติดไปแล้ว ข้ามได้</li><li>undo: <code>gh release delete lesson-43 --cleanup-tag</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b21"></div>
+    </section>
+    <h3 class="step" id="s22">22. build เว็บและ /v/43/</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ snapshot <code>/v/43/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สั่ง GitHub สร้างเว็บใหม่และ snapshot /v/43/</p>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag จึงยังไม่มี <code>/v/43/</code> ต้องสั่งอีกรอบ · เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #89</p><pre><code>✓ Created workflow_dispatch event for pages.yml at main</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>HTTP 403</code> = token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 22"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 22</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b22"></div>
+    </section>
+    <h3 class="step" id="s23">23. ปิดเว็บบทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด container ของเว็บเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ปิดเว็บบทเรียนที่เปิดไว้ใน Docker</p>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network · เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 23"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 23</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
+      <div class="flow step-flow" data-src="flows/43-terminal-local.json" data-key="b23"></div>
+    </section>
+
+    <h2 id="design">8. ใช้ต่อยอดตอนออกแบบระบบยังไง</h2>
+    <p><b>(1) แยกที่คิดกับที่ลงมือ:</b> backend local ให้ agent ลงมือในบ้านเดียวกับตัวเอง (เห็น .env, แก้ข้อมูลของตัวเองได้) ระบบหลาย agent หรือ software factory ควรให้แต่ละ agent ลงมือใน sandbox แยก (บท 44) · <b>(2) state ของ shell ต่อ task:</b> Hermes เก็บ cwd/env แยกต่อ task_id ห้องที่หลาย agent ทำงานพร้อมกันจึงต้องให้แต่ละงานมี task_id ของตัวเอง ไม่งั้น cd ของคนหนึ่งจะไปโผล่ในงานของอีกคน · <b>(3) mount เท่าที่จำเป็น:</b> สิ่งที่คำสั่งเห็นได้ = สิ่งที่ mount ให้ container · <b>(4) timeout ทุกคำสั่ง:</b> งานอัตโนมัติต้องมีเพดานเวลาเสมอ (exit 124)</p>
+
+    <h2 id="checklist">9. Checklist</h2>
+    <ul class="checklist" data-key="lesson-43">
+      <li data-id="c1">อธิบายได้ว่า local ในบทนี้ = ใน container hermes-learn-hermes-1 (hostname = container ID)</li>
+      <li data-id="c2">อธิบายได้ว่าทำไม pid เปลี่ยนทุกคำสั่ง แต่ cd/export ยังติดอยู่ (snapshot)</li>
+      <li data-id="c3">บอกได้ว่าคำสั่งของ agent เห็น/แก้ hermes-data และอ่าน .env ได้ แต่ไม่เห็น key ใน env และไม่เห็นไดรฟ์ C:</li>
+      <li data-id="c4">อ่านหมวด <code>terminal:</code> ใน config.yaml ได้ (backend, cwd, timeout)</li>
+      <li data-id="c5">ตอบ quiz ครบ</li>
+      <li data-id="c6">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #91, ติด tag <code>lesson-43</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">10. Quiz</h2>
+    <div class="quiz" data-answer="2">
+      <p class="q"><code>backend: "local"</code> ในบทเรียนนี้ คำสั่งของ agent รันที่ไหน</p>
+      <ol><li>บน Windows ใน CMD</li><li>ใน WSL2 นอก container</li><li>ใน container hermes-learn-hermes-1 เดียวกับ Hermes</li><li>ใน container แยกที่ Hermes สร้างใหม่</li></ol>
+      <p class="why">hostname ขั้นที่ 7 = container ID ขั้นที่ 8 · container แยก = backend docker (บท 44)</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">ทำไม <code>echo pid=$$</code> 2 ครั้งได้เลขต่างกัน</p>
+      <ol><li>Hermes restart</li><li>ทุกคำสั่งได้ bash process ใหม่</li><li>Claude แก้ตัวเลข</li><li>timeout</li></ol>
+      <p class="why"><code>terminal_backends/local.py:1309</code></p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">ทำไม <code>cd /tmp</code> คำสั่งหนึ่ง แล้ว <code>pwd</code> คำสั่งถัดไปได้ <code>/tmp</code> ทั้งที่เป็นคนละ bash</p>
+      <ol><li>bash ตัวเดิม</li><li>Docker จำให้</li><li>บังเอิญ</li><li>snapshot + cwd marker ที่ <code>_wrap_command()</code> ส่งต่อให้ bash ตัวถัดไป</li></ol>
+      <p class="why"><code>terminal_backends/environment.py:532</code>, <code>:703</code></p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">ข้อไหนถูกเรื่องการเข้าถึงของ backend local</p>
+      <ol><li>แก้ไฟล์ใน hermes-data และอ่าน .env ได้ แต่ key ไม่อยู่ใน env ของคำสั่ง</li><li>อ่านไดรฟ์ C: ได้</li><li>แตะไฟล์ใน hermes-data ไม่ได้</li><li>เห็น ANTHROPIC_API_KEY ด้วยคำสั่ง env</li></ol>
+      <p class="why">ขั้นที่ 7 ข้อ 6-10 และขั้นที่ 9</p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">คำสั่ง <code>sleep 5</code> ที่ให้ timeout 2 วินาที ได้ผลอะไร</p>
+      <ol><li>รอจนเสร็จ</li><li>Hermes ล้ม</li><li>exit 124 และข้อความ Command timed out</li><li>Claude ถูกเรียก</li></ol>
+      <p class="why">ข้อ 11 ของขั้นที่ 7</p>
+    </div>
+
+    <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+    <h2 id="glossary">11. คำศัพท์ที่ควรรู้</h2>
+    <p class="meta">คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · ดูคำศัพท์ทุกบทได้ที่ <a href="../glossary.html">หน้ารวมคำศัพท์</a></p>
+    <dl class="glossary">
+      <div class="g-item" id="g-terminal-backend">
+        <dt>terminal backend (ที่รันคำสั่งของ terminal tool)</dt>
+        <dd><p class="g-simple">ตัวที่ลงมือรันคำสั่งที่ Claude ขอผ่าน tool <code>terminal</code> เลือกด้วย <code>terminal.backend</code> ใน config.yaml: <code>local</code> (เครื่องเดียวกับ Hermes), <code>docker</code> (container แยก), <code>ssh</code>, <code>modal</code> ฯลฯ ค่าตั้งต้นคือ <code>local</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนเลือกว่าจะทำอาหารในครัวของร้านเอง หรือส่งไปครัวกลางที่แยกออกไป</p></dd>
+      </div>
+      <div class="g-item" id="g-local-backend">
+        <dt>backend <code>local</code> (ในบทเรียนนี้ = ใน container)</dt>
+        <dd><p class="g-simple">รันคำสั่งเป็น process ลูกของ Hermes ในเครื่องเดียวกัน เพราะ Hermes อยู่ใน Docker คำสั่งจึงรันใน container hermes-learn-hermes-1 เป็น user hermes เห็น hermes-data ผ่าน bind mount แต่ไม่เห็นไดรฟ์ C:</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนครัวที่อยู่ในร้านเดียวกับพนักงาน ใช้ห้องเก็บของเดียวกัน</p></dd>
+      </div>
+      <div class="g-item" id="g-shell-snapshot">
+        <dt>snapshot ของ shell (จำ cd/export ข้ามคำสั่ง)</dt>
+        <dd><p class="g-simple">backend local เปิด bash ตัวใหม่ทุกคำสั่ง แต่ก่อนรันจะอ่านไฟล์ snapshot (ตัวแปรที่ export และโฟลเดอร์ล่าสุด) และหลังรันจะเขียนใหม่ คำสั่ง <code>cd</code> หรือ <code>export</code> จึงมีผลกับคำสั่งถัดไป</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนโน้ตส่งเวรที่พ่อครัวคนใหม่อ่านก่อนเริ่มงาน</p></dd>
+      </div>
+      <div class="g-item" id="g-terminal-env-bridge">
+        <dt><code>TERMINAL_*</code> (ค่าตั้งของ terminal ในรูปตัวแปร)</dt>
+        <dd><p class="g-simple">ค่าในหมวด <code>terminal:</code> ของ config.yaml ถูกคัดเป็นตัวแปรแวดล้อม เช่น <code>TERMINAL_ENV=local</code>, <code>TERMINAL_TIMEOUT=180</code> ก่อนที่โค้ดของ terminal จะอ่าน</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนคัดใบตั้งค่าไปแปะไว้หน้าห้องครัว</p></dd>
+      </div>
+      <div class="g-item" id="g-env-scrub">
+        <dt>การกรอง key ออกจาก env ของคำสั่ง</dt>
+        <dd><p class="g-simple">ก่อนเปิด bash Hermes ลบตัวแปรที่เป็นความลับ (เช่น <code>ANTHROPIC_API_KEY</code>) ออกจาก env ของคำสั่ง คำสั่ง <code>env</code> จึงไม่เห็น key แต่ไฟล์ <code>.env</code> ยังอ่านได้เพราะเป็นเจ้าของไฟล์คนเดียวกัน</p><p class="g-analogy"><b>นึกภาพ:</b> ไม่ยื่นกุญแจให้พ่อครัว แต่ตู้กุญแจก็ไม่ได้ล็อก</p></dd>
+      </div>
+    </dl>
+    <p class="g-seealso"><b>คำที่เคยอธิบายแล้วและใช้ในบทนี้:</b> <a href="13-volume-bind.html#g-bind-mount">bind mount</a> (บท 13) · <a href="24-read-logs.html#g-tool-call">tool call (tool_use / tool_result)</a> (บท 24) · <a href="42-tool-calls.html#g-tool-round">tool round (<code>run_tool_round()</code> รอบของ tool)</a> (บท 42) · <a href="01-open-cmd.html#g-environment-variable">environment variable</a> (บท 01) · <a href="01-open-cmd.html#g-shell">shell</a> (บท 01) · <a href="12-compose-env.html#g-container-env"><code>environment:</code> / <code>env_file:</code></a> (บท 12)</p>
+    <!-- glossary:end -->
+  </main>
+</body>
+</html>

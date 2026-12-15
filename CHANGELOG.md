@@ -2,6 +2,15 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-43: terminal backend แบบ local (2026-12-15)
+
+issue #89 · PR #91 (ต่อจาก PR #90 ของบท 42 ให้ merge PR #90 ก่อน)
+
+- หน้า `site/lessons/43-terminal-local.html` และ `notes/43-terminal-local.md` 11 กล่อง lab + 12 กล่อง GitHub: `findstr /n /b /l /i` หาหมวด `terminal:` (backend/cwd/timeout) ใน config.yaml, สคริปต์ที่ผู้เรียนเขียนเอง `lab43\local.py` (เรียก `terminal_tool()` ตรง ๆ: hostname/whoami/pwd, cd/export ข้ามคำสั่ง, env ไม่มี key, เขียนไฟล์ลง workspace), เทียบ hostname กับ `docker compose ps --format`, เปิดไฟล์ที่ terminal เขียนจากฝั่ง Windows ด้วย `type`
+- anatomy: `terminal.backend: local` → `_ensure_terminal_env_bridged()` คัดเป็น `TERMINAL_*` → `_get_env_config()` → `_build_local_env()` → `LocalEnvironment.execute()` เปิด bash ตัวใหม่ทุกคำสั่ง แต่จำ cd/export ผ่าน snapshot และ cwd marker · `_filter_secret_env()` ลบ key ออกจาก env ของคำสั่ง · "local" ในบทเรียนนี้ = ข้างใน container (ความหมาย ก) ยังไม่ใช่ Docker backend (ความหมาย ข บท 44)
+- docs/คอมเมนต์: config.yaml ที่ seed บอกว่า local รัน "directly on your machine" ซึ่งในบทเรียนนี้คือ container · path `tools/environments/local.py` ในเอกสารเก่าเป็น shim โค้ดจริงอยู่ `terminal_backends/local.py` (บันทึกไว้ในบท ยึดโค้ด)
+- ทดสอบจริงใน cloud กับ image v0.23.6 (ไม่ต่อเน็ต ไม่เรียก Claude) ยกเว้นคำสั่ง Windows (`findstr` จำลองด้วย grep, `type`, `del`) · คำศัพท์ 5 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27 · ผลที่ควรเห็นแบบย่อยง่ายในกล่อง 📋 · ทุกกล่องมีบรรทัด "คำสั่งนี้ทำอะไร"
+
 ## lesson-42: tool call/result ใน loop (2026-12-15)
 
 issue #88 · PR #90 (รวมการเอาป้าย Windows ของบท 41 ออกด้วย)
