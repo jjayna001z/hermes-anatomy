@@ -4,7 +4,7 @@
 - issue #78 · PR #80 · หน้าเว็บ `site/lessons/36-compression.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows ทุกขั้น** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-14) กับ image v0.23.6 ด้วย **key ปลอม** · **ขั้นที่ 11 เรียก Claude จริง 2 ครั้ง และขั้นที่ 17 อีก 1 ครั้ง** (ใน cloud ตอบโดย mock server ตัวเลข cache จึงไม่ใช่ของ Anthropic)
+> **ผ่านบน Windows แล้ว (2026-12-15)** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-14) กับ image v0.23.6 ด้วย **key ปลอม** · **ขั้นที่ 11 เรียก Claude จริง 2 ครั้ง และขั้นที่ 17 อีก 1 ครั้ง** (ใน cloud ตอบโดย mock server ตัวเลข cache จึงไม่ใช่ของ Anthropic)
 > **ไฟล์ที่สร้างเอง:** `hermes-docker\lab36\budget.py`, `cache.py`, `markers.py`, `squeeze.py` · **ใช้ซ้ำ:** `hermes-docker\compose.dump.yaml` (บท 32)
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
@@ -270,7 +270,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** ทุกกล่องจนถึงขั้นที่ 17 ทำกับ Hermes ตัวจริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -287,7 +287,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
 #### ขั้นที่ 2: ให้ CMD แสดง UTF-8
 
 1. **ทำไปเพื่ออะไร:** ให้ภาษาไทยในผลของสคริปต์แสดงถูก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    chcp 65001
@@ -304,7 +304,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
 #### ขั้นที่ 3: ให้ Hermes ตัวจริงรันอยู่
 
 1. **ทำไปเพื่ออะไร:** กล่องถัดไป exec เข้า container ที่วิ่งอยู่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -322,7 +322,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
 #### ขั้นที่ 4: หาค่าตั้งของการย่อใน config.yaml 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่าการย่อบทสนทนาและ caching ตั้งไว้ที่ไหนในไฟล์ของคุณ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /n /i /c:"  threshold:" /c:"  target_ratio:" /c:"  protect_last_n:" /c:"  protect_first_n:" /c:"cache_ttl:" D:\hermes-learn\hermes-data\config.yaml
@@ -360,7 +360,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
 #### ขั้นที่ 5: สร้างโฟลเดอร์ lab36
 
 1. **ทำไปเพื่ออะไร:** ที่เก็บสคริปต์ของบทนี้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir lab36
@@ -377,7 +377,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
 #### ขั้นที่ 6: เขียน budget.py (คำนวณเส้นเริ่มย่อ)
 
 1. **ทำไปเพื่ออะไร:** ให้โค้ดตัวจริงของ Hermes บอกว่าจะเริ่มย่อที่กี่ token
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab36\budget.py
@@ -436,7 +436,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
 #### ขั้นที่ 7: รัน budget.py 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นตัวเลข 4 ตัวที่คุมการย่อ และเห็นว่า model หน้าต่างเล็กโดนปรับ % ขึ้นเป็น 0.75
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab36\budget.py
@@ -495,7 +495,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
 #### ขั้นที่ 8: เขียน cache.py (ดูว่าป้าย cache ไปแปะตรงไหน)
 
 1. **ทำไปเพื่ออะไร:** เรียกตัวแปะป้าย cache ของ Hermes กับบทสนทนาสมมติ โดยไม่ต้องเรียก Claude
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab36\cache.py
@@ -555,7 +555,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
 #### ขั้นที่ 9: รัน cache.py 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นกติกา "ป้ายไม่เกิน 4 อัน" และ TTL 5m / 1h
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab36\cache.py
@@ -615,7 +615,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
 #### ขั้นที่ 10: เปิดสวิตช์ dump ด้วยแผ่นใสของบท 32
 
 1. **ทำไปเพื่ออะไร:** ให้ Hermes เขียนสำเนาคำขอจริงลง hermes-data เพื่อดูว่าป้ายไปอยู่ตรงไหนจริง ๆ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose -f compose.yaml -f compose.dump.yaml up -d
@@ -650,7 +650,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
 #### ขั้นที่ 11: ถามคำถามที่ต้องใช้ tool (เรียก Claude จริง 2 ครั้ง) 📋
 
 1. **ทำไปเพื่ออะไร:** ได้คำขอจริง 2 ก้อนต่อกัน: ก้อนแรกเขียน cache ก้อนที่สองอ่าน cache
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes chat -q "What is today's date in UTC? Run date -u with the terminal tool, then answer in one line."
@@ -701,7 +701,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
 #### ขั้นที่ 12: เขียน markers.py (อ่านป้ายในคำขอจริง + ตัวเลข cache)
 
 1. **ทำไปเพื่ออะไร:** รวม 3 หลักฐานไว้ในสคริปต์เดียว: ไฟล์ dump, state.db และ agent.log
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab36\markers.py
@@ -767,7 +767,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
 #### ขั้นที่ 13: รัน markers.py 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันจากของจริงว่า: ป้ายอยู่ตรงไหน, รอบ 1 เขียน cache, รอบ 2 อ่าน cache
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab36\markers.py
@@ -825,7 +825,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
 #### ขั้นที่ 14: ปิดสวิตช์ dump (ถอดแผ่นใส)
 
 1. **ทำไปเพื่ออะไร:** ไม่ให้ Hermes เขียนไฟล์ dump ทุกคำขอไปเรื่อย ๆ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -846,7 +846,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
 #### ขั้นที่ 15: ลบไฟล์ dump
 
 1. **ทำไปเพื่ออะไร:** ไฟล์ dump มี system prompt และข้อความที่คุยทั้งหมด ไม่ควรเก็บไว้เกินจำเป็น
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    del D:\hermes-learn\hermes-data\sessions\request_dump_*.json
@@ -863,7 +863,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
 #### ขั้นที่ 16: เขียน squeeze.py (ย่อบทสนทนายาวด้วยตัวย่อตัวจริง)
 
 1. **ทำไปเพื่ออะไร:** เห็นการย่อเกิดขึ้นจริงโดยไม่ต้องคุยกับ Hermes นานเป็นชั่วโมง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab36\squeeze.py
@@ -928,7 +928,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
 #### ขั้นที่ 17: รัน squeeze.py (เรียก Claude จริง 1 ครั้งเพื่อเขียนสรุป) 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นหัว / สรุป / หาง และเห็นว่าข้อมูลในช่วงที่ถูกย่อยังอยู่ในสรุป
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab36\squeeze.py
@@ -990,7 +990,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
 #### ขั้นที่ 18: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -1273,7 +1273,6 @@ model หน้าต่าง 200,000 ทำไมเริ่มย่อท�
 
 ## 11. คำถามค้าง
 
-- ทุกกล่องยังไม่ได้ทดสอบบน Windows (รอผล 📋)
 - ตัวเลข cache จริงจาก Anthropic (cloud ใช้ mock) และขนาดสรุปจริงของ squeeze.py ยังไม่ยืนยัน
 - learner ที่ login แบบ OAuth token (บท 22) ได้ป้าย cache และตัวเลขเหมือน API key หรือไม่ ยังไม่ยืนยัน
 - ยังไม่ได้ทดลองให้ agent ย่อเองกลางแชตจริง (ต้องคุยยาวหลายแสน token หรือใช้ `/compress` ในหน้าแชตแบบ interactive) บทนี้เรียก `compress()` ตรงแทน
