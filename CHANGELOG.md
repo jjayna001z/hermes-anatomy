@@ -10,6 +10,7 @@ issue #78 · PR #80 (ต่อจาก PR #76 ของบท 35)
 - anatomy: เส้นเริ่มย่อ = หน้าต่าง × threshold (หน้าต่าง < 512K ใช้ ≥ 0.75, พื้น 64,000, เพดาน 85%) · หัว `protect_first_n` + หาง lean 2.5% (10K-25K) · สรุปขึ้นต้น `[CONTEXT COMPACTION — REFERENCE ONLY]` · `in_place: true` ใช้ session เดิม ข้อความเก่า `compacted=1` · ป้าย cache ≤ 4: system[0] (ชั้น stable) + system[1] + 2 ข้อความท้าย · TTL auto: คนพิมพ์ 1h (เริ่ม 5m), งานอัตโนมัติ 5m
 - docs: `context-compression-and-caching.md:803-812` ยังอธิบายแบบ system_and_3 แต่โค้ดและคำขอจริงเป็น system 2 + ข้อความ 2 · คอมเมนต์หัวหมวด compression ใน config.yaml ที่ seed ยังคำนวณหางแบบ legacy (20K สำหรับ 200K) ส่วนค่าตั้งต้นจริงคือ lean (10K) · docstring ของ `compress_context()` ยังพูดถึงการแยก session ซึ่งเกิดเฉพาะ `in_place: false` (บันทึกไว้ในบท ยึดโค้ด)
 - ทดสอบจริงใน cloud กับ image v0.23.6 ด้วย key ปลอม (คำตอบ, สรุป และตัวเลข cache จาก mock server) ยกเว้นคำสั่ง Windows · คำศัพท์ 7 คำ · quiz 5 ข้อ · prompt NotebookLM `notes/notebooklm/36-compression-prompt.md` · สรุปภาพเดียวจบแบบบท 27 (8 สถานี)
+- ผลที่ควรเห็นแบบย่อยง่าย (ผู้เรียนขอ 2026-12-15): กล่อง 📋 ทั้ง 6 กล่องมี "สรุปผลใน 1 ประโยค" + ตาราง "อ่านผลทีละส่วน" (ไฮไลต์เลขในผล → แปลว่าอะไร / ของคุณต้องเหมือนไหม / มาจากไหน) ย้ายคำอธิบายผลออกจาก "อธิบาย" มาไว้ในตารางนี้ · แก้จำนวนข้อความที่ถูกสรุปใน squeeze เป็น 13 (คำตอบข้อ 2 ถึงข้อ 8) · `check.mjs` บังคับรูปแบบนี้กับกล่อง 📋 ของบท 36 ขึ้นไป · `style.css` ตาราง `read-out`
 - ทุกกล่องของบท 36 ยังไม่ได้ทดสอบบน Windows
 
 ## lesson-35: การประกอบ prompt และ SOUL.md (2026-12-14)
