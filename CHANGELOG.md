@@ -2,6 +2,17 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-40: tool registry และ schema (2026-12-15)
+
+issue #82 · PR #84
+
+- หน้า `site/lessons/40-tool-registry.html` และ `notes/40-tool-registry.md` 13 กล่อง lab + 12 กล่อง GitHub: `grep -n -A4 "^registry.register("` ในไฟล์ tool ของ container, นับไฟล์ที่ลงทะเบียน (38), สคริปต์ที่ผู้เรียนเขียนเอง `lab40\registry.py` (สมุด 68 tool, ToolEntry ของ terminal, check_fn 36 ผ่าน), `lab40\schema.py` (schema ของ todo_list 3 รูป: registry → OpenAI → `input_schema`), `lab40\mytool.py` (ลงทะเบียน tool ของตัวเองแล้ว dispatch 5 แบบ)
+- anatomy: tool = schema (model เห็น) + handler (Hermes รัน) · ลงทะเบียนตอน import (`discover_builtin_tools()` → `registry.register()`) · `get_definitions()` คัดด้วย check_fn (จำ 30 วินาที) แล้วห่อรูป OpenAI · `convert_tools_to_anthropic()` เปลี่ยน `parameters` → `input_schema` · `dispatch()` เช็ก argument: tool ในตัวขาด required = ไม่เรียก, tool ภายนอกเช็กเฉพาะ schema ที่ปิดด้วย `additionalProperties: false`
+- docs: `website/docs/developer-guide/tools-runtime.md:92` บอกว่า check_fn cache ต่อการเรียก แต่โค้ดจำข้ามการเรียก 30 วินาที (`tools/registry.py:208`) · docs `:107-117` ไม่พูดถึง schema sanitizer และ Tool Search (บันทึกไว้ในบท ยึดโค้ด)
+- ทดสอบจริงใน cloud กับ image v0.23.6 (ไม่ต่อเน็ต ไม่เรียก Claude) ยกเว้นคำสั่ง Windows · คำศัพท์ 7 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27 (8 สถานี) · ผลที่ควรเห็นแบบย่อยง่ายในกล่อง 📋 ทั้ง 4 กล่อง
+- บท 38-39 ไม่มีใน Timeline บทนี้ต่อจากบท 37 ได้เลย
+- ทุกกล่องของบท 40 ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-37: สรุป phase 3 — ข้างใน agent core 1 คำขอผ่านอะไรบ้าง (2026-12-14)
 
 issue #79 · PR #81 (ต่อจาก PR #80 ของบท 36)

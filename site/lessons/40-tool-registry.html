@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 40: tool registry และ schema · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main data-step-flows>
+    <p class="meta">Phase 4: Tools และ security · บท 40 · anatomy: tools ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/82">issue #82</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/84">PR #84</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-v5sn7e/notes/40-tool-registry.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/40-tool-registry.md">notes (main หลัง merge)</a></p>
+    <h1>บท 40: tool registry และ schema</h1>
+    <p class="lead">บท 32 และ 36 เห็นแล้วว่าทุกคำขอมี <code>tools</code> ติดไปด้วย (18 ตัว) บทนี้เปิดดูว่ารายการนั้นมาจากไหน: <b>tool registry</b> (สมุดรายชื่อ tool ตัวเดียวของทั้งโปรแกรม) และ <b>schema</b> (การ์ดที่บอก model ว่า tool ชื่ออะไร ทำอะไร รับ argument อะไร) · คุณจะดูไฟล์ tool ลงทะเบียนตัวเองด้วย <code>grep</code>, เปิดสมุดด้วย <code>registry.py</code>, ดู schema 3 รูปด้วย <code>schema.py</code> และเขียน tool ของตัวเองแล้วเรียกผ่าน dispatch ด้วย <code>mytool.py</code></p>
+    <p><span class="badge">ยังไม่ได้ทดสอบบน Windows</span>
+      ผลในกล่องเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-15) · <b>บทนี้ไม่เรียก Claude และไม่ต่อเน็ตเลย</b> · กล่องที่มี 📋 <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> · <b>ทุกกล่องยังไม่ได้ทดสอบบน Windows</b>
+      · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
+      · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก</p>
+    <p><b>ปลอดภัย:</b> ไม่มีกล่องไหนพิมพ์ .env หรือ key · ไม่แก้ config.yaml และไม่แก้ไฟล์ใน hermes-data · tool <code>lab40_shout</code> อยู่ในหน่วยความจำของสคริปต์เท่านั้น · การเรียก <code>terminal</code> ในขั้นที่ 12 ถูกปฏิเสธก่อนรัน จึงไม่มีคำสั่งใดถูกรัน · ไฟล์ใหม่: <code>hermes-docker\lab40\</code> 3 สคริปต์</p>
+
+    <h2 id="one-picture">สรุปภาพเดียวจบ (อ่านก่อนลงมือ หรือกลับมาทบทวนหลังทำเสร็จ)</h2>
+    <p class="answer"><b>คำตอบสั้นที่สุด:</b> tool หนึ่งตัวมี 2 ซีก: <b>schema</b> (ชื่อ + คำอธิบาย + parameters แบบ JSON Schema) ที่ model อ่าน และ <b>handler</b> (ฟังก์ชัน Python) ที่ทำงานจริง · ตอน Hermes เริ่ม ไฟล์ tool แต่ละไฟล์ถูก import แล้วเรียก <code>registry.register()</code> ฝากทั้งสองซีกไว้ใน<b>สมุดรายชื่อ (registry)</b> เป็น <code>ToolEntry</code> · ก่อนส่งคำขอ <code>get_definitions()</code> คัดเฉพาะตัวที่ <code>check_fn</code> ผ่าน แปลงเป็นรูป OpenAI <code>{"type": "function", ...}</code> แล้ว adapter ของ Anthropic เปลี่ยน <code>parameters</code> เป็น <code>input_schema</code> · พอ Claude ขอใช้ tool <code>dispatch()</code> เปิดสมุดหาชื่อ เช็ก argument กับ schema แล้วเรียก handler ผลกลับเป็นข้อความ JSON เสมอ</p>
+    <ul class="chain" aria-label="เส้นทางย่อ"><li>ไฟล์ tool</li><li class="arrow">→</li><li>register()</li><li class="arrow">→</li><li>สมุด ToolEntry</li><li class="arrow">→</li><li class="loop">check_fn คัด</li><li class="arrow">→</li><li>OpenAI → input_schema</li><li class="arrow">→</li><li>Claude</li><li class="arrow">→</li><li>dispatch → handler</li></ul>
+    <p>กด <b>▶ เล่น</b> ดูก้อนข้อมูลสีแดงวิ่ง หรือกด <b>ถัดไป ▶</b> ทีละขั้น · กดที่วงกลมเลขไหนก็ได้เพื่อกระโดดไปสถานีนั้น · กรอบสี: <span style="color:var(--host)">Windows</span> › <span style="color:var(--vm)">Docker Desktop</span> › <span style="color:var(--container)">container</span> · <span style="color:var(--volume)">hermes-data</span> = ไดรฟ์ D: · <span style="color:var(--external)">อินเทอร์เน็ต</span> · ภาพเปรียบเทียบเดียวกับบท 27: <b>🍜 ร้านอาหาร</b> พ่อครัวแต่ละคน (handler) เขียนการ์ดเมนูของตัวเอง (schema) แล้วลงชื่อในสมุดพนักงาน (registry) · เช้านี้ใครไม่มา (check_fn ไม่ผ่าน) เมนูนั้นไม่ถูกพิมพ์ · เมนูที่พิมพ์ถูกแปลเป็นภาษาที่ที่ปรึกษา (Claude) อ่าน · พอลูกค้าสั่ง ผู้จัดการเปิดสมุดส่งใบสั่งให้พ่อครัวคนนั้นถูกคน</p>
+    <div class="journey">
+      <div class="j-scroll">
+<svg viewBox="0 0 1000 540" role="img" aria-label="แผนที่ 8 สถานีของ tool registry จากไฟล์ tool ผ่าน register ToolEntry check_fn get_definitions แปลงเป็น input_schema ไปหา Claude แล้ว dispatch กลับมาที่ handler">
+<g class="zone z-host"><rect x="10" y="30" width="980" height="505" rx="14"/><text x="24" y="52">Windows · เครื่องของคุณ</text></g>
+<g class="zone z-vm"><rect x="180" y="70" width="600" height="330" rx="14"/><text x="194" y="92">Docker Desktop (WSL2)</text></g>
+<g class="zone z-ct"><rect x="200" y="105" width="560" height="285" rx="14"/><text x="214" y="127">container · python ของ Hermes (หน่วยความจำ)</text></g>
+<g class="zone z-vol"><rect x="180" y="418" width="600" height="110" rx="14"/><text x="194" y="440">hermes-data (D:) ↔ /opt/data · บทนี้ไม่เขียนอะไรลงที่นี่</text></g>
+<g class="zone z-net"><rect x="800" y="70" width="180" height="330" rx="14"/><text x="814" y="92">อินเทอร์เน็ต</text></g>
+<path class="road" d="M270,170 L420,170"/>
+<path class="road" d="M420,170 L570,170"/>
+<path class="road" d="M570,170 L700,170"/>
+<path class="road loop" d="M700,170 L700,310"/>
+<path class="road" d="M700,310 L520,310"/>
+<path class="road" d="M520,310 L890,240"/>
+<path class="road back" d="M890,240 L320,310"/>
+<g class="st" data-st="1" tabindex="0" role="button" aria-label="สถานี 1: ไฟล์ tool เช่น todo_tool.py ถูก import"><circle cx="270" cy="170" r="22"/><text class="num" x="270" y="170">1</text><text class="lbl" x="270" y="214">ไฟล์ tool</text><text class="sub" x="270" y="232">todo_tool.py</text></g>
+<g class="st" data-st="2" tabindex="0" role="button" aria-label="สถานี 2: registry.register ฝาก schema กับ handler"><circle cx="420" cy="170" r="22"/><text class="num" x="420" y="170">2</text><text class="lbl" x="420" y="214">register()</text><text class="sub" x="420" y="232">ตอน import</text></g>
+<g class="st" data-st="3" tabindex="0" role="button" aria-label="สถานี 3: ToolEntry อยู่ในสมุด 68 ตัว"><circle cx="570" cy="170" r="22"/><text class="num" x="570" y="170">3</text><text class="lbl" x="570" y="214">สมุด registry</text><text class="sub" x="570" y="232">68 ToolEntry</text></g>
+<g class="st" data-st="4" tabindex="0" role="button" aria-label="สถานี 4: check_fn คัดตัวที่ใช้ไม่ได้ออก"><circle cx="700" cy="170" r="22"/><text class="num" x="700" y="170">4</text><text class="lbl" x="700" y="214">check_fn</text><text class="sub" x="700" y="232">พร้อมไหม</text></g>
+<g class="st" data-st="5" tabindex="0" role="button" aria-label="สถานี 5: get_definitions คืนรูป OpenAI"><circle cx="700" cy="310" r="22"/><text class="num" x="700" y="310">5</text><text class="lbl" x="700" y="354">get_definitions</text><text class="sub" x="700" y="372">รูป OpenAI</text></g>
+<g class="st" data-st="6" tabindex="0" role="button" aria-label="สถานี 6: convert_tools_to_anthropic เปลี่ยนเป็น input_schema"><circle cx="520" cy="310" r="22"/><text class="num" x="520" y="310">6</text><text class="lbl" x="520" y="354">adapter</text><text class="sub" x="520" y="372">input_schema</text></g>
+<g class="st" data-st="7" tabindex="0" role="button" aria-label="สถานี 7: Claude อ่าน tools แล้วเลือกเรียก"><circle cx="890" cy="240" r="22"/><text class="num" x="890" y="240">7</text><text class="lbl" x="890" y="284">Claude</text><text class="sub" x="890" y="302">อ่าน tools[]</text></g>
+<g class="st" data-st="8" tabindex="0" role="button" aria-label="สถานี 8: dispatch เช็ก argument แล้วเรียก handler"><circle cx="320" cy="310" r="22"/><text class="num" x="320" y="310">8</text><text class="lbl" x="320" y="354">dispatch()</text><text class="sub" x="320" y="372">→ handler</text></g>
+<circle class="packet" r="9" cx="270" cy="170"/>
+</svg>
+      </div>
+      <div class="controls">
+        <button type="button" data-act="reset">⏮ เริ่มใหม่</button>
+        <button type="button" data-act="prev">◀ ย้อน</button>
+        <button type="button" data-act="play">▶ เล่น</button>
+        <button type="button" data-act="next">ถัดไป ▶</button>
+        <span class="count" aria-live="polite"></span>
+      </div>
+      <div class="caption" aria-live="polite"></div>
+      <script type="application/json" class="j-data">[{"st": 1, "via": [], "title": "ไฟล์ tool ถูก import", "what": "import tools.schemas ครั้งแรก = discover_builtin_tools() import ไฟล์ใน _TOOL_MODULES 38 ไฟล์ทีละไฟล์", "like": "พ่อครัวทุกคนมาถึงร้านตอนเช้า", "carry": "tools/todo_tool.py · tools/terminal_tool.py · ... (38 ไฟล์)"}, {"st": 2, "via": [], "title": "register() ตอน import", "what": "บรรทัดล่างสุดของไฟล์เรียก registry.register(name, toolset, schema, handler, check_fn, emoji) · schema ที่ไม่ใช่ dict ถูกปฏิเสธทันที", "like": "พ่อครัวลงชื่อในสมุด แนบการ์ดเมนูของตัวเอง", "carry": "registry.register(\n    name=\"todo_list\", toolset=\"todo\", schema=TODO_SCHEMA,\n    check_fn=check_todo_requirements, handler=lambda args, **kw: ..., emoji=\"📋\")"}, {"st": 3, "via": [], "title": "สมุดมี 68 ToolEntry", "what": "ToolEntry 1 แถว = name, toolset, schema, handler, check_fn, is_async, emoji, max_result_size_chars ... · ชื่อซ้ำข้าม toolset ถูกปฏิเสธ", "like": "สมุดพนักงาน 68 ชื่อ แบ่งเป็น 30 แผนก", "carry": "registered: 68 tools in 30 toolsets\nToolEntry('terminal') handler=_handle_terminal check_fn=check_terminal_requirements"}, {"st": 4, "via": [], "title": "check_fn คัดตัวที่ไม่พร้อม", "what": "ก่อนส่ง ทุกตัวที่มี check_fn ถูกถามว่าพร้อมไหม (จำคำตอบ 30 วินาที) · ตัวที่ไม่ผ่านหายจากรายการเงียบ ๆ", "like": "เช็กว่าพ่อครัวคนไหนมาทำงานวันนี้", "carry": "check_fn: 36 pass, 32 fail\nfail e.g.: browser_cdp, computer_use, ..."}, {"st": 5, "via": [], "title": "get_definitions: รูปกลาง OpenAI", "what": "ห่อ schema เป็น {'type': 'function', 'function': {name, description, parameters}} ซึ่งเป็นรูปเดียวที่ Hermes ใช้ภายใน", "like": "พิมพ์เมนูของวันนี้แบบมาตรฐานของร้าน", "carry": "{\"type\": \"function\", \"function\": {\"name\": \"todo_list\", \"description\": ..., \"parameters\": {...}}}"}, {"st": 6, "via": [], "title": "adapter แปลงเป็นของ Anthropic", "what": "convert_tools_to_anthropic() ถอดเปลือก function และเปลี่ยนชื่อ parameters → input_schema (ตัด anyOf/oneOf ชั้นบนสุดที่ Anthropic ไม่รับ)", "like": "แปลเมนูเป็นภาษาที่ที่ปรึกษาอ่าน", "carry": "{\"name\": \"todo_list\", \"description\": ..., \"input_schema\": {...}}"}, {"st": 7, "via": [], "title": "Claude อ่าน tools[]", "what": "model เห็นแค่ชื่อ คำอธิบาย และ parameters ไม่เห็นโค้ด handler · เลือกเรียก tool โดยส่งชื่อ + input ที่ตรง schema (บท 32)", "like": "ที่ปรึกษาอ่านเมนู แล้วบอกว่าจะสั่งอะไร", "carry": "{\"type\": \"tool_use\", \"name\": \"terminal\", \"input\": {\"command\": \"date -u\"}}"}, {"st": 8, "via": [], "title": "dispatch เปิดสมุดเรียก handler", "what": "หาชื่อในสมุด → เช็ก argument (tool ในตัวขาด required = ไม่เรียก) → เรียก handler → ผลเป็น string JSON เสมอ ถ้าพังก็ห่อเป็น {'error': ...}", "like": "ผู้จัดการเปิดสมุดส่งใบสั่งให้พ่อครัวคนที่ถูก", "carry": "dispatch(lab40_shout, {\"text\": \"hello\", \"times\": 2})\n  -> {\"shout\": \"HELLO HELLO\"}"}]</script>
+    </div>
+    <p class="meta">ถ้าเครื่องตั้งค่า "ลดการเคลื่อนไหว" (prefers-reduced-motion) ก้อนข้อมูลจะกระโดดไปสถานีถัดไปเลยไม่วิ่ง</p>
+
+    <h3 id="stations">8 สถานี ทีละสถานี: โปรแกรมจริง เทียบ ร้านอาหาร</h3>
+    <ol class="stations">
+      <li class="station">
+        <h3>ไฟล์ tool: 1 ไฟล์ มีได้หลาย tool</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>แต่ละไฟล์ใน <code>tools/</code> ประกาศ schema (dict) + handler (ฟังก์ชัน) แล้วเรียก <code>registry.register()</code> ที่ระดับไฟล์ จึงทำงานทันทีตอน import · ไม่มีการสแกนโฟลเดอร์ ไฟล์ต้องอยู่ในรายชื่อ <code>_TOOL_MODULES</code></div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>พ่อครัวแต่ละคนมาพร้อมการ์ดเมนูที่เขียนเอง</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>38 ไฟล์ใน /opt/hermes/tools/ มี registry.register(</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 4-5<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/registry.py" data-line="129" data-expect="def discover_builtin_tools">tools/registry.py:129</a></p>
+      </li>
+      <li class="station">
+        <h3>register(): ฝากสองซีกไว้ในสมุด</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ตรวจว่า schema เป็น dict และ <code>parameters</code> เป็น object แล้วสร้าง <code>ToolEntry</code> · ชื่อที่มีอยู่แล้วในอีก toolset ถูกปฏิเสธ (ต้อง <code>override=True</code>)</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ลงชื่อในสมุด ห้ามใช้ชื่อซ้ำกับพ่อครัวแผนกอื่น</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>registry.register(name=&quot;todo_list&quot;, toolset=&quot;todo&quot;, schema=TODO_SCHEMA, ...)</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> grep ขั้นที่ 4, mytool.py ขั้นที่ 12<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/registry.py" data-line="778" data-expect="def register(">tools/registry.py:778</a></p>
+      </li>
+      <li class="station">
+        <h3>ToolEntry: 1 แถวในสมุด</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>name, toolset, schema, handler, check_fn, requires_env, is_async, description, emoji, max_result_size_chars ... · model เห็นแค่ schema ส่วนที่เหลือ Hermes ใช้เอง</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>แถวในสมุด: ชื่อ แผนก การ์ดเมนู ตัวพ่อครัว และเงื่อนไขว่าวันไหนทำงานได้</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>toolset: terminal · emoji: 💻 · handler: _handle_terminal
+max_result: 100,000 chars · required: [&#x27;command&#x27;]</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> registry.py ขั้นที่ 8<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/registry.py" data-line="152" data-expect="class ToolEntry">tools/registry.py:152</a></p>
+      </li>
+      <li class="station loopy">
+        <h3>check_fn: วันนี้พร้อมไหม</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ฟังก์ชันไม่มี argument ตอบ True/False เช่น มี key ไหม มีโปรแกรมไหม · ไม่ผ่านหรือ error = ตัดทิ้งเงียบ ๆ · คำตอบถูกจำไว้ 30 วินาที</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ดูตารางเข้างาน พ่อครัวที่ไม่มา เมนูของเขาไม่ถูกพิมพ์</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>check_fn: 36 pass, 32 fail</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> registry.py ขั้นที่ 8<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/registry.py" data-line="954" data-expect="def get_definitions">tools/registry.py:954</a></p>
+      </li>
+      <li class="station">
+        <h3>get_definitions: รูปกลางของ Hermes</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>_definition()</code> ห่อ schema เป็นรูป OpenAI <code>{"type": "function", "function": {...}}</code> · บางตัวปรับคำอธิบายตามค่าตั้ง (<code>dynamic_schema_overrides</code>)</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>เมนูมาตรฐานของร้าน พิมพ์ทุกเช้าจากการ์ดที่ผ่านการเช็ก</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>keys: [&#x27;type&#x27;, &#x27;function&#x27;]</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> schema.py ขั้นที่ 10<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/registry.py" data-line="978" data-expect="def _definition">tools/registry.py:978</a></p>
+      </li>
+      <li class="station">
+        <h3>adapter: parameters → input_schema</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>provider แต่ละเจ้ารับรูปต่างกัน · ของ Anthropic ใช้ <code>name</code>, <code>description</code>, <code>input_schema</code> · ตัดชื่อซ้ำทิ้ง (Anthropic ตอบ 400 ถ้าชื่อซ้ำ)</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>แปลเมนูเป็นภาษาของที่ปรึกษา เนื้อหาเดิม แค่หัวข้อต่าง</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>[&#x27;type&#x27;, &#x27;function&#x27;] -&gt; [&#x27;name&#x27;, &#x27;description&#x27;, &#x27;input_schema&#x27;]</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> schema.py ขั้นที่ 10<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/anthropic_message_convert.py" data-line="144" data-expect="def convert_tools_to_anthropic">agent/anthropic_message_convert.py:144</a></p>
+      </li>
+      <li class="station">
+        <h3>Claude: เห็นแค่การ์ดเมนู</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>description คือสิ่งเดียวที่สอนว่าใช้ tool เมื่อไร · parameters บอกว่าต้องส่งอะไร · Claude ไม่เห็น handler และไม่รู้ว่ามี tool ที่ถูกตัดออก</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ที่ปรึกษาสั่งได้เฉพาะเมนูที่อยู่ในมือ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>tool_use: {&quot;name&quot;: &quot;terminal&quot;, &quot;input&quot;: {&quot;command&quot;: &quot;date -u&quot;}}</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> บท 32 (dump) และบท 36<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/anthropic_adapter.py" data-line="735" data-expect="anthropic_tools = convert_tools_to_anthropic(tools) if tools else []">agent/anthropic_adapter.py:735</a></p>
+      </li>
+      <li class="station">
+        <h3>dispatch: ส่งใบสั่งเข้าครัว</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ไม่มีชื่อ = <code>Unknown tool</code> · tool ในตัวขาด required = ไม่เรียก · tool ภายนอกที่ปิด schema (<code>additionalProperties: false</code>) แต่ส่งชื่อแปลก = ไม่เรียก · handler พัง = ห่อเป็น error JSON</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ผู้จัดการเช็กใบสั่งก่อนส่งเข้าครัว ใบสั่งผิดตีกลับพร้อมบอกเหตุผล</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>terminal is missing required argument(s): command. The tool was NOT invoked.</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> mytool.py ขั้นที่ 12<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/registry.py" data-line="1014" data-expect="def dispatch(">tools/registry.py:1014</a></p>
+      </li>
+    </ol>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (CMD, VS Code, <code>lab40</code>) → <b>Docker Desktop (WSL2)</b> → <b>container</b>: โค้ด tool อยู่ใน image ที่ <code>/opt/hermes/tools/</code> (ไม่อยู่ใน bind mount) สมุด <code>ToolRegistry</code> อยู่ในหน่วยความจำของ python แต่ละตัว (gateway มีของตัวเอง สคริปต์ของคุณก็มีของตัวเอง) → <b>bind mount</b> <code>hermes-data\.env</code> (check_fn บางตัวอ่าน key) · <b>อินเทอร์เน็ต</b>: <code>tools[]</code> ไปกับคำขอถึง Claude (บทนี้ไม่ส่งจริง) · บทนี้ไฮไลต์ tools</p>
+    <div class="anatomy" data-current="tools"></div>
+
+    <h2 id="concept">2. เข้าใจก่อนลงมือ</h2>
+    <h3 id="two-halves">2.1 tool หนึ่งตัวมี 2 ซีก</h3>
+    <p>model ทำอะไรในเครื่องเองไม่ได้ มันทำได้แค่ <b>ขอ</b> ให้ Hermes ทำ (บท 23, 32) · ของที่ทำให้ขอได้คือ <b>tool</b> ซึ่งมี 2 ซีกที่อยู่คนละที่:</p>
+    <div class="table-wrap"><table class="shape">
+<tr><th>ซีก</th><th>คืออะไร</th><th>ใครเห็น</th><th>ตัวอย่าง (todo_list)</th></tr>
+<tr><td><b>schema</b></td><td>dict ที่มี <code>name</code>, <code>description</code>, <code>parameters</code> (JSON Schema)</td><td>model (ส่งไปใน <code>tools[]</code> ทุกคำขอ)</td><td><code>TODO_SCHEMA</code> <code>tools/todo_tool.py:241</code></td></tr>
+<tr><td><b>handler</b></td><td>ฟังก์ชัน Python รับ <code>args</code> (dict) คืน string JSON</td><td>Hermes เท่านั้น model ไม่เห็นโค้ด</td><td><code>lambda args, **kw: todo_tool(...)</code> <code>tools/todo_tool.py:346</code></td></tr></table></div>
+    <p><b>description</b> คือคำสั่งสอนเดียวที่ model มีว่าใช้ tool นี้เมื่อไรและยังไง · docs ยืนยันว่า model เห็นค่าใน <code>schema["description"]</code> ไม่ใช่ argument <code>description=</code> ของ <code>register()</code> (<code>website/docs/developer-guide/tools-runtime.md:46</code>)</p>
+
+    <h3 id="lifecycle">2.2 ชีวิตของ tool ตั้งแต่ import ถึงถูกเรียก</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>ลำดับ</th><th>เกิดอะไร</th><th>โค้ด</th><th>เห็นในขั้นที่</th></tr>
+<tr><td>1</td><td>import <code>tools.schemas</code> ครั้งแรก → import ไฟล์ใน <code>_TOOL_MODULES</code> (38 ไฟล์) ทีละไฟล์ ไฟล์ไหน import ไม่ได้ ข้ามไปแล้วจด warning</td><td><code>tools/schemas.py:31</code>, <code>tools/registry.py:87</code>, <code>:129</code></td><td>5, 8</td></tr>
+<tr><td>2</td><td>ไฟล์ tool เรียก <code>registry.register()</code> ที่ระดับไฟล์ → สร้าง <code>ToolEntry</code> · plugin ลงทะเบียนเพิ่มด้วยวิธีเดียวกัน (<code>discover_plugins()</code> <code>tools/schemas.py:45</code>)</td><td><code>tools/registry.py:778</code></td><td>4, 12</td></tr>
+<tr><td>3</td><td>ตอนสร้าง agent: เลือกชื่อ tool ตาม toolset (บท 41) แล้ว <code>get_definitions()</code> ถาม <code>check_fn</code> และห่อเป็นรูป OpenAI</td><td><code>agent/agent_init.py:1000</code>, <code>tools/registry.py:954</code>, <code>:978</code></td><td>8, 10</td></tr>
+<tr><td>4</td><td>ตอนประกอบคำขอ: adapter แปลงเป็นรูปของ provider (Anthropic = <code>input_schema</code>)</td><td><code>agent/anthropic_adapter.py:735</code> → <code>agent/anthropic_message_convert.py:144</code></td><td>10</td></tr>
+<tr><td>5</td><td>Claude ตอบ <code>tool_use</code> → <code>dispatch()</code> เปิดสมุด เช็ก argument เรียก handler (ทั้ง loop เรียนในบท 42)</td><td><code>tools/registry.py:1014</code></td><td>12</td></tr></table></div>
+
+    <h3 id="entry">2.3 ToolEntry: 1 แถวในสมุด</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>ความหมาย</th><th>ใครใช้</th></tr>
+<tr><td><code>name</code>, <code>toolset</code></td><td>ชื่อที่ model เรียก และกลุ่มที่สังกัด (บท 41)</td><td>ทุกส่วน · ชื่อซ้ำข้าม toolset ถูกปฏิเสธ (<code>tools/registry.py:822-844</code>)</td></tr>
+<tr><td><code>schema</code></td><td>การ์ดที่ส่งให้ model</td><td><code>get_definitions()</code></td></tr>
+<tr><td><code>handler</code>, <code>is_async</code></td><td>ฟังก์ชันที่ทำงานจริง และเป็น async ไหม</td><td><code>dispatch()</code></td></tr>
+<tr><td><code>check_fn</code>, <code>requires_env</code></td><td>เช็กความพร้อม (ไม่ผ่าน = ไม่ส่งให้ model) และชื่อตัวแปรที่ต้องมี (ใช้แสดงผล)</td><td><code>get_definitions()</code>, <code>hermes tools</code></td></tr>
+<tr><td><code>emoji</code></td><td>ไอคอนตอนแสดงว่ากำลังใช้ tool เช่น <code>💻 $ date -u</code> ในบท 36</td><td>หน้าจอ CLI</td></tr>
+<tr><td><code>max_result_size_chars</code></td><td>ผลยาวได้สูงสุดเท่าไรก่อนถูกตัด (terminal = 100,000)</td><td><code>tools/results.py:116</code></td></tr>
+<tr><td><code>dynamic_schema_overrides</code></td><td>ฟังก์ชันที่ปรับ schema ตามค่าตั้งทุกครั้งที่สร้างรายการ</td><td><code>_definition()</code> <code>tools/registry.py:978</code></td></tr></table></div>
+
+    <h3 id="json-schema">2.4 อ่าน JSON Schema ใน parameters</h3>
+    <pre><code class="language-json">{"type": "object",
+ "properties": {"text":  {"type": "string", "description": "Text to shout"},
+                "times": {"type": "integer", "minimum": 1, "default": 1}},
+ "required": ["text"],
+ "additionalProperties": false}</code></pre>
+    <ul>
+      <li><code>type: object</code> = argument ทั้งหมดเป็นก้อน {...} หนึ่งก้อน</li>
+      <li><code>properties</code> = ชื่อ argument แต่ละตัว + ชนิด (<code>string</code>, <code>integer</code>, <code>boolean</code>, <code>array</code>, <code>object</code>) + คำอธิบาย</li>
+      <li><code>enum</code> = ค่าที่อนุญาต เช่น status ของ todo: <code>pending</code>, <code>in_progress</code>, <code>completed</code>, <code>cancelled</code></li>
+      <li><code>required</code> = ต้องส่ง · <code>default</code> = ค่าที่ใช้ถ้าไม่ส่ง (handler ต้องใส่เอง schema แค่บอก model)</li>
+      <li><code>additionalProperties: false</code> = ห้ามส่งชื่ออื่นนอกจากที่ประกาศ</li>
+    </ul>
+
+    <h3 id="dispatch">2.5 dispatch เช็กอะไรบ้าง</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>กรณี</th><th>tool ในตัวของ Hermes</th><th>tool ภายนอก (plugin, MCP, สคริปต์)</th></tr>
+<tr><td>ไม่มีชื่อในสมุด</td><td colspan="2"><code>{"error": "Unknown tool: ..."}</code></td></tr>
+<tr><td>ขาด argument ที่ required</td><td>ไม่เรียก handler บอกชื่อที่ขาด</td><td>ไม่เช็ก ส่งให้ handler ตัดสินเอง</td></tr>
+<tr><td>มีชื่อที่ schema ไม่ประกาศ</td><td>เรียก handler แล้วแนบ <code>_warning</code> ในผล</td><td>schema ปิด (<code>additionalProperties: false</code>) = ไม่เรียก · schema เปิด = ไม่เช็ก</td></tr>
+<tr><td>handler พัง</td><td colspan="2">ห่อเป็น <code>{"error": "Tool execution failed: ..."}</code> model ได้ข้อความเสมอ</td></tr></table></div>
+    <p>ที่มา: docstring <code>tools/arg_validation.py:1-9</code>, <code>check_tool_args()</code> <code>:100</code>, <code>flag_unknown_args()</code> <code>:125</code> · "tool ในตัว" ตัดสินจาก <code>is_builtin()</code> <code>tools/registry.py:702</code></p>
+
+    <h3 id="docs-vs-code">2.6 docs กับโค้ด</h3>
+    <ul>
+      <li><code>website/docs/developer-guide/tools-runtime.md:22-63</code> อธิบาย register / discover ตรงกับโค้ด</li>
+      <li>docs <code>:92</code> บอกว่าผล check_fn "cached per-call" แต่โค้ดจำคำตอบข้ามการเรียกไว้ 30 วินาทีด้วย (<code>_CHECK_FN_TTL_SECONDS</code> <code>tools/registry.py:208</code>, docstring <code>:955-956</code>) · ยึดโค้ด</li>
+      <li>docs <code>:107-117</code> เล่าขั้นสร้างรายการ tool ถึงขั้น dynamic schema แต่ไม่พูดถึง schema sanitizer และ Tool Search (<code>tools/schemas.py:355-382</code>) ซึ่งบท 41 จะเห็นผล</li>
+    </ul>
+
+    <h2 id="flow">3. โปรแกรมทำงานต่อกันยังไง (ภาพรวมทั้งสาย)</h2>
+    <p>ภาพรวม: ไฟล์ tool ลงทะเบียนตอน import → ก่อนส่งคัดด้วย check_fn และห่อเป็นรูป OpenAI → adapter แปลงเป็น input_schema → Claude เลือก tool → dispatch เปิดสมุดเรียก handler · diagram ของแต่ละขั้นอยู่ใต้กล่องคำสั่งในหัวข้อ 6</p>
+    <div class="flow" data-src="flows/40-tool-registry.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+<tr><td><code>schema</code></td><td>dict <code>{name, description, parameters}</code></td><td>การ์ดของ tool ที่ model อ่าน</td><td>ไฟล์ tool (เช่น <code>TODO_SCHEMA</code>)</td><td><code>get_definitions()</code></td><td><code>/opt/hermes/tools/todo_tool.py</code> (ใน image)</td><td>ไม่มี (อยู่ใน image)</td></tr>
+<tr><td><code>parameters</code></td><td>JSON Schema (object)</td><td>argument ที่รับ: properties / required / enum / default</td><td>ไฟล์ tool</td><td>model, <code>check_tool_args()</code></td><td>ใน image</td><td>-</td></tr>
+<tr><td><code>ToolEntry</code></td><td>dataclass</td><td>1 แถวในสมุด: schema + handler + check_fn + emoji + ...</td><td><code>register()</code></td><td><code>dispatch()</code>, <code>get_definitions()</code></td><td>หน่วยความจำของ python</td><td>-</td></tr>
+<tr><td>รูป OpenAI</td><td><code>{"type": "function", "function": {...}}</code></td><td>รูปกลางของ Hermes (<code>agent.tools</code>)</td><td><code>_definition()</code></td><td>adapter ของ provider</td><td>หน่วยความจำ</td><td>-</td></tr>
+<tr><td><code>tools[]</code> ของ Anthropic</td><td>list ของ <code>{name, description, input_schema}</code></td><td>รูปที่อยู่ในคำขอจริง</td><td><code>convert_tools_to_anthropic()</code></td><td>Claude</td><td>body ของ dump (บท 32)</td><td><code>hermes-data\sessions\request_dump_*.json</code> (ถ้าเปิด dump)</td></tr>
+<tr><td>ผลของ tool</td><td>string JSON (หรือ envelope มีรูปภาพ)</td><td>สิ่งที่ handler คืน · error = <code>{"error": "..."}</code></td><td>handler / <code>tool_error()</code></td><td>agent loop (บท 42)</td><td>ข้อความ role tool ใน state.db</td><td><code>hermes-data\state.db</code></td></tr></table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>เรียงตามชีวิตของ tool: ลงทะเบียน → สมุด → คัด → แปลง → เรียก (คลิกเพื่อเปิดบรรทัดบน GitHub ที่ commit ที่ปักหมุด):</p>
+    <ul>
+      <li><a class="code-ref" data-path="tools/registry.py" data-line="87" data-expect="_TOOL_MODULES: tuple[str, ...] = (">tools/registry.py:87</a> <code>_TOOL_MODULES</code> · <a class="code-ref" data-path="tools/registry.py" data-line="129" data-expect="def discover_builtin_tools">tools/registry.py:129</a> <code>discover_builtin_tools()</code> · <a class="code-ref" data-path="tools/schemas.py" data-line="31" data-expect="discover_builtin_tools()">tools/schemas.py:31</a> เรียกตอน import · <a class="code-ref" data-path="tools/todo_tool.py" data-line="344" data-expect="registry.register(">tools/todo_tool.py:344</a> ลงทะเบียน todo_list · <a class="code-ref" data-path="tools/terminal_tool.py" data-line="1879" data-expect="registry.register(">tools/terminal_tool.py:1879</a> ลงทะเบียน terminal</li>
+      <li><a class="code-ref" data-path="tools/registry.py" data-line="152" data-expect="class ToolEntry">tools/registry.py:152</a> <code>ToolEntry</code> · <a class="code-ref" data-path="tools/registry.py" data-line="531" data-expect="class ToolRegistry">tools/registry.py:531</a> <code>ToolRegistry</code> · <a class="code-ref" data-path="tools/registry.py" data-line="778" data-expect="def register(">tools/registry.py:778</a> <code>register()</code> · <a class="code-ref" data-path="tools/registry.py" data-line="1155" data-expect="registry = ToolRegistry()">tools/registry.py:1155</a> singleton</li>
+      <li><a class="code-ref" data-path="tools/registry.py" data-line="954" data-expect="def get_definitions">tools/registry.py:954</a> <code>get_definitions()</code> · <a class="code-ref" data-path="tools/registry.py" data-line="978" data-expect="def _definition">tools/registry.py:978</a> <code>_definition()</code> · <a class="code-ref" data-path="tools/registry.py" data-line="208" data-expect="_CHECK_FN_TTL_SECONDS = 30.0">tools/registry.py:208</a> จำ 30 วินาที · <a class="code-ref" data-path="tools/terminal_tool.py" data-line="1708" data-expect="def check_terminal_requirements">tools/terminal_tool.py:1708</a> check_fn ของ terminal · <a class="code-ref" data-path="agent/agent_init.py" data-line="1000" data-expect="agent.tools = agent_tool_surface">agent/agent_init.py:1000</a> agent ได้ tools</li>
+      <li><a class="code-ref" data-path="agent/anthropic_message_convert.py" data-line="144" data-expect="def convert_tools_to_anthropic">agent/anthropic_message_convert.py:144</a> <code>convert_tools_to_anthropic()</code> · <a class="code-ref" data-path="agent/anthropic_message_convert.py" data-line="124" data-expect="def _normalize_tool_input_schema">agent/anthropic_message_convert.py:124</a> ตัด anyOf/oneOf · <a class="code-ref" data-path="agent/anthropic_adapter.py" data-line="735" data-expect="anthropic_tools = convert_tools_to_anthropic(tools) if tools else []">agent/anthropic_adapter.py:735</a> ใช้ตอนประกอบคำขอ</li>
+      <li><a class="code-ref" data-path="tools/registry.py" data-line="1014" data-expect="def dispatch(">tools/registry.py:1014</a> <code>dispatch()</code> · <a class="code-ref" data-path="tools/arg_validation.py" data-line="100" data-expect="def check_tool_args">tools/arg_validation.py:100</a> <code>check_tool_args()</code> · <a class="code-ref" data-path="tools/arg_validation.py" data-line="67" data-expect="def _closed_schema_refusal">tools/arg_validation.py:67</a> schema ปิด · <a class="code-ref" data-path="tools/registry.py" data-line="702" data-expect="def is_builtin">tools/registry.py:702</a> <code>is_builtin()</code> · <a class="code-ref" data-path="tools/registry.py" data-line="1162" data-expect="def tool_error">tools/registry.py:1162</a> <code>tool_error()</code></li>
+      <li><a class="code-ref" data-path="website/docs/developer-guide/tools-runtime.md" data-line="28" data-expect="Every tool file in `tools/` calls `registry.register()`">website/docs/developer-guide/tools-runtime.md:28</a> docs: register · <a class="code-ref" data-path="website/docs/developer-guide/tools-runtime.md" data-line="92" data-expect="cached per-call">website/docs/developer-guide/tools-runtime.md:92</a> docs: check_fn (ไม่ครบ)</li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) หน้าต่างเดียว และ VS Code · กล่อง 1-12 อยู่ที่ <code>D:\hermes-learn\hermes-docker</code> · ไฟล์ที่สร้างเอง: <code>lab40\registry.py</code>, <code>schema.py</code>, <code>mytool.py</code> · <b>ไม่เรียก Claude</b> · ต้องทำบท 30-32 (<code>python3 - &lt; ไฟล์</code>, รูป tools[] ในคำขอ) ก่อน · บท 38-39 ไม่มีใน Timeline บทนี้ต่อจากบท 37 ได้เลย</p>
+    <h3 class="step" id="s1">1. เข้าโฟลเดอร์ hermes-docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทุกกล่องจนถึงขั้นที่ 12 ทำกับ Hermes ตัวจริง</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-docker</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>cd /d</code> (บท 01) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-docker&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่มีโฟลเดอร์ (บท 20)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 1"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 1</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b01"></div>
+    </section>
+    <h3 class="step" id="s2">2. ให้ CMD แสดง UTF-8</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ emoji และภาษาไทยในผลแสดงถูก</p>
+      <pre class="run">chcp 65001</pre>
+      <div class="explain"><b>อธิบาย:</b> บท 23 · เปลี่ยนอะไร: การแสดงผลของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Active code page: 65001</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: ปิดหน้าต่าง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 2"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 2</b> (1 ขั้นย่อย): CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b02"></div>
+    </section>
+    <h3 class="step" id="s3">3. ให้ Hermes ตัวจริงรันอยู่</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กล่องถัดไป exec เข้า container ที่วิ่งอยู่</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> บท 11 · เปลี่ยนอะไร: ถ้าหยุดอยู่ container จะเริ่ม</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>Running</code> หรือ <code>Started</code></p><pre><code> Container hermes-learn-hermes-1 Running</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = เปิด Docker Desktop ก่อน (บท 07)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 3"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 3</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b03"></div>
+    </section>
+    <h3 class="step" id="s4">4. ดูไฟล์ tool ลงทะเบียนตัวเอง (todo_tool.py)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นของจริงว่า tool หนึ่งตัวประกาศตัวกับ Hermes ด้วยบรรทัดไหน <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes grep -n -A4 &quot;^registry.register(&quot; /opt/hermes/tools/todo_tool.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ที่วิ่งอยู่ (บท 15) ครั้งนี้เป็น <code>grep</code> ของ Linux ไม่ใช่ <code>hermes</code> จึงไม่มีบรรทัด <code>install out of sync</code> · <code>grep</code> = หาข้อความในไฟล์ (คล้าย <code>findstr</code> ของ Windows) · <code>-n</code> = แสดงเลขบรรทัด · <code>-A4</code> = แสดงต่ออีก 4 บรรทัดหลังบรรทัดที่เจอ (A = after) · <code>"^registry.register("</code> = บรรทัดที่<b>ขึ้นต้น</b>ด้วย <code>registry.register(</code> (<code>^</code> = ต้นบรรทัด) · <code>/opt/hermes/tools/todo_tool.py</code> = path <b>ใน container</b> ของไฟล์ tool ที่ทำรายการงาน (todo list) ไม่มีบน D: เพราะอยู่ใน image ไม่ใช่ bind mount (บท 17) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · เลขบรรทัดตรงกับ upstream ที่ปักหมุด</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ไฟล์ todo_tool.py ลงทะเบียน tool ชื่อ todo_list ด้วยการเรียก registry.register() ครั้งเดียวที่บรรทัด 344</p><pre><code><mark class="hl-see">344:registry.register(</mark><sup class="hl-see">1</sup>
+345-    <mark class="hl-see">name=&quot;todo_list&quot;</mark><sup class="hl-see">2</sup>, <mark class="hl-see">toolset=&quot;todo&quot;</mark><sup class="hl-see">3</sup>, <mark class="hl-see">schema=TODO_SCHEMA</mark><sup class="hl-see">4</sup>, <mark class="hl-see">check_fn=check_todo_requirements</mark><sup class="hl-see">5</sup>,
+346-    <mark class="hl-see">handler=lambda args, **kw: todo_tool(</mark><sup class="hl-see">6</sup>
+347-        todos=args.get(&quot;todos&quot;), merge=args.get(&quot;merge&quot;, False), store=kw.get(&quot;store&quot;)),
+348-    <mark class="hl-see">emoji=&quot;📋&quot;</mark><sup class="hl-see">7</sup>)</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>344:registry.register(</code></td><td>บรรทัด 344 เรียก <code>register()</code> (มี <code>:</code> = บรรทัดที่ตรงคำค้น)</td><td>✅ ต้องเหมือน</td><td>อยู่ระดับไฟล์ ไม่อยู่ในฟังก์ชัน จึงทำงานทันทีตอนไฟล์ถูก import (<code>tools/registry.py:129</code>)</td></tr><tr><td>2</td><td><code>name=&quot;todo_list&quot;</code></td><td>ชื่อที่ model ใช้เรียก</td><td>✅ ต้องเหมือน</td><td>ชื่อนี้อยู่ใน <code>tools[]</code> ของคำขอ และเป็น key ในสมุด</td></tr><tr><td>3</td><td><code>toolset=&quot;todo&quot;</code></td><td>กลุ่มที่ tool นี้สังกัด</td><td>✅ ต้องเหมือน</td><td>ใช้เปิด/ปิดเป็นกลุ่ม (บท 41) · บรรทัดที่มี <code>-</code> = บรรทัดที่แสดงเพิ่มจาก <code>-A4</code></td></tr><tr><td>4</td><td><code>schema=TODO_SCHEMA</code></td><td>การ์ดที่ model อ่าน</td><td>✅ ต้องเหมือน</td><td>ประกาศไว้ข้างบนที่บรรทัด 241 (ขั้นที่ 10 จะเห็นเนื้อ)</td></tr><tr><td>5</td><td><code>check_fn=check_todo_requirements</code></td><td>ฟังก์ชันเช็กความพร้อม</td><td>✅ ต้องเหมือน</td><td>todo ไม่ต้องใช้อะไรเพิ่ม จึงพร้อมเสมอ</td></tr><tr><td>6</td><td><code>handler=lambda args, **kw: todo_tool(</code></td><td>handler: แปลง <code>args</code> จาก model เป็นการเรียก <code>todo_tool()</code></td><td>✅ ต้องเหมือน</td><td><code>lambda</code> = ฟังก์ชันสั้นไม่มีชื่อ · <code>**kw</code> = ค่าเสริมที่ Hermes ส่งมา เช่น store ของรายการงาน</td></tr><tr><td>7</td><td><code>emoji=&quot;📋&quot;</code></td><td>ไอคอนตอนแสดงว่ากำลังใช้ tool</td><td>✅ ต้องเหมือน</td><td>แบบเดียวกับ <code>💻</code> ของ terminal ในบท 36</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีผลเลย = พิมพ์ <code>^</code> หรือวงเล็บหาย หรือ path ผิด (ตัวพิมพ์เล็ก/ใหญ่มีผลใน Linux)</li><li><code>service "hermes" is not running</code> = รันขั้นที่ 3 ก่อน</li><li><code>grep: ...: No such file or directory</code> = image ไม่ใช่ v0.23.6 (บท 20)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 4"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 4</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → grep ใน container → /opt/hermes/tools/todo_tool.py</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b04"></div>
+    </section>
+    <h3 class="step" id="s5">5. นับว่ามีกี่ไฟล์ที่ลงทะเบียน tool</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า tool ในตัวของ Hermes มาจากหลายสิบไฟล์ และทุกไฟล์ใช้วิธีเดียวกัน</p>
+      <pre class="run">docker compose exec hermes sh -c &quot;grep -l &#x27;registry.register(&#x27; /opt/hermes/tools/*.py | wc -l&quot;</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>sh -c "..."</code> = ให้ shell ของ Linux ใน container อ่านทั้งก้อน (จำเป็นเพราะมี <code>*</code> และ <code>|</code> ซึ่งต้องให้ Linux แปล ไม่ใช่ CMD) · ข้างในใช้ <code>'...'</code> (quote เดี่ยว) เพราะ quote คู่ถูกใช้ครอบก้อนแล้ว · <code>grep -l</code> = พิมพ์แค่<b>ชื่อไฟล์</b>ที่มีข้อความนี้ (l = list) · <code>/opt/hermes/tools/*.py</code> = ทุกไฟล์ .py ในโฟลเดอร์ tools · <code>| wc -l</code> = นับบรรทัด (wc = word count, <code>-l</code> = lines) · ผล 38 = จำนวนไฟล์ในรายชื่อ <code>_TOOL_MODULES</code> (<code>tools/registry.py:87</code>) พอดี · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6)</p><pre><code>38</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>sh: 1: Syntax error</code> = quote ไม่ครบคู่ ลองพิมพ์ใหม่ทั้งบรรทัด</li><li>ได้ <code>0</code> = พิมพ์ <code>registry.register(</code> ผิด</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 5"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 5</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → sh ใน container (user root)</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b05"></div>
+    </section>
+    <h3 class="step" id="s6">6. สร้างโฟลเดอร์ lab40</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่เก็บสคริปต์ของบทนี้</p>
+      <pre class="run">mkdir lab40</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: มีโฟลเดอร์ใหม่ <code>hermes-docker\lab40</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความถ้าสำเร็จ</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file lab40 already exists.</code> = มีแล้ว ข้ามได้</li><li>undo: <code>rmdir /s lab40</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 6"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 6</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b06"></div>
+    </section>
+    <h3 class="step" id="s7">7. เขียน registry.py (เปิดสมุดรายชื่อ tool)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้โค้ดตัวจริงของ Hermes บอกว่าในสมุดมี tool กี่ตัว และ 1 แถวในสมุดเก็บอะไร</p>
+      <pre class="run">code lab40\registry.py</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab40\registry.py" data-version="v1">
+        <pre class="file-code"># registry.py: ดูสมุดรายชื่อ tool (tool registry) ของ Hermes ด้วยโค้ดตัวจริง (บท 40)
+# รัน: docker compose exec -T -u hermes hermes python3 - &lt; lab40\registry.py
+# ไม่ส่งอะไรออกอินเทอร์เน็ต: แค่ import ไฟล์ tool แล้วอ่านสมุด
+import sys
+
+sys.path.insert(0, &quot;/opt/hermes&quot;)
+from hermes_cli.env_loader import load_hermes_dotenv
+
+load_hermes_dotenv()
+from tools.registry import registry
+import tools.schemas                          # import ครั้งแรก = โหลดไฟล์ tool ทุกไฟล์ → register()
+
+entries = registry.get_all_entries()
+groups = {}
+for e in entries:
+    groups.setdefault(e.toolset, []).append(e.name)
+print(f&quot;registered: {len(entries)} tools in {len(groups)} toolsets&quot;)
+for ts in (&quot;terminal&quot;, &quot;file&quot;, &quot;todo&quot;, &quot;web&quot;):
+    print(f&quot;  {ts:&lt;9}: {&#x27;, &#x27;.join(sorted(groups.get(ts, [])))}&quot;)
+
+e = registry.get_entry(&quot;terminal&quot;)
+print(&quot;\nToolEntry(&#x27;terminal&#x27;)&quot;)
+print(&quot;  toolset     :&quot;, e.toolset)
+print(&quot;  emoji       :&quot;, e.emoji)
+print(&quot;  handler     :&quot;, e.handler.__name__)
+print(&quot;  check_fn    :&quot;, e.check_fn.__name__ if e.check_fn else None)
+print(&quot;  is_async    :&quot;, e.is_async)
+print(&quot;  max_result  :&quot;, f&quot;{e.max_result_size_chars:,} chars&quot;)
+print(&quot;  schema keys :&quot;, list(e.schema))
+print(&quot;  required    :&quot;, e.schema[&quot;parameters&quot;][&quot;required&quot;])
+print(&quot;  properties  :&quot;, &quot;, &quot;.join(e.schema[&quot;parameters&quot;][&quot;properties&quot;]))
+
+names = {x.name for x in entries}
+passed = {d[&quot;function&quot;][&quot;name&quot;] for d in registry.get_definitions(names, quiet=True)}
+dropped = sorted(names - passed)
+print(f&quot;\ncheck_fn: {len(passed)} pass, {len(dropped)} fail&quot;)
+print(&quot;  fail e.g.:&quot;, &quot;, &quot;.join(dropped[:8]), &quot;...&quot;)</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-3</td><td><code># registry.py ...</code></td><td>คอมเมนต์: ทำอะไร รันยังไง และไม่ออกเน็ต</td><td>-</td></tr>
+<tr><td>6-9</td><td><code>sys.path.insert / load_hermes_dotenv()</code></td><td>ให้ python หาโค้ดของ Hermes เจอ แล้วโหลด .env เหมือนตอน Hermes เริ่ม (บท 33-34)</td><td>check_fn บางตัวดู key ใน .env</td></tr>
+<tr><td>10</td><td><code>from tools.registry import registry</code></td><td>หยิบสมุดตัวเดียวของทั้งโปรแกรม (singleton = มีตัวเดียว ใครหยิบก็ได้ตัวเดียวกัน)</td><td><code>registry = ToolRegistry()</code> <code>tools/registry.py:1155</code></td></tr>
+<tr><td>11</td><td><code>import tools.schemas</code></td><td>import ครั้งแรก = import ไฟล์ tool ทุกไฟล์ → แต่ละไฟล์เรียก <code>register()</code> ใส่สมุด</td><td><code>discover_builtin_tools()</code> <code>tools/schemas.py:31</code> → <code>tools/registry.py:129</code></td></tr>
+<tr><td>13-18</td><td><code>entries = registry.get_all_entries() ...</code></td><td>นับ tool ทั้งหมด จัดกลุ่มตาม toolset แล้วพิมพ์ 4 กลุ่มตัวอย่าง</td><td>toolset = ชื่อกลุ่มที่ใส่ตอน register (บท 41 เรียนละเอียด)</td></tr>
+<tr><td>21-31</td><td><code>e = registry.get_entry(&quot;terminal&quot;) ...</code></td><td>เปิดแถวของ <code>terminal</code> ในสมุดแล้วพิมพ์ field ทีละตัว</td><td><code>ToolEntry</code> <code>tools/registry.py:152</code></td></tr>
+<tr><td>33-37</td><td><code>registry.get_definitions(names, quiet=True)</code></td><td>ขอรายการที่ส่งให้ model ได้ แล้วเทียบว่าตัวไหนถูก check_fn ตัดทิ้ง</td><td><code>get_definitions()</code> <code>tools/registry.py:954</code></td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>lab40\registry.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>undo: <code>del lab40\registry.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 7"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 7</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab40\registry.py</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b07"></div>
+    </section>
+    <h3 class="step" id="s8">8. รัน registry.py</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นสมุดของจริง: จำนวน tool, แถวของ terminal และตัวที่ check_fn ตัดออก <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab40\registry.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · <code>-u hermes</code> = รันเป็น user hermes ให้อ่าน .env และไฟล์ใน hermes-data ได้ (บท 32) · <b>ToolEntry</b> (แถวหนึ่งในสมุด registry) เก็บทั้งซีกที่ model เห็น (<code>schema</code>) และซีกที่ Hermes ใช้เอง (<code>handler</code>, <code>check_fn</code>, <code>emoji</code>, <code>max_result_size_chars</code>) · <b>check_fn</b> (ฟังก์ชันเช็กความพร้อม ไม่มี argument ตอบ True/False เช่น มี key หรือมีโปรแกรมที่ต้องใช้ไหม) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ไม่ต่อเน็ต</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> สมุดของ Hermes มี tool 68 ตัวใน 30 กลุ่ม แต่ตอนนี้ใช้ได้จริงแค่ 36 ตัว เพราะอีก 32 ตัวขาดของที่ต้องใช้</p><pre><code><mark class="hl-see">registered: 68 tools in 30 toolsets</mark><sup class="hl-see">1</sup>
+  <mark class="hl-see">terminal : process_manage, terminal</mark><sup class="hl-see">2</sup>
+  file     : patch, read_file, search_files, write_file
+  todo     : todo_list
+  web      : web_extract, web_search
+
+ToolEntry(&#x27;terminal&#x27;)
+  toolset     : terminal
+  emoji       : 💻
+  <mark class="hl-see">handler     : _handle_terminal</mark><sup class="hl-see">3</sup>
+  <mark class="hl-see">check_fn    : check_terminal_requirements</mark><sup class="hl-see">4</sup>
+  is_async    : False
+  <mark class="hl-see">max_result  : 100,000 chars</mark><sup class="hl-see">5</sup>
+  <mark class="hl-see">schema keys : [&#x27;name&#x27;, &#x27;description&#x27;, &#x27;parameters&#x27;]</mark><sup class="hl-see">6</sup>
+  <mark class="hl-see">required    : [&#x27;command&#x27;]</mark><sup class="hl-see">7</sup>
+  properties  : command, background, timeout, workdir, pty, notify, heartbeat, persist_on_release
+
+<mark class="hl-see">check_fn: 36 pass, 32 fail</mark><sup class="hl-see">8</sup>
+  fail e.g.: a2a_call, a2a_discover, a2a_history, a2a_list, a2a_orchestrate, <mark class="hl-see">browser_cdp</mark><sup class="hl-see">9</sup>, browser_dialog, computer_use ...</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>registered: 68 tools in 30 toolsets</code></td><td>จำนวน ToolEntry ทั้งหมดในสมุด และจำนวนกลุ่ม</td><td>✅ ต้องเหมือน</td><td>นับรวม tool ของ plugin ที่มากับ image (เช่น a2a) · ไม่ใช่ทุกตัวถูกส่งให้ model</td></tr><tr><td>2</td><td><code>terminal : process_manage, terminal</code></td><td>กลุ่ม terminal มี 2 tool</td><td>✅ ต้องเหมือน</td><td>toolset = ชื่อกลุ่มที่ใส่ตอน <code>register()</code> (บท 41)</td></tr><tr><td>3</td><td><code>handler     : _handle_terminal</code></td><td>ฟังก์ชันที่ทำงานจริงเมื่อ model ขอใช้ terminal</td><td>✅ ต้องเหมือน</td><td><code>tools/terminal_tool.py</code> · model ไม่เห็นโค้ดนี้</td></tr><tr><td>4</td><td><code>check_fn    : check_terminal_requirements</code></td><td>เช็กว่า backend ของ terminal พร้อมไหม</td><td>✅ ต้องเหมือน</td><td><code>tools/terminal_tool.py:1708</code> (บท 34: terminal backend = local ใน container)</td></tr><tr><td>5</td><td><code>max_result  : 100,000 chars</code></td><td>ผลยาวเกินนี้จะถูกตัด</td><td>✅ ต้องเหมือน</td><td>กันผลของคำสั่งยาว ๆ ทำให้คำขอบวม (บท 36)</td></tr><tr><td>6</td><td><code>schema keys : [&#x27;name&#x27;, &#x27;description&#x27;, &#x27;parameters&#x27;]</code></td><td>schema มี 3 key</td><td>✅ ต้องเหมือน</td><td>ทุก tool ใช้โครงนี้</td></tr><tr><td>7</td><td><code>required    : [&#x27;command&#x27;]</code></td><td>argument ที่ต้องส่ง</td><td>✅ ต้องเหมือน</td><td>ขั้นที่ 12 จะเห็นว่าขาดแล้วเกิดอะไร</td></tr><tr><td>8</td><td><code>check_fn: 36 pass, 32 fail</code></td><td>ตัวที่พร้อม / ไม่พร้อม</td><td>≈ ใกล้เคียง</td><td>ไม่พร้อม = ไม่ถูกส่งให้ model (<code>tools/registry.py:954</code>) · ของคุณอาจต่างถ้าตั้ง key บริการอื่นไว้</td></tr><tr><td>9</td><td><code>browser_cdp</code></td><td>ตัวอย่างที่ไม่ผ่าน</td><td>≈ ใกล้เคียง</td><td>ต้องมี browser ที่ต่อได้ ใน container ไม่มี</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>ModuleNotFoundError: No module named 'tools'</code> = ลืมบรรทัด <code>sys.path.insert</code></li><li><code>the input device is not a TTY</code> = ลืม <code>-T</code></li><li><code>AttributeError: 'NoneType' object has no attribute 'toolset'</code> = พิมพ์ชื่อ <code>"terminal"</code> ผิด</li><li>ตัวเลข pass/fail ต่างจากนี้ = ปกติ ถ้าคุณตั้ง key ของบริการอื่นไว้ (check_fn ดูจาก .env)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 8"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 8</b> (7 ขั้นย่อย): CMD (cmd.exe) → lab40\registry.py → docker compose (CLI) → python3 ใน container (user hermes) → ToolRegistry (registry) → check_fn ของแต่ละ tool</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b08"></div>
+    </section>
+    <h3 class="step" id="s9">9. เขียน schema.py (schema ตัวเดียว 3 รูป)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูว่าการ์ดเมนูของ tool เปลี่ยนรูปยังไงก่อนถึง Claude</p>
+      <pre class="run">code lab40\schema.py</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab40\schema.py" data-version="v1">
+        <pre class="file-code"># schema.py: schema ของ tool ตัวเดียวกันใน 3 รูป (บท 40)
+# รัน: docker compose exec -T -u hermes hermes python3 - &lt; lab40\schema.py
+# ไม่ส่งอะไรออกอินเทอร์เน็ต
+import json
+import sys
+
+sys.path.insert(0, &quot;/opt/hermes&quot;)
+from hermes_cli.env_loader import load_hermes_dotenv
+
+load_hermes_dotenv()
+from tools.registry import registry
+import tools.schemas  # noqa: F401  โหลดไฟล์ tool ทุกไฟล์
+from agent.anthropic_message_convert import convert_tools_to_anthropic
+
+
+def show(title, obj):
+    text = json.dumps(obj, ensure_ascii=False, indent=1)
+    lines = text.splitlines()
+    print(f&quot;--- {title} ({len(text):,} chars) ---&quot;)
+    print(&quot;\n&quot;.join(lines[:14]) + (&quot;\n ...&quot; if len(lines) &gt; 14 else &quot;&quot;))
+
+
+raw = registry.get_entry(&quot;todo_list&quot;).schema                  # (1) ที่ไฟล์ tool ลงทะเบียนไว้
+show(&quot;1 registry (todo_tool.py)&quot;, raw)
+openai = registry.get_definitions({&quot;todo_list&quot;}, quiet=True)   # (2) รูปกลางของ Hermes
+show(&quot;2 get_definitions (OpenAI)&quot;, openai[0])
+anth = convert_tools_to_anthropic(openai)                      # (3) รูปที่ส่ง Anthropic
+show(&quot;3 Anthropic tools[]&quot;, anth[0])
+print(&quot;\nkeys:&quot;, list(raw), &quot;-&gt;&quot;, list(openai[0]), &quot;-&gt;&quot;, list(anth[0]))</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-3</td><td><code># schema.py ...</code></td><td>คอมเมนต์</td><td>-</td></tr>
+<tr><td>12</td><td><code>from agent.anthropic_message_convert import convert_tools_to_anthropic</code></td><td>ตัวแปลงที่ adapter ของ Anthropic ใช้จริง</td><td><code>agent/anthropic_message_convert.py:144</code> เรียกจาก <code>agent/anthropic_adapter.py:735</code></td></tr>
+<tr><td>15-19</td><td><code>def show(title, obj)</code></td><td>พิมพ์ JSON แค่ 14 บรรทัดแรก พร้อมความยาวทั้งหมด</td><td>-</td></tr>
+<tr><td>22-23</td><td><code>registry.get_entry(&quot;todo_list&quot;).schema</code></td><td>รูปที่ 1: schema ตามที่ไฟล์ tool เขียนไว้</td><td><code>TODO_SCHEMA</code> <code>tools/todo_tool.py:241</code></td></tr>
+<tr><td>24-25</td><td><code>registry.get_definitions({&quot;todo_list&quot;}, quiet=True)</code></td><td>รูปที่ 2: รูปกลางของ Hermes (OpenAI)</td><td><code>_definition()</code> <code>tools/registry.py:978</code></td></tr>
+<tr><td>26-27</td><td><code>convert_tools_to_anthropic(openai)</code></td><td>รูปที่ 3: รูปที่อยู่ใน <code>tools[]</code> ของคำขอจริงไป Anthropic</td><td>บท 32 เห็นรูปนี้ในไฟล์ dump</td></tr>
+<tr><td>28</td><td><code>print(&quot;\nkeys:&quot;, ...)</code></td><td>สรุปว่า key ชั้นนอกสุดเปลี่ยนยังไงในแต่ละรูป</td><td>-</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>lab40\schema.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: <code>del lab40\schema.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 9"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 9</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab40\schema.py</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b09"></div>
+    </section>
+    <h3 class="step" id="s10">10. รัน schema.py</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็น schema ของ todo_list ตอนลงทะเบียน → รูปกลาง OpenAI → รูปที่ส่ง Anthropic <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab40\schema.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · <code>-u hermes</code> = รันเป็น user hermes ให้อ่าน .env และไฟล์ใน hermes-data ได้ (บท 32) · <b>JSON Schema</b> (ภาษามาตรฐานสำหรับบอกว่า JSON ก้อนหนึ่งต้องหน้าตาแบบไหน) อยู่ใน <code>parameters</code>: <code>type: object</code> = ก้อน {...}, <code>properties</code> = ชื่อ argument แต่ละตัวและชนิด, <code>items</code> = หน้าตาของสมาชิกใน array, <code>enum</code> = ค่าที่อนุญาต, <code>required</code> = ต้องส่ง · ผลยาว จึงพิมพ์แค่ 14 บรรทัดแรกของแต่ละรูป (<code>...</code> = ตัดไว้) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ไม่ต่อเน็ต</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> schema ของ todo_list เนื้อเดียวกัน 3 รูป: ตอนลงทะเบียน → รูปกลาง OpenAI ที่มีเปลือก function → รูป Anthropic ที่เรียก parameters ว่า input_schema</p><pre><code><mark class="hl-see">--- 1 registry (todo_tool.py) (1,558 chars) ---</mark><sup class="hl-see">1</sup>
+{
+ &quot;name&quot;: &quot;todo_list&quot;,
+ <mark class="hl-see">&quot;description&quot;: &quot;Track a task list</mark><sup class="hl-see">2</sup> for multi-step work (3+ steps). Use for complex tasks with 3+ steps or when the user provides multiple tasks. For &#x27;all N items&#x27; tasks, enumerate every instance as its own checklist item so none are silently dropped. Call with no parameters to read the current list.\nList order is priority. Only ONE item in_progress at a time. Break large phases into subtasks via parent. Mark an item completed only after the work is verified done, never based on intent. If something fails, cancel it and add a revised item. Always returns the full current list.&quot;,
+ &quot;parameters&quot;: {
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;properties&quot;: {
+   &quot;todos&quot;: {
+    <mark class="hl-see">&quot;type&quot;: &quot;array&quot;</mark><sup class="hl-see">3</sup>,
+    &quot;description&quot;: &quot;Task items to write.&quot;,
+    &quot;items&quot;: {
+     &quot;type&quot;: &quot;object&quot;,
+     &quot;properties&quot;: {
+      &quot;id&quot;: {
+       &quot;type&quot;: &quot;string&quot;
+ ...
+<mark class="hl-see">--- 2 get_definitions (OpenAI) (1,644 chars) ---</mark><sup class="hl-see">4</sup>
+{
+ <mark class="hl-see">&quot;type&quot;: &quot;function&quot;</mark><sup class="hl-see">5</sup>,
+ &quot;function&quot;: {
+  &quot;name&quot;: &quot;todo_list&quot;,
+  &quot;description&quot;: &quot;Track a task list for multi-step work (3+ steps). Use for complex tasks with 3+ steps or when the user provides multiple tasks. For &#x27;all N items&#x27; tasks, enumerate every instance as its own checklist item so none are silently dropped. Call with no parameters to read the current list.\nList order is priority. Only ONE item in_progress at a time. Break large phases into subtasks via parent. Mark an item completed only after the work is verified done, never based on intent. If something fails, cancel it and add a revised item. Always returns the full current list.&quot;,
+  &quot;parameters&quot;: {
+   &quot;type&quot;: &quot;object&quot;,
+   &quot;properties&quot;: {
+    &quot;todos&quot;: {
+     &quot;type&quot;: &quot;array&quot;,
+     &quot;description&quot;: &quot;Task items to write.&quot;,
+     &quot;items&quot;: {
+      &quot;type&quot;: &quot;object&quot;,
+      &quot;properties&quot;: {
+ ...
+<mark class="hl-see">--- 3 Anthropic tools[] (1,560 chars) ---</mark><sup class="hl-see">6</sup>
+{
+ &quot;name&quot;: &quot;todo_list&quot;,
+ &quot;description&quot;: &quot;Track a task list for multi-step work (3+ steps). Use for complex tasks with 3+ steps or when the user provides multiple tasks. For &#x27;all N items&#x27; tasks, enumerate every instance as its own checklist item so none are silently dropped. Call with no parameters to read the current list.\nList order is priority. Only ONE item in_progress at a time. Break large phases into subtasks via parent. Mark an item completed only after the work is verified done, never based on intent. If something fails, cancel it and add a revised item. Always returns the full current list.&quot;,
+ <mark class="hl-see">&quot;input_schema&quot;: {</mark><sup class="hl-see">7</sup>
+  &quot;type&quot;: &quot;object&quot;,
+  &quot;properties&quot;: {
+   &quot;todos&quot;: {
+    &quot;type&quot;: &quot;array&quot;,
+    &quot;description&quot;: &quot;Task items to write.&quot;,
+    &quot;items&quot;: {
+     &quot;type&quot;: &quot;object&quot;,
+     &quot;properties&quot;: {
+      &quot;id&quot;: {
+       &quot;type&quot;: &quot;string&quot;
+ ...
+
+<mark class="hl-see">keys: [&#x27;name&#x27;, &#x27;description&#x27;, &#x27;parameters&#x27;] -&gt; [&#x27;type&#x27;, &#x27;function&#x27;] -&gt; [&#x27;name&#x27;, &#x27;description&#x27;, &#x27;input_schema&#x27;]</mark><sup class="hl-see">8</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>--- 1 registry (todo_tool.py) (1,558 chars) ---</code></td><td>รูปที่ 1: ตามที่ไฟล์ tool เขียน</td><td>✅ ต้องเหมือน</td><td>ความยาว 1,558 ตัวอักษร · tools ทุกตัวรวมกันเป็นก้อนใหญ่ในส่วนต้นของคำขอ (บท 36)</td></tr><tr><td>2</td><td><code>&quot;description&quot;: &quot;Track a task list</code></td><td>description = คำสอน model ว่าใช้ tool นี้เมื่อไร</td><td>✅ ต้องเหมือน</td><td>บอกทั้งเมื่อไรควรใช้และกติกา (ทำทีละ 1 รายการ ฯลฯ)</td></tr><tr><td>3</td><td><code>&quot;type&quot;: &quot;array&quot;</code></td><td>argument <code>todos</code> เป็น list</td><td>✅ ต้องเหมือน</td><td><code>items</code> ข้างล่างบอกหน้าตาของสมาชิกแต่ละตัว</td></tr><tr><td>4</td><td><code>--- 2 get_definitions (OpenAI) (1,644 chars) ---</code></td><td>รูปที่ 2: ยาวขึ้น 86 ตัวอักษร</td><td>✅ ต้องเหมือน</td><td>เพราะเพิ่มเปลือก <code>{"type": "function", "function": ...}</code></td></tr><tr><td>5</td><td><code>&quot;type&quot;: &quot;function&quot;</code></td><td>เปลือกของรูป OpenAI</td><td>✅ ต้องเหมือน</td><td><code>_definition()</code> <code>tools/registry.py:978</code></td></tr><tr><td>6</td><td><code>--- 3 Anthropic tools[] (1,560 chars) ---</code></td><td>รูปที่ 3: รูปที่อยู่ในคำขอจริง</td><td>✅ ต้องเหมือน</td><td>ถอดเปลือกออก จึงสั้นลงเกือบเท่ารูปที่ 1</td></tr><tr><td>7</td><td><code>&quot;input_schema&quot;: {</code></td><td><code>parameters</code> ถูกเปลี่ยนชื่อเป็น <code>input_schema</code></td><td>✅ ต้องเหมือน</td><td><code>convert_tools_to_anthropic()</code> <code>agent/anthropic_message_convert.py:144</code> · บท 32 เห็นรูปนี้ในไฟล์ dump</td></tr><tr><td>8</td><td><code>keys: [&#x27;name&#x27;, &#x27;description&#x27;, &#x27;parameters&#x27;] -&gt; [&#x27;type&#x27;, &#x27;function&#x27;] -&gt; [&#x27;name&#x27;, &#x27;description&#x27;, &#x27;input_schema&#x27;]</code></td><td>สรุป key ชั้นนอกของ 3 รูป</td><td>✅ ต้องเหมือน</td><td>เนื้อใน parameters / input_schema เหมือนกัน</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>ImportError: cannot import name 'convert_tools_to_anthropic'</code> = พิมพ์ชื่อผิด</li><li><code>TypeError: 'NoneType' object is not subscriptable</code> = พิมพ์ <code>"todo_list"</code> ผิด</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 10"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 10</b> (7 ขั้นย่อย): CMD (cmd.exe) → lab40\schema.py → docker compose (CLI) → python3 ใน container (user hermes) → ToolRegistry (registry) → convert_tools_to_anthropic()</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b10"></div>
+    </section>
+    <h3 class="step" id="s11">11. เขียน mytool.py (tool ของเราเอง)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ลองเป็นคนเขียน tool เอง: เขียน schema + handler แล้วลงทะเบียน</p>
+      <pre class="run">code lab40\mytool.py</pre>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab40\mytool.py" data-version="v1">
+        <pre class="file-code"># mytool.py: ลงทะเบียน tool ของเราเอง แล้วเรียกผ่าน registry (บท 40)
+# รัน: docker compose exec -T -u hermes hermes python3 - &lt; lab40\mytool.py
+# tool นี้อยู่ในหน่วยความจำของ python ตัวนี้เท่านั้น จบสคริปต์ก็หาย ไม่แตะ Hermes ตัวจริง
+import json
+import sys
+
+sys.path.insert(0, &quot;/opt/hermes&quot;)
+from tools.registry import registry, tool_error, tool_result
+import tools.schemas  # noqa: F401  โหลด tool ตัวจริงด้วย (ใช้ terminal ในข้อ 4)
+
+SCHEMA = {
+    &quot;name&quot;: &quot;lab40_shout&quot;,
+    &quot;description&quot;: &quot;Return the text in upper case, repeated `times` times.&quot;,
+    &quot;parameters&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;properties&quot;: {
+            &quot;text&quot;: {&quot;type&quot;: &quot;string&quot;, &quot;description&quot;: &quot;Text to shout&quot;},
+            &quot;times&quot;: {&quot;type&quot;: &quot;integer&quot;, &quot;minimum&quot;: 1, &quot;default&quot;: 1},
+        },
+        &quot;required&quot;: [&quot;text&quot;],
+        &quot;additionalProperties&quot;: False,
+    },
+}
+
+
+def shout(args, **kw):
+    if not args.get(&quot;text&quot;):
+        return tool_error(&quot;text is required&quot;)
+    return tool_result(shout=&quot; &quot;.join([args[&quot;text&quot;].upper()] * int(args.get(&quot;times&quot;, 1))))
+
+
+registry.register(name=&quot;lab40_shout&quot;, toolset=&quot;lab40&quot;, schema=SCHEMA, handler=shout, emoji=&quot;📣&quot;)
+print(&quot;toolset of lab40_shout:&quot;, registry.get_toolset_for_tool(&quot;lab40_shout&quot;))
+print(&quot;built-in?:&quot;, registry.is_builtin(registry.get_entry(&quot;lab40_shout&quot;)),
+      &quot;| terminal built-in?:&quot;, registry.is_builtin(registry.get_entry(&quot;terminal&quot;)))
+
+calls = [(&quot;lab40_shout&quot;, {&quot;text&quot;: &quot;hello&quot;, &quot;times&quot;: 2}),
+         (&quot;lab40_shout&quot;, {&quot;text&quot;: &quot;hi&quot;, &quot;loud&quot;: True}),
+         (&quot;lab40_shout&quot;, {&quot;times&quot;: 2}),
+         (&quot;terminal&quot;, {&quot;timeout&quot;: 5}),
+         (&quot;lab40_whisper&quot;, {&quot;text&quot;: &quot;hi&quot;})]
+for i, (name, args) in enumerate(calls, 1):
+    out = registry.dispatch(name, args)
+    print(f&quot;\n{i}. dispatch({name}, {json.dumps(args)})\n   -&gt; {out}&quot;)</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-3</td><td><code># mytool.py ...</code></td><td>คอมเมนต์: tool อยู่ในหน่วยความจำเท่านั้น</td><td>ไม่แก้ไฟล์ของ Hermes ไม่กระทบ gateway ที่รันอยู่</td></tr>
+<tr><td>8-9</td><td><code>from tools.registry import registry, tool_error, tool_result / import tools.schemas</code></td><td>สมุดตัวจริง + ตัวช่วยทำผลเป็น JSON + โหลด tool ในตัว (ใช้ <code>terminal</code> ในข้อ 4)</td><td><code>tool_error()</code> <code>tools/registry.py:1162</code>, <code>tool_result()</code> <code>:1168</code></td></tr>
+<tr><td>11-23</td><td><code>SCHEMA = {...}</code></td><td>การ์ดเมนูของ tool ใหม่: ชื่อ คำอธิบาย และ parameters แบบ JSON Schema · <code>required</code> = ต้องส่ง · <code>additionalProperties: False</code> = ห้ามส่งชื่ออื่น</td><td>รูปแบบเดียวกับ <code>TODO_SCHEMA</code></td></tr>
+<tr><td>26-29</td><td><code>def shout(args, **kw)</code></td><td>handler: รับ dict ของ argument แล้วคืน string JSON · tool ที่ไม่ใช่ของ Hermes ต้องเช็ก argument เอง</td><td>ผลต้องเป็น string (<code>_normalize_handler_result()</code> <code>tools/registry.py:997</code>)</td></tr>
+<tr><td>32</td><td><code>registry.register(name=&quot;lab40_shout&quot;, toolset=&quot;lab40&quot;, ...)</code></td><td>ลงทะเบียนแบบเดียวกับไฟล์ tool ของ Hermes</td><td><code>register()</code> <code>tools/registry.py:778</code></td></tr>
+<tr><td>33-35</td><td><code>get_toolset_for_tool / is_builtin</code></td><td>ถามสมุดว่า tool อยู่ toolset ไหน และเป็น tool ในตัวของ Hermes ไหม</td><td><code>is_builtin()</code> <code>tools/registry.py:702</code> = handler อยู่ใน package <code>tools</code></td></tr>
+<tr><td>37-44</td><td><code>for ... registry.dispatch(name, args)</code></td><td>เรียก 5 แบบ: ถูกต้อง / ชื่อเกิน / ขาด required / tool ในตัวขาด required / ไม่มีชื่อนี้</td><td><code>dispatch()</code> <code>tools/registry.py:1014</code></td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · tool <code>lab40_shout</code> อยู่แค่ในหน่วยความจำของ python ตัวที่รันสคริปต์ จบสคริปต์ก็หาย Hermes ตัวจริง (gateway) ไม่เห็น · เปลี่ยนอะไร: มีไฟล์ <code>lab40\mytool.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: <code>del lab40\mytool.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 11"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 11</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab40\mytool.py</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b11"></div>
+    </section>
+    <h3 class="step" id="s12">12. รัน mytool.py (ลงทะเบียน + เรียก 5 แบบ)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า dispatch เปิดสมุด เช็ก argument กับ schema แล้วตอบกลับเป็น JSON ทุกกรณี <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab40\mytool.py</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · <code>-u hermes</code> = รันเป็น user hermes ให้อ่าน .env และไฟล์ใน hermes-data ได้ (บท 32) · <b>dispatch</b> (การส่งงานไปยัง handler ที่ถูกตัว ตามชื่อ tool) ทำ 4 อย่างตามลำดับ: หาชื่อในสมุด → เช็ก argument → เรียก handler → ห่อผลเป็น string · กฎการเช็กต่างกันตามเจ้าของ tool: <b>tool ในตัว</b> ของ Hermes (handler อยู่ใน package <code>tools</code>) ขาด required = ไม่เรียก ส่วนชื่อเกินยังเรียกแต่แนบคำเตือน · <b>tool ภายนอก</b> (plugin, MCP, หรือของเราในสคริปต์นี้) ไม่ถูกเช็ก required เพราะ Hermes ไม่รู้ว่า handler รับอะไรจริง ยกเว้น schema ปิดด้วย <code>additionalProperties: false</code> จะปฏิเสธชื่อเกิน (<code>tools/arg_validation.py:1-9</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน (ข้อ 4 ถูกปฏิเสธก่อนรันคำสั่ง จึงไม่มีอะไรถูกรันใน terminal)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ไม่ต่อเน็ต</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> tool ของเราเข้าสมุดได้ด้วย register() บรรทัดเดียว และ dispatch ตอบกลับเป็น JSON ทุกกรณี: สำเร็จ 1 ครั้ง ถูกปฏิเสธ/error 4 ครั้งด้วยเหตุผลต่างกัน</p><pre><code><mark class="hl-see">toolset of lab40_shout: lab40</mark><sup class="hl-see">1</sup>
+<mark class="hl-see">built-in?: False | terminal built-in?: True</mark><sup class="hl-see">2</sup>
+
+1. dispatch(lab40_shout, {&quot;text&quot;: &quot;hello&quot;, &quot;times&quot;: 2})
+   <mark class="hl-see">-&gt; {&quot;shout&quot;: &quot;HELLO HELLO&quot;}</mark><sup class="hl-see">3</sup>
+
+2. dispatch(lab40_shout, {&quot;text&quot;: &quot;hi&quot;, &quot;loud&quot;: true})
+   -&gt; {&quot;error&quot;: &quot;<mark class="hl-see">loud: not a parameter of lab40_shout. The tool was NOT invoked.</mark><sup class="hl-see">4</sup> Valid parameters: text, times.&quot;}
+
+3. dispatch(lab40_shout, {&quot;times&quot;: 2})
+   <mark class="hl-see">-&gt; {&quot;error&quot;: &quot;text is required&quot;}</mark><sup class="hl-see">5</sup>
+
+4. dispatch(terminal, {&quot;timeout&quot;: 5})
+   -&gt; {&quot;error&quot;: &quot;<mark class="hl-see">terminal is missing required argument(s): command. The tool was NOT invoked.</mark><sup class="hl-see">6</sup> Valid parameters: command, background, timeout, workdir, pty, notify, heartbeat, persist_on_release.&quot;}
+
+5. dispatch(lab40_whisper, {&quot;text&quot;: &quot;hi&quot;})
+   <mark class="hl-see">-&gt; {&quot;error&quot;: &quot;Unknown tool: lab40_whisper&quot;}</mark><sup class="hl-see">7</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>toolset of lab40_shout: lab40</code></td><td>สมุดรู้จัก tool ใหม่แล้ว</td><td>✅ ต้องเหมือน</td><td>ลงทะเบียนสำเร็จ (<code>tools/registry.py:778</code>)</td></tr><tr><td>2</td><td><code>built-in?: False | terminal built-in?: True</code></td><td>tool ของเราไม่ใช่ tool ในตัว ส่วน terminal ใช่</td><td>✅ ต้องเหมือน</td><td>handler ของเราไม่ได้อยู่ใน package <code>tools</code> (<code>is_builtin()</code> <code>:702</code>) กฎการเช็กจึงต่างกัน</td></tr><tr><td>3</td><td><code>-&gt; {&quot;shout&quot;: &quot;HELLO HELLO&quot;}</code></td><td>1. เรียกถูก: handler ทำงานและคืน JSON</td><td>✅ ต้องเหมือน</td><td><code>tool_result()</code> แปลง dict เป็น string</td></tr><tr><td>4</td><td><code>loud: not a parameter of lab40_shout. The tool was NOT invoked.</code></td><td>2. ส่งชื่อ <code>loud</code> ที่ไม่มีใน schema: ไม่เรียก handler</td><td>✅ ต้องเหมือน</td><td>schema ปิดด้วย <code>additionalProperties: False</code> (<code>tools/arg_validation.py:67</code>)</td></tr><tr><td>5</td><td><code>-&gt; {&quot;error&quot;: &quot;text is required&quot;}</code></td><td>3. ขาด <code>text</code>: dispatch ไม่ได้เช็กให้ handler ของเราตอบเอง</td><td>✅ ต้องเหมือน</td><td>tool ภายนอกไม่ถูกเช็ก required (<code>tools/arg_validation.py:1-9</code>)</td></tr><tr><td>6</td><td><code>terminal is missing required argument(s): command. The tool was NOT invoked.</code></td><td>4. terminal ขาด <code>command</code>: ไม่เรียก handler</td><td>✅ ต้องเหมือน</td><td>tool ในตัวถูกเช็ก required (<code>:118-121</code>) จึงไม่มีคำสั่งไหนถูกรัน</td></tr><tr><td>7</td><td><code>-&gt; {&quot;error&quot;: &quot;Unknown tool: lab40_whisper&quot;}</code></td><td>5. ชื่อไม่มีในสมุด</td><td>✅ ต้องเหมือน</td><td><code>dispatch()</code> <code>tools/registry.py:1014</code></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>NameError: name 'tool_error' is not defined</code> = บรรทัด import ไม่ครบ</li><li>บรรทัดยาว <code>Tool lab40_shout dispatch error</code> + Traceback = handler พัง (เช่นลบบรรทัด <code>if not args.get("text")</code> ออก) dispatch ยังห่อเป็น <code>{"error": ...}</code> ให้</li><li>ข้อ 2 ไม่ถูกปฏิเสธ = ลืม <code>"additionalProperties": False</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 12"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 12</b> (9 ขั้นย่อย): CMD (cmd.exe) → lab40\mytool.py → docker compose (CLI) → python3 ใน container (user hermes) → ToolRegistry (registry) → registry.dispatch() → handler (ฟังก์ชันของ tool)</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b12"></div>
+    </section>
+    <h3 class="step" id="s13">13. กลับไปที่ repo บทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นตอน GitHub ท้ายบทต้องรันใน repo <code>hermes-anatomy</code></p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-anatomy&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b13"></div>
+    </section>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #84 ตามผลจริง</p>
+    <h3 class="step" id="s14">14. ดึง branch ของ PR มาดูบนเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้หน้าเว็บและ notes ของบท 40 ที่ยังอยู่ใน PR #84</p>
+      <pre class="run">gh pr checkout 84</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch <code>claude/project-thread-v5sn7e</code> แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 40 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Switched to a new branch &#x27;claude/project-thread-v5sn7e&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b14"></div>
+    </section>
+    <h3 class="step" id="s15">15. เปิดเว็บบทเรียนดูบท 40</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าเว็บและ diagram รายขั้นก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ไม่ใช่ <code>hermes-learn</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/40-tool-registry.html</code> · เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>port ชน: <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li>undo: <code>docker compose down</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b15"></div>
+    </section>
+    <h3 class="step" id="s16">16. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลัง Claude อัปเดต PR ตามผลที่คุณแปะ</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น · เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>There is no tracking information</code> = รัน <code>gh pr checkout 84</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b16"></div>
+    </section>
+    <h3 class="step" id="s17">17. เช็ก build ของ PR</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้าม merge ถ้า check ไม่ผ่าน</p>
+      <pre class="run">gh pr checks 84</pre>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติ (<code>pages / build</code> รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fail</code> = ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><code>pending</code> = รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b17"></div>
+    </section>
+    <h3 class="step" id="s18">18. merge บท 40</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมบท 40 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 84 --merge</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) · เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 40 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#84 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude</li><li>undo: ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b18"></div>
+    </section>
+    <h3 class="step" id="s19">19. กลับ main</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก branch ของ PR</p>
+      <pre class="run">git switch main</pre>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 40 หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ...</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b19"></div>
+    </section>
+    <h3 class="step" id="s20">20. ดึง main ล่าสุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้บท 40 บน main ในเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #84 · เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b20"></div>
+    </section>
+    <h3 class="step" id="s21">21. ให้ submodule ตรงหมุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hermes-agent ตรงกับ commit ที่ปักหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <div class="explain"><b>อธิบาย:</b> หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: ...</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b21"></div>
+    </section>
+    <h3 class="step" id="s22">22. เช็กว่า merge ลงเครื่องแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสถานะก่อนติด tag</p>
+      <pre class="run">git log --oneline -5</pre>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #84 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น #84 = ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 22"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 22</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b22"></div>
+    </section>
+    <h3 class="step" id="s23">23. ติด tag lesson-40</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำ snapshot ของบทนี้บน GitHub</p>
+      <pre class="run">gh release create lesson-40 --target main --title &quot;Lesson 40&quot; --generate-notes</pre>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-40</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง · เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-40</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>tag already exists</code> = ติดไปแล้ว ข้ามได้</li><li>undo: <code>gh release delete lesson-40 --cleanup-tag</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 23"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 23</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b23"></div>
+    </section>
+    <h3 class="step" id="s24">24. build เว็บและ /v/40/</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ snapshot <code>/v/40/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag จึงยังไม่มี <code>/v/40/</code> ต้องสั่งอีกรอบ · เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #82</p><pre><code>✓ Created workflow_dispatch event for pages.yml at main</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>HTTP 403</code> = token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 24"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 24</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b24"></div>
+    </section>
+    <h3 class="step" id="s25">25. ปิดเว็บบทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด container ของเว็บเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network · เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 25"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 25</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
+      <div class="flow step-flow" data-src="flows/40-tool-registry.json" data-key="b25"></div>
+    </section>
+
+    <h2 id="design">8. ใช้ต่อยอดตอนออกแบบระบบยังไง</h2>
+    <p><b>(1) สมุดเดียว เสียบได้หลายทาง:</b> tool ในตัว, plugin และ MCP ลงสมุดเดียวกันด้วย <code>register()</code> ระบบที่ Hermes หลายตัวทำงานร่วมกันจึงเพิ่มความสามารถให้แต่ละตัวได้โดยไม่แก้ agent loop · <b>(2) schema คือสัญญา:</b> description สอน model ว่าเมื่อไรควรใช้ ส่วน parameters บอกว่าต้องส่งอะไร ถ้าออกแบบ tool สำหรับให้ agent ตัวอื่นเรียก (เช่น "ส่งงานให้ Hermes อีกตัว") ต้องเขียนสองส่วนนี้ให้ชัดก่อนเขียนโค้ด · <b>(3) ปิด schema เมื่อทำได้:</b> tool ภายนอกไม่ได้ถูกเช็ก required ใส่ <code>additionalProperties: false</code> และเช็ก argument ใน handler เอง · <b>(4) ผลเป็นข้อความเสมอ:</b> error ก็เป็น JSON ที่ model อ่านแล้วแก้ตัวได้ เป็นแบบที่ควรใช้กับ API ที่ agent เรียก</p>
+
+    <h2 id="checklist">9. Checklist</h2>
+    <ul class="checklist" data-key="lesson-40">
+      <li data-id="c1">บอกได้ว่า tool มี 2 ซีก (schema / handler) และ model เห็นซีกไหน</li>
+      <li data-id="c2">ชี้บรรทัด <code>registry.register(</code> ในไฟล์ tool ได้ และรู้ว่าเกิดตอน import</li>
+      <li data-id="c3">อ่าน ToolEntry ของ terminal ได้ และบอกได้ว่า check_fn ทำอะไร</li>
+      <li data-id="c4">เห็น schema 3 รูป (registry → OpenAI → input_schema) และ dispatch ตอบ error 3 แบบ</li>
+      <li data-id="c5">ตอบ quiz ครบ</li>
+      <li data-id="c6">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #84, ติด tag <code>lesson-40</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">10. Quiz</h2>
+    <div class="quiz" data-answer="1">
+      <p class="q">model เห็นอะไรของ tool บ้าง</p>
+      <ol><li>โค้ดของ handler</li><li>name, description และ parameters (schema)</li><li>check_fn และ emoji</li><li>ทุก field ของ ToolEntry</li></ol>
+      <p class="why">model ได้แค่ <code>tools[]</code> ในคำขอ ซึ่งสร้างจาก schema (<code>_definition()</code> <code>tools/registry.py:978</code>)</p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q"><code>registry.register()</code> ของ todo_list ถูกเรียกเมื่อไร</p>
+      <ol><li>ทุกครั้งที่ Claude ขอใช้ tool</li><li>ตอนคุณพิมพ์ hermes tools</li><li>ตอนไฟล์ <code>tools/todo_tool.py</code> ถูก import (ตอน import <code>tools.schemas</code> ครั้งแรก)</li><li>ทุก 30 วินาที</li></ol>
+      <p class="why"><code>discover_builtin_tools()</code> <code>tools/registry.py:129</code> เรียกจาก <code>tools/schemas.py:31</code></p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">ทำไม <code>browser_cdp</code> อยู่ในสมุดแต่ไม่ถูกส่งให้ model ในเครื่องของคุณ</p>
+      <ol><li>check_fn ของมันตอบ False (ไม่มีของที่ต้องใช้)</li><li>schema ผิด</li><li>ชื่อซ้ำ</li><li>Anthropic ไม่รับ</li></ol>
+      <p class="why"><code>get_definitions()</code> ข้ามตัวที่ check_fn ไม่ผ่าน · registry.py ขั้นที่ 8</p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">schema ของ Anthropic ต่างจากรูปกลางของ Hermes ยังไง</p>
+      <ol><li>ไม่ต่าง</li><li>ไม่มี description</li><li>ไม่มี required</li><li>ไม่มีเปลือก function และเรียก parameters ว่า input_schema</li></ol>
+      <p class="why"><code>convert_tools_to_anthropic()</code> <code>agent/anthropic_message_convert.py:144</code> · schema.py ขั้นที่ 10</p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">เรียก <code>terminal</code> โดยไม่ส่ง <code>command</code> จะเกิดอะไร</p>
+      <ol><li>รันคำสั่งว่าง</li><li>dispatch ไม่เรียก handler และตอบ error ว่าขาด command</li><li>Hermes ล้ม</li><li>ใช้ค่า default</li></ol>
+      <p class="why">terminal เป็น tool ในตัว ขาด required = ปฏิเสธ (<code>tools/arg_validation.py:118-121</code>) · mytool.py ข้อ 4</p>
+    </div>
+
+    <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+    <h2 id="glossary">11. คำศัพท์ที่ควรรู้</h2>
+    <p class="meta">คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · ดูคำศัพท์ทุกบทได้ที่ <a href="../glossary.html">หน้ารวมคำศัพท์</a></p>
+    <dl class="glossary">
+      <div class="g-item" id="g-tool-schema">
+        <dt>tool schema (การ์ดของ tool)</dt>
+        <dd><p class="g-simple">dict ที่มี <code>name</code>, <code>description</code> และ <code>parameters</code> ส่งไปให้ model ทุกคำขอใน <code>tools[]</code> model รู้จัก tool จากการ์ดนี้อย่างเดียว ไม่เห็นโค้ดที่ทำงานจริง</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนการ์ดเมนูที่บอกชื่ออาหาร คำอธิบาย และสิ่งที่ลูกค้าต้องบอกตอนสั่ง</p></dd>
+      </div>
+      <div class="g-item" id="g-tool-handler">
+        <dt>handler (ฟังก์ชันที่ทำงานจริงของ tool)</dt>
+        <dd><p class="g-simple">ฟังก์ชัน Python ที่ Hermes เรียกเมื่อ model ขอใช้ tool รับ <code>args</code> เป็น dict แล้วคืนผลเป็น string JSON เสมอ (error ก็เป็น <code>{&quot;error&quot;: ...}</code>)</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนพ่อครัวที่ลงมือทำอาหารตามใบสั่ง</p></dd>
+      </div>
+      <div class="g-item" id="g-tool-registry">
+        <dt>tool registry / <code>ToolEntry</code> (สมุดรายชื่อ tool)</dt>
+        <dd><p class="g-simple">สมุดตัวเดียวของทั้งโปรแกรม (<code>registry</code> ใน <code>tools/registry.py</code>) ไฟล์ tool ทุกไฟล์เรียก <code>registry.register()</code> ตอนถูก import แต่ละแถวคือ <code>ToolEntry</code> ที่เก็บ schema, handler, check_fn, toolset, emoji ฯลฯ</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนสมุดพนักงานของร้าน ชื่อพ่อครัวแต่ละคน แผนก และการ์ดเมนูที่เขาทำได้</p></dd>
+      </div>
+      <div class="g-item" id="g-check-fn">
+        <dt><code>check_fn</code> (เช็กความพร้อมของ tool)</dt>
+        <dd><p class="g-simple">ฟังก์ชันไม่มี argument ที่ตอบ True/False ว่า tool ใช้ได้ไหมตอนนี้ เช่น มี key หรือมีโปรแกรมที่ต้องใช้ ไม่ผ่านหรือ error = tool นั้นไม่ถูกส่งให้ model เลย Hermes จำคำตอบไว้ 30 วินาที</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนดูตารางเข้างานตอนเช้า พ่อครัวที่ไม่มา เมนูของเขาไม่ถูกพิมพ์</p></dd>
+      </div>
+      <div class="g-item" id="g-json-schema">
+        <dt>JSON Schema (<code>type</code>, <code>properties</code>, <code>required</code>, <code>enum</code>)</dt>
+        <dd><p class="g-simple">ภาษามาตรฐานสำหรับบอกว่า JSON ก้อนหนึ่งต้องหน้าตาแบบไหน ใช้ใน <code>parameters</code> ของ tool: <code>properties</code> = ชื่อและชนิดของแต่ละ argument, <code>required</code> = ต้องส่ง, <code>enum</code> = ค่าที่อนุญาต, <code>additionalProperties: false</code> = ห้ามส่งชื่ออื่น</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนแบบฟอร์มสั่งอาหารที่บอกว่าช่องไหนต้องกรอก ช่องไหนเลือกได้จากตัวเลือกเท่านั้น</p></dd>
+      </div>
+      <div class="g-item" id="g-input-schema">
+        <dt><code>input_schema</code> (รูป tool ของ Anthropic)</dt>
+        <dd><p class="g-simple">Hermes เก็บ tool เป็นรูปกลางแบบ OpenAI <code>{&quot;type&quot;: &quot;function&quot;, &quot;function&quot;: {...parameters}}</code> แล้วตอนส่งไป Anthropic ตัวแปลง <code>convert_tools_to_anthropic()</code> ถอดเปลือกออกและเปลี่ยนชื่อ <code>parameters</code> เป็น <code>input_schema</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนเมนูต้นฉบับภาษาเดียว ที่ล่ามแปลหัวข้อให้ลูกค้าแต่ละชาติอ่าน เนื้อหาเดิม</p></dd>
+      </div>
+      <div class="g-item" id="g-tool-dispatch">
+        <dt>dispatch (ส่งงานให้ handler ตามชื่อ tool)</dt>
+        <dd><p class="g-simple"><code>registry.dispatch(name, args)</code> หาชื่อในสมุด เช็ก argument กับ schema (tool ในตัว: ขาด required = ไม่เรียก) แล้วเรียก handler และห่อผลเป็น string · ไม่มีชื่อ = <code>Unknown tool</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนผู้จัดการรับใบสั่ง ตรวจว่ากรอกครบ แล้วส่งให้พ่อครัวที่ถูกคน</p></dd>
+      </div>
+    </dl>
+    <p class="g-seealso"><b>คำที่เคยอธิบายแล้วและใช้ในบทนี้:</b> <a href="24-read-logs.html#g-tool-call">tool call (tool_use / tool_result)</a> (บท 24) · <a href="32-message-json.html#g-tool-use-result"><code>tool_use</code> / <code>tool_result</code></a> (บท 32) · <a href="32-message-json.html#g-message-format">รูปแบบ message (OpenAI vs Anthropic)</a> (บท 32) · <a href="32-message-json.html#g-request-dump">request dump (<code>HERMES_DUMP_REQUESTS</code>)</a> (บท 32) · <a href="37-agent-core-journey.html#g-cache-prefix">ส่วนต้นของคำขอ (prompt prefix)</a> (บท 37) · <a href="27-prompt-journey.html#g-agent-loop">agent loop (<code>run_conversation()</code>)</a> (บท 27)</p>
+    <!-- glossary:end -->
+  </main>
+</body>
+</html>
