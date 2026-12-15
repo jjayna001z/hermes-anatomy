@@ -6,6 +6,7 @@
 //   แบบ static (section.step-flow-wrap ไม่มี <details>) · บท 18: ทุก node มี role และทุกขั้นย่อยมี simple + analogy
 //   · บท 19 ขึ้นไป: role / simple / analogy ไม่บังคับ (ใส่เฉพาะส่วนที่เข้าใจยากหรือของใหม่) แต่ทุกขั้นย่อยต้องมี label
 //     และคำอธิบายอย่างน้อยหนึ่งแบบ (simple หรือ explain) และถ้าใส่ analogy ต้องมี simple คู่กัน
+// - บท 36 ขึ้นไป: กล่อง 📋 ต้องมีสรุปผลใน 1 ประโยค (.gist) + ตารางอ่านผลทีละส่วน (table.read-out)
 // - คำศัพท์ที่ควรรู้ (site/data/glossary.json): ทุกคำมี term / simple / analogy, id และชื่อคำไม่ซ้ำข้ามบท,
 //   seeAlso ชี้คำของบทก่อนหน้า · บท 22 ขึ้นไปต้องมีหัวข้อนี้ (อย่างน้อย 3 คำ) ทั้งในหน้าเว็บและ notes
 //   · หน้าเว็บ, notes และ site/glossary.html ต้องตรงกับ glossary.json (สร้างด้วย docker compose run --rm glossary)
@@ -169,6 +170,11 @@ export function runChecks({ root = process.cwd(), requireUpstream = false } = {}
       if (!a["data-cwd"]) errors.push(`${at}: กล่องคำสั่งต้องบอกโฟลเดอร์/หน้าที่ต้องอยู่ (data-cwd)`);
       const need = { "class=\"purpose\"": "ทำไปเพื่ออะไร (.purpose)", "class=\"run\"": "คำสั่ง (pre.run หรือ ol.run)", "class=\"explain\"": "อธิบายทีละส่วน (.explain)", "class=\"expect\"": "ผลที่ควรเห็น (details.expect)", "class=\"error\"": "ถ้า error (details.error)" };
       for (const [k, v] of Object.entries(need)) if (!body.includes(k)) errors.push(`${at}: กล่องคำสั่งขาด ${v}`);
+      // บท 36 ขึ้นไป: กล่องที่ให้แปะผล (📋) ต้องอธิบายผลให้ย่อยง่าย = สรุปผลใน 1 ประโยค (.gist) + ตารางอ่านผลทีละส่วน (table.read-out)
+      const boxLesson = Number((path.basename(file).match(/^(\d\d)-/) || [])[1]);
+      if (boxLesson >= 36 && body.includes("📋") && !(body.includes('class="gist"') && body.includes("read-out"))) {
+        errors.push(`${at}: กล่อง 📋 ของบท 36 ขึ้นไปต้องมี "สรุปผลใน 1 ประโยค" (.gist) และตาราง "อ่านผลทีละส่วน" (table.read-out) ในผลที่ควรเห็น`);
+      }
       if (a["data-shell"] === "cmd" || a["data-shell"] === "powershell") {
         const run = (body.match(/<pre class="run">([\s\S]*?)<\/pre>/) || [])[1] || "";
         if (/&amp;&amp;|&&/.test(run) && !a["data-allow-chain"]) errors.push(`${at}: ห้ามรวบหลายคำสั่งด้วย && (ถ้าตั้งใจ ให้อธิบายแล้วใส่ data-allow-chain)`);

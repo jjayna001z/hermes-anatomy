@@ -327,8 +327,9 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
    ```cmd
    findstr /n /i /c:"  threshold:" /c:"  target_ratio:" /c:"  protect_last_n:" /c:"  protect_first_n:" /c:"cache_ttl:" D:\hermes-learn\hermes-data\config.yaml
    ```
-4. **อธิบาย:** `findstr` = หาข้อความในไฟล์ (บท 22) · `/n` = แสดงเลขบรรทัด · `/i` = ไม่สนตัวพิมพ์เล็ก/ใหญ่ (กันบั๊กของ findstr ที่หาหลายคำแล้วพลาดบางบรรทัด) · `/c:"..."` = หาข้อความนี้ทั้งก้อน (รวมช่องว่าง) ใส่ได้หลายตัว เจอตัวไหนก็แสดง · ช่องว่าง 2 ตัวหน้า `threshold:` ทำให้ได้เฉพาะ key ใต้หมวด `compression:` · **อ่านผล:** `threshold: 0.50` = ย่อเมื่อใช้ไป 50% ของหน้าต่าง (แต่ดูขั้นที่ 7) · `cache_ttl` เป็นแค่คอมเมนต์ (`#`) = ใช้ค่าตั้งต้น `auto` · ไม่มีบรรทัด `tail_mode` = ใช้ค่าตั้งต้น `lean` (บท 34: key ที่ไม่เขียนได้จาก `DEFAULT_CONFIG`) · เปลี่ยนอะไร: ไม่เปลี่ยน
+4. **อธิบาย:** `findstr` = หาข้อความในไฟล์ (บท 22) · `/n` = แสดงเลขบรรทัด · `/i` = ไม่สนตัวพิมพ์เล็ก/ใหญ่ (กันบั๊กของ findstr ที่หาหลายคำแล้วพลาดบางบรรทัด) · `/c:"..."` = หาข้อความนี้ทั้งก้อน (รวมช่องว่าง) ใส่ได้หลายตัว เจอตัวไหนก็แสดง · ช่องว่าง 2 ตัวหน้า `threshold:` ทำให้ได้เฉพาะ key ใต้หมวด `compression:` · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** 5 บรรทัด (เลขบรรทัดของคุณอาจต่างเล็กน้อยถ้าเคยแก้ไฟล์)
+   **สรุปผลใน 1 ประโยค:** ไฟล์ config.yaml ของคุณตั้งตัวย่อไว้ 4 ค่า ส่วน cache ยังใช้ค่าตั้งต้น (บรรทัดยังเป็นคอมเมนต์)
    ```text
    426:  threshold: 0.50
    452:  target_ratio: 0.20
@@ -336,8 +337,19 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
    509:  protect_first_n: 3
    589:#   cache_ttl: "auto"   # or pin "5m" / "1h" for every session, or "off"
    ```
-   - 1. 👀 สังเกต `threshold: 0.50`: เส้นเริ่มย่อ (ค่าในไฟล์)
-   - 2. 👀 สังเกต `#   cache_ttl`: ยังเป็นคอมเมนต์ = ค่าตั้งต้น auto
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `426:` | เลขบรรทัดในไฟล์ (ได้จาก `/n`) | 🔀 ต่างได้ | ใช้กระโดดไปบรรทัดนั้นใน VS Code ด้วย Ctrl+G |
+   | 2 | `threshold: 0.50` | เริ่มย่อเมื่อแฟ้มยาวถึง 50% ของหน้าต่าง model | ✅ ต้องเหมือน | ค่าในไฟล์ · หน้าต่างเล็กกว่า 512K จะถูกดันขึ้นเป็นอย่างน้อย 0.75 (ขั้นที่ 7) |
+   | 3 | `target_ratio: 0.20` | ขนาดหางแบบเก่า = 20% ของเส้นเริ่มย่อ | ✅ ต้องเหมือน | ใช้เฉพาะ `tail_mode: legacy` · ค่าตั้งต้นคือ `lean` จึงไม่ได้ใช้ (`agent/context_compressor.py:2131-2135`) |
+   | 4 | `protect_last_n: 20` | จำนวนข้อความล่าสุดขั้นต่ำที่ไม่ย่อ | ✅ ต้องเหมือน | หางจริงคุมด้วยจำนวน token เป็นหลัก (คอมเมนต์ `hermes_cli/config_defaults.py:588-589`) |
+   | 5 | `protect_first_n: 3` | หัว: 3 ข้อความแรกต่อจาก system ไม่ถูกย่อ | ✅ ต้องเหมือน | ขั้นที่ 17 จะเห็นเป็นแถว `[1]-[3]` |
+   | 6 | `#   cache_ttl` | ขึ้นต้นด้วย `#` = คอมเมนต์ Hermes ไม่อ่าน | ✅ ต้องเหมือน | จึงใช้ค่าตั้งต้น `auto` (5m หรือ 1h ตามที่มาของงาน ขั้นที่ 9) · ไม่มีบรรทัด `tail_mode` = ใช้ค่าตั้งต้น `lean` (บท 34) |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
 6. **ถ้า error:** ไม่มีผลเลย = path ผิด หรือพิมพ์ช่องว่างหน้า `threshold:` ไม่ครบ 2 ตัว · `FINDSTR: Cannot open` = ไฟล์ไม่มี (บท 21)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → findstr (Windows) → hermes-data\config.yaml (compression:)
@@ -429,8 +441,9 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab36\budget.py
    ```
-4. **อธิบาย:** `-T` + `python3 -` + `<` = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · `-u hermes` = รันเป็น user hermes ให้อ่าน .env, state.db และไฟล์ใน hermes-data ได้ (บท 32) · **อ่านผล:** model ของคุณมีหน้าต่าง (context window = จำนวน token สูงสุดที่ส่งได้ในคำขอเดียว) 1,000,000 token จึงเริ่มย่อที่ 50% = 500,000 · ถ้าหน้าต่างเล็กกว่า 512K Hermes ดัน % ขึ้นเป็นอย่างน้อย 0.75 (`_effective_threshold_percent()` `agent/context_compressor.py:2627`, ค่าคงที่ `:1078-1079`) · หน้าต่าง 64K: 0.75 × 64,000 = 48,000 ต่ำกว่าพื้น 64,000 จึงใช้ 85% = 54,400 แทน (`_compute_threshold_tokens()` `:2641`) · `keep tail` = จำนวน token ล่าสุดที่เก็บไว้ไม่ย่อ แบบ `lean` = 2.5% ของหน้าต่าง (อย่างน้อย 10,000 อย่างมาก 25,000) (`lean_tail_budget()` `agent/context_compressor_tail.py:26`) · `summary max` = 5% ของหน้าต่าง ไม่เกิน 10,000 (`:2146`) · เปลี่ยนอะไร: ไม่เปลี่ยน
+4. **อธิบาย:** `-T` + `python3 -` + `<` = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · `-u hermes` = รันเป็น user hermes ให้อ่าน .env, state.db และไฟล์ใน hermes-data ได้ (บท 32) · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6)
+   **สรุปผลใน 1 ประโยค:** model ของคุณจะเริ่มย่อเมื่อแฟ้มยาวถึง 500,000 token ซึ่งไกลมาก ส่วน model หน้าต่างเล็กจะเริ่มย่อเร็วกว่าเป็นสัดส่วน
    ```text
    model: claude-sonnet-5-5 | provider: anthropic
    compression: enabled | threshold: 0.5 | tail_mode: lean | protect_first_n: 3
@@ -454,8 +467,21 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
      keep tail     :    10,000 tokens
      summary max   :     3,200 tokens
    ```
-   - 1. 👀 สังเกต `compress at   :   500,000 tokens`: เส้นเริ่มย่อของ model จริง
-   - 2. 👀 สังเกต `threshold %   : 0.75`: หน้าต่างเล็ก โดนดัน % ขึ้น
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `model: claude-sonnet-5-5 | provider: anthropic` | model และ provider ที่อ่านจาก config.yaml ของคุณ | ✅ ต้องเหมือน | เปลี่ยน model แล้วตัวเลขข้างล่างทั้งหมดเปลี่ยนตาม |
+   | 2 | `tail_mode: lean` | หางแบบ lean (ค่าตั้งต้น) | ✅ ต้องเหมือน | ไม่ได้เขียนใน config.yaml จึงได้จาก `DEFAULT_CONFIG` (บท 34) |
+   | 3 | `window 1,000,000 tokens` | หน้าต่าง = token สูงสุดที่ส่งได้ในคำขอเดียว | ✅ ต้องเหมือน | Hermes รู้จากตารางในโค้ด (`agent/model_metadata.py`) |
+   | 4 | `compress at   :   500,000 tokens` | เส้นเริ่มย่อ = 1,000,000 × 0.50 | ✅ ต้องเหมือน | แฟ้มทั่วไปราว 10,000 token (ขั้นที่ 13) จึงยังห่างเส้นมาก |
+   | 5 | `keep tail     :    25,000 tokens` | หาง: token ล่าสุดที่เก็บไว้ทุกตัวอักษรตอนย่อ | ✅ ต้องเหมือน | lean = 2.5% ของหน้าต่าง แล้วบีบให้อยู่ระหว่าง 10,000-25,000 |
+   | 6 | `summary max   :    10,000 tokens` | สรุปยาวได้ไม่เกินเท่านี้ | ✅ ต้องเหมือน | 5% ของหน้าต่าง แต่ไม่เกิน 10,000 |
+   | 7 | `threshold %   : 0.75` | หน้าต่าง 200K ถูกดัน % ขึ้นเป็น 0.75 | ✅ ต้องเหมือน | หน้าต่างเล็กกว่า 512K ใช้อย่างน้อย 0.75 (`agent/context_compressor.py:2627`) |
+   | 8 | `compress at   :    54,400 tokens` | หน้าต่าง 64K: 0.75 × 64,000 = 48,000 ต่ำกว่าพื้น 64,000 จึงใช้ 85% = 54,400 | ✅ ต้องเหมือน | กันไม่ให้ model เล็กย่อถี่เกินไป (`:2641`) |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
 6. **ถ้า error:** `ModuleNotFoundError` = ลืมบรรทัด `sys.path.insert` · `the input device is not a TTY` = ลืม `-T` · `KeyError: 'default'` = config.yaml ไม่มี `model.default` (บท 22) · model ของคุณไม่ใช่ claude-sonnet-5-5 = ตัวเลขแถวแรกจะต่างไปตามหน้าต่างของ model นั้น
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab36\budget.py → docker compose (CLI) → python3 ใน container (user hermes) → ContextCompressor
@@ -534,8 +560,9 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab36\cache.py
    ```
-4. **อธิบาย:** `-T` + `python3 -` + `<` = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · `-u hermes` = รันเป็น user hermes ให้อ่าน .env, state.db และไฟล์ใน hermes-data ได้ (บท 32) · **prompt caching** (การให้ provider จำส่วนต้นของคำขอที่เหมือนเดิม แล้วคิดราคาถูกลงมากเมื่อส่งซ้ำ) ของ Anthropic ทำงานเมื่อคำขอมีป้าย `cache_control` · ป้ายหนึ่งอัน = "จำทุกอย่างตั้งแต่ต้นจนถึงตรงนี้" · ใส่ได้ไม่เกิน 4 อัน · **อ่านผล:** system ได้ป้าย 1 + 3 ข้อความท้ายได้ป้าย (`apply_anthropic_cache_control()` `agent/prompt_caching.py:503`) ข้อความเก่าไม่ต้องมีป้ายเพราะอยู่ในช่วงที่ป้ายหลังครอบอยู่แล้ว · `{"type": "ephemeral"}` = จำ 5 นาที (ค่าตั้งต้นของ Anthropic) · เติม `"ttl": "1h"` = จำ 1 ชั่วโมง (`_build_marker()` `:119`) · `auto` ให้ 1h กับที่มาที่คนพิมพ์ (cli, telegram) และ 5m กับงานอัตโนมัติ (`MACHINE_PACED_SOURCES` `:159`) · เปลี่ยนอะไร: ไม่เปลี่ยน
+4. **อธิบาย:** `-T` + `python3 -` + `<` = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · `-u hermes` = รันเป็น user hermes ให้อ่าน .env, state.db และไฟล์ใน hermes-data ได้ (บท 32) · **prompt caching** (การให้ provider จำส่วนต้นของคำขอที่เหมือนเดิม แล้วคิดราคาถูกลงมากเมื่อส่งซ้ำ) ของ Anthropic ทำงานเมื่อคำขอมีป้าย `cache_control` · ป้ายหนึ่งอัน = "จำทุกอย่างตั้งแต่ต้นจนถึงตรงนี้" · ใส่ได้ไม่เกิน 4 อัน · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่ต่อเน็ต
+   **สรุปผลใน 1 ประโยค:** ป้าย cache ไปอยู่ที่ system 1 อัน + 3 ข้อความท้าย (รวม 4) และจะจำ 5 นาทีหรือ 1 ชั่วโมงขึ้นกับว่าใครสั่งงาน
    ```text
    
    cache_ttl=5m
@@ -561,8 +588,20 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
      cron      5m
      subagent  5m
    ```
-   - 1. 👀 สังเกต `[0] system`: ป้ายที่ 1
-   - 2. 👀 สังเกต `oneshot   5m`: hermes chat -q ใช้ 5m
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `cache_ttl=5m` | ชุดแรกสั่งให้จำ 5 นาที | ✅ ต้องเหมือน | ค่าที่ส่งให้ `apply_anthropic_cache_control()` ตรง ๆ |
+   | 2 | `[0] system` | ป้ายที่ 1 อยู่ที่ system | ✅ ต้องเหมือน | บทสนทนาสมมติไม่มีชั้น stable จึงเป็นแบบ system 1 + 3 ข้อความท้าย (ของจริงในขั้นที่ 13 เป็น system 2 + 2) |
+   | 3 | `[1] user` | `-` = ไม่มีป้าย | ✅ ต้องเหมือน | ข้อความเก่าไม่ต้องมีป้าย เพราะป้ายที่อยู่หลังกว่าครอบส่วนต้นทั้งหมดอยู่แล้ว |
+   | 4 | `[3] user` | ป้ายที่ 2-4 อยู่ที่ 3 ข้อความท้าย | ✅ ต้องเหมือน | มีข้อความใหม่ทุก turn ป้ายจึงเลื่อนตามท้ายแฟ้มเสมอ |
+   | 5 | `{"type": "ephemeral", "ttl": "1h"}` | ป้ายแบบจำ 1 ชั่วโมง (เติม `ttl`) | ✅ ต้องเหมือน | `_build_marker()` `agent/prompt_caching.py:119` · 5m ไม่ต้องเขียน ttl เพราะเป็นค่าตั้งต้นของ Anthropic |
+   | 6 | `cli       1h` | คนพิมพ์คุยเองได้ 1h | ✅ ต้องเหมือน | คนพิมพ์ช้า ถ้าจำแค่ 5 นาทีอาจหมดอายุก่อนถามข้อถัดไป |
+   | 7 | `oneshot   5m` | `hermes chat -q` ได้ 5m | ✅ ต้องเหมือน | งานอัตโนมัติยิงคำขอติด ๆ กัน 5m พอและถูกกว่า (`MACHINE_PACED_SOURCES` `:159`) · ขั้นที่ 11 ใช้ที่มานี้ |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
 6. **ถ้า error:** `ImportError` = พิมพ์ชื่อฟังก์ชันผิด
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab36\cache.py → docker compose (CLI) → python3 ใน container (user hermes) → apply_anthropic_cache_control()
@@ -618,6 +657,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
    ```
 4. **อธิบาย:** คำถามเดียวกับบท 32 · Claude ขอใช้ tool ก่อน (รอบ 1) แล้วตอบหลังได้ผล tool (รอบ 2) = 2 คำขอที่ส่วนต้นเหมือนกัน ห่างกันไม่กี่วินาที · `hermes chat -q` ที่ไม่มี TTY ถูกนับเป็นงานครั้งเดียว (source = `oneshot`, `hermes_cli/gateway_chat.py:192-194`, `:226`) ได้ TTL 5m · ถ้า CMD ของคุณให้ TTY กับ exec จะเป็น source `cli` ซึ่งได้ 1h แต่เริ่มที่ 5m ก่อน (`adaptive_start_tier()`) ป้ายในคำขอแรกจึงเป็น 5m เหมือนกัน · เปลี่ยนอะไร: session ใหม่ใน state.db และไฟล์ dump 2 ไฟล์ใน `hermes-data\sessions`
 5. **ผลที่ควรเห็น:** บนเครื่องคุณ Claude ตอบวันที่จริง · ใน cloud คำตอบมาจาก mock server (key ปลอม) · บรรทัด Resume และ Session ตัดออก
+   **สรุปผลใน 1 ประโยค:** Hermes ถาม Claude 2 รอบ: รอบแรก Claude ขอรัน date -u รอบสองตอบวันที่ และทั้งสองรอบมีส่วนต้นเหมือนกัน
    ```text
    Query: What is today's date in UTC? Run date -u with the terminal tool, then
    answer in one line.
@@ -636,6 +676,17 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
    ...
    Messages:       4 (1 user, 2 tool calls)
    ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `I will run date -u to check.` | ข้อความของ Claude รอบ 1 ก่อนขอใช้ tool | 🔀 ต่างได้ | ของคุณต่างได้ หรืออาจไม่มีบรรทัดนี้เลย |
+   | 2 | `💻 $ date -u` | Hermes รัน tool terminal ตามที่ Claude ขอ | ✅ ต้องเหมือน | หลังบรรทัดนี้ Hermes ส่งคำขอรอบ 2 ซึ่งส่วนต้นเหมือนรอบ 1 = อ่านจาก cache ได้ (ขั้นที่ 13) |
+   | 3 | `Today in UTC is the date printed by the terminal (mock reply).` | คำตอบสุดท้าย | 🔀 ต่างได้ | บนเครื่องคุณเป็นวันที่จริงจาก Claude · ใน cloud มาจาก mock server |
+   | 4 | `Messages:       4 (1 user, 2 tool calls)` | session นี้มี 4 ข้อความ | ≈ ใกล้เคียง | user → assistant (ขอ tool) → tool (ผล) → assistant (คำตอบ) แบบเดียวกับบท 32 |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
 6. **ถ้า error:** `401` = key ผิด (บท 22) · ไม่มี `💻 $ date -u` = Claude ไม่ได้ใช้ tool ครั้งนี้ ถามซ้ำได้ (ขั้นที่ 13 จะเห็นคำขอแค่ 1 ก้อนต่อ session)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → AIAgent (gateway) → apply_anthropic_cache_control() → hermes-data\sessions\request_dump_*.json → api.anthropic.com/v1/messages → hermes-data\state.db (session_model_usage)
@@ -721,8 +772,9 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab36\markers.py
    ```
-4. **อธิบาย:** `-T` + `python3 -` + `<` = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · `-u hermes` = รันเป็น user hermes ให้อ่าน .env, state.db และไฟล์ใน hermes-data ได้ (บท 32) · **อ่านผล:** `system[0]` (ชั้น stable ของบท 35, `agent/system_prompt.py:843`) และ `system[1]` มีป้ายทั้งคู่ · รอบ 1 มีข้อความเดียวจึงได้ป้าย · รอบ 2 ป้ายย้ายไปที่ 2 ข้อความท้าย (ป้ายรวมยัง 4 อัน) · tool ไม่มีป้ายแต่ถูก cache ด้วย เพราะ Anthropic เรียงส่วนต้นเป็น tools → system → messages ป้ายที่ system จึงครอบ tools ไปแล้ว · `input=` ใน state.db = เฉพาะ token ที่ไม่ได้มาจาก cache · log: รอบ 1 `write=` (เขียน cache), รอบ 2 `cache=อ่าน/ทั้งหมด (%)` (`agent/turn_usage.py:265-280`) · **docs ไม่ตรงโค้ด:** `website/docs/developer-guide/context-compression-and-caching.md:803` เรียกว่า "system_and_3" (system 1 + ข้อความ 3) แต่โค้ดที่ปักหมุดแบ่ง system เป็น 2 ป้ายเมื่อมีชั้น stable แล้วเหลือ 2 ป้ายให้ข้อความท้าย (docstring `agent/prompt_caching.py:1-5`) ผลจริงตรงกับโค้ด · เปลี่ยนอะไร: ไม่เปลี่ยน
+4. **อธิบาย:** `-T` + `python3 -` + `<` = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · `-u hermes` = รันเป็น user hermes ให้อ่าน .env, state.db และไฟล์ใน hermes-data ได้ (บท 32) · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · **ตัวเลข token ใน cloud มาจาก mock server** บนเครื่องคุณเป็นตัวเลขจริงจาก Anthropic (ส่วนต้นจะราว 9,000-12,000 token) · ถ้ารันขั้นที่ 11 ซ้ำภายใน 5 นาที รอบ 1 จะเป็น `cache=` แทน `write=` เพราะยังจำอยู่
+   **สรุปผลใน 1 ประโยค:** รอบ 1 Hermes เขียนส่วนต้นของคำขอลง cache แล้วรอบ 2 ส่วนต้นเดิมจึงอ่านจาก cache ได้ 98%
    ```text
    คำขอที่ 1 (เวลา 06:26:10) session=local-363b2c5a…
      system[0]  6,571 chars  {'type': 'ephemeral'}
@@ -743,8 +795,22 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
    06:26:10 API call #1: model=claude-sonnet-5-5 provider=anthropic in=10318 out=20 total=10338 latency=0.2s write=10211
    06:26:11 API call #2: model=claude-sonnet-5-5 provider=anthropic in=10419 out=20 total=10439 latency=0.2s cache=10211/10419 (98%)
    ```
-   - 1. 👀 สังเกต `write=10211`: รอบ 1 เขียน cache
-   - 2. 👀 สังเกต `cache=10211/10419 (98%)`: รอบ 2 อ่าน cache 98%
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `system[0]  6,571 chars  {'type': 'ephemeral'}` | ป้ายที่ 1: ชั้น stable ของ system prompt (บท 35) | ≈ ใกล้เคียง | ส่วนที่แทบไม่เปลี่ยน จึงคุ้มที่สุดที่จะ cache · จำนวนตัวอักษรของคุณต่างได้ |
+   | 2 | `system[1]  4,808 chars` | ป้ายที่ 2: ชั้น context + volatile | ≈ ใกล้เคียง | ต่างได้ตาม SOUL.md, skills และ cwd ของคุณ |
+   | 3 | `messages[0] user      text:MARK` | `MARK` = ข้อความนี้มีป้าย | ✅ ต้องเหมือน | รอบ 1 มีข้อความเดียว ป้ายรวมจึงเป็น 3 |
+   | 4 | `tools: 18 ตัว, มีป้าย 0` | tool ไม่มีป้ายของตัวเอง | ≈ ใกล้เคียง | Anthropic เรียงส่วนต้นเป็น tools → system → messages ป้ายที่ system จึงครอบ tools ไปด้วย |
+   | 5 | `messages[2] user      tool_result:MARK` | รอบ 2: ป้ายย้ายไป 2 ข้อความท้าย | ✅ ต้องเหมือน | ข้อความขอ tool กับผล tool ได้ป้าย ข้อความแรกไม่ต้องมีแล้ว (ป้ายรวม 4) |
+   | 6 | `session source = oneshot` | ที่มาของ session | ✅ ต้องเหมือน | oneshot = จำ 5 นาที (ขั้นที่ 9) |
+   | 7 | `calls=2 input=315 cache_write=10,211 cache_read=10,211` | ยอดรวมของ session ในตาราง `session_model_usage` | 🔀 ต่างได้ | `input` = เฉพาะ token ที่ไม่ได้มาจาก cache · ตัวเลขใน cloud มาจาก mock |
+   | 8 | `write=10211` | รอบ 1 เขียนส่วนต้น 10,211 token ลง cache | 🔀 ต่างได้ | การเขียน cache แพงกว่าราคาปกติเล็กน้อย (5m = 1.25 เท่า, 1h = 2 เท่า ตามคอมเมนต์ `agent/prompt_caching.py:148-151`) |
+   | 9 | `cache=10211/10419 (98%)` | รอบ 2 อ่านจาก cache 10,211 จาก 10,419 token | ≈ ใกล้เคียง | ส่วนที่อ่านจาก cache ถูกกว่าและเร็วกว่า · ตัวเลขของคุณต่าง แต่ % ควรสูง |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
 6. **ถ้า error:** `IndexError: list index out of range` = ไม่มีไฟล์ dump (ขั้นที่ 10 ยังไม่เปิดสวิตช์) · `unable to open database file` = ลืม `-u hermes` · `cache_read=0` ทั้งที่มี 2 รอบ = ส่วนต้นสั้นกว่าขั้นต่ำที่ cache ได้ (Anthropic ราว 1,024 token) หรือ provider ไม่ใช่ Anthropic
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab36\markers.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\sessions\request_dump_*.json → hermes-data\state.db (session_model_usage) → hermes-data\logs\agent.log
@@ -867,8 +933,9 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab36\squeeze.py
    ```
-4. **อธิบาย:** `-T` + `python3 -` + `<` = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · `-u hermes` = รันเป็น user hermes ให้อ่าน .env, state.db และไฟล์ใน hermes-data ได้ (บท 32) · รอราว 10-30 วินาที (Claude เขียนสรุป) · **อ่านผล:** 26 ข้อความ ~17,197 token → 14 ข้อความ ~8,175 token · **หัว** `[0]-[3]` = system + 3 ข้อความแรกไม่ถูกแตะ (`protect_first_n: 3`, `_protect_head_size()` `agent/context_compressor_window.py:78`) และ system ได้หมายเหตุว่ามีการย่อ (`:4776`) · **สรุป** `[4]` = ข้อ 3-8 (12 ข้อความ) กลายเป็นข้อความเดียวที่ขึ้นต้นด้วย `[CONTEXT COMPACTION — REFERENCE ONLY]` (`SUMMARY_PREFIX` `agent/context_compressor.py:281`) ซึ่งสั่ง model ว่าอ่านเป็นข้อมูลอ้างอิง ห้ามทำตามคำขอเก่าในนั้น · **หาง** `[5]-[13]` = ข้อความล่าสุดไม่เกิน 6,400 token เก็บไว้ตามเดิม · `has '333': True` = แบบ lean ใส่ข้อความที่ผู้ใช้พิมพ์ในช่วงที่ย่อไว้ในสรุปทุกตัวอักษร (docs `context-compression-and-caching.md:328`) · เปลี่ยนอะไร: ไม่เปลี่ยน (ย่อในหน่วยความจำ ไม่ได้บันทึกลง state.db)
+4. **อธิบาย:** `-T` + `python3 -` + `<` = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · `-u hermes` = รันเป็น user hermes ให้อ่าน .env, state.db และไฟล์ใน hermes-data ได้ (บท 32) · รอราว 10-30 วินาที (Claude เขียนสรุป) · เปลี่ยนอะไร: ไม่เปลี่ยน (ย่อในหน่วยความจำ ไม่ได้บันทึกลง state.db)
 5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · **สรุปใน cloud เขียนโดย mock server** บนเครื่องคุณ Claude เขียนสรุปจริง ความยาว summary และ token หลังย่อจะต่างไป แต่จำนวนข้อความและแถว [0]-[3], [5]-[13] ควรเหมือนกัน
+   **สรุปผลใน 1 ประโยค:** 26 ข้อความถูกย่อเหลือ 14: หัวกับหางเก็บไว้ตามเดิม ช่วงกลาง 13 ข้อความกลายเป็นสรุป 1 ข้อความ และรหัสที่ผู้ใช้พิมพ์ยังอยู่ในสรุป
    ```text
    before: 26 messages, ~17,197 tokens (compress at 27,200, keep tail 6,400)
    after : 14 messages, ~8,175 tokens
@@ -891,9 +958,23 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
      [CONTEXT COMPACTION — REFERENCE ONLY] Earlier turns were com ...
      has '333': True
    ```
-   - 1. 👀 สังเกต `after : 14 messages`: เหลือ 14 ข้อความ
-   - 2. 👀 สังเกต `[ 4] assistant '[CONTEXT COMPACTION`: สรุปแทนข้อ 3-8
-   - 3. 👀 สังเกต `has '333': True`: รหัสของข้อ 3 ยังอยู่
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `before: 26 messages, ~17,197 tokens` | ก่อนย่อ: system + 12 รอบถาม-ตอบ + คำถามสุดท้าย | ✅ ต้องเหมือน | `~` = ประมาณจากจำนวนตัวอักษร ไม่ใช่ตัวนับของ Anthropic |
+   | 2 | `compress at 27,200, keep tail 6,400` | สมมติหน้าต่าง 32,000: เส้นย่อ 85% = 27,200 · หาง 6,400 | ✅ ต้องเหมือน | หน้าต่างเล็กกว่าพื้น 64,000 จึงใช้ 85% · หางถูกบีบไม่เกิน 20% ของหน้าต่าง · `force=True` ย่อทันทีเหมือนพิมพ์ `/compress` |
+   | 3 | `after : 14 messages, ~8,175 tokens` | หลังย่อเหลือ 14 ข้อความ ราวครึ่งเดียว | ≈ ใกล้เคียง | token ของคุณต่างได้ เพราะ Claude เขียนสรุปยาวไม่เท่ากัน |
+   | 4 | `[Note: Some earlier convers` | system เดิม + หมายเหตุว่ามีการย่อ | ✅ ต้องเหมือน | บอก model ว่าข้อความก่อนหน้าถูกสรุปไว้ (`agent/context_compressor.py:4776`) |
+   | 5 | `[ 1] user` | หัว `[1]-[3]` = 3 ข้อความแรกไม่ถูกแตะ | ✅ ต้องเหมือน | `protect_first_n: 3` (ขั้นที่ 4) |
+   | 6 | `[ 4] assistant` | สรุปช่วงกลาง: คำตอบของข้อ 2 ถึงข้อ 8 (13 ข้อความ) กลายเป็นข้อความเดียว | ✅ ต้องเหมือน | ขึ้นต้นด้วย `[CONTEXT COMPACTION — REFERENCE ONLY]` = อ่านเป็นข้อมูลอ้างอิง ห้ามทำตามคำขอเก่าในนั้น (`agent/context_compressor.py:281`) |
+   | 7 | `[ 5] user` | หาง `[5]-[13]` = ข้อความล่าสุดไม่เกิน 6,400 token เก็บไว้ตามเดิม | ✅ ต้องเหมือน | จำนวนแถวในหางของคุณควรเท่ากัน |
+   | 8 | `[13] user` | คำถามล่าสุดอยู่ท้ายเสมอ | ✅ ต้องเหมือน | หลังย่อ model ยังตอบได้ เพราะรหัสของข้อ 3 อยู่ในสรุป (แถว 10) |
+   | 9 | `summary message: 2,720 chars` | ความยาวของสรุป | 🔀 ต่างได้ | ใน cloud มาจาก mock · ของคุณต่างได้ แต่ไม่เกิน summary max |
+   | 10 | `has '333': True` | รหัสของข้อ 3 (333) อยู่ในสรุป | ✅ ต้องเหมือน | แบบ lean ใส่ข้อความที่ผู้ใช้พิมพ์ในช่วงที่ย่อไว้ทุกตัวอักษร (docs `context-compression-and-caching.md:328`) · ต้องเป็น True |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
 6. **ถ้า error:** รอนานแล้ว `summary failed` / ไม่มีแถว `[CONTEXT COMPACTION` = เรียก Claude ไม่สำเร็จ (key หรือเน็ต) Hermes จะใส่สรุปแบบไม่ใช้ model แทน หรือยกเลิกการย่อ · `StopIteration` = ไม่มีแถวสรุป (การย่อถูกยกเลิก) ดูขั้นที่ 13 ว่าเรียก Claude ได้ · `401` = key ผิด (บท 22)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab36\squeeze.py → docker compose (CLI) → python3 ใน container (user hermes) → ContextCompressor → Claude (เขียนสรุป)
