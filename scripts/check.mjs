@@ -7,6 +7,7 @@
 //   · บท 19 ขึ้นไป: role / simple / analogy ไม่บังคับ (ใส่เฉพาะส่วนที่เข้าใจยากหรือของใหม่) แต่ทุกขั้นย่อยต้องมี label
 //     และคำอธิบายอย่างน้อยหนึ่งแบบ (simple หรือ explain) และถ้าใส่ analogy ต้องมี simple คู่กัน
 // - บท 36 ขึ้นไป: กล่อง 📋 ต้องมีสรุปผลใน 1 ประโยค (.gist) + ตารางอ่านผลทีละส่วน (table.read-out)
+// - บท 40 ขึ้นไป: ทุกกล่องคำสั่งมี "คำสั่งนี้ทำอะไร" (.plain) คำอธิบายสั้นภาษาง่ายใต้คำสั่ง
 // - คำศัพท์ที่ควรรู้ (site/data/glossary.json): ทุกคำมี term / simple / analogy, id และชื่อคำไม่ซ้ำข้ามบท,
 //   seeAlso ชี้คำของบทก่อนหน้า · บท 22 ขึ้นไปต้องมีหัวข้อนี้ (อย่างน้อย 3 คำ) ทั้งในหน้าเว็บและ notes
 //   · หน้าเว็บ, notes และ site/glossary.html ต้องตรงกับ glossary.json (สร้างด้วย docker compose run --rm glossary)
@@ -172,6 +173,8 @@ export function runChecks({ root = process.cwd(), requireUpstream = false } = {}
       for (const [k, v] of Object.entries(need)) if (!body.includes(k)) errors.push(`${at}: กล่องคำสั่งขาด ${v}`);
       // บท 36 ขึ้นไป: กล่องที่ให้แปะผล (📋) ต้องอธิบายผลให้ย่อยง่าย = สรุปผลใน 1 ประโยค (.gist) + ตารางอ่านผลทีละส่วน (table.read-out)
       const boxLesson = Number((path.basename(file).match(/^(\d\d)-/) || [])[1]);
+      // บท 40 ขึ้นไป: ใต้คำสั่งต้องมีคำอธิบายสั้นภาษาง่ายว่าคำสั่งนี้ทำอะไร (.plain) ผู้เรียนขอ 2026-12-15
+      if (boxLesson >= 40 && !body.includes('class="plain"')) errors.push(`${at}: กล่องคำสั่งของบท 40 ขึ้นไปต้องมี "คำสั่งนี้ทำอะไร" (.plain) ใต้คำสั่ง`);
       if (boxLesson >= 36 && body.includes("📋") && !(body.includes('class="gist"') && body.includes("read-out"))) {
         errors.push(`${at}: กล่อง 📋 ของบท 36 ขึ้นไปต้องมี "สรุปผลใน 1 ประโยค" (.gist) และตาราง "อ่านผลทีละส่วน" (table.read-out) ในผลที่ควรเห็น`);
       }
