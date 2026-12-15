@@ -4,7 +4,7 @@
 - issue #74 · PR #76 · หน้าเว็บ `site/lessons/35-prompt-soul.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows ทุกขั้น** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-14) กับ image v0.23.6 ด้วย **key ปลอม** · **ขั้นที่ 16 เรียก Claude จริง 1 ครั้ง** (ใน cloud ตอบโดย mock server)
+> **ผ่านบน Windows แล้ว (2026-12-14)** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-14) กับ image v0.23.6 ด้วย **key ปลอม** · **ขั้นที่ 16 เรียก Claude จริง 1 ครั้ง** (ใน cloud ตอบโดย mock server)
 > **ไฟล์ที่สร้างเอง:** `hermes-docker\lab35\prompt.py`, `saved.py`, `hermes-data\workspace\lab35\AGENTS.md`, `.hermes.md` · **แก้แล้วคืน:** `hermes-data\SOUL.md`
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
@@ -259,7 +259,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** ทุกกล่องจนถึงขั้นที่ 20 ทำกับ Hermes ตัวจริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -276,7 +276,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 2: ให้ CMD แสดง UTF-8
 
 1. **ทำไปเพื่ออะไร:** ให้ภาษาไทยและ `—` ในผลแสดงถูก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    chcp 65001
@@ -293,7 +293,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 3: ให้ Hermes ตัวจริงรันอยู่
 
 1. **ทำไปเพื่ออะไร:** กล่องถัดไป exec เข้า container ที่วิ่งอยู่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -311,7 +311,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 4: อ่าน SOUL.md
 
 1. **ทำไปเพื่ออะไร:** ดูหน้าแรกของ system prompt: ไฟล์ตัวตนของ Hermes
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    type D:\hermes-learn\hermes-data\SOUL.md
@@ -330,7 +330,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 5: ชั่งขนาด system prompt 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นภาพรวมก่อน: prompt ยาวเท่าไร แบ่งเป็น 3 ชั้นอะไร
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes prompt-size
@@ -372,7 +372,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 6: สร้างโฟลเดอร์ lab35
 
 1. **ทำไปเพื่ออะไร:** ที่เก็บสคริปต์ของบทนี้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir lab35
@@ -389,7 +389,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 7: เขียน prompt.py (ประกอบ prompt ด้วยโค้ดตัวจริง)
 
 1. **ทำไปเพื่ออะไร:** เห็นโครงของ prompt ทีละชั้น และเช็กว่าหน้าแรกคือ SOUL.md
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab35\prompt.py
@@ -448,7 +448,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 8: รัน prompt.py ครั้งแรก 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นโครง 3 ชั้น: stable เริ่มด้วย SOUL.md, context, volatile
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab35\prompt.py
@@ -491,7 +491,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 9: แก้ SOUL.md: เพิ่มกติกาหนึ่งบรรทัด
 
 1. **ทำไปเพื่ออะไร:** เปลี่ยนนิสัยของ Hermes แบบที่เห็นผลชัด: ให้ลงท้ายทุกคำตอบด้วย `[soul-35]`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\SOUL.md
@@ -526,7 +526,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 10: รัน prompt.py หลังแก้ SOUL.md 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่ากติกาใหม่เข้าไปอยู่ในชั้น stable
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab35\prompt.py
@@ -570,7 +570,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 11: สร้างโฟลเดอร์โปรเจกต์ทดลองใน hermes-data
 
 1. **ทำไปเพื่ออะไร:** ทำโฟลเดอร์ที่ Hermes มองเห็นที่ `/opt/data/workspace/lab35` เพื่อวางไฟล์กติกาของโปรเจกต์
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir D:\hermes-learn\hermes-data\workspace\lab35
@@ -587,7 +587,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 12: เขียน AGENTS.md ของโปรเจกต์
 
 1. **ทำไปเพื่ออะไร:** ไฟล์กติกาที่ agent หลายตัวใช้ร่วมกัน (Claude Code, Codex, Hermes)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\workspace\lab35\AGENTS.md
@@ -612,7 +612,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 13: รัน prompt.py จากในโฟลเดอร์โปรเจกต์ 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นชั้น context เปลี่ยนเป็น `# Project Context` + AGENTS.md
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes -w /opt/data/workspace/lab35 hermes python3 - < lab35\prompt.py
@@ -659,7 +659,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 14: เพิ่ม .hermes.md ในโฟลเดอร์เดียวกัน
 
 1. **ทำไปเพื่ออะไร:** ทดลองกฎ "ไฟล์แรกที่เจอชนะ": ไฟล์ของ Hermes เองมาก่อน AGENTS.md
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\workspace\lab35\.hermes.md
@@ -684,7 +684,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 15: รัน prompt.py อีกครั้ง (ใครชนะ) 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่าโหลดไฟล์กติกา<b>ชนิดเดียว</b>: `.hermes.md` ชนะ AGENTS.md
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes -w /opt/data/workspace/lab35 hermes python3 - < lab35\prompt.py
@@ -716,7 +716,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 16: ถามหนึ่งคำถาม (เรียก Claude จริง 1 ครั้ง) 📋
 
 1. **ทำไปเพื่ออะไร:** ดูว่า SOUL.md ที่แก้มีผลกับคำตอบจริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes chat -q "Say hi in one short sentence."
@@ -746,7 +746,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 17: เขียน saved.py (อ่าน prompt ที่ใช้จริงจาก state.db)
 
 1. **ทำไปเพื่ออะไร:** พิสูจน์จากสำเนาที่ Hermes เก็บไว้เองว่า prompt ที่ส่งไปมีกติกาใหม่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab35\saved.py
@@ -792,7 +792,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 18: รัน saved.py 📋
 
 1. **ทำไปเพื่ออะไร:** เห็น prompt ของ session ล่าสุด: ขนาด, หน้าแรก, มี `[soul-35]` หรือไม่, มี Project Context หรือไม่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab35\saved.py
@@ -820,7 +820,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 19: คืน SOUL.md เป็นของเดิม
 
 1. **ทำไปเพื่ออะไร:** ให้ Hermes กลับไปพูดแบบเดิม
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\SOUL.md
@@ -853,7 +853,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 20: ลบโฟลเดอร์โปรเจกต์ทดลอง
 
 1. **ทำไปเพื่ออะไร:** ไม่ทิ้งไฟล์กติกาไว้ใน hermes-data
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    rmdir /s /q D:\hermes-learn\hermes-data\workspace\lab35
@@ -870,7 +870,7 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 #### ขั้นที่ 21: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -1153,8 +1153,6 @@ docs `prompt-assembly.md:324` แนะนำลำดับนี้ตรง�
 
 ## 11. คำถามค้าง
 
-- ทุกกล่องยังไม่ได้ทดสอบบน Windows (รอผล 📋)
-- Claude จริงทำตาม `[soul-35]` ทุกครั้งหรือไม่ (cloud ใช้ mock) ยังไม่ยืนยัน
 - context tier ตอน cwd = /opt/hermes: prompt-size รายงาน 646 B แต่ prompt.py ได้ 704 ตัวอักษร (คนละ cwd/ตัวนับ) ยังไม่ยืนยันสาเหตุ
 - ไฟล์ที่สร้างจาก Windows ใน workspace เป็นของ user ไหนใน container (cloud สร้างเป็น root อ่านได้) ยังไม่ยืนยัน
 
