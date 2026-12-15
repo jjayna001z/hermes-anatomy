@@ -4,7 +4,7 @@
 - issue #82 · PR #84 · หน้าเว็บ `site/lessons/40-tool-registry.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows ทุกขั้น** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-15) กับ image v0.23.6 · **บทนี้ไม่เรียก Claude และไม่ต่อเน็ต**
+> **ผ่านบน Windows แล้วทุกขั้น (2026-12-15)** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-15) กับ image v0.23.6 · **บทนี้ไม่เรียก Claude และไม่ต่อเน็ต**
 > **ไฟล์ที่สร้างเอง:** `hermes-docker\lab40\registry.py`, `schema.py`, `mytool.py` · บท 38-39 ไม่มีใน Timeline บทนี้ต่อจากบท 37
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
@@ -264,7 +264,7 @@ model ทำอะไรในเครื่องเองไม่ได้ �
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** ทุกกล่องจนถึงขั้นที่ 12 ทำกับ Hermes ตัวจริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -281,7 +281,7 @@ model ทำอะไรในเครื่องเองไม่ได้ �
 #### ขั้นที่ 2: ให้ CMD แสดง UTF-8
 
 1. **ทำไปเพื่ออะไร:** ให้ emoji และภาษาไทยในผลแสดงถูก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker`
 3. **คำสั่ง:**
    ```cmd
    chcp 65001
@@ -298,7 +298,7 @@ model ทำอะไรในเครื่องเองไม่ได้ �
 #### ขั้นที่ 3: ให้ Hermes ตัวจริงรันอยู่
 
 1. **ทำไปเพื่ออะไร:** กล่องถัดไป exec เข้า container ที่วิ่งอยู่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker`
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -316,7 +316,7 @@ model ทำอะไรในเครื่องเองไม่ได้ �
 #### ขั้นที่ 4: ดูไฟล์ tool ลงทะเบียนตัวเอง (todo_tool.py) 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นของจริงว่า tool หนึ่งตัวประกาศตัวกับ Hermes ด้วยบรรทัดไหน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker`
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes grep -n -A4 "^registry.register(" /opt/hermes/tools/todo_tool.py
@@ -357,7 +357,7 @@ model ทำอะไรในเครื่องเองไม่ได้ �
 #### ขั้นที่ 5: นับว่ามีกี่ไฟล์ที่ลงทะเบียน tool
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า tool ในตัวของ Hermes มาจากหลายสิบไฟล์ และทุกไฟล์ใช้วิธีเดียวกัน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker`
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes sh -c "grep -l 'registry.register(' /opt/hermes/tools/*.py | wc -l"
@@ -377,7 +377,7 @@ model ทำอะไรในเครื่องเองไม่ได้ �
 #### ขั้นที่ 6: สร้างโฟลเดอร์ lab40
 
 1. **ทำไปเพื่ออะไร:** ที่เก็บสคริปต์ของบทนี้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker`
 3. **คำสั่ง:**
    ```cmd
    mkdir lab40
@@ -394,7 +394,7 @@ model ทำอะไรในเครื่องเองไม่ได้ �
 #### ขั้นที่ 7: เขียน registry.py (เปิดสมุดรายชื่อ tool)
 
 1. **ทำไปเพื่ออะไร:** ให้โค้ดตัวจริงของ Hermes บอกว่าในสมุดมี tool กี่ตัว และ 1 แถวในสมุดเก็บอะไร
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker`
 3. **คำสั่ง:**
    ```cmd
    code lab40\registry.py
@@ -464,7 +464,7 @@ model ทำอะไรในเครื่องเองไม่ได้ �
 #### ขั้นที่ 8: รัน registry.py 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นสมุดของจริง: จำนวน tool, แถวของ terminal และตัวที่ check_fn ตัดออก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker`
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab40\registry.py
@@ -523,7 +523,7 @@ model ทำอะไรในเครื่องเองไม่ได้ �
 #### ขั้นที่ 9: เขียน schema.py (schema ตัวเดียว 3 รูป)
 
 1. **ทำไปเพื่ออะไร:** ดูว่าการ์ดเมนูของ tool เปลี่ยนรูปยังไงก่อนถึง Claude
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker`
 3. **คำสั่ง:**
    ```cmd
    code lab40\schema.py
@@ -585,7 +585,7 @@ model ทำอะไรในเครื่องเองไม่ได้ �
 #### ขั้นที่ 10: รัน schema.py 📋
 
 1. **ทำไปเพื่ออะไร:** เห็น schema ของ todo_list ตอนลงทะเบียน → รูปกลาง OpenAI → รูปที่ส่ง Anthropic
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker`
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab40\schema.py
@@ -674,7 +674,7 @@ model ทำอะไรในเครื่องเองไม่ได้ �
 #### ขั้นที่ 11: เขียน mytool.py (tool ของเราเอง)
 
 1. **ทำไปเพื่ออะไร:** ลองเป็นคนเขียน tool เอง: เขียน schema + handler แล้วลงทะเบียน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker`
 3. **คำสั่ง:**
    ```cmd
    code lab40\mytool.py
@@ -751,7 +751,7 @@ model ทำอะไรในเครื่องเองไม่ได้ �
 #### ขั้นที่ 12: รัน mytool.py (ลงทะเบียน + เรียก 5 แบบ) 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า dispatch เปิดสมุด เช็ก argument กับ schema แล้วตอบกลับเป็น JSON ทุกกรณี
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker`
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab40\mytool.py
@@ -808,7 +808,7 @@ model ทำอะไรในเครื่องเองไม่ได้ �
 #### ขั้นที่ 13: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker`
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -1091,7 +1091,7 @@ schema ของ Anthropic ต่างจากรูปกลางของ H
 
 ## 11. คำถามค้าง
 
-- ทุกกล่องยังไม่ได้ทดสอบบน Windows (รอผล 📋)
+- ทุกกล่องผ่านบน Windows แล้ว (2026-12-15)
 - จำนวน check_fn ที่ผ่าน (36) อาจต่างบนเครื่องผู้เรียนถ้าตั้ง key ของบริการอื่นไว้ ยังไม่ยืนยัน
 - plugin ที่ผู้เรียนติดตั้งเองลงทะเบียน tool ยังไง (scope ต่อ profile, override) ยังไม่ได้ลองในบทนี้
 
