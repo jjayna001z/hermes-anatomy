@@ -2,6 +2,17 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-41: toolsets (2026-12-15)
+
+issue #83 · PR #85 (ต่อจาก PR #84 ของบท 40)
+
+- หน้า `site/lessons/41-toolsets.html` และ `notes/41-toolsets.md` 15 กล่อง lab + 12 กล่อง GitHub: `findstr /n /b /l /i` หา `platform_toolsets` / `cli:` ใน config.yaml, `hermes tools list`, สำรอง config.yaml ด้วย `copy`, สคริปต์ที่ผู้เรียนเขียนเอง `lab41\resolve.py` (ไล่ตะแกรงด้วยโค้ดตัวจริง), `hermes tools disable web` แล้วดู config.yaml และ resolve.py อีกครั้ง, คืนไฟล์ด้วย `copy /y`
+- anatomy: ตะแกรง 4 ชั้น registry 68 → `_get_platform_tools()` 17 กลุ่ม → `resolve_toolset()` 27 ชื่อ → check_fn 22 → Tool Search (ซ่อน 6 + สะพาน 3) 19 ตัว · `hermes chat -q` ตัด `clarify` = 18 ตรงกับคำขอจริงในบท 36 · `disable` บันทึกรายการกลุ่มแทน `[hermes-cli]` และเขียน config.yaml ใหม่ทั้งไฟล์ (`enable` คืนชุดเดิมไม่ได้ จึงสอนคืนจากไฟล์สำรอง)
+- docs/คอมเมนต์: config.yaml ที่ seed แนะนำ `hermes chat --list-toolsets` ซึ่งไม่มีใน v0.23.6 และใช้ชื่อ tool เก่า (`todo`, `process`) · `tools-runtime.md:107-117` ไม่พูดถึง Tool Search (บันทึกไว้ในบท ยึดโค้ด)
+- ทดสอบจริงใน cloud กับ image v0.23.6 (ไม่ต่อเน็ต ไม่เรียก Claude) ยกเว้นคำสั่ง Windows (`findstr`, `copy`, `code`) · คำศัพท์ 6 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27 (7 สถานี) · ผลที่ควรเห็นแบบย่อยง่ายในกล่อง 📋 ทั้ง 7 กล่อง
+- ทุกกล่องของบท 41 ยังไม่ได้ทดสอบบน Windows
+- ทุกกล่องคำสั่งมีบรรทัด "คำสั่งนี้ทำอะไร" อธิบายสั้นภาษาง่ายใต้คำสั่ง (ผู้เรียนขอ 2026-12-15)
+
 ## lesson-40: tool registry และ schema (2026-12-15)
 
 issue #82 · PR #84

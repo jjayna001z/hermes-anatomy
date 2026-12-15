@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 41: toolsets · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main data-step-flows>
+    <p class="meta">Phase 4: Tools และ security · บท 41 · anatomy: tools, config ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/83">issue #83</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/85">PR #85</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-v5sn7e-41/notes/41-toolsets.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/41-toolsets.md">notes (main หลัง merge)</a></p>
+    <h1>บท 41: toolsets</h1>
+    <p class="lead">บท 40 เห็นว่าสมุด registry มี tool 68 ตัว แต่คำขอในบท 36 มีแค่ 18 ตัว บทนี้ไล่ว่าอีก 50 ตัวหายไปไหน: <b>toolset</b> (ชื่อกลุ่มของ tool) ที่เปิดต่อช่องทางคุย (platform) ใน <code>config.yaml</code> → แตกกลุ่มเป็นชื่อ tool → ตัดด้วย check_fn → ซ่อนด้วย Tool Search · คุณจะดูค่าใน config.yaml, ดูสถานะด้วย <code>hermes tools list</code>, ไล่ตะแกรงด้วย <code>resolve.py</code> แล้วลองปิดกลุ่ม <code>web</code> ดูผล ก่อนคืนค่าเดิม</p>
+    <p><span class="badge">ยังไม่ได้ทดสอบบน Windows</span>
+      ผลในกล่องเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-15) · <b>บทนี้ไม่เรียก Claude และไม่ต่อเน็ตเลย</b> · กล่องที่มี 📋 <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> · <b>ทุกกล่องยังไม่ได้ทดสอบบน Windows</b>
+      · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
+      · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก</p>
+    <p><b>ปลอดภัย:</b> ไม่มีกล่องไหนพิมพ์ .env หรือ key · <b>แก้ config.yaml 1 ครั้ง</b> (ขั้นที่ 10) โดยสำรองไว้ก่อน (ขั้นที่ 7) และคืนในขั้นที่ 13 · ระหว่างขั้นที่ 10-13 แชตใหม่ของ Hermes จะไม่มี web_search · ไฟล์ใหม่: <code>hermes-docker\lab41\resolve.py</code>, <code>config.before.yaml</code></p>
+
+    <h2 id="one-picture">สรุปภาพเดียวจบ (อ่านก่อนลงมือ หรือกลับมาทบทวนหลังทำเสร็จ)</h2>
+    <p class="answer"><b>คำตอบสั้นที่สุด:</b> สมุด registry มี tool 68 ตัว (บท 40) แต่คำขอของคุณมีแค่ 18-19 ตัว เพราะผ่านตะแกรง 4 ชั้น: <b>(1) config.yaml</b> บอกว่า platform <code>cli</code> ใช้ <code>[hermes-cli]</code> → <b>(2) <code>_get_platform_tools()</code></b> แปลงเป็นชื่อ toolset 17 กลุ่มที่เปิด (กลุ่มที่ปิดตั้งต้นเช่น kanban ไม่เอา) → <b>(3) <code>resolve_toolset()</code></b> แตกแต่ละกลุ่มเป็นชื่อ tool 27 ชื่อ → <b>(4) <code>get_tool_definitions()</code></b> ตัดตัวที่ check_fn ไม่ผ่าน (เหลือ 22) แล้วซ่อน tool ที่ไม่ค่อยใช้ 6 ตัวหลังสะพาน Tool Search 3 ตัว = 19 · <code>hermes chat -q</code> ตัด <code>clarify</code> อีก 1 จึงเหลือ 18 ตามที่เห็นในบท 36 · <code>hermes tools disable web</code> แก้ชั้นที่ 1 โดยเขียนรายการกลุ่มลง config.yaml ใหม่ทั้งไฟล์</p>
+    <ul class="chain" aria-label="เส้นทางย่อ"><li>config.yaml</li><li class="arrow">→</li><li>platform cli</li><li class="arrow">→</li><li>toolset 17 กลุ่ม</li><li class="arrow">→</li><li>tool 27 ชื่อ</li><li class="arrow">→</li><li class="loop">check_fn + Tool Search</li><li class="arrow">→</li><li>tools[] 18-19 ตัว</li><li class="arrow">→</li><li>Claude</li></ul>
+    <p>กด <b>▶ เล่น</b> ดูก้อนข้อมูลสีแดงวิ่ง หรือกด <b>ถัดไป ▶</b> ทีละขั้น · กดที่วงกลมเลขไหนก็ได้เพื่อกระโดดไปสถานีนั้น · กรอบสี: <span style="color:var(--host)">Windows</span> › <span style="color:var(--vm)">Docker Desktop</span> › <span style="color:var(--container)">container</span> · <span style="color:var(--volume)">hermes-data</span> = ไดรฟ์ D: · <span style="color:var(--external)">อินเทอร์เน็ต</span> · ภาพเปรียบเทียบเดียวกับบท 27: <b>🍜 ร้านอาหาร</b> ร้านมีพ่อครัว 68 คน (registry) แต่สาขา CLI สั่งเปิดแค่บางแผนก (toolset) · แตกแผนกเป็นรายชื่อพ่อครัว · ตัดคนที่ไม่มาทำงาน (check_fn) · จานที่ไม่ค่อยสั่งย้ายไปเล่มเมนูเต็มที่ต้องขอดู (Tool Search) · เมนูหน้าแรกที่ที่ปรึกษาเห็นจึงสั้นลง</p>
+    <div class="journey">
+      <div class="j-scroll">
+<svg viewBox="0 0 1000 540" role="img" aria-label="แผนที่ 7 สถานีของ toolsets จาก config.yaml ผ่าน platform cli แตกกลุ่มเป็นชื่อ tool คัดด้วย check_fn และ Tool Search จนเป็น tools ในคำขอไปหา Claude">
+<g class="zone z-host"><rect x="10" y="30" width="980" height="505" rx="14"/><text x="24" y="52">Windows · เครื่องของคุณ</text></g>
+<g class="zone z-vm"><rect x="180" y="70" width="600" height="330" rx="14"/><text x="194" y="92">Docker Desktop (WSL2)</text></g>
+<g class="zone z-ct"><rect x="200" y="105" width="560" height="285" rx="14"/><text x="214" y="127">container · gateway เลือก tool ทุก turn</text></g>
+<g class="zone z-vol"><rect x="180" y="418" width="600" height="110" rx="14"/><text x="194" y="440">hermes-data (D:) ↔ /opt/data</text></g>
+<g class="zone z-net"><rect x="800" y="70" width="180" height="330" rx="14"/><text x="814" y="92">อินเทอร์เน็ต</text></g>
+<path class="road" d="M95,470 L330,470"/>
+<path class="road" d="M330,470 L300,180"/>
+<path class="road" d="M300,180 L470,180"/>
+<path class="road" d="M470,180 L640,180"/>
+<path class="road loop" d="M640,180 L640,310"/>
+<path class="road" d="M640,310 L890,240"/>
+<g class="st" data-st="1" tabindex="0" role="button" aria-label="สถานี 1: คุณสั่ง hermes tools disable หรือแก้ config.yaml"><circle cx="95" cy="470" r="22"/><text class="num" x="95" y="470">1</text><text class="lbl" x="95" y="418">คุณ</text><text class="sub" x="95" y="436">hermes tools</text></g>
+<g class="st" data-st="2" tabindex="0" role="button" aria-label="สถานี 2: config.yaml หมวด platform_toolsets cli"><circle cx="330" cy="470" r="22"/><text class="num" x="330" y="470">2</text><text class="lbl" x="364" y="466" style="text-anchor:start">config.yaml</text><text class="sub" x="364" y="486" style="text-anchor:start">platform_toolsets</text></g>
+<g class="st" data-st="3" tabindex="0" role="button" aria-label="สถานี 3: _get_platform_tools ได้ชื่อ toolset 17 กลุ่ม"><circle cx="300" cy="180" r="22"/><text class="num" x="300" y="180">3</text><text class="lbl" x="300" y="224">platform cli</text><text class="sub" x="300" y="242">17 toolset</text></g>
+<g class="st" data-st="4" tabindex="0" role="button" aria-label="สถานี 4: resolve_toolset แตกกลุ่มเป็นชื่อ tool 27 ชื่อ"><circle cx="470" cy="180" r="22"/><text class="num" x="470" y="180">4</text><text class="lbl" x="470" y="224">resolve</text><text class="sub" x="470" y="242">27 ชื่อ tool</text></g>
+<g class="st" data-st="5" tabindex="0" role="button" aria-label="สถานี 5: check_fn ตัด 5 ตัว เหลือ 22"><circle cx="640" cy="180" r="22"/><text class="num" x="640" y="180">5</text><text class="lbl" x="640" y="224">check_fn</text><text class="sub" x="640" y="242">เหลือ 22</text></g>
+<g class="st" data-st="6" tabindex="0" role="button" aria-label="สถานี 6: Tool Search ซ่อน 6 ตัว เพิ่มสะพาน 3 ได้ 19 oneshot ตัด clarify ได้ 18"><circle cx="640" cy="310" r="22"/><text class="num" x="640" y="310">6</text><text class="lbl" x="640" y="354">Tool Search</text><text class="sub" x="640" y="372">19 (หรือ 18)</text></g>
+<g class="st" data-st="7" tabindex="0" role="button" aria-label="สถานี 7: Claude เห็น tools ในคำขอ"><circle cx="890" cy="240" r="22"/><text class="num" x="890" y="240">7</text><text class="lbl" x="890" y="284">Claude</text><text class="sub" x="890" y="302">เห็น tools[]</text></g>
+<circle class="packet" r="9" cx="95" cy="470"/>
+</svg>
+      </div>
+      <div class="controls">
+        <button type="button" data-act="reset">⏮ เริ่มใหม่</button>
+        <button type="button" data-act="prev">◀ ย้อน</button>
+        <button type="button" data-act="play">▶ เล่น</button>
+        <button type="button" data-act="next">ถัดไป ▶</button>
+        <span class="count" aria-live="polite"></span>
+      </div>
+      <div class="caption" aria-live="polite"></div>
+      <script type="application/json" class="j-data">[{"st": 1, "via": [], "title": "คุณเลือกเปิด/ปิดกลุ่ม", "what": "hermes tools disable web หรือแก้ config.yaml เอง · hermes tools list ดูว่ากลุ่มไหนเปิดอยู่", "like": "เจ้าของร้านสั่งปิดแผนกของทอดที่สาขา CLI", "carry": "hermes tools disable web\n✓ Disabled: web"}, {"st": 2, "via": [], "title": "config.yaml: platform_toolsets", "what": "ค่าตั้งต้น cli: [hermes-cli] = เมนูชุดใหญ่ · หลัง disable กลายเป็นรายการกลุ่ม 16 ชื่อ และไฟล์ถูกเขียนใหม่ทั้งไฟล์", "like": "ใบสั่งของสาขาว่าเปิดแผนกไหน", "carry": "ก่อน: cli: [hermes-cli]\nหลัง: cli: [browser, clarify, ..., vision]   (ไม่มี web)"}, {"st": 3, "via": [], "title": "ทุก turn: gateway ถาม _get_platform_tools", "what": "อ่าน config.yaml แล้วได้ชื่อ toolset ที่เปิดบน cli · hermes-cli ให้ 17 กลุ่ม (กลุ่มที่ปิดตั้งต้น เช่น kanban, video ไม่รวม)", "like": "ผู้จัดการอ่านใบสั่งสาขาทุกครั้งที่มีลูกค้า", "carry": "17 -> browser, clarify, code_execution, ..., vision, web"}, {"st": 4, "via": [], "title": "แตกกลุ่มเป็นชื่อ tool", "what": "resolve_toolset แตก tools + includes ซ้อนลงไป เช่น web = web_extract + web_search รวมทุกกลุ่มได้ 27 ชื่อ", "like": "แตกแผนกเป็นรายชื่อพ่อครัว", "carry": "web = ['web_extract', 'web_search']\n27 asked"}, {"st": 5, "via": [], "title": "check_fn ตัดตัวที่ไม่พร้อม", "what": "ใช้กลไกเดียวกับบท 40 · browser_cdp, computer_use, image_generate ฯลฯ ไม่ผ่านใน container นี้ เหลือ 22", "like": "ตัดพ่อครัวที่ไม่มาทำงาน", "carry": "27 asked -> 22 pass check_fn\ncheck_fn x: browser_cdp, browser_dialog, computer_use, cronjob_manage, image_generate"}, {"st": 6, "via": [], "title": "Tool Search ซ่อน tool ที่ไม่ค่อยใช้", "what": "6 ตัวในรายการ defer (todo_list, session_search ฯลฯ) ถูกซ่อนหลังสะพาน tool_search / tool_describe / tool_call ได้ 19 ตัว · hermes chat -q ตัด clarify อีก 1 = 18", "like": "จานที่ไม่ค่อยสั่งย้ายไปเล่มเมนูเต็ม หน้าแรกมีแค่ปุ่มขอดูเล่ม", "carry": "22 -> 19 sent (มี tool_search, tool_describe, tool_call)\noneshot: 18"}, {"st": 7, "via": [], "title": "Claude เห็น tools[] ที่สั้นลง", "what": "tools[] สั้น = ส่วนต้นของคำขอเล็กลง (บท 36) และ model เลือกง่ายขึ้น · tool ที่ไม่อยู่ในรายการ model ไม่รู้ว่ามี", "like": "ที่ปรึกษาเห็นเมนูหน้าแรกที่สั้นและตรงกับสาขา", "carry": "web_search? : True  (ก่อน disable)\nweb_search? : False (หลัง disable)"}]</script>
+    </div>
+    <p class="meta">ถ้าเครื่องตั้งค่า "ลดการเคลื่อนไหว" (prefers-reduced-motion) ก้อนข้อมูลจะกระโดดไปสถานีถัดไปเลยไม่วิ่ง</p>
+
+    <h3 id="stations">7 สถานี ทีละสถานี: โปรแกรมจริง เทียบ ร้านอาหาร</h3>
+    <ol class="stations">
+      <li class="station">
+        <h3>คุณ: เปิด/ปิดเป็นกลุ่ม</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>hermes tools list</code> ดูสถานะทีละกลุ่ม · <code>hermes tools disable/enable &lt;กลุ่ม&gt;</code> แก้ค่าตั้งของ platform (ค่าตั้งต้น <code>--platform cli</code>) · <code>hermes tools</code> เฉย ๆ เปิดหน้าเลือกแบบ interactive</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>เจ้าของร้านสั่งเปิดปิดแผนก ไม่ได้ไล่สั่งพ่อครัวทีละคน</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>✓ enabled  web  🔍 Web Search &amp; Scraping
+✗ disabled  kanban  📌 Kanban</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 5, 10<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_cli/tools_config_mcp.py" data-line="248" data-expect="def tools_disable_enable_command">hermes_cli/tools_config_mcp.py:248</a></p>
+      </li>
+      <li class="station">
+        <h3>config.yaml: platform_toolsets</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>แต่ละ platform มีรายการของตัวเอง · ใส่ชุดใหญ่ (<code>hermes-cli</code>) หรือรายการกลุ่มก็ได้ · disable/enable บันทึกเป็นรายการกลุ่มเสมอ และ <code>enable</code> คืน <code>[hermes-cli]</code> ให้ไม่ได้ ต้องคืนจากไฟล์สำรอง</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ใบสั่งของแต่ละสาขา</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>1192:platform_toolsets:
+1193:  cli: [hermes-cli]</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> findstr ขั้นที่ 4, 11, 14<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_cli/tools_config.py" data-line="376" data-expect="def _save_platform_tools">hermes_cli/tools_config.py:376</a></p>
+      </li>
+      <li class="station">
+        <h3>_get_platform_tools: ชื่อกลุ่มที่เปิด</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>แปลงค่าใน config.yaml เป็นชุดชื่อ toolset · ชุดใหญ่ถูกแตกเป็นกลุ่มที่ตั้งค่าได้ ยกเว้นกลุ่มที่ปิดตั้งต้น (<code>_DEFAULT_OFF_TOOLSETS</code>) · สุดท้ายลบ <code>agent.disabled_toolsets</code> ออก</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ผู้จัดการอ่านใบสั่งแล้วรู้ว่าวันนี้เปิดแผนกไหน</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>17 -&gt; browser, clarify, ..., vision, web</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> resolve.py ขั้นที่ 9<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/toolsets.py" data-line="928" data-expect="def _get_platform_tools">tools/toolsets.py:928</a></p>
+      </li>
+      <li class="station">
+        <h3>resolve_toolset: กลุ่ม → ชื่อ tool</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>toolset มี <code>tools</code> ของตัวเอง และ <code>includes</code> = กลุ่มอื่นที่รวมเข้ามา (เช่น debugging = terminal, process_manage + web + file) แตกซ้อนลงไปจนสุด กันวนด้วย visited</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>แตกเมนูชุดออกเป็นรายการจาน</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>debugging = [&#x27;web&#x27;, &#x27;file&#x27;] -&gt; 8 tools
+hermes-cli = 41 tools</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> resolve.py ขั้นที่ 9<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/toolsets.py" data-line="389" data-expect="def resolve_toolset">tools/toolsets.py:389</a></p>
+      </li>
+      <li class="station loopy">
+        <h3>check_fn: ตะแกรงจากบท 40</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>get_tool_definitions()</code> → <code>_select_tool_names()</code> ได้ชุดชื่อ แล้ว <code>registry.get_definitions()</code> ตัดตัวที่ไม่พร้อม · <code>hermes tools list</code> ไม่ดู check_fn จึงเห็น browser เป็น enabled ทั้งที่บาง tool ใช้ไม่ได้</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>แผนกเปิดอยู่ แต่พ่อครัวบางคนไม่มา</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>27 asked -&gt; 22 pass check_fn</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> resolve.py ขั้นที่ 9<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/schemas.py" data-line="339" data-expect="def _compute_tool_definitions">tools/schemas.py:339</a></p>
+      </li>
+      <li class="station loopy">
+        <h3>Tool Search: เมนูหน้าแรกกับเล่มเต็ม</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>tool ใน <code>tools.tool_search.defer</code> (ค่าตั้งต้น 21 ชื่อ) และ tool ของ MCP/plugin ไม่ส่ง schema เต็ม แต่ซ่อนหลังสะพาน 3 ตัว model ค้นด้วย <code>tool_search</code> แล้วเรียกผ่าน <code>tool_call</code> (บท 42) · <code>hermes chat -q</code> ตัด <code>clarify</code></div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>จานที่ไม่ค่อยสั่งอยู่ในเล่มเต็ม ต้องขอดู</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>deferred: browser_vault, manage_connections, process_manage,
+          session_search, text_to_speech, todo_list</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> resolve.py ขั้นที่ 9<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/deferral.py" data-line="647" data-expect="def assemble_tool_defs">tools/deferral.py:647</a></p>
+      </li>
+      <li class="station">
+        <h3>Claude: เห็นเฉพาะที่ผ่านตะแกรง</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>tool ที่ปิดไป model ไม่รู้ว่ามี จึงขอใช้ไม่ได้เลย (ปลอดภัยกว่าการห้ามใน prompt) · รายการที่สั้นลงทำให้ส่วนต้นของคำขอสั้นลงด้วย</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ที่ปรึกษาสั่งได้เฉพาะเมนูในมือ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>web_search? : False</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> resolve.py ขั้นที่ 12<br><b>โค้ด:</b> <a class="code-ref" data-path="gateway/run_turn.py" data-line="403" data-expect="def _resolve_turn_toolsets">gateway/run_turn.py:403</a></p>
+      </li>
+    </ol>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (CMD, VS Code, <code>lab41</code>) → <b>Docker Desktop (WSL2)</b> → <b>container</b>: gateway เลือก tool ทุก turn ด้วย <code>tools/toolsets.py</code> และ <code>tools/schemas.py</code> → <b>bind mount</b> <code>hermes-data\config.yaml</code> หมวด <code>platform_toolsets</code> (ที่เดียวที่บทนี้แก้) → <b>อินเทอร์เน็ต</b>: <code>tools[]</code> ที่ผ่านตะแกรงไปกับคำขอ (บทนี้ไม่ส่งจริง) · บทนี้ไฮไลต์ tools</p>
+    <div class="anatomy" data-current="tools"></div>
+
+    <h2 id="concept">2. เข้าใจก่อนลงมือ</h2>
+    <h3 id="why">2.1 ทำไมต้องจัด tool เป็นกลุ่ม</h3>
+    <ul>
+      <li><b>ปลอดภัย:</b> ช่องทางที่คนแปลกหน้าคุยได้ (เช่น webhook) ไม่ควรมี terminal · tool ที่ไม่อยู่ในรายการ model ไม่รู้ด้วยซ้ำว่ามี</li>
+      <li><b>ประหยัด:</b> schema ทุกตัวอยู่ในส่วนต้นของทุกคำขอ (บท 36) tool น้อยลง = คำขอสั้นลง</li>
+      <li><b>เลือกง่าย:</b> model เลือก tool จากรายการ รายการสั้นและตรงงานทำให้เลือกถูกบ่อยขึ้น</li>
+    </ul>
+
+    <h3 id="layers">2.2 ตะแกรง 4 ชั้น (ตัวเลขจากเครื่องใน cloud)</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>ชั้น</th><th>ทำอะไร</th><th>เหลือ</th><th>โค้ด</th></tr>
+<tr><td>0 สมุด registry</td><td>tool ทั้งหมดที่ลงทะเบียน (บท 40)</td><td>68 ตัว</td><td><code>tools/registry.py:778</code></td></tr>
+<tr><td>1 config.yaml → กลุ่ม</td><td><code>platform_toolsets.cli</code> = <code>[hermes-cli]</code> แตกเป็นกลุ่มที่ตั้งค่าได้ ยกเว้นกลุ่มที่ปิดตั้งต้น · ลบ <code>agent.disabled_toolsets</code> ท้ายสุด</td><td>17 กลุ่ม</td><td><code>tools/toolsets.py:928</code></td></tr>
+<tr><td>2 กลุ่ม → ชื่อ tool</td><td>แตก <code>tools</code> + <code>includes</code></td><td>27 ชื่อ</td><td><code>resolve_toolset()</code> <code>:389</code></td></tr>
+<tr><td>3 check_fn</td><td>ตัดตัวที่ไม่พร้อมในเครื่องนี้</td><td>22 ตัว</td><td><code>tools/registry.py:954</code></td></tr>
+<tr><td>4 Tool Search</td><td>ซ่อน 6 ตัวในรายการ defer + เพิ่มสะพาน 3 ตัว</td><td>19 ตัว</td><td><code>tools/deferral.py:647</code></td></tr>
+<tr><td>(oneshot)</td><td><code>hermes chat -q</code> ไม่มีคนรอตอบ ตัด <code>clarify</code></td><td>18 ตัว (ตรงกับบท 36)</td><td><code>agent/oneshot_footprint.py:30</code>, <code>tools/toolsets.py:481</code></td></tr></table></div>
+
+    <h3 id="kinds">2.3 toolset มีกี่แบบ</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>แบบ</th><th>ตัวอย่าง</th><th>นิยาม</th></tr>
+<tr><td>กลุ่มธรรมดา</td><td><code>web</code> = web_search, web_extract</td><td><code>tools/toolsets.py:92</code></td></tr>
+<tr><td>กลุ่มที่รวมกลุ่มอื่น (<code>includes</code>)</td><td><code>debugging</code> = terminal, process_manage + web + file</td><td><code>:187</code></td></tr>
+<tr><td>ชุดของ platform (bundle)</td><td><code>hermes-cli</code>, <code>hermes-telegram</code> = tool หลัก 41 ชื่อ (<code>_HERMES_CORE_TOOLS</code> <code>:32</code>)</td><td><code>:214</code>, <code>:219</code></td></tr>
+<tr><td>กลุ่มของ plugin / MCP</td><td><code>a2a</code>, <code>mcp-&lt;ชื่อ server&gt;</code></td><td>มาจาก registry ตอนลงทะเบียน (บท 40)</td></tr></table></div>
+
+    <h3 id="where">2.4 เลือก tool ได้ 3 ที่</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>ที่</th><th>ผลกับใคร</th><th>ตัวอย่าง</th></tr>
+<tr><td><code>platform_toolsets.&lt;platform&gt;</code></td><td>ทุก session บน platform นั้น</td><td><code>hermes tools disable web</code> (ขั้นที่ 10)</td></tr>
+<tr><td><code>agent.disabled_toolsets</code></td><td>ทุก platform (ลบท้ายสุดเสมอ)</td><td>ค่าตั้งต้น <code>[]</code> (<code>hermes_cli/config_defaults.py:267</code>)</td></tr>
+<tr><td>flag <code>-t</code> / <code>--toolsets</code></td><td>ครั้งเดียว (oneshot / TUI)</td><td><code>hermes -z "..." -t terminal,file</code> (<code>hermes_cli/_parser.py:179</code>) · resolve.py ข้อ 5 จำลอง</td></tr></table></div>
+
+    <h3 id="docs-vs-code">2.5 docs / คอมเมนต์ กับโค้ด</h3>
+    <ul>
+      <li>คอมเมนต์ใน config.yaml ที่ seed ให้ใช้ <code>hermes chat --list-toolsets</code> แต่ใน v0.23.6 คำสั่งนี้ไม่มี (<code>hermes: error: unrecognized arguments: --list-toolsets</code> ทดสอบใน cloud) ใช้ <code>hermes tools list</code> แทน</li>
+      <li>คอมเมนต์เดียวกันเรียก tool ด้วยชื่อเก่า (<code>todo</code>, <code>process</code>, <code>search</code>) ชื่อจริงคือ <code>todo_list</code>, <code>process_manage</code>, <code>search_files</code> (<code>tools/toolsets.py:32-57</code>)</li>
+      <li><code>website/docs/developer-guide/tools-runtime.md:107-117</code> อธิบายการเลือกตาม toolset ตรงกับโค้ด แต่ไม่พูดถึง Tool Search ที่ซ่อน tool ไปอีกชั้น (<code>tools/schemas.py:361-378</code>) · ยึดโค้ด</li>
+    </ul>
+
+    <h2 id="flow">3. โปรแกรมทำงานต่อกันยังไง (ภาพรวมทั้งสาย)</h2>
+    <p>ภาพรวม: ทุก turn gateway อ่าน platform_toolsets → ได้ชื่อกลุ่ม → แตกเป็นชื่อ tool → ตัดด้วย check_fn และซ่อนด้วย Tool Search → tools[] ไปกับคำขอ · diagram ของแต่ละขั้นอยู่ใต้กล่องคำสั่งในหัวข้อ 6</p>
+    <div class="flow" data-src="flows/41-toolsets.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+<tr><td><code>platform_toolsets.&lt;platform&gt;</code></td><td>list ของชื่อ toolset</td><td>กลุ่มที่เปิดต่อ platform · ค่าตั้งต้น <code>[hermes-cli]</code></td><td>seed (บท 21) / <code>hermes tools</code></td><td><code>_get_platform_tools()</code></td><td><code>/opt/data/config.yaml</code></td><td><code>hermes-data\config.yaml</code> บรรทัด 1193</td></tr>
+<tr><td><code>known_builtin_toolsets.&lt;platform&gt;</code></td><td>list</td><td>กลุ่มที่ผู้ใช้เคยเห็นตอนบันทึก (แยกกลุ่มใหม่ออกจากกลุ่มที่ผู้ใช้ปิด)</td><td><code>_save_platform_tools()</code></td><td><code>_enable_recently_shipped_toolsets()</code></td><td><code>/opt/data/config.yaml</code></td><td><code>hermes-data\config.yaml</code> (หลังขั้นที่ 10)</td></tr>
+<tr><td><code>agent.disabled_toolsets</code></td><td>list</td><td>กลุ่มที่ปิดทุก platform</td><td>คุณ</td><td><code>_get_platform_tools()</code>, gateway</td><td><code>/opt/data/config.yaml</code></td><td><code>hermes-data\config.yaml</code></td></tr>
+<tr><td><code>tools.tool_search.defer</code></td><td>list ของชื่อ tool</td><td>tool ที่ซ่อนหลังสะพาน (ค่าตั้งต้น 21 ชื่อ)</td><td><code>DEFAULT_CONFIG</code></td><td><code>assemble_tool_defs()</code></td><td>ค่าตั้งต้นในโค้ด</td><td>-</td></tr>
+<tr><td><code>TOOLSETS[name]</code></td><td>dict <code>{description, tools, includes}</code></td><td>นิยามของแต่ละกลุ่ม</td><td><code>tools/toolsets.py:90</code></td><td><code>resolve_toolset()</code></td><td><code>/opt/hermes/tools/toolsets.py</code> (ใน image)</td><td>-</td></tr>
+<tr><td><code>agent.tools</code></td><td>list ของ schema รูป OpenAI</td><td>รายการสุดท้ายของ session</td><td><code>agent/agent_init.py:1000</code></td><td>adapter → <code>tools[]</code></td><td>หน่วยความจำของ gateway</td><td>-</td></tr></table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>เรียงตามตะแกรง: config → กลุ่ม → ชื่อ → คัด → ซ่อน (คลิกเพื่อเปิดบรรทัดบน GitHub ที่ commit ที่ปักหมุด):</p>
+    <ul>
+      <li><a class="code-ref" data-path="tools/toolsets.py" data-line="90" data-expect="TOOLSETS = {">tools/toolsets.py:90</a> <code>TOOLSETS</code> · <a class="code-ref" data-path="tools/toolsets.py" data-line="32" data-expect="_HERMES_CORE_TOOLS = [">tools/toolsets.py:32</a> tool หลัก · <a class="code-ref" data-path="tools/toolsets.py" data-line="214" data-expect="&quot;hermes-cli&quot;: _bundle(">tools/toolsets.py:214</a> <code>hermes-cli</code> · <a class="code-ref" data-path="tools/toolsets.py" data-line="187" data-expect="&quot;debugging&quot;: _ts(">tools/toolsets.py:187</a> includes</li>
+      <li><a class="code-ref" data-path="tools/toolsets.py" data-line="928" data-expect="def _get_platform_tools">tools/toolsets.py:928</a> <code>_get_platform_tools()</code> · <a class="code-ref" data-path="tools/toolsets.py" data-line="650" data-expect="CONFIGURABLE_TOOLSETS = [">tools/toolsets.py:650</a> กลุ่มที่ตั้งค่าได้ · <a class="code-ref" data-path="tools/toolsets.py" data-line="682" data-expect="_DEFAULT_OFF_TOOLSETS = {">tools/toolsets.py:682</a> ปิดตั้งต้น · <a class="code-ref" data-path="gateway/run_turn.py" data-line="403" data-expect="def _resolve_turn_toolsets">gateway/run_turn.py:403</a> gateway ทุก turn</li>
+      <li><a class="code-ref" data-path="tools/toolsets.py" data-line="389" data-expect="def resolve_toolset">tools/toolsets.py:389</a> <code>resolve_toolset()</code> · <a class="code-ref" data-path="tools/toolsets.py" data-line="614" data-expect="def _select_tool_names">tools/toolsets.py:614</a> <code>_select_tool_names()</code> · <a class="code-ref" data-path="tools/schemas.py" data-line="102" data-expect="def get_tool_definitions">tools/schemas.py:102</a> <code>get_tool_definitions()</code></li>
+      <li><a class="code-ref" data-path="tools/deferral.py" data-line="647" data-expect="def assemble_tool_defs">tools/deferral.py:647</a> <code>assemble_tool_defs()</code> · <a class="code-ref" data-path="hermes_cli/config_defaults.py" data-line="1960" data-expect="&quot;defer&quot;: [">hermes_cli/config_defaults.py:1960</a> รายการ defer · <a class="code-ref" data-path="agent/oneshot_footprint.py" data-line="30" data-expect="ONESHOT_DISABLED_TOOLSETS = (&quot;clarify&quot;,)">agent/oneshot_footprint.py:30</a> oneshot ตัด clarify · <a class="code-ref" data-path="tools/toolsets.py" data-line="481" data-expect="def session_disabled_toolsets">tools/toolsets.py:481</a> <code>session_disabled_toolsets()</code></li>
+      <li><a class="code-ref" data-path="hermes_cli/tools_config_mcp.py" data-line="248" data-expect="def tools_disable_enable_command">hermes_cli/tools_config_mcp.py:248</a> <code>hermes tools list/disable</code> · <a class="code-ref" data-path="hermes_cli/tools_config_mcp.py" data-line="157" data-expect="def _apply_toolset_change">hermes_cli/tools_config_mcp.py:157</a> ลบ/เพิ่มกลุ่ม · <a class="code-ref" data-path="hermes_cli/tools_config.py" data-line="376" data-expect="def _save_platform_tools">hermes_cli/tools_config.py:376</a> บันทึก · <a class="code-ref" data-path="hermes_cli/_parser.py" data-line="179" data-expect="add(&quot;-t&quot;, &quot;--toolsets&quot;">hermes_cli/_parser.py:179</a> flag <code>-t</code></li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) หน้าต่างเดียว และ VS Code · กล่อง 1-14 อยู่ที่ <code>D:\hermes-learn\hermes-docker</code> · ไฟล์ที่สร้างเอง: <code>lab41\resolve.py</code> · <b>ไม่เรียก Claude</b> · <b>แก้ config.yaml แล้วคืนในบทเดียว</b> · ต้องทำบท 34 (config.yaml) และบท 40 (registry, check_fn) ก่อน</p>
+    <h3 class="step" id="s1">1. เข้าโฟลเดอร์ hermes-docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทุกกล่องจนถึงขั้นที่ 14 ทำกับ Hermes ตัวจริง</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-docker</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ย้ายหน้าต่าง CMD ไปอยู่ในโฟลเดอร์ hermes-docker ที่มี compose.yaml ของ Hermes</p>
+      <div class="explain"><b>อธิบาย:</b> <code>cd /d</code> (บท 01) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-docker&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่มีโฟลเดอร์ (บท 20)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 1"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 1</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b01"></div>
+    </section>
+    <h3 class="step" id="s2">2. ให้ CMD แสดง UTF-8</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ emoji และเครื่องหมาย ✓ ✗ ในผลแสดงถูก</p>
+      <pre class="run">chcp 65001</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สลับ CMD ให้อ่านตัวอักษรแบบ UTF-8 ภาษาไทย emoji และ ✓ ✗ จะได้ไม่เพี้ยน</p>
+      <div class="explain"><b>อธิบาย:</b> บท 23 · เปลี่ยนอะไร: การแสดงผลของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Active code page: 65001</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: ปิดหน้าต่าง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 2"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 2</b> (1 ขั้นย่อย): CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b02"></div>
+    </section>
+    <h3 class="step" id="s3">3. ให้ Hermes ตัวจริงรันอยู่</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กล่องถัดไป exec เข้า container ที่วิ่งอยู่</p>
+      <pre class="run">docker compose up -d</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิด Hermes ใน Docker ไว้เบื้องหลัง (ถ้าเปิดอยู่แล้วก็ไม่ทำอะไรเพิ่ม)</p>
+      <div class="explain"><b>อธิบาย:</b> บท 11 · เปลี่ยนอะไร: ถ้าหยุดอยู่ container จะเริ่ม</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>Running</code> หรือ <code>Started</code></p><pre><code> Container hermes-learn-hermes-1 Running</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = เปิด Docker Desktop ก่อน (บท 07)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 3"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 3</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b03"></div>
+    </section>
+    <h3 class="step" id="s4">4. หา platform_toolsets ใน config.yaml</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นบรรทัดที่บอกว่า Hermes ใน CMD (platform cli) เปิด tool กลุ่มไหน <span class="badge">📋</span></p>
+      <pre class="run">findstr /n /b /l /i /c:&quot;platform_toolsets:&quot; /c:&quot;  cli: [&quot; D:\hermes-learn\hermes-data\config.yaml</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ค้นไฟล์ config.yaml แล้วโชว์เฉพาะ 2 บรรทัดที่บอกว่า Hermes ใน CMD เปิด tool ชุดไหน (อ่านอย่างเดียว ไม่แก้ไฟล์)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>findstr</code> (บท 22) · <code>/n</code> = เลขบรรทัด · <code>/b</code> = ต้องอยู่<b>ต้นบรรทัด</b> (ตัดบรรทัดตัวอย่างที่ขึ้นต้นด้วย <code>#</code> ออก) · <code>/l</code> = หาแบบตัวอักษรตรงตัว ไม่ใช่ regex (<code>[</code> จึงไม่มีความหมายพิเศษ) · <code>/i</code> = ไม่สนตัวพิมพ์เล็ก/ใหญ่ (กันบั๊กของ findstr ที่หาหลายคำแล้วพลาดบางบรรทัด บท 36) · <code>/c:"..."</code> 2 ตัว = เจอตัวไหนก็แสดง · ช่องว่าง 2 ตัวหน้า <code>cli:</code> = key ใต้หมวด · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · เลขบรรทัดของคุณอาจต่างถ้าไฟล์เคยถูกเขียนใหม่ (บท 34)</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> Hermes ใน CMD (platform cli) ใช้ชุด tool มาตรฐานชื่อ hermes-cli</p><pre><code><mark class="hl-see">1192:platform_toolsets:</mark><sup class="hl-see">1</sup>
+<mark class="hl-see">1193:  cli: [hermes-cli]</mark><sup class="hl-see">2</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>1192:platform_toolsets:</code></td><td>หัวหมวด เริ่มที่บรรทัด 1192</td><td>≈ ใกล้เคียง</td><td>หมวดนี้กำหนด tool ต่อช่องทางคุย (cli, telegram, discord ...) · เลขบรรทัดต่างได้</td></tr><tr><td>2</td><td><code>1193:  cli: [hermes-cli]</code></td><td>platform <code>cli</code> ใช้ชุด <code>hermes-cli</code></td><td>✅ ต้องเหมือน</td><td>ชุดของ platform = tool หลัก 41 ชื่อ (<code>tools/toolsets.py:214</code>) · <code>[...]</code> = list แบบเขียนบรรทัดเดียวของ YAML</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีผลเลย = ลืม <code>/b</code> หรือช่องว่างหน้า <code>cli:</code> ไม่ครบ 2 ตัว</li><li><code>FINDSTR: Cannot open</code> = path ผิด (บท 21)</li><li>ได้รายการยาวแทน <code>[hermes-cli]</code> = เคยรัน <code>hermes tools</code> แบบเลือกเองมาก่อน ใช้ต่อได้</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 4"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 4</b> (3 ขั้นย่อย): CMD (cmd.exe) → findstr (Windows) → hermes-data\config.yaml (platform_toolsets)</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b04"></div>
+    </section>
+    <h3 class="step" id="s5">5. ดูกลุ่มที่เปิดอยู่ด้วย hermes tools list</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นรายชื่อ toolset ทุกกลุ่มของ platform cli ว่าเปิดหรือปิด <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes tools list</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ถาม Hermes ใน container ว่า tool กลุ่มไหนเปิด กลุ่มไหนปิดอยู่ (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>hermes tools list</code> = แสดง toolset ที่ตั้งค่าได้ทีละกลุ่ม (ค่าตั้งต้น <code>--platform cli</code>) · <code>hermes tools</code> เฉย ๆ เปิดหน้าเลือกแบบ interactive ต้องใช้หน้าต่างที่พิมพ์โต้ตอบได้ (TTY บท 22) · บรรทัด <code>⚠ install out of sync</code> เป็นคำเตือนของ image (บท 21) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6)</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ชุด hermes-cli เปิด 17 กลุ่ม ส่วนกลุ่มที่ปิดตั้งต้น (video, x_search, kanban ...) ต้องเปิดเอง</p><pre><code>⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
+<mark class="hl-see">Built-in toolsets (cli):</mark><sup class="hl-see">1</sup>
+  <mark class="hl-see">✓ enabled  web</mark><sup class="hl-see">2</sup>  🔍 Web Search &amp; Scraping
+  <mark class="hl-see">✓ enabled  browser</mark><sup class="hl-see">3</sup>  🌐 Browser Automation
+  ✓ enabled  terminal  💻 Terminal &amp; Processes
+  ✓ enabled  file  📁 File Operations
+  ✓ enabled  code_execution  ⚡ Code Execution
+  ✓ enabled  vision  👁️  Vision / Image Analysis
+  <mark class="hl-see">✗ disabled  video</mark><sup class="hl-see">4</sup>  🎬 Video Analysis
+  ✓ enabled  image_gen  🎨 Image Generation
+  ✗ disabled  video_gen  🎬 Video Generation
+  ✗ disabled  x_search  🐦 X (Twitter) Search
+  ✓ enabled  tts  🔊 Text-to-Speech
+  ✗ disabled  stt  🎙️ Speech-to-Text
+  ✓ enabled  skills  📚 Skills
+  ✓ enabled  todo  📋 Task Planning
+  <mark class="hl-see">✗ disabled  kanban</mark><sup class="hl-see">5</sup>  📌 Kanban
+  ✓ enabled  memory  💾 Memory
+  ✗ disabled  context_engine  🧩 Context Engine
+  ✓ enabled  session_search  🔎 Session Search
+  ✓ enabled  connections  🔌 Connections
+  ✓ enabled  clarify  ❓ Clarifying Questions
+  ✓ enabled  delegation  👥 Task Delegation
+  ✓ enabled  cronjob  ⏰ Cron Jobs
+  ✓ enabled  computer_use  🖱️  Computer Use (macOS/Windows/Linux)
+
+<mark class="hl-see">Plugin toolsets (cli):</mark><sup class="hl-see">6</sup>
+  ✗ disabled  a2a  🔌 A2A</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>Built-in toolsets (cli):</code></td><td>กลุ่มในตัวของ Hermes บน platform cli</td><td>✅ ต้องเหมือน</td><td>รายชื่อมาจาก <code>CONFIGURABLE_TOOLSETS</code> (<code>tools/toolsets.py:650</code>)</td></tr><tr><td>2</td><td><code>✓ enabled  web</code></td><td>กลุ่ม web เปิด</td><td>✅ ต้องเหมือน</td><td>ขั้นที่ 10 จะปิดกลุ่มนี้</td></tr><tr><td>3</td><td><code>✓ enabled  browser</code></td><td>เปิดในค่าตั้ง แต่ tool บางตัวในกลุ่มใช้ไม่ได้จริง</td><td>✅ ต้องเหมือน</td><td>คำสั่งนี้ไม่ดู check_fn (browser_cdp ไม่ผ่าน บท 40) · ดูของจริงใน resolve.py</td></tr><tr><td>4</td><td><code>✗ disabled  video</code></td><td>กลุ่มที่ปิดตั้งต้น</td><td>✅ ต้องเหมือน</td><td><code>_DEFAULT_OFF_TOOLSETS</code> (<code>tools/toolsets.py:682</code>)</td></tr><tr><td>5</td><td><code>✗ disabled  kanban</code></td><td>ปิดตั้งต้นเช่นกัน</td><td>✅ ต้องเหมือน</td><td>kanban ใช้สำหรับงานหลาย agent (บทหลัง)</td></tr><tr><td>6</td><td><code>Plugin toolsets (cli):</code></td><td>กลุ่มที่มาจาก plugin</td><td>✅ ต้องเหมือน</td><td>a2a มากับ image แต่ปิดอยู่ (บท 73)</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Error: 'hermes tools' requires an interactive terminal</code> = พิมพ์ <code>list</code> หาย</li><li><code>service "hermes" is not running</code> = รันขั้นที่ 3</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 5"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 5</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes tools (list / disable) → _get_platform_tools() → hermes-data\config.yaml (platform_toolsets)</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b05"></div>
+    </section>
+    <h3 class="step" id="s6">6. สร้างโฟลเดอร์ lab41</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่เก็บสคริปต์และไฟล์สำรองของบทนี้</p>
+      <pre class="run">mkdir lab41</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สร้างโฟลเดอร์ว่างชื่อ lab41 ไว้เก็บสคริปต์และไฟล์สำรองของบทนี้</p>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: มีโฟลเดอร์ใหม่ <code>hermes-docker\lab41</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความถ้าสำเร็จ</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file lab41 already exists.</code> = มีแล้ว ข้ามได้</li><li>undo: <code>rmdir /s lab41</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 6"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 6</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b06"></div>
+    </section>
+    <h3 class="step" id="s7">7. สำรอง config.yaml ก่อนแก้</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นที่ 10 จะแก้ config.yaml และ <code>enable</code> คืนค่าเดิมเป๊ะไม่ได้ จึงสำรองไว้คืนในขั้นที่ 13</p>
+      <pre class="run">copy D:\hermes-learn\hermes-data\config.yaml lab41\config.before.yaml</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ก๊อป config.yaml ไปเก็บสำรองไว้ใน lab41 เพื่อคืนค่าเดิมได้ในขั้นที่ 13</p>
+      <div class="explain"><b>อธิบาย:</b> <code>copy &lt;ต้นทาง&gt; &lt;ปลายทาง&gt;</code> = คัดลอกไฟล์ของ Windows · ต้นทางเป็น path เต็มของไฟล์ใน hermes-data (bind mount บท 13) · ปลายทาง <code>lab41\config.before.yaml</code> เป็น path แบบสัมพัทธ์ (นับจากโฟลเดอร์ปัจจุบัน hermes-docker) · ไม่มีช่องว่างใน path จึงไม่ต้องใส่เครื่องหมายคำพูด · เปลี่ยนอะไร: มีไฟล์สำรองใน <code>lab41</code> · config.yaml ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ยังไม่ได้ทดสอบบน Windows (คำสั่ง Windows)</p><pre><code>        1 file(s) copied.</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the file specified.</code> = path ของ config.yaml ผิด</li><li><code>The system cannot find the path specified.</code> = ยังไม่ได้สร้าง <code>lab41</code> (ขั้นที่ 6)</li><li>undo: <code>del lab41\config.before.yaml</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 7"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 7</b> (2 ขั้นย่อย): CMD (cmd.exe) → hermes-data\config.yaml (platform_toolsets) → lab41\config.before.yaml</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b07"></div>
+    </section>
+    <h3 class="step" id="s8">8. เขียน resolve.py (ไล่ตะแกรงทีละชั้น)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้โค้ดตัวจริงของ Hermes บอกว่าจาก config.yaml กลายเป็น tools[] กี่ตัวในแต่ละชั้น</p>
+      <pre class="run">code lab41\resolve.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิด VS Code เพื่อสร้างไฟล์ resolve.py แล้ววางโค้ดจากบทเรียน</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab41\resolve.py" data-version="v1">
+        <pre class="file-code"># resolve.py: ไล่ทางจาก platform_toolsets ใน config.yaml ไปจนเป็นรายชื่อ tool ที่ส่งให้ model (บท 41)
+# รัน: docker compose exec -T -u hermes hermes python3 - &lt; lab41\resolve.py
+# ไม่ส่งอะไรออกอินเทอร์เน็ต ไม่แก้ไฟล์
+import sys
+
+sys.path.insert(0, &quot;/opt/hermes&quot;)
+from hermes_cli.env_loader import load_hermes_dotenv
+
+load_hermes_dotenv()
+from hermes_cli.config import load_config
+from tools.registry import registry
+from tools.schemas import get_tool_definitions
+from tools.toolsets import TOOLSETS, _get_platform_tools, resolve_toolset
+
+cfg = load_config()
+print(&quot;1 config.yaml : platform_toolsets.cli =&quot;, cfg[&quot;platform_toolsets&quot;][&quot;cli&quot;])
+
+enabled = sorted(_get_platform_tools(cfg, &quot;cli&quot;))           # ชื่อ toolset ที่เปิดบน cli
+print(f&quot;2 toolsets   : {len(enabled)} -&gt; {&#x27;, &#x27;.join(enabled)}&quot;)
+
+print(&quot;3 resolve    : web =&quot;, resolve_toolset(&quot;web&quot;))
+print(&quot;               debugging =&quot;, TOOLSETS[&quot;debugging&quot;][&quot;includes&quot;], &quot;-&gt;&quot;, resolve_toolset(&quot;debugging&quot;))
+print(f&quot;               hermes-cli = {len(resolve_toolset(&#x27;hermes-cli&#x27;))} tools&quot;)
+
+asked = set()
+for ts in enabled:
+    asked.update(resolve_toolset(ts))
+passed = {d[&quot;function&quot;][&quot;name&quot;] for d in registry.get_definitions(asked, quiet=True)}
+defs = get_tool_definitions(enabled_toolsets=enabled, quiet_mode=True)
+sent = sorted(d[&quot;function&quot;][&quot;name&quot;] for d in defs)
+print(f&quot;4 tool names : {len(asked)} asked -&gt; {len(passed)} pass check_fn -&gt; {len(sent)} sent&quot;)
+print(&quot;  check_fn x  :&quot;, &quot;, &quot;.join(sorted(asked - passed)))
+print(&quot;  deferred    :&quot;, &quot;, &quot;.join(sorted(passed - set(sent))))
+print(&quot;  sent        :&quot;, &quot;, &quot;.join(sent))
+print(&quot;  web_search? :&quot;, &quot;web_search&quot; in sent)
+
+only = get_tool_definitions(enabled_toolsets=[&quot;terminal&quot;, &quot;file&quot;], quiet_mode=True)
+print(&quot;5 -t terminal,file -&gt;&quot;, &quot;, &quot;.join(sorted(d[&quot;function&quot;][&quot;name&quot;] for d in only)))</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-3</td><td><code># resolve.py ...</code></td><td>คอมเมนต์: ไม่ต่อเน็ต ไม่แก้ไฟล์</td><td>-</td></tr>
+<tr><td>6-9</td><td><code>sys.path.insert / load_hermes_dotenv()</code></td><td>หาโค้ดของ Hermes และโหลด .env (check_fn บางตัวดู key)</td><td>บท 40</td></tr>
+<tr><td>10-13</td><td><code>from ... import load_config, registry, get_tool_definitions, TOOLSETS, _get_platform_tools, resolve_toolset</code></td><td>ของจริง 5 ชิ้นที่ gateway ใช้เลือก tool</td><td><code>tools/toolsets.py</code>, <code>tools/schemas.py</code></td></tr>
+<tr><td>15-16</td><td><code>cfg = load_config()</code></td><td>อ่าน config.yaml (ทาบบนค่าตั้งต้น บท 34) แล้วพิมพ์ <code>platform_toolsets.cli</code></td><td>ค่าตั้งต้น <code>hermes-cli</code></td></tr>
+<tr><td>18-19</td><td><code>_get_platform_tools(cfg, &quot;cli&quot;)</code></td><td>แปลงเป็นชื่อ toolset ที่เปิดบน cli</td><td><code>tools/toolsets.py:928</code> · gateway เรียกแบบเดียวกันทุก turn (<code>gateway/run_turn.py:401</code>)</td></tr>
+<tr><td>21-23</td><td><code>resolve_toolset(&quot;web&quot;) / (&quot;debugging&quot;) / (&quot;hermes-cli&quot;)</code></td><td>ตัวอย่างการแตกกลุ่ม: กลุ่มธรรมดา, กลุ่มที่มี includes, ชุดใหญ่</td><td><code>TOOLSETS</code> <code>tools/toolsets.py:90</code></td></tr>
+<tr><td>25-27</td><td><code>asked.update(resolve_toolset(ts))</code></td><td>รวมชื่อ tool จากทุกกลุ่มที่เปิด</td><td>-</td></tr>
+<tr><td>28-31</td><td><code>registry.get_definitions / get_tool_definitions</code></td><td>นับ 2 ชั้น: หลัง check_fn และรายการสุดท้าย (หลัง Tool Search)</td><td><code>tools/schemas.py:102</code></td></tr>
+<tr><td>32-36</td><td><code>print(...)</code></td><td>พิมพ์จำนวนแต่ละชั้น ชื่อที่ถูกตัด ชื่อที่ถูกซ่อน และรายการสุดท้าย</td><td>-</td></tr>
+<tr><td>37-38</td><td><code>get_tool_definitions(enabled_toolsets=[&quot;terminal&quot;, &quot;file&quot;])</code></td><td>จำลอง <code>-t terminal,file</code> (เลือกกลุ่มเฉพาะครั้งนี้ ไม่แตะ config.yaml)</td><td>flag <code>-t</code> <code>hermes_cli/_parser.py:179</code></td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>lab41\resolve.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>undo: <code>del lab41\resolve.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 8"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 8</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab41\resolve.py</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b08"></div>
+    </section>
+    <h3 class="step" id="s9">9. รัน resolve.py (ก่อนแก้)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นตะแกรง 4 ชั้น: config → 17 กลุ่ม → 27 ชื่อ → 22 ผ่าน check_fn → 19 ตัวในคำขอ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab41\resolve.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รัน resolve.py ใน container ให้ Hermes นับว่า tool เหลือกี่ตัวหลังผ่านตะแกรงแต่ละชั้น</p>
+      <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · <code>-u hermes</code> = รันเป็น user hermes ให้อ่าน .env และ config.yaml ได้ (บท 32) · <b>toolset</b> (ชื่อกลุ่มของ tool) นิยามใน <code>TOOLSETS</code> (<code>tools/toolsets.py:90</code>) แต่ละกลุ่มมี <code>tools</code> ของตัวเอง และ <code>includes</code> = กลุ่มอื่นที่รวมเข้ามา · <b>Tool Search</b> (การซ่อน tool ที่ไม่ค่อยใช้ไว้หลัง tool ค้นหา 3 ตัว เพื่อให้คำขอสั้น) ทำเป็นชั้นสุดท้าย (<code>tools/schemas.py:361-378</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ไม่ต่อเน็ต</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> จากชุด hermes-cli ได้ 17 กลุ่ม แตกได้ 27 ชื่อ check_fn ตัดเหลือ 22 แล้ว Tool Search ซ่อน 6 ตัวและเพิ่มสะพาน 3 ตัว ได้ 19 ตัวที่ส่งให้ Claude</p><pre><code><mark class="hl-see">1 config.yaml : platform_toolsets.cli = [&#x27;hermes-cli&#x27;]</mark><sup class="hl-see">1</sup>
+<mark class="hl-see">2 toolsets   : 17</mark><sup class="hl-see">2</sup> -&gt; browser, clarify, code_execution, computer_use, connections, cronjob, delegation, file, image_gen, memory, session_search, skills, terminal, todo, tts, vision, web
+3 resolve    : web = [&#x27;web_extract&#x27;, &#x27;web_search&#x27;]
+               <mark class="hl-see">debugging = [&#x27;web&#x27;, &#x27;file&#x27;]</mark><sup class="hl-see">3</sup> -&gt; [&#x27;patch&#x27;, &#x27;process_manage&#x27;, &#x27;read_file&#x27;, &#x27;search_files&#x27;, &#x27;terminal&#x27;, &#x27;web_extract&#x27;, &#x27;web_search&#x27;, &#x27;write_file&#x27;]
+               <mark class="hl-see">hermes-cli = 41 tools</mark><sup class="hl-see">4</sup>
+<mark class="hl-see">4 tool names : 27 asked -&gt; 22 pass check_fn -&gt; 19 sent</mark><sup class="hl-see">5</sup>
+  <mark class="hl-see">check_fn x  : browser_cdp</mark><sup class="hl-see">6</sup>, browser_dialog, computer_use, cronjob_manage, image_generate
+  <mark class="hl-see">deferred    : browser_vault</mark><sup class="hl-see">7</sup>, manage_connections, process_manage, session_search, text_to_speech, todo_list
+  sent        : browser_exec, clarify, delegate_task, execute_code, memory, patch, read_file, search_files, skill_manage, skill_view, skills_list, terminal, <mark class="hl-see">tool_call, tool_describe, tool_search</mark><sup class="hl-see">8</sup>, vision_analyze, web_extract, web_search, write_file
+  <mark class="hl-see">web_search? : True</mark><sup class="hl-see">9</sup>
+<mark class="hl-see">5 -t terminal,file -&gt;</mark><sup class="hl-see">10</sup> patch, read_file, search_files, terminal, tool_call, tool_describe, tool_search, write_file</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>1 config.yaml : platform_toolsets.cli = [&#x27;hermes-cli&#x27;]</code></td><td>ชั้น 1: ค่าใน config.yaml</td><td>✅ ต้องเหมือน</td><td>เหมือนขั้นที่ 4 (YAML อ่านเป็น list ของ python)</td></tr><tr><td>2</td><td><code>2 toolsets   : 17</code></td><td>ชั้น 1: แปลงเป็น 17 กลุ่มที่เปิด</td><td>✅ ต้องเหมือน</td><td><code>_get_platform_tools()</code> <code>tools/toolsets.py:928</code> · ตรงกับ ✓ 17 บรรทัดในขั้นที่ 5</td></tr><tr><td>3</td><td><code>debugging = [&#x27;web&#x27;, &#x27;file&#x27;]</code></td><td>ตัวอย่าง includes</td><td>✅ ต้องเหมือน</td><td>debugging มี terminal, process_manage ของตัวเอง + แตก web และ file = 8 ชื่อ</td></tr><tr><td>4</td><td><code>hermes-cli = 41 tools</code></td><td>ชุดใหญ่มี 41 ชื่อ</td><td>✅ ต้องเหมือน</td><td>แต่ไม่ได้ใช้ตรง ๆ: ถูกแตกเป็นกลุ่มก่อน กลุ่มที่ปิดตั้งต้นจึงหลุดไป</td></tr><tr><td>5</td><td><code>4 tool names : 27 asked -&gt; 22 pass check_fn -&gt; 19 sent</code></td><td>ชั้น 2-4 ในบรรทัดเดียว</td><td>≈ ใกล้เคียง</td><td>27 ชื่อ → ตัด 5 → ซ่อน 6 เพิ่ม 3 = 19</td></tr><tr><td>6</td><td><code>check_fn x  : browser_cdp</code></td><td>ตัวที่ check_fn ไม่ผ่าน</td><td>≈ ใกล้เคียง</td><td>ไม่มี browser / ไม่มี key ใน container (บท 40)</td></tr><tr><td>7</td><td><code>deferred    : browser_vault</code></td><td>6 ตัวที่ถูกซ่อน</td><td>✅ ต้องเหมือน</td><td>อยู่ในรายการ <code>tools.tool_search.defer</code> (<code>hermes_cli/config_defaults.py:1960</code>) model เรียกผ่านสะพานได้ (บท 42)</td></tr><tr><td>8</td><td><code>tool_call, tool_describe, tool_search</code></td><td>สะพาน 3 ตัวของ Tool Search</td><td>✅ ต้องเหมือน</td><td>เพิ่มเข้ามาเมื่อมี tool ถูกซ่อน (<code>tools/deferral.py:647</code>)</td></tr><tr><td>9</td><td><code>web_search? : True</code></td><td>web_search อยู่ในรายการ</td><td>✅ ต้องเหมือน</td><td>หลังขั้นที่ 10 จะเป็น False</td></tr><tr><td>10</td><td><code>5 -t terminal,file -&gt;</code></td><td>จำลอง flag <code>-t terminal,file</code></td><td>✅ ต้องเหมือน</td><td>เลือกกลุ่มเฉพาะครั้งนั้น ไม่ผ่าน config.yaml · process_manage ถูกซ่อน จึงยังมีสะพาน 3 ตัว</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>ModuleNotFoundError</code> = ลืมบรรทัด <code>sys.path.insert</code></li><li><code>the input device is not a TTY</code> = ลืม <code>-T</code></li><li><code>KeyError: 'platform_toolsets'</code> = config.yaml ไม่มีหมวดนี้ (ไม่ควรเกิดกับไฟล์ที่ seed บท 21)</li><li>ตัวเลขชั้น check_fn ต่าง = ปกติถ้าคุณตั้ง key ของบริการอื่นไว้ (บท 40)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 9"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 9</b> (8 ขั้นย่อย): CMD (cmd.exe) → lab41\resolve.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\config.yaml (platform_toolsets) → _get_platform_tools() → resolve_toolset() → get_tool_definitions()</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b09"></div>
+    </section>
+    <h3 class="step" id="s10">10. ปิดกลุ่ม web ด้วย hermes tools disable</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เปลี่ยนชั้นแรกของตะแกรง แล้วดูว่า Hermes เขียนอะไรลง config.yaml <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes tools disable web</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สั่ง Hermes ปิด tool กลุ่ม web (ค้นเว็บ) ซึ่ง Hermes จะเขียน config.yaml ใหม่</p>
+      <div class="explain"><b>อธิบาย:</b> <code>disable web</code> = ปิด toolset ชื่อ <code>web</code> บน platform cli (เปลี่ยน platform ด้วย <code>--platform telegram</code> ฯลฯ) · ชื่อที่ใช้ได้ = ชื่อในคอลัมน์ที่ 3 ของขั้นที่ 5 · Hermes อ่านกลุ่มที่เปิดอยู่ ลบ web ออก แล้วบันทึกเป็น<b>รายการกลุ่ม</b> แทน <code>hermes-cli</code> (<code>_apply_toolset_change()</code> <code>hermes_cli/tools_config_mcp.py:157</code> → <code>_save_platform_tools()</code> <code>hermes_cli/tools_config.py:376</code>) · บันทึกด้วยการเขียน config.yaml ใหม่ทั้งไฟล์ (บท 34) จึงมีค่าตั้งต้นอื่นเพิ่มเข้าไปด้วย · <b>เปลี่ยนอะไร: config.yaml ใน hermes-data</b> · คำขอใหม่ (session ใหม่) ไม่มี web_search / web_extract แล้ว</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6)</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> Hermes ปิดกลุ่ม web ของ platform cli และบันทึกลง config.yaml แล้ว</p><pre><code><mark class="hl-see">⚠ install out of sync</mark><sup class="hl-see">1</sup> (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
+<mark class="hl-see">✓ Disabled: web</mark><sup class="hl-see">2</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>⚠ install out of sync</code></td><td>คำเตือนของ image</td><td>✅ ต้องเหมือน</td><td>ไม่เกี่ยวกับบทนี้ (บท 21)</td></tr><tr><td>2</td><td><code>✓ Disabled: web</code></td><td>ปิดสำเร็จ</td><td>✅ ต้องเหมือน</td><td><code>tools_disable_enable_command()</code> <code>hermes_cli/tools_config_mcp.py:248</code> · บันทึกแล้ว ดูในขั้นที่ 11</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Unknown toolset 'webb'</code> = พิมพ์ชื่อผิด ดูชื่อจากขั้นที่ 5</li><li>undo: ขั้นที่ 13 (คืนไฟล์สำรอง)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 10"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 10</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes tools (list / disable) → _get_platform_tools() → hermes-data\config.yaml (platform_toolsets)</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b10"></div>
+    </section>
+    <h3 class="step" id="s11">11. ดู config.yaml หลังปิด web</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า <code>[hermes-cli]</code> ถูกแทนด้วยรายการกลุ่มที่ไม่มี web <span class="badge">📋</span></p>
+      <pre class="run">findstr /n /b /l /i /c:&quot;platform_toolsets:&quot; /c:&quot;  cli: [&quot; D:\hermes-learn\hermes-data\config.yaml</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ค้นไฟล์ config.yaml อีกรอบ ดูว่าบรรทัด cli เปลี่ยนไปยังไงหลังปิด web (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> คำสั่งเดียวกับขั้นที่ 4 (กดลูกศรขึ้นหาได้) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6)</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ค่า [hermes-cli] หายไป กลายเป็นรายการ 16 กลุ่มที่ไม่มี web และหมวดเลื่อนไปบรรทัด 1235 เพราะไฟล์ถูกเขียนใหม่ทั้งไฟล์</p><pre><code><mark class="hl-see">1235:platform_toolsets:</mark><sup class="hl-see">1</sup>
+1236:  <mark class="hl-see">cli: [browser, clarify, code_execution</mark><sup class="hl-see">2</sup>, computer_use, connections, cronjob, delegation, file, image_gen, memory, session_search, skills, terminal, todo, <mark class="hl-see">tts, vision]</mark><sup class="hl-see">3</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>1235:platform_toolsets:</code></td><td>หมวดเดิม แต่เลื่อนจาก 1192 → 1235</td><td>≈ ใกล้เคียง</td><td>ไฟล์ถูกเขียนใหม่ทั้งไฟล์และเติมค่าตั้งต้นที่ยังไม่มีเข้าไป (บท 34)</td></tr><tr><td>2</td><td><code>cli: [browser, clarify, code_execution</code></td><td>รายการกลุ่มเรียงตามตัวอักษร แทนชุด hermes-cli</td><td>✅ ต้องเหมือน</td><td><code>_save_platform_tools()</code> <code>hermes_cli/tools_config.py:376</code></td></tr><tr><td>3</td><td><code>tts, vision]</code></td><td>ท้ายรายการไม่มี web (ควรอยู่หลัง vision)</td><td>✅ ต้องเหมือน</td><td>16 กลุ่ม = 17 − web</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยังเป็น <code>[hermes-cli]</code> = ขั้นที่ 10 ไม่สำเร็จ แปะผลขั้นที่ 10</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 11"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 11</b> (3 ขั้นย่อย): CMD (cmd.exe) → findstr (Windows) → hermes-data\config.yaml (platform_toolsets)</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b11"></div>
+    </section>
+    <h3 class="step" id="s12">12. รัน resolve.py อีกครั้ง (หลังปิด web)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า web_search หายจากรายการที่จะส่งให้ Claude <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab41\resolve.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รัน resolve.py อีกรอบ ดูว่า tool ค้นเว็บหายไปจากรายการที่ส่งให้ Claude จริง</p>
+      <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · <code>-u hermes</code> = รันเป็น user hermes ให้อ่าน .env และ config.yaml ได้ (บท 32) · สคริปต์เดิม ไม่ต้องแก้ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ไม่ต่อเน็ต</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ไม่มี web แล้ว: เหลือ 16 กลุ่ม 25 ชื่อ และส่งให้ Claude 17 ตัว web_search หายไป</p><pre><code>1 config.yaml : platform_toolsets.cli = [&#x27;browser&#x27;, &#x27;clarify&#x27;, &#x27;code_execution&#x27;, &#x27;computer_use&#x27;, &#x27;connections&#x27;, &#x27;cronjob&#x27;, &#x27;delegation&#x27;, &#x27;file&#x27;, &#x27;image_gen&#x27;, &#x27;memory&#x27;, &#x27;session_search&#x27;, &#x27;skills&#x27;, &#x27;terminal&#x27;, &#x27;todo&#x27;, &#x27;tts&#x27;, &#x27;vision&#x27;]
+<mark class="hl-see">2 toolsets   : 16</mark><sup class="hl-see">1</sup> -&gt; browser, clarify, code_execution, computer_use, connections, cronjob, delegation, file, image_gen, memory, session_search, skills, terminal, todo, tts, vision
+3 resolve    : web = [&#x27;web_extract&#x27;, &#x27;web_search&#x27;]
+               debugging = [&#x27;web&#x27;, &#x27;file&#x27;] -&gt; [&#x27;patch&#x27;, &#x27;process_manage&#x27;, &#x27;read_file&#x27;, &#x27;search_files&#x27;, &#x27;terminal&#x27;, &#x27;web_extract&#x27;, &#x27;web_search&#x27;, &#x27;write_file&#x27;]
+               hermes-cli = 41 tools
+<mark class="hl-see">4 tool names : 25 asked -&gt; 20 pass check_fn -&gt; 17 sent</mark><sup class="hl-see">2</sup>
+  check_fn x  : browser_cdp, browser_dialog, computer_use, cronjob_manage, image_generate
+  deferred    : browser_vault, manage_connections, process_manage, session_search, text_to_speech, todo_list
+  sent        : browser_exec, clarify, delegate_task, execute_code, memory, patch, read_file, search_files, skill_manage, skill_view, skills_list, terminal, tool_call, tool_describe, tool_search, vision_analyze, write_file
+  <mark class="hl-see">web_search? : False</mark><sup class="hl-see">3</sup>
+5 -t terminal,file -&gt; patch, read_file, search_files, terminal, tool_call, tool_describe, tool_search, write_file</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>2 toolsets   : 16</code></td><td>เหลือ 16 กลุ่ม</td><td>✅ ต้องเหมือน</td><td>ตรงกับรายการใน config.yaml ขั้นที่ 11</td></tr><tr><td>2</td><td><code>4 tool names : 25 asked -&gt; 20 pass check_fn -&gt; 17 sent</code></td><td>ทุกชั้นลดลง 2 (web_search, web_extract)</td><td>≈ ใกล้เคียง</td><td>check_fn และ Tool Search ทำงานเหมือนเดิม</td></tr><tr><td>3</td><td><code>web_search? : False</code></td><td>web_search ไม่อยู่ในรายการแล้ว</td><td>✅ ต้องเหมือน</td><td>model ในแชตใหม่ไม่รู้ว่ามี tool ค้นเว็บ</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>web_search? : True</code> = config.yaml ยังไม่ถูกแก้ ดูขั้นที่ 11</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 12"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 12</b> (8 ขั้นย่อย): CMD (cmd.exe) → lab41\resolve.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\config.yaml (platform_toolsets) → _get_platform_tools() → resolve_toolset() → get_tool_definitions()</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b12"></div>
+    </section>
+    <h3 class="step" id="s13">13. คืน config.yaml จากไฟล์สำรอง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับไปใช้ <code>[hermes-cli]</code> แบบเดิม (enable web ได้รายการกลุ่ม ไม่ได้ชุดใหญ่คืน)</p>
+      <pre class="run">copy /y lab41\config.before.yaml D:\hermes-learn\hermes-data\config.yaml</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ก๊อปไฟล์สำรองกลับไปทับ config.yaml ให้กลับเป็นแบบเดิม</p>
+      <div class="explain"><b>อธิบาย:</b> <code>copy /y</code> = คัดลอกทับไฟล์เดิมโดยไม่ถาม (y = yes) · ทิศกลับกับขั้นที่ 7 · ทำไมไม่ใช้ <code>hermes tools enable web</code>: ใน cloud ลองแล้วได้ <code>cli: [browser, ..., vision, web]</code> ซึ่งใช้งานได้เหมือนกันแต่ไม่ใช่ <code>[hermes-cli]</code> (กลุ่มที่ออกใหม่ในอนาคตจะไม่ถูกเพิ่มให้อัตโนมัติแบบเดียวกัน) · gateway อ่าน config.yaml ใหม่ทุก turn ไม่ต้อง restart · <b>เปลี่ยนอะไร: config.yaml กลับเป็นไฟล์ก่อนขั้นที่ 10</b></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ยังไม่ได้ทดสอบบน Windows (คำสั่ง Windows)</p><pre><code>        1 file(s) copied.</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Access is denied.</code> = ไฟล์ถูกเปิดค้างในโปรแกรมอื่น ปิดแล้วลองใหม่</li><li><code>The system cannot find the file specified.</code> = ไม่มีไฟล์สำรอง (ข้ามขั้นที่ 7) ให้ใช้ <code>docker compose exec hermes hermes tools enable web</code> แทน</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (2 ขั้นย่อย): CMD (cmd.exe) → lab41\config.before.yaml → hermes-data\config.yaml (platform_toolsets)</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b13"></div>
+    </section>
+    <h3 class="step" id="s14">14. ยืนยันว่าคืนค่าแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็กว่า config.yaml กลับเป็นแบบเดิมจริง <span class="badge">📋</span></p>
+      <pre class="run">findstr /n /b /l /i /c:&quot;platform_toolsets:&quot; /c:&quot;  cli: [&quot; D:\hermes-learn\hermes-data\config.yaml</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ค้นไฟล์ config.yaml อีกรอบ เช็กว่ากลับเป็น [hermes-cli] เหมือนเดิมแล้ว (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> คำสั่งเดียวกับขั้นที่ 4 · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6)</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> config.yaml กลับเป็น [hermes-cli] ที่บรรทัดเดิม เหมือนขั้นที่ 4</p><pre><code><mark class="hl-see">1192:platform_toolsets:</mark><sup class="hl-see">1</sup>
+<mark class="hl-see">1193:  cli: [hermes-cli]</mark><sup class="hl-see">2</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>1192:platform_toolsets:</code></td><td>เลขบรรทัดกลับเป็นแบบเดิม</td><td>≈ ใกล้เคียง</td><td>เพราะทั้งไฟล์คือไฟล์สำรองจากขั้นที่ 7</td></tr><tr><td>2</td><td><code>1193:  cli: [hermes-cli]</code></td><td>กลับเป็นชุดมาตรฐาน</td><td>✅ ต้องเหมือน</td><td>ค่าตั้งต้นที่ขั้นที่ 10 เติมเข้าไปก็หายไปด้วย (ไม่มีผล เพราะเป็นค่าเดียวกับค่าตั้งต้นในโค้ด บท 34)</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยังเป็นรายการยาว = ขั้นที่ 13 ไม่สำเร็จ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (3 ขั้นย่อย): CMD (cmd.exe) → findstr (Windows) → hermes-data\config.yaml (platform_toolsets)</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b14"></div>
+    </section>
+    <h3 class="step" id="s15">15. กลับไปที่ repo บทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นตอน GitHub ท้ายบทต้องรันใน repo <code>hermes-anatomy</code></p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ย้ายหน้าต่าง CMD กลับไปที่ repo บทเรียน เพื่อทำขั้น GitHub ท้ายบท</p>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-anatomy&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b15"></div>
+    </section>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #85 ตามผลจริง · <b>ลำดับ merge:</b> PR #84 (บท 40) → PR นี้ (บท 41) เพราะต่อ branch กัน</p>
+    <h3 class="step" id="s16">16. ดึง branch ของ PR มาดูบนเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้หน้าเว็บและ notes ของบท 41 ที่ยังอยู่ใน PR #85</p>
+      <pre class="run">gh pr checkout 85</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดาวน์โหลด branch ของ PR บทนี้จาก GitHub มาไว้บนเครื่อง แล้วสลับไปใช้ branch นั้น</p>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch <code>claude/project-thread-v5sn7e-41</code> แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 41 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Switched to a new branch &#x27;claude/project-thread-v5sn7e-41&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b16"></div>
+    </section>
+    <h3 class="step" id="s17">17. เปิดเว็บบทเรียนดูบท 41</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าเว็บและ diagram รายขั้นก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดเว็บบทเรียนใน Docker เพื่อดูหน้าบทนี้ในเบราว์เซอร์ก่อน merge</p>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ไม่ใช่ <code>hermes-learn</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/41-toolsets.html</code> · เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>port ชน: <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li>undo: <code>docker compose down</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b17"></div>
+    </section>
+    <h3 class="step" id="s18">18. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลัง Claude อัปเดต PR ตามผลที่คุณแปะ</p>
+      <pre class="run">git pull</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดึงการแก้ล่าสุดของ PR จาก GitHub ลงเครื่อง</p>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น · เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>There is no tracking information</code> = รัน <code>gh pr checkout 85</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b18"></div>
+    </section>
+    <h3 class="step" id="s19">19. เช็ก build ของ PR</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้าม merge ถ้า check ไม่ผ่าน</p>
+      <pre class="run">gh pr checks 85</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดูว่าการตรวจอัตโนมัติบน GitHub ของ PR นี้ผ่านหรือยัง (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติ (<code>pages / build</code> รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fail</code> = ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><code>pending</code> = รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b19"></div>
+    </section>
+    <h3 class="step" id="s20">20. merge บท 41</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมบท 41 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 85 --merge</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รวมบท 41 เข้า main บน GitHub</p>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) · เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 41 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#85 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude</li><li>undo: ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b20"></div>
+    </section>
+    <h3 class="step" id="s21">21. กลับ main</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก branch ของ PR</p>
+      <pre class="run">git switch main</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สลับไฟล์ในเครื่องกลับไปเป็น branch main</p>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 41 หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ...</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b21"></div>
+    </section>
+    <h3 class="step" id="s22">22. ดึง main ล่าสุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้บท 41 บน main ในเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดึง main ล่าสุด (ที่มีบท 41 แล้ว) จาก GitHub ลงเครื่อง</p>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #85 · เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 22"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 22</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b22"></div>
+    </section>
+    <h3 class="step" id="s23">23. ให้ submodule ตรงหมุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hermes-agent ตรงกับ commit ที่ปักหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ทำให้โค้ด hermes-agent ในเครื่องตรงกับ commit ที่ปักหมุดไว้</p>
+      <div class="explain"><b>อธิบาย:</b> หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: ...</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 23"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 23</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b23"></div>
+    </section>
+    <h3 class="step" id="s24">24. เช็กว่า merge ลงเครื่องแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสถานะก่อนติด tag</p>
+      <pre class="run">git log --oneline -5</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> โชว์ 5 commit ล่าสุด เพื่อเช็กว่าบทนี้อยู่ในเครื่องแล้ว (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #85 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น #85 = ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 24"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 24</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b24"></div>
+    </section>
+    <h3 class="step" id="s25">25. ติด tag lesson-41</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำ snapshot ของบทนี้บน GitHub</p>
+      <pre class="run">gh release create lesson-41 --target main --title &quot;Lesson 41&quot; --generate-notes</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ติดป้าย lesson-41 ให้ main บน GitHub เป็นจุดย้อนกลับมาดูบทนี้ได้</p>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-41</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง · เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-41</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>tag already exists</code> = ติดไปแล้ว ข้ามได้</li><li>undo: <code>gh release delete lesson-41 --cleanup-tag</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 25"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 25</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b25"></div>
+    </section>
+    <h3 class="step" id="s26">26. build เว็บและ /v/41/</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ snapshot <code>/v/41/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สั่ง GitHub สร้างเว็บใหม่และ snapshot /v/41/</p>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag จึงยังไม่มี <code>/v/41/</code> ต้องสั่งอีกรอบ · เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #83</p><pre><code>✓ Created workflow_dispatch event for pages.yml at main</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>HTTP 403</code> = token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 26"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 26</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b26"></div>
+    </section>
+    <h3 class="step" id="s27">27. ปิดเว็บบทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด container ของเว็บเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ปิดเว็บบทเรียนที่เปิดไว้ใน Docker</p>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network · เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 27"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 27</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
+      <div class="flow step-flow" data-src="flows/41-toolsets.json" data-key="b27"></div>
+    </section>
+
+    <h2 id="design">8. ใช้ต่อยอดตอนออกแบบระบบยังไง</h2>
+    <p><b>(1) สิทธิ์ตามช่องทาง:</b> ห้องที่ Hermes หลายตัวคุยกัน หรือ endpoint ที่คนนอกเรียกได้ ควรมี toolset ของตัวเอง (แบบ <code>platform_toolsets</code>) เปิดเฉพาะที่จำเป็น เพราะ tool ที่ไม่ส่งให้ model คือ tool ที่ model ใช้ไม่ได้แน่นอน · <b>(2) ตั้งชื่อกลุ่มตามบทบาท:</b> ใน AI software factory agent แต่ละบทบาท (reviewer, coder, ops) = 1 ชุด toolset แบบ <code>debugging</code> ที่รวมกลุ่มย่อย · <b>(3) รายการสั้น = ถูกและแม่น:</b> tool ที่มีมาก (MCP หลายร้อยตัว) ใช้แนวคิด Tool Search ซ่อนไว้หลังตัวค้นหา · <b>(4) ค่าตั้งเป็นรายการชัดเจน:</b> Hermes บันทึกรายการกลุ่มแทนชุดใหญ่ และจำว่าผู้ใช้เคยเห็นกลุ่มไหน (<code>known_builtin_toolsets</code>) เพื่อแยกกลุ่มใหม่ออกจากกลุ่มที่ผู้ใช้ตั้งใจปิด</p>
+
+    <h2 id="checklist">9. Checklist</h2>
+    <ul class="checklist" data-key="lesson-41">
+      <li data-id="c1">ชี้บรรทัด <code>platform_toolsets</code> / <code>cli:</code> ใน config.yaml ได้</li>
+      <li data-id="c2">อ่าน <code>hermes tools list</code> ได้ และรู้ว่ามันไม่ดู check_fn</li>
+      <li data-id="c3">อธิบายตะแกรง 68 → 17 กลุ่ม → 27 → 22 → 19 (18) ได้</li>
+      <li data-id="c4">ปิด web แล้วเห็นผลใน config.yaml และ resolve.py แล้วคืนค่าเดิมได้</li>
+      <li data-id="c5">ตอบ quiz ครบ</li>
+      <li data-id="c6">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #85, ติด tag <code>lesson-41</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">10. Quiz</h2>
+    <div class="quiz" data-answer="2">
+      <p class="q">ค่าตั้งต้น <code>platform_toolsets.cli</code> ใน config.yaml คืออะไร</p>
+      <ol><li>รายชื่อ tool 68 ตัว</li><li>ว่าง</li><li><code>[hermes-cli]</code> (ชุดของ platform)</li><li><code>[web, terminal]</code></li></ol>
+      <p class="why">findstr ขั้นที่ 4 · ชุด <code>hermes-cli</code> <code>tools/toolsets.py:214</code></p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q"><code>resolve_toolset("debugging")</code> ได้ web_search มาด้วยเพราะอะไร</p>
+      <ol><li>บังเอิญ</li><li>debugging มี <code>includes=["web", "file"]</code> จึงแตกกลุ่ม web เข้ามา</li><li>web เปิดตลอด</li><li>check_fn</li></ol>
+      <p class="why"><code>tools/toolsets.py:187</code>, <code>:389</code></p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">ทำไม todo_list ไม่อยู่ใน <code>sent</code> ของ resolve.py ทั้งที่ check_fn ผ่าน</p>
+      <ol><li>กลุ่ม todo ปิดอยู่</li><li>ชื่อซ้ำ</li><li>Anthropic ไม่รับ</li><li>อยู่ในรายการ defer จึงถูกซ่อนหลัง tool_search / tool_call</li></ol>
+      <p class="why"><code>hermes_cli/config_defaults.py:1960</code>, <code>tools/deferral.py:647</code></p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">หลัง <code>hermes tools disable web</code> config.yaml เปลี่ยนยังไง</p>
+      <ol><li><code>[hermes-cli]</code> ถูกแทนด้วยรายการกลุ่มที่ยังเปิด (ไม่มี web) และไฟล์ถูกเขียนใหม่ทั้งไฟล์</li><li>เพิ่มบรรทัด <code>web: off</code></li><li>ลบไฟล์</li><li>ไม่เปลี่ยน แค่จำในหน่วยความจำ</li></ol>
+      <p class="why"><code>_save_platform_tools()</code> <code>hermes_cli/tools_config.py:376</code> · ขั้นที่ 11</p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">ทำไมคำขอจาก <code>hermes chat -q</code> ในบท 36 มี 18 ตัว แต่ resolve.py นับได้ 19</p>
+      <ol><li>mock server ตัด</li><li>นับผิด</li><li>oneshot ไม่มีคนรอตอบ จึงตัด clarify ออก</li><li>Tool Search ปิดใน oneshot</li></ol>
+      <p class="why"><code>ONESHOT_DISABLED_TOOLSETS</code> <code>agent/oneshot_footprint.py:30</code></p>
+    </div>
+
+    <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+    <h2 id="glossary">11. คำศัพท์ที่ควรรู้</h2>
+    <p class="meta">คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · ดูคำศัพท์ทุกบทได้ที่ <a href="../glossary.html">หน้ารวมคำศัพท์</a></p>
+    <dl class="glossary">
+      <div class="g-item" id="g-toolset">
+        <dt>toolset (กลุ่มของ tool)</dt>
+        <dd><p class="g-simple">ชื่อกลุ่มที่รวม tool หลายตัวไว้ด้วยกัน เช่น <code>web</code> = web_search + web_extract ใช้เปิด/ปิดทีละกลุ่ม นิยามอยู่ใน <code>TOOLSETS</code> (<code>tools/toolsets.py</code>) และกลุ่มหนึ่งรวมกลุ่มอื่นได้ด้วย <code>includes</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนแผนกในครัว เปิดแผนกของทอด ก็ได้พ่อครัวของทอดทุกคน</p></dd>
+      </div>
+      <div class="g-item" id="g-platform-bundle">
+        <dt>platform bundle (<code>hermes-cli</code>, <code>hermes-telegram</code>)</dt>
+        <dd><p class="g-simple">toolset ชุดใหญ่ที่ตั้งไว้ให้แต่ละช่องทางคุย (platform) เช่น <code>hermes-cli</code> = tool หลักทั้งหมด 41 ชื่อ เป็นค่าตั้งต้นใน <code>platform_toolsets</code> ของ config.yaml</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนเมนูชุดสำเร็จที่ร้านจัดไว้ให้แต่ละสาขา</p></dd>
+      </div>
+      <div class="g-item" id="g-platform-toolsets">
+        <dt><code>platform_toolsets</code> (ค่าตั้งใน config.yaml)</dt>
+        <dd><p class="g-simple">หมวดใน config.yaml ที่บอกว่า platform ไหนเปิด toolset อะไร เช่น <code>cli: [hermes-cli]</code> · <code>hermes tools disable/enable</code> เขียนหมวดนี้ใหม่เป็นรายการแยกทีละกลุ่ม</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนใบสั่งของแต่ละสาขาว่าเปิดแผนกไหนบ้าง</p></dd>
+      </div>
+      <div class="g-item" id="g-toolset-resolve">
+        <dt>resolve toolset (แตกกลุ่มเป็นชื่อ tool)</dt>
+        <dd><p class="g-simple"><code>resolve_toolset(name)</code> แตก toolset และ <code>includes</code> ซ้อน ๆ ลงไปจนเหลือรายชื่อ tool จริง แล้ว <code>_get_platform_tools()</code> รวมทุกกลุ่มที่เปิดบน platform ก่อนส่งให้ <code>get_tool_definitions()</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนแตกเมนูชุดออกเป็นรายการอาหารทีละจาน</p></dd>
+      </div>
+      <div class="g-item" id="g-tool-search-deferral">
+        <dt>Tool Search / deferred tool (tool ที่เลื่อนไว้)</dt>
+        <dd><p class="g-simple">tool ที่ไม่ค่อยใช้ (เช่น todo_list, session_search) ไม่ส่ง schema เต็มทุกคำขอ แต่ซ่อนหลัง 3 tool สะพาน <code>tool_search</code>, <code>tool_describe</code>, <code>tool_call</code> model ค้นแล้วค่อยเรียกผ่านสะพาน ประหยัด token ในส่วนต้นของคำขอ</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนเมนูหน้าหลักมีแค่จานขายดี จานอื่นต้องถามพนักงานให้เปิดเล่มเต็ม</p></dd>
+      </div>
+      <div class="g-item" id="g-oneshot-drop">
+        <dt>tool ที่ถูกตัดตามโหมด (<code>clarify</code> ใน oneshot)</dt>
+        <dd><p class="g-simple">บาง toolset ถูกตัดทิ้งตามสถานการณ์ เช่น <code>hermes chat -q</code> (oneshot) ไม่มีคนรอตอบ จึงตัด <code>clarify</code> (tool ถามกลับผู้ใช้) ออก (<code>ONESHOT_DISABLED_TOOLSETS</code>) ทำให้คำขอในบท 36 มี 18 ตัว ไม่ใช่ 19</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนสั่งกลับบ้าน พนักงานไม่ถามซ้ำเพราะลูกค้าไม่ได้รออยู่ที่โต๊ะ</p></dd>
+      </div>
+    </dl>
+    <p class="g-seealso"><b>คำที่เคยอธิบายแล้วและใช้ในบทนี้:</b> <a href="40-tool-registry.html#g-tool-registry">tool registry / <code>ToolEntry</code> (สมุดรายชื่อ tool)</a> (บท 40) · <a href="40-tool-registry.html#g-check-fn"><code>check_fn</code> (เช็กความพร้อมของ tool)</a> (บท 40) · <a href="40-tool-registry.html#g-tool-schema">tool schema (การ์ดของ tool)</a> (บท 40) · <a href="21-first-boot.html#g-config-yaml"><code>config.yaml</code></a> (บท 21) · <a href="34-config-order.html#g-config-layers">ชั้นของค่าตั้ง (config layers)</a> (บท 34) · <a href="23-first-chat.html#g-oneshot">one-shot (<code>--oneshot</code>)</a> (บท 23)</p>
+    <!-- glossary:end -->
+  </main>
+</body>
+</html>
