@@ -90,6 +90,19 @@ export function runChecks({ root = process.cwd(), requireUpstream = false } = {}
     if (l.status === "done" && (!l.page || !l.date)) errors.push(`${where}: บทที่ done ต้องมี page และ date`);
   }
 
+  // ---- roadmap.json: ทุกบทต้องมีเกรดความสำคัญต่อโปรเจกต์ (หน้า site/roadmap.html) ----
+  try {
+    const rm = JSON.parse(fs.readFileSync(path.join(site, "data/roadmap.json"), "utf8"));
+    const grades = Object.keys(rm.grades || {});
+    for (const l of lessons.lessons) {
+      const x = (rm.lessons || {})[l.id];
+      if (!x) errors.push(`roadmap.json: บท ${l.id} ยังไม่มีเกรด (ใส่ g และ why)`);
+      else if (!grades.includes(x.g) || !String(x.why || "").trim()) errors.push(`roadmap.json บท ${l.id}: ต้องมี g เป็น ${grades.join("/")} และ why`);
+    }
+    for (const id of Object.keys(rm.lessons || {})) if (!seen.has(id)) errors.push(`roadmap.json: บท ${id} ไม่มีใน lessons.json`);
+    for (const f of rm.focus || []) for (const id of f.ids || []) if (!seen.has(id)) errors.push(`roadmap.json focus: บท ${id} ไม่มีใน lessons.json`);
+  } catch (e) { errors.push("site/data/roadmap.json: " + e.message); }
+
   // ---- คำศัพท์ที่ควรรู้ ----
   let glossary = null;
   try { glossary = JSON.parse(fs.readFileSync(path.join(site, "data/glossary.json"), "utf8")); } catch (e) { errors.push("site/data/glossary.json: " + e.message); }

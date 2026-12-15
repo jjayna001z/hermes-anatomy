@@ -446,7 +446,8 @@
 
   // ---------- ภาพเดียวจบ (หน้าสรุป phase แบบเรื่องเล่า) ----------
   // <div class="journey"> มี svg ที่มี g.st[data-st] (สถานี) + circle.packet และ <script type="application/json" class="j-data">
-  // j-data = [{st, via:[สถานีที่วิ่งผ่าน], title, what, like, carry}] · prefers-reduced-motion: ก้อนข้อมูลกระโดดไปเลย ไม่เล่นอัตโนมัติ
+  // j-data = [{st, via:[สถานีที่วิ่งผ่าน], title, what, like, carry}] · เปลี่ยนหัวข้อช่อง like/carry ได้ด้วย data-like-label / data-carry-label
+  // prefers-reduced-motion: ก้อนข้อมูลกระโดดไปเลย ไม่เล่นอัตโนมัติ
   function journey(el) {
     var S;
     try { S = JSON.parse(el.querySelector("script.j-data").textContent); } catch (e) { return; }
@@ -469,8 +470,8 @@
       S.slice(0, i + 1).forEach(function (x) { var g = svg.querySelector("g.st[data-st=\"" + x.st + "\"]"); if (g) g.classList.add("seen"); });
       cap.innerHTML = "<div class=\"c-title\">ขั้น " + (i + 1) + "/" + S.length + " · " + esc(s.title) + "</div>" +
         "<div><span class=\"k\">เกิดอะไรขึ้น</span>" + esc(s.what) + "</div>" +
-        "<div class=\"c-like\"><span class=\"k\">🍜 ในร้านอาหาร</span>" + esc(s.like) + "</div>" +
-        "<div class=\"c-carry\"><span class=\"k\">ของที่ถืออยู่ในมือตอนนี้ (ของจริง)</span><pre>" + esc(s.carry) + "</pre></div>";
+        "<div class=\"c-like\"><span class=\"k\">" + esc(el.dataset.likeLabel || "🍜 ในร้านอาหาร") + "</span>" + esc(s.like) + "</div>" +
+        "<div class=\"c-carry\"><span class=\"k\">" + esc(el.dataset.carryLabel || "ของที่ถืออยู่ในมือตอนนี้ (ของจริง)") + "</span><pre>" + esc(s.carry) + "</pre></div>";
       cnt.textContent = (i + 1) + " / " + S.length;
     }
     function go(i, animate) {
@@ -660,6 +661,62 @@
     }).catch(function (e) { el.textContent = "โหลด Timeline ไม่ได้: " + e.message; });
   }
 
+  // ---------- หน้า Roadmap (เกรดทุกบทตามความสำคัญต่อโปรเจกต์ collab) ----------
+  // อ่าน data/roadmap.json (เกรด + เหตุผล) คู่กับ data/lessons.json (ชื่อบท, สถานะ, หน้า) บทที่เรียนแล้วมีลิงก์ให้เอง
+  function roadmap(el) {
+    Promise.all([lessons(), getJSON("data/roadmap.json")]).then(function (r) {
+      var D = r[0], R = r[1], G = R.grades, byId = {};
+      D.lessons.forEach(function (l) { byId[l.id] = l; });
+      function gradeOf(id) { return (R.lessons[id] || {}).g || "green"; }
+      function chip(id) {
+        var l = byId[id] || { id: id, title: "?" }, g = gradeOf(id);
+        var inner = "<span class=\"num\">" + esc(id) + "</span> " + esc(l.title);
+        return "<span class=\"rm-chip g-" + g + "\" title=\"" + esc(G[g].label) + "\">" +
+          (l.page ? "<a href=\"" + esc(url(l.page)) + "\">" + inner + "</a>" : inner) + "</span>";
+      }
+      // ความคืบหน้าต่อเกรด
+      var prog = document.getElementById("rm-progress");
+      if (prog) {
+        prog.innerHTML = ["red", "amber", "green"].map(function (g) {
+          var ids = Object.keys(R.lessons).filter(function (id) { return R.lessons[id].g === g && byId[id]; });
+          var done = ids.filter(function (id) { return byId[id].status === "done"; }).length;
+          var pct = ids.length ? Math.round(done * 100 / ids.length) : 0;
+          return "<div class=\"rm-prog g-" + g + "\"><div class=\"rm-prog-h\">" + G[g].icon + " " + esc(G[g].label) + "</div>" +
+            "<div class=\"rm-bar\" role=\"img\" aria-label=\"เรียนแล้ว " + done + " จาก " + ids.length + " บท\"><span style=\"width:" + pct + "%\"></span></div>" +
+            "<div class=\"meta\">เรียนแล้ว <b>" + done + "</b> / " + ids.length + " บท</div>" +
+            "<p class=\"rm-how\">" + esc(G[g].how) + "</p></div>";
+        }).join("");
+      }
+      // ลำดับเน้นตอนเริ่มทำโปรเจกต์
+      var fo = document.getElementById("rm-focus");
+      if (fo) {
+        fo.innerHTML = R.focus.map(function (f) {
+          return "<li><b>" + esc(f.title) + "</b> <span class=\"meta\">" + esc(f.why) + "</span><div class=\"rm-chips\">" + f.ids.map(chip).join("") + "</div></li>";
+        }).join("");
+      }
+      // ทุกบทแยกตาม phase: แถบสีย่อ + การ์ดทีละบท
+      var html = "";
+      D.phases.forEach(function (p) {
+        var ls = D.lessons.filter(function (l) { return l.phase === p.id; });
+        if (!ls.length) return;
+        var nRed = ls.filter(function (l) { return gradeOf(l.id) === "red"; }).length;
+        html += "<section class=\"rm-phase\"><h3>Phase " + p.id + ": " + esc(p.title) +
+          (nRed ? " <span class=\"badge g-red\">แดง " + nRed + " บท</span>" : "") + "</h3>" +
+          "<div class=\"rm-strip\" aria-hidden=\"true\">" + ls.map(function (l) { return "<span class=\"g-" + gradeOf(l.id) + "\" title=\"" + esc(l.id) + "\"></span>"; }).join("") + "</div><ul class=\"rm-list\">";
+        ls.forEach(function (l) {
+          var x = R.lessons[l.id] || {}, g = gradeOf(l.id);
+          var st = l.status === "done" ? "<span class=\"badge done\">เรียนแล้ว</span>" : "<span class=\"badge planned\">ในแผน</span>";
+          html += "<li class=\"g-" + g + (x.star ? " star" : "") + "\"><span class=\"rm-grade\">" + G[g].icon + (x.star ? " ★" : "") + "</span>" +
+            "<div><div class=\"rm-title\"><span class=\"num\">" + esc(l.id) + "</span> " +
+            (l.page ? "<a href=\"" + esc(url(l.page)) + "\">" + esc(l.title) + "</a>" : esc(l.title)) + " " + st + "</div>" +
+            "<div class=\"rm-why\">" + esc(x.why || "") + "</div></div></li>";
+        });
+        html += "</ul></section>";
+      });
+      el.innerHTML = html;
+    }).catch(function (e) { el.textContent = "โหลด roadmap ไม่ได้: " + e.message; });
+  }
+
   function init() {
     topbar();
     document.querySelectorAll(".cmd").forEach(cmdBox);
@@ -673,6 +730,8 @@
     document.querySelectorAll(".flow[data-src]").forEach(seq ? seqFlow : flow);
     var tl = document.getElementById("timeline");
     if (tl) timeline(tl);
+    var rm = document.getElementById("roadmap");
+    if (rm) roadmap(rm);
     document.querySelectorAll(".anatomy:not([data-from-next])").forEach(anatomyMap);
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init); else init();
