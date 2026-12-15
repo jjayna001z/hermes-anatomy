@@ -20,11 +20,11 @@
     <p class="meta">Phase 3: Agent core · บท 36 · anatomy: agent-loop ·
       <a href="https://github.com/jjayna001z/hermes-anatomy/issues/78">issue #78</a> ·
       <a href="https://github.com/jjayna001z/hermes-anatomy/pull/80">PR #80</a> ·
-      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-ndlf0g/notes/36-compression.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/36-compression.md">notes (main หลัง merge)</a></p>
+      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/36-compression.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/36-compression.md">notes (main หลัง merge)</a></p>
     <h1>บท 36: context compression และ caching</h1>
     <p class="lead">Hermes ส่งประวัติทั้งหมดไปให้ model ทุกครั้ง (บท 27, 32) บทสนทนาจึงยาวขึ้นเรื่อย ๆ บทนี้ดู 2 กลไกที่ทำให้มันยังไปต่อได้และไม่แพง: <b>context compression</b> (ย่อช่วงกลางของบทสนทนาเป็นสรุปเมื่อยาวเกินเส้น) และ <b>prompt caching</b> (แปะป้ายให้ Anthropic จำส่วนต้นที่เหมือนเดิม คิดเงินถูกลง) · คุณจะคำนวณเส้นด้วย <code>budget.py</code>, ดูป้ายด้วย <code>cache.py</code>, อ่านป้ายและตัวเลข cache ในคำขอจริงด้วย <code>markers.py</code> และย่อบทสนทนาจริงด้วย <code>squeeze.py</code></p>
-    <p><span class="badge">ยังไม่ได้ทดสอบบน Windows</span>
-      ผลในกล่องเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-14) ด้วย key ปลอม · <b>ขั้นที่ 11 เรียก Claude จริง 2 ครั้ง และขั้นที่ 17 อีก 1 ครั้ง (input ราว 9,000 token)</b> (ใน cloud ใช้ mock server) · กล่องที่มี 📋 <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> · <b>ทุกกล่องยังไม่ได้ทดสอบบน Windows</b>
+    <p><span class="badge">ผ่านบน Windows แล้ว (2026-12-15)</span>
+      ผลในกล่องเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-14) ด้วย key ปลอม · <b>ขั้นที่ 11 เรียก Claude จริง 2 ครั้ง และขั้นที่ 17 อีก 1 ครั้ง (input ราว 9,000 token)</b> (ใน cloud ใช้ mock server) · กล่องที่มี 📋 <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> · <b>ผ่านบน Windows แล้ว 2026-12-15</b> (ผลในกล่องยังเป็นผลจาก cloud)
       · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
       · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก</p>
     <p><b>ปลอดภัย:</b> ไม่มีกล่องไหนพิมพ์ .env หรือ key · markers.py ไม่พิมพ์ header ของคำขอ · ไม่แก้ config.yaml · สิ่งที่เปิดแล้วปิด: สวิตช์ dump (ขั้นที่ 10 → 14) และไฟล์ dump (ลบในขั้นที่ 15) · ไฟล์ใหม่: <code>hermes-docker\lab36\</code> 4 สคริปต์ · ที่เพิ่มถาวร: session 1 แถวใน state.db (squeeze.py ย่อในหน่วยความจำ ไม่บันทึก)</p>
@@ -235,7 +235,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
     <h2 id="handson">6. Hands-on</h2>
     <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) หน้าต่างเดียว และ VS Code · กล่อง 1-17 อยู่ที่ <code>D:\hermes-learn\hermes-docker</code> · ไฟล์ที่สร้างเอง: <code>lab36\budget.py</code>, <code>cache.py</code>, <code>markers.py</code>, <code>squeeze.py</code> · ใช้แผ่นใส <code>compose.dump.yaml</code> ของบท 32 ซ้ำ · <b>ขั้นที่ 11 เรียก Claude จริง 2 ครั้ง และขั้นที่ 17 อีก 1 ครั้ง</b> · ต้องทำบท 32 (dump, ช่อง system), บท 34 (ค่าตั้งต้น) และบท 35 (3 ชั้นของ prompt) ก่อน</p>
     <h3 class="step" id="s1">1. เข้าโฟลเดอร์ hermes-docker</h3>
-    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทุกกล่องจนถึงขั้นที่ 17 ทำกับ Hermes ตัวจริง</p>
       <pre class="run">cd /d D:\hermes-learn\hermes-docker</pre>
       <div class="explain"><b>อธิบาย:</b> <code>cd /d</code> (บท 01) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
@@ -246,7 +246,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
       <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b01"></div>
     </section>
     <h3 class="step" id="s2">2. ให้ CMD แสดง UTF-8</h3>
-    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ภาษาไทยในผลของสคริปต์แสดงถูก</p>
       <pre class="run">chcp 65001</pre>
       <div class="explain"><b>อธิบาย:</b> บท 23 · เปลี่ยนอะไร: การแสดงผลของหน้าต่างนี้</div>
@@ -257,7 +257,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
       <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b02"></div>
     </section>
     <h3 class="step" id="s3">3. ให้ Hermes ตัวจริงรันอยู่</h3>
-    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กล่องถัดไป exec เข้า container ที่วิ่งอยู่</p>
       <pre class="run">docker compose up -d</pre>
       <div class="explain"><b>อธิบาย:</b> บท 11 · เปลี่ยนอะไร: ถ้าหยุดอยู่ container จะเริ่ม</div>
@@ -268,7 +268,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
       <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b03"></div>
     </section>
     <h3 class="step" id="s4">4. หาค่าตั้งของการย่อใน config.yaml</h3>
-    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าการย่อบทสนทนาและ caching ตั้งไว้ที่ไหนในไฟล์ของคุณ <span class="badge">📋</span></p>
       <pre class="run">findstr /n /i /c:&quot;  threshold:&quot; /c:&quot;  target_ratio:&quot; /c:&quot;  protect_last_n:&quot; /c:&quot;  protect_first_n:&quot; /c:&quot;cache_ttl:&quot; D:\hermes-learn\hermes-data\config.yaml</pre>
       <div class="explain"><b>อธิบาย:</b> <code>findstr</code> = หาข้อความในไฟล์ (บท 22) · <code>/n</code> = แสดงเลขบรรทัด · <code>/i</code> = ไม่สนตัวพิมพ์เล็ก/ใหญ่ (กันบั๊กของ findstr ที่หาหลายคำแล้วพลาดบางบรรทัด) · <code>/c:"..."</code> = หาข้อความนี้ทั้งก้อน (รวมช่องว่าง) ใส่ได้หลายตัว เจอตัวไหนก็แสดง · ช่องว่าง 2 ตัวหน้า <code>threshold:</code> ทำให้ได้เฉพาะ key ใต้หมวด <code>compression:</code> · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
@@ -283,7 +283,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
       <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b04"></div>
     </section>
     <h3 class="step" id="s5">5. สร้างโฟลเดอร์ lab36</h3>
-    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่เก็บสคริปต์ของบทนี้</p>
       <pre class="run">mkdir lab36</pre>
       <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: มีโฟลเดอร์ใหม่ <code>hermes-docker\lab36</code></div>
@@ -294,7 +294,7 @@ should_compress(prompt_tokens) = prompt_tokens ≥ threshold_tokens (และ�
       <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b05"></div>
     </section>
     <h3 class="step" id="s6">6. เขียน budget.py (คำนวณเส้นเริ่มย่อ)</h3>
-    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้โค้ดตัวจริงของ Hermes บอกว่าจะเริ่มย่อที่กี่ token</p>
       <pre class="run">code lab36\budget.py</pre>
       <div class="file" data-path="D:\hermes-learn\hermes-docker\lab36\budget.py" data-version="v1">
@@ -342,7 +342,7 @@ for window in (None, 200_000, 64_000):        # None = ขนาดจริง�
       <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b06"></div>
     </section>
     <h3 class="step" id="s7">7. รัน budget.py</h3>
-    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นตัวเลข 4 ตัวที่คุมการย่อ และเห็นว่า model หน้าต่างเล็กโดนปรับ % ขึ้นเป็น 0.75 <span class="badge">📋</span></p>
       <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab36\budget.py</pre>
       <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · <code>-u hermes</code> = รันเป็น user hermes ให้อ่าน .env, state.db และไฟล์ใน hermes-data ได้ (บท 32) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
@@ -373,7 +373,7 @@ window    64,000 tokens (สมมติ)
       <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b07"></div>
     </section>
     <h3 class="step" id="s8">8. เขียน cache.py (ดูว่าป้าย cache ไปแปะตรงไหน)</h3>
-    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เรียกตัวแปะป้าย cache ของ Hermes กับบทสนทนาสมมติ โดยไม่ต้องเรียก Claude</p>
       <pre class="run">code lab36\cache.py</pre>
       <div class="file" data-path="D:\hermes-learn\hermes-docker\lab36\cache.py" data-version="v1">
@@ -422,7 +422,7 @@ for src in (&quot;cli&quot;, &quot;telegram&quot;, &quot;oneshot&quot;, &quot;cr
       <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b08"></div>
     </section>
     <h3 class="step" id="s9">9. รัน cache.py</h3>
-    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นกติกา "ป้ายไม่เกิน 4 อัน" และ TTL 5m / 1h <span class="badge">📋</span></p>
       <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab36\cache.py</pre>
       <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · <code>-u hermes</code> = รันเป็น user hermes ให้อ่าน .env, state.db และไฟล์ใน hermes-data ได้ (บท 32) · <b>prompt caching</b> (การให้ provider จำส่วนต้นของคำขอที่เหมือนเดิม แล้วคิดราคาถูกลงมากเมื่อส่งซ้ำ) ของ Anthropic ทำงานเมื่อคำขอมีป้าย <code>cache_control</code> · ป้ายหนึ่งอัน = "จำทุกอย่างตั้งแต่ต้นจนถึงตรงนี้" · ใส่ได้ไม่เกิน 4 อัน · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
@@ -455,7 +455,7 @@ cache_ttl: auto → แต่ละที่มา (source)
       <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b09"></div>
     </section>
     <h3 class="step" id="s10">10. เปิดสวิตช์ dump ด้วยแผ่นใสของบท 32</h3>
-    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ Hermes เขียนสำเนาคำขอจริงลง hermes-data เพื่อดูว่าป้ายไปอยู่ตรงไหนจริง ๆ</p>
       <pre class="run">docker compose -f compose.yaml -f compose.dump.yaml up -d</pre>
       <div class="file" data-path="D:\hermes-learn\hermes-docker\compose.dump.yaml" data-version="v1 (บท 32, ไม่เปลี่ยน)">
@@ -478,7 +478,7 @@ services:
       <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b10"></div>
     </section>
     <h3 class="step" id="s11">11. ถามคำถามที่ต้องใช้ tool (เรียก Claude จริง 2 ครั้ง)</h3>
-    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้คำขอจริง 2 ก้อนต่อกัน: ก้อนแรกเขียน cache ก้อนที่สองอ่าน cache <span class="badge">📋</span></p>
       <pre class="run">docker compose exec hermes hermes chat -q &quot;What is today&#x27;s date in UTC? Run date -u with the terminal tool, then answer in one line.&quot;</pre>
       <div class="explain"><b>อธิบาย:</b> คำถามเดียวกับบท 32 · Claude ขอใช้ tool ก่อน (รอบ 1) แล้วตอบหลังได้ผล tool (รอบ 2) = 2 คำขอที่ส่วนต้นเหมือนกัน ห่างกันไม่กี่วินาที · <code>hermes chat -q</code> ที่ไม่มี TTY ถูกนับเป็นงานครั้งเดียว (source = <code>oneshot</code>, <code>hermes_cli/gateway_chat.py:192-194</code>, <code>:226</code>) ได้ TTL 5m · ถ้า CMD ของคุณให้ TTY กับ exec จะเป็น source <code>cli</code> ซึ่งได้ 1h แต่เริ่มที่ 5m ก่อน (<code>adaptive_start_tier()</code>) ป้ายในคำขอแรกจึงเป็น 5m เหมือนกัน · เปลี่ยนอะไร: session ใหม่ใน state.db และไฟล์ dump 2 ไฟล์ใน <code>hermes-data\sessions</code></div>
@@ -504,7 +504,7 @@ answer in one line.
       <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b11"></div>
     </section>
     <h3 class="step" id="s12">12. เขียน markers.py (อ่านป้ายในคำขอจริง + ตัวเลข cache)</h3>
-    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวม 3 หลักฐานไว้ในสคริปต์เดียว: ไฟล์ dump, state.db และ agent.log</p>
       <pre class="run">code lab36\markers.py</pre>
       <div class="file" data-path="D:\hermes-learn\hermes-docker\lab36\markers.py" data-version="v1">
@@ -559,7 +559,7 @@ for line in open(&quot;/opt/data/logs/agent.log&quot;, encoding=&quot;utf-8&quot
       <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b12"></div>
     </section>
     <h3 class="step" id="s13">13. รัน markers.py</h3>
-    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันจากของจริงว่า: ป้ายอยู่ตรงไหน, รอบ 1 เขียน cache, รอบ 2 อ่าน cache <span class="badge">📋</span></p>
       <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab36\markers.py</pre>
       <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · <code>-u hermes</code> = รันเป็น user hermes ให้อ่าน .env, state.db และไฟล์ใน hermes-data ได้ (บท 32) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
@@ -587,7 +587,7 @@ for line in open(&quot;/opt/data/logs/agent.log&quot;, encoding=&quot;utf-8&quot
       <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b13"></div>
     </section>
     <h3 class="step" id="s14">14. ปิดสวิตช์ dump (ถอดแผ่นใส)</h3>
-    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไม่ให้ Hermes เขียนไฟล์ dump ทุกคำขอไปเรื่อย ๆ</p>
       <pre class="run">docker compose up -d</pre>
       <div class="explain"><b>อธิบาย:</b> ไม่มี <code>-f compose.dump.yaml</code> = ใช้ compose.yaml v4 อย่างเดียว env ต่างจากตัวที่รัน จึง Recreate (บท 32 ขั้นที่ 16) · เปลี่ยนอะไร: container ใหม่ที่ไม่มีสวิตช์ (ไฟล์ compose.dump.yaml ยังอยู่)</div>
@@ -601,7 +601,7 @@ for line in open(&quot;/opt/data/logs/agent.log&quot;, encoding=&quot;utf-8&quot
       <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b14"></div>
     </section>
     <h3 class="step" id="s15">15. ลบไฟล์ dump</h3>
-    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไฟล์ dump มี system prompt และข้อความที่คุยทั้งหมด ไม่ควรเก็บไว้เกินจำเป็น</p>
       <pre class="run">del D:\hermes-learn\hermes-data\sessions\request_dump_*.json</pre>
       <div class="explain"><b>อธิบาย:</b> <code>del</code> = ลบไฟล์ (ไม่ผ่านถังขยะ) · <code>*</code> = ทุกไฟล์ที่ชื่อขึ้นต้นแบบนี้ · ลบหลังแปะผลขั้นที่ 13 แล้วเท่านั้น · key ใน dump ถูกปิดไว้แล้ว (บท 32) แต่ข้อความที่คุยไม่ถูกปิด · เปลี่ยนอะไร: ไฟล์ dump หาย (session และตัวเลข cache ใน state.db ยังอยู่)</div>
@@ -612,7 +612,7 @@ for line in open(&quot;/opt/data/logs/agent.log&quot;, encoding=&quot;utf-8&quot
       <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b15"></div>
     </section>
     <h3 class="step" id="s16">16. เขียน squeeze.py (ย่อบทสนทนายาวด้วยตัวย่อตัวจริง)</h3>
-    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นการย่อเกิดขึ้นจริงโดยไม่ต้องคุยกับ Hermes นานเป็นชั่วโมง</p>
       <pre class="run">code lab36\squeeze.py</pre>
       <div class="file" data-path="D:\hermes-learn\hermes-docker\lab36\squeeze.py" data-version="v1">
@@ -666,7 +666,7 @@ print(&quot;  has &#x27;333&#x27;:&quot;, &quot;333&quot; in summary)</pre>
       <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b16"></div>
     </section>
     <h3 class="step" id="s17">17. รัน squeeze.py (เรียก Claude จริง 1 ครั้งเพื่อเขียนสรุป)</h3>
-    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นหัว / สรุป / หาง และเห็นว่าข้อมูลในช่วงที่ถูกย่อยังอยู่ในสรุป <span class="badge">📋</span></p>
       <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab36\squeeze.py</pre>
       <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · <code>-u hermes</code> = รันเป็น user hermes ให้อ่าน .env, state.db และไฟล์ใน hermes-data ได้ (บท 32) · รอราว 10-30 วินาที (Claude เขียนสรุป) · เปลี่ยนอะไร: ไม่เปลี่ยน (ย่อในหน่วยความจำ ไม่ได้บันทึกลง state.db)</div>
@@ -696,7 +696,7 @@ print(&quot;  has &#x27;333&#x27;:&quot;, &quot;333&quot; in summary)</pre>
       <div class="flow step-flow" data-src="flows/36-compression.json" data-key="b17"></div>
     </section>
     <h3 class="step" id="s18">18. กลับไปที่ repo บทเรียน</h3>
-    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นตอน GitHub ท้ายบทต้องรันใน repo <code>hermes-anatomy</code></p>
       <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
       <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
