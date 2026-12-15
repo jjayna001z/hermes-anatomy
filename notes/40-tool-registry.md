@@ -34,7 +34,7 @@
    - ของที่ถืออยู่ในมือ:
 
    ```text
-   38 ไฟล์ใน /opt/hermes/tools/ มี registry.register(
+   _TOOL_MODULES = 38 ชื่อ (todo_tool, terminal_tool, ...)
    ```
 2. **register(): ฝากสองซีกไว้ในสมุด**
    - โปรแกรมทำอะไร: ตรวจว่า schema เป็น dict และ `parameters` เป็น object แล้วสร้าง `ToolEntry` · ชื่อที่มีอยู่แล้วในอีก toolset ถูกปฏิเสธ (ต้อง `override=True`)
@@ -362,7 +362,7 @@ model ทำอะไรในเครื่องเองไม่ได้ �
    ```cmd
    docker compose exec hermes sh -c "grep -l 'registry.register(' /opt/hermes/tools/*.py | wc -l"
    ```
-4. **อธิบาย:** `sh -c "..."` = ให้ shell ของ Linux ใน container อ่านทั้งก้อน (จำเป็นเพราะมี `*` และ `|` ซึ่งต้องให้ Linux แปล ไม่ใช่ CMD) · ข้างในใช้ `'...'` (quote เดี่ยว) เพราะ quote คู่ถูกใช้ครอบก้อนแล้ว · `grep -l` = พิมพ์แค่**ชื่อไฟล์**ที่มีข้อความนี้ (l = list) · `/opt/hermes/tools/*.py` = ทุกไฟล์ .py ในโฟลเดอร์ tools · `| wc -l` = นับบรรทัด (wc = word count, `-l` = lines) · ผล 38 = จำนวนไฟล์ในรายชื่อ `_TOOL_MODULES` (`tools/registry.py:87`) พอดี · เปลี่ยนอะไร: ไม่เปลี่ยน
+4. **อธิบาย:** `sh -c "..."` = ให้ shell ของ Linux ใน container อ่านทั้งก้อน (จำเป็นเพราะมี `*` และ `|` ซึ่งต้องให้ Linux แปล ไม่ใช่ CMD) · ข้างในใช้ `'...'` (quote เดี่ยว) เพราะ quote คู่ถูกใช้ครอบก้อนแล้ว · `grep -l` = พิมพ์แค่**ชื่อไฟล์**ที่มีข้อความนี้ (l = list) · `/opt/hermes/tools/*.py` = ทุกไฟล์ .py ในโฟลเดอร์ tools · `| wc -l` = นับบรรทัด (wc = word count, `-l` = lines) · ผล 38 บังเอิญเท่ากับจำนวนในรายชื่อ `_TOOL_MODULES` (`tools/registry.py:87`) แต่ไม่ใช่ชุดเดียวกัน: grep นับ `tools/registry.py` ด้วย (มีแค่ในคอมเมนต์) และไม่เห็น `tools/connectors/tool.py` ที่อยู่ในโฟลเดอร์ย่อย · ตัวเลขนี้จึงใช้ดูภาพรวมว่า tool มาจากหลายสิบไฟล์ · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6)
    ```text
    38
