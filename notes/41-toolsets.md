@@ -463,8 +463,8 @@
    | 18-19 | `_get_platform_tools(cfg, "cli")` | แปลงเป็นชื่อ toolset ที่เปิดบน cli | `tools/toolsets.py:928` · gateway เรียกแบบเดียวกันทุก turn (`gateway/run_turn.py:401`) |
    | 21-23 | `resolve_toolset("web") / ("debugging") / ("hermes-cli")` | ตัวอย่างการแตกกลุ่ม: กลุ่มธรรมดา, กลุ่มที่มี includes, ชุดใหญ่ | `TOOLSETS` `tools/toolsets.py:90` |
    | 25-27 | `asked.update(resolve_toolset(ts))` | รวมชื่อ tool จากทุกกลุ่มที่เปิด | - |
-   | 28-29 | `registry.get_definitions / get_tool_definitions` | นับ 2 ชั้น: หลัง check_fn และรายการสุดท้าย (หลัง Tool Search) | `tools/schemas.py:102` |
-   | 30-34 | `print(...)` | พิมพ์จำนวนแต่ละชั้น ชื่อที่ถูกตัด ชื่อที่ถูกซ่อน และรายการสุดท้าย | - |
+   | 28-31 | `registry.get_definitions / get_tool_definitions` | นับ 2 ชั้น: หลัง check_fn และรายการสุดท้าย (หลัง Tool Search) | `tools/schemas.py:102` |
+   | 32-36 | `print(...)` | พิมพ์จำนวนแต่ละชั้น ชื่อที่ถูกตัด ชื่อที่ถูกซ่อน และรายการสุดท้าย | - |
    | 37-38 | `get_tool_definitions(enabled_toolsets=["terminal", "file"])` | จำลอง `-t terminal,file` (เลือกกลุ่มเฉพาะครั้งนี้ ไม่แตะ config.yaml) | flag `-t` `hermes_cli/_parser.py:179` |
 
 4. **อธิบาย:** วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ `lab41\resolve.py`
