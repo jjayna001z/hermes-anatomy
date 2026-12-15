@@ -4,7 +4,7 @@
 - issue #83 · PR #85 · หน้าเว็บ `site/lessons/41-toolsets.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows ทุกขั้น** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-15) กับ image v0.23.6 · **บทนี้ไม่เรียก Claude และไม่ต่อเน็ต**
+> **ผ่านบน Windows แล้วทุกขั้น (2026-12-15)** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-15) กับ image v0.23.6 · **บทนี้ไม่เรียก Claude และไม่ต่อเน็ต**
 > **ไฟล์ที่สร้างเอง:** `hermes-docker\lab41\resolve.py`, `config.before.yaml` (ไฟล์สำรอง) · **แก้ config.yaml ในขั้นที่ 10 และคืนในขั้นที่ 13**
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
@@ -225,7 +225,7 @@
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** ทุกกล่องจนถึงขั้นที่ 14 ทำกับ Hermes ตัวจริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -244,7 +244,7 @@
 #### ขั้นที่ 2: ให้ CMD แสดง UTF-8
 
 1. **ทำไปเพื่ออะไร:** ให้ emoji และเครื่องหมาย ✓ ✗ ในผลแสดงถูก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    chcp 65001
@@ -263,7 +263,7 @@
 #### ขั้นที่ 3: ให้ Hermes ตัวจริงรันอยู่
 
 1. **ทำไปเพื่ออะไร:** กล่องถัดไป exec เข้า container ที่วิ่งอยู่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -283,7 +283,7 @@
 #### ขั้นที่ 4: หา platform_toolsets ใน config.yaml 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นบรรทัดที่บอกว่า Hermes ใน CMD (platform cli) เปิด tool กลุ่มไหน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /n /b /l /i /c:"platform_toolsets:" /c:"  cli: [" D:\hermes-learn\hermes-data\config.yaml
@@ -316,7 +316,7 @@
 #### ขั้นที่ 5: ดูกลุ่มที่เปิดอยู่ด้วย hermes tools list 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นรายชื่อ toolset ทุกกลุ่มของ platform cli ว่าเปิดหรือปิด
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes tools list
@@ -381,7 +381,7 @@
 #### ขั้นที่ 6: สร้างโฟลเดอร์ lab41
 
 1. **ทำไปเพื่ออะไร:** ที่เก็บสคริปต์และไฟล์สำรองของบทนี้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir lab41
@@ -400,7 +400,7 @@
 #### ขั้นที่ 7: สำรอง config.yaml ก่อนแก้
 
 1. **ทำไปเพื่ออะไร:** ขั้นที่ 10 จะแก้ config.yaml และ `enable` คืนค่าเดิมเป๊ะไม่ได้ จึงสำรองไว้คืนในขั้นที่ 13
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    copy D:\hermes-learn\hermes-data\config.yaml lab41\config.before.yaml
@@ -408,7 +408,7 @@
 
    **คำสั่งนี้ทำอะไร:** ก๊อป config.yaml ไปเก็บสำรองไว้ใน lab41 เพื่อคืนค่าเดิมได้ในขั้นที่ 13
 4. **อธิบาย:** `copy <ต้นทาง> <ปลายทาง>` = คัดลอกไฟล์ของ Windows · ต้นทางเป็น path เต็มของไฟล์ใน hermes-data (bind mount บท 13) · ปลายทาง `lab41\config.before.yaml` เป็น path แบบสัมพัทธ์ (นับจากโฟลเดอร์ปัจจุบัน hermes-docker) · ไม่มีช่องว่างใน path จึงไม่ต้องใส่เครื่องหมายคำพูด · เปลี่ยนอะไร: มีไฟล์สำรองใน `lab41` · config.yaml ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows (คำสั่ง Windows)
+5. **ผลที่ควรเห็น:** ผ่านบน Windows แล้ว (คำสั่ง Windows)
    ```text
            1 file(s) copied.
    ```
@@ -420,7 +420,7 @@
 #### ขั้นที่ 8: เขียน resolve.py (ไล่ตะแกรงทีละชั้น)
 
 1. **ทำไปเพื่ออะไร:** ให้โค้ดตัวจริงของ Hermes บอกว่าจาก config.yaml กลายเป็น tools[] กี่ตัวในแต่ละชั้น
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab41\resolve.py
@@ -496,7 +496,7 @@
 #### ขั้นที่ 9: รัน resolve.py (ก่อนแก้) 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นตะแกรง 4 ชั้น: config → 17 กลุ่ม → 27 ชื่อ → 22 ผ่าน check_fn → 19 ตัวในคำขอ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab41\resolve.py
@@ -551,7 +551,7 @@
 #### ขั้นที่ 10: ปิดกลุ่ม web ด้วย hermes tools disable 📋
 
 1. **ทำไปเพื่ออะไร:** เปลี่ยนชั้นแรกของตะแกรง แล้วดูว่า Hermes เขียนอะไรลง config.yaml
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes tools disable web
@@ -586,7 +586,7 @@
 #### ขั้นที่ 11: ดู config.yaml หลังปิด web 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า `[hermes-cli]` ถูกแทนด้วยรายการกลุ่มที่ไม่มี web
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /n /b /l /i /c:"platform_toolsets:" /c:"  cli: [" D:\hermes-learn\hermes-data\config.yaml
@@ -620,7 +620,7 @@
 #### ขั้นที่ 12: รัน resolve.py อีกครั้ง (หลังปิด web) 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า web_search หายจากรายการที่จะส่งให้ Claude
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab41\resolve.py
@@ -668,7 +668,7 @@
 #### ขั้นที่ 13: คืน config.yaml จากไฟล์สำรอง
 
 1. **ทำไปเพื่ออะไร:** กลับไปใช้ `[hermes-cli]` แบบเดิม (enable web ได้รายการกลุ่ม ไม่ได้ชุดใหญ่คืน)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    copy /y lab41\config.before.yaml D:\hermes-learn\hermes-data\config.yaml
@@ -676,7 +676,7 @@
 
    **คำสั่งนี้ทำอะไร:** ก๊อปไฟล์สำรองกลับไปทับ config.yaml ให้กลับเป็นแบบเดิม
 4. **อธิบาย:** `copy /y` = คัดลอกทับไฟล์เดิมโดยไม่ถาม (y = yes) · ทิศกลับกับขั้นที่ 7 · ทำไมไม่ใช้ `hermes tools enable web`: ใน cloud ลองแล้วได้ `cli: [browser, ..., vision, web]` ซึ่งใช้งานได้เหมือนกันแต่ไม่ใช่ `[hermes-cli]` (กลุ่มที่ออกใหม่ในอนาคตจะไม่ถูกเพิ่มให้อัตโนมัติแบบเดียวกัน) · gateway อ่าน config.yaml ใหม่ทุก turn ไม่ต้อง restart · **เปลี่ยนอะไร: config.yaml กลับเป็นไฟล์ก่อนขั้นที่ 10**
-5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows (คำสั่ง Windows)
+5. **ผลที่ควรเห็น:** ผ่านบน Windows แล้ว (คำสั่ง Windows)
    ```text
            1 file(s) copied.
    ```
@@ -688,7 +688,7 @@
 #### ขั้นที่ 14: ยืนยันว่าคืนค่าแล้ว 📋
 
 1. **ทำไปเพื่ออะไร:** เช็กว่า config.yaml กลับเป็นแบบเดิมจริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /n /b /l /i /c:"platform_toolsets:" /c:"  cli: [" D:\hermes-learn\hermes-data\config.yaml
@@ -721,7 +721,7 @@
 #### ขั้นที่ 15: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -1030,7 +1030,7 @@
 
 ## 11. คำถามค้าง
 
-- ทุกกล่องยังไม่ได้ทดสอบบน Windows (รอผล 📋) โดยเฉพาะ `copy` และ `findstr /b /l`
+- ทุกกล่องผ่านบน Windows แล้ว (2026-12-15) รวม `copy` และ `findstr /b /l`
 - session ที่เปิดค้างอยู่ก่อน disable จะเห็นรายการ tool ใหม่เมื่อไร (tools[] freeze ใน `agent/tool_snapshot.py`) ยังไม่ยืนยัน · บทนี้ยืนยันเฉพาะคำขอใหม่
 - การเรียก tool ที่ถูกซ่อนผ่าน `tool_search` / `tool_call` เรียนในบท 42
 
