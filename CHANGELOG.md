@@ -2,6 +2,15 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-45: approval และ guardrail (2026-12-17)
+
+issue #93 · PR #95 (ต่อจาก PR #94 ของบท 44 ให้ merge PR #94 ก่อน)
+
+- หน้า `site/lessons/45-approval.html` และ `notes/45-approval.md` 13 กล่อง lab + 12 กล่อง GitHub: `hermes config get approvals.mode` / `approvals.cron_mode`, `hermes approvals test` แบบไม่รัน 4 คำสั่ง (`ls -la` allow, `rm -rf /tmp/lab45` ask-approval, `rm -rf /` hardline-deny, `--env-type docker` allow), สคริปต์ที่ผู้เรียนเขียนเอง `lab45\gate.py` (ใช้ HERMES_HOME ชั่วคราวใน /tmp ตั้ง `approvals.mode: manual` + `approvals.deny`, ตัวตรวจ 2 ชั้น, ด่านเดียวกันใน 5 สถานการณ์, กฎห้ามชนะ docker, tool result `status: blocked` ใน cron และยืนยันว่าคำสั่งไม่ถูกรัน)
+- anatomy: `terminal_tool()` → `_run_approval_guards()` → `check_all_command_guards()` ไล่ ① backend แยกข้าม (เหลือ deny) ② `_floor_block()` hardline/runtime/sudo -S/deny ③ yolo/off/allowlist ④ `_presence()` (cron/-q → `*_mode` deny, ไม่มีช่องทางเลย → ปล่อย) ⑤ `detect_dangerous_command()` ⑥ `_human_decision()` (smart → model ผู้ช่วยก่อน)
+- docs กับโค้ด: `security.md:252` บอกว่า backend แยกข้ามด่าน ตรงกับโค้ด แต่โค้ดยังบังคับ `approvals.deny` และไม่ข้ามเมื่อ docker mount path ของ host · ลำดับใน `hermes_cli/approvals_test.py:7-11` ตรงกับ `check_all_command_guards()`
+- ทดสอบจริงใน cloud กับ image v0.23.6 (ไม่เรียก Claude, ไม่มีคำสั่งอันตรายถูกรัน) · คำศัพท์ 6 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27 · กล่องไฟล์มี "โค้ดนี้ทำอะไร (ฉบับย่อ)" · กล่อง 📋 มี "อ่านผลแบบง่าย (ทีละช่วง)" · ทุกกล่องมี "คำสั่งนี้ทำอะไร"
+
 ## lesson-44: Docker เป็น terminal backend และความเสี่ยงของ docker socket (2026-12-17)
 
 issue #92 · PR #94 (รวมการเอาป้าย Windows ของบท 42-43 ออกด้วย)
