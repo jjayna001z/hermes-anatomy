@@ -102,12 +102,22 @@
    status = blocked
    ```
 
-## 1. เป้าหมาย
+## 1. เป้าหมาย: บทนี้จะได้เรียนรู้อะไร
 
-- เข้าใจว่าด่าน approval อยู่ตรงไหนในทางเดินของ terminal tool และตัดสินอะไร
-- แยกชั้น hardline / dangerous / ไม่มีคนตอบ / backend แยก / กฎห้าม ได้
-- รู้จักค่าใน <code>approvals:</code> (mode, cron_mode, deny, timeout) และ <code>command_allowlist</code>
-- เห็น tool result ที่ Claude ได้เมื่อคำสั่งโดนบล็อก
+**เรื่องที่จะเข้าใจ**
+
+- ด่าน approval (ด่านขออนุญาตก่อนรันคำสั่ง) อยู่ตรงไหนในทางเดินของ terminal tool และมันตัดสินอะไร
+- ด่านตรวจทีละชั้นตามลำดับ: คำสั่งต้องห้ามเด็ดขาด (hardline), คำสั่งอันตราย, ไม่มีคนตอบ, backend แยก และกฎห้ามที่เราตั้งเอง
+- ทำไมคำสั่งเดียวกันได้ผลต่างกันเมื่อรันจากสคริปต์, cron หรือ CLI
+- ค่าต่าง ๆ ใต้ `approvals:` (mode, cron_mode, deny, timeout) และ `command_allowlist` มีผลยังไง
+- Claude ได้ tool result หน้าตาแบบไหนเมื่อคำสั่งโดนบล็อก (`status: blocked`)
+
+**สิ่งที่จะลงมือทำเป็น**
+
+- อ่านค่า approval ปัจจุบันด้วย `hermes config get`
+- ตรวจคำสั่งแบบไม่รันจริงด้วย `hermes approvals test` และอ่าน exit code 0 / 2 / 3
+- เขียนสคริปต์เรียกด่าน `check_all_command_guards()` ตรง ๆ ใน 5 สถานการณ์ แล้วดูผลว่าผ่านหรือโดนบล็อก
+- พิสูจน์ว่า `approvals.deny` ชนะทุกอย่าง แม้ backend เป็น docker
 
 ## 1.1 ความรู้ที่ต้องมีก่อน
 

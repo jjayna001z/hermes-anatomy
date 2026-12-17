@@ -28,6 +28,13 @@
       · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
       · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก</p>
     <p><b>ปลอดภัย:</b> คำสั่งอันตรายทุกตัวในบทนี้<b>ถูกตรวจแต่ไม่ถูกรัน</b> (<code>approvals test</code> = dry-run, gate.py เรียกแค่ด่าน และข้อ 4 โดนบล็อกก่อนถึง backend) · ไม่พิมพ์ .env หรือ key · <b>ไม่แก้ config.yaml</b> (gate.py ใช้ config ชั่วคราวใน <code>/tmp</code> ของ container) · ไฟล์ใหม่: <code>hermes-docker\lab45\gate.py</code></p>
+    <section class="learn" id="learn">
+      <h2>บทนี้จะได้เรียนรู้อะไร</h2>
+      <h3>เรื่องที่จะเข้าใจ</h3>
+      <ul><li>ด่าน approval (ด่านขออนุญาตก่อนรันคำสั่ง) อยู่ตรงไหนในทางเดินของ terminal tool และมันตัดสินอะไร</li><li>ด่านตรวจทีละชั้นตามลำดับ: คำสั่งต้องห้ามเด็ดขาด (hardline), คำสั่งอันตราย, ไม่มีคนตอบ, backend แยก และกฎห้ามที่เราตั้งเอง</li><li>ทำไมคำสั่งเดียวกันได้ผลต่างกันเมื่อรันจากสคริปต์, cron หรือ CLI</li><li>ค่าต่าง ๆ ใต้ <code>approvals:</code> (mode, cron_mode, deny, timeout) และ <code>command_allowlist</code> มีผลยังไง</li><li>Claude ได้ tool result หน้าตาแบบไหนเมื่อคำสั่งโดนบล็อก (<code>status: blocked</code>)</li></ul>
+      <h3>สิ่งที่จะลงมือทำเป็น</h3>
+      <ul><li>อ่านค่า approval ปัจจุบันด้วย <code>hermes config get</code></li><li>ตรวจคำสั่งแบบไม่รันจริงด้วย <code>hermes approvals test</code> และอ่าน exit code 0 / 2 / 3</li><li>เขียนสคริปต์เรียกด่าน <code>check_all_command_guards()</code> ตรง ๆ ใน 5 สถานการณ์ แล้วดูผลว่าผ่านหรือโดนบล็อก</li><li>พิสูจน์ว่า <code>approvals.deny</code> ชนะทุกอย่าง แม้ backend เป็น docker</li></ul>
+    </section>
 
     <h2 id="one-picture">สรุปภาพเดียวจบ (อ่านก่อนลงมือ หรือกลับมาทบทวนหลังทำเสร็จ)</h2>
     <p class="answer"><b>คำตอบสั้นที่สุด:</b> ทุกคำสั่งของ terminal tool ผ่าน <b>ด่าน approval</b> (<code>check_all_command_guards()</code>) ก่อนถึง backend ด่านไล่ทีละชั้น ชั้นแรกที่ตัดสินได้คือคำตอบ: ① backend แยก (docker) <b>ข้ามทุกด่าน</b> เหลือแค่กฎห้าม · ② <b>hardline</b> และ <code>approvals.deny</code> บล็อกเสมอ · ③ yolo / mode off / allowlist ปล่อย · ④ <b>ไม่มีใครตอบ</b> (cron, -q) → บล็อกคำสั่งอันตรายทันที ส่วนโปรแกรมที่เรียก tool ตรง ๆ ไม่ถูกถาม · ⑤ ตรง<b>รูปแบบอันตราย</b> → ⑥ <b>ถามคน</b> (โหมด smart ให้ model ผู้ช่วยดูก่อน) · โดนบล็อก = Claude ได้ tool result <code>status: blocked</code> และคำสั่งไม่ถูกรัน</p>
