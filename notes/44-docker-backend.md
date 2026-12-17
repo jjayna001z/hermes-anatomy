@@ -102,12 +102,22 @@
    (ไม่มี container ป้าย hermes-agent=1)
    ```
 
-## 1. เป้าหมาย
+## 1. เป้าหมาย: บทนี้จะได้เรียนรู้อะไร
 
-- เข้าใจความหมาย (ข): Hermes ใช้ Docker เป็น terminal backend ต่างจาก (ก) ที่ Hermes รันใน Docker ยังไง
-- ไล่ทางเดิน: <code>TERMINAL_ENV=docker</code> → <code>_build_docker_env()</code> → <code>DockerEnvironment</code> → <code>docker run</code> ผ่าน socket → <code>docker exec</code>
-- เห็นความเสี่ยงของการ mount docker socket ด้วยตาตัวเอง (ดู/สั่ง container ทุกตัว, root ของเครื่อง Docker)
-- รู้ค่าความปลอดภัยของ sandbox และสิ่งที่ sandbox เห็น/ไม่เห็น
+**เรื่องที่จะเข้าใจ**
+
+- คำว่า "Docker" ใน Hermes มี 2 ความหมาย: (ก) Hermes รันอยู่ใน Docker ซึ่งเรียนมาแล้ว กับ (ข) Hermes ใช้ Docker เป็นที่รันคำสั่งของ tool ซึ่งเป็นเรื่องของบทนี้
+- docker socket (`/var/run/docker.sock`) คือรีโมตของ Docker Engine และทำไมการ mount มันเข้า container จึงเท่ากับยกสิทธิ์ root ของเครื่อง Docker ให้
+- ทางเดินในโค้ดตั้งแต่ `TERMINAL_ENV=docker` ไปจนถึง `docker run` และ `docker exec` ว่าผ่านฟังก์ชันไหนบ้าง
+- sandbox (กล่องทรายแยกรันคำสั่ง) ที่ Hermes สร้างถูกจำกัดอะไรไว้บ้าง เช่น capability, จำนวน process, memory และ CPU
+- sandbox เป็น container พี่น้อง (sibling) ไม่ใช่ container ซ้อนใน container จึงทำให้ path ใน `-v` หลงทางและเห็น skill 0 ตัว
+
+**สิ่งที่จะลงมือทำเป็น**
+
+- เปิดและปิดการส่ง docker socket ให้ Hermes ด้วยไฟล์แผ่นใส `compose.sandbox.yaml` โดยไม่แตะ compose.yaml หลัก
+- ทดลองให้เห็นกับตาว่าคนที่ถือ socket ดู container ทุกตัวและอ่านไฟล์ของเครื่อง Docker ได้
+- เขียนสคริปต์สั่ง terminal tool ให้รันใน sandbox แล้วส่องดูข้างในด้วย `docker ps` และ `docker inspect`
+- ถอดแผ่นใสออกแล้วยืนยันว่าไม่มี socket เหลืออยู่ใน container Hermes
 
 ## 1.1 ความรู้ที่ต้องมีก่อน
 
