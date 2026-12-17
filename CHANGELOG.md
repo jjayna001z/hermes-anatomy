@@ -2,6 +2,17 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-46: browser tool (2026-12-17)
+
+issue #96 · PR #98 (รวม branch ที่เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 44-45 ออกแล้ว)
+
+- หน้า `site/lessons/46-browser-tool.html` และ `notes/46-browser-tool.md` 15 กล่อง lab + 12 กล่อง GitHub: `hermes tools list | findstr`, `hermes config get browser.engine` / `browser.allow_private_urls`, สคริปต์ที่ผู้เรียนเขียนเอง `lab46\browser.py` (เปิดเว็บจำลองใน container ที่ 127.0.0.1:8046, ส่ง tool call `browser_exec` 6 รอบ: เปิด+อ่าน+เขียน items.json / หน้าเว็บค้าง / ตัวแปรหาย / ถ่ายภาพ / ที่อยู่ metadata ถูกบล็อก), ดู `items.json` และ `shot.png` ใน `hermes-data\cache\browser-use\workspace\lab46` จาก Windows
+- 🔀 ลองอีกแบบ 2 แบบ: terminal docker (127.0.0.1 ถูกบล็อก `Blocked: URL targets a private or internal address`) และ `session` แยก (`about:blank`) เทียบกับขั้นที่ 9
+- anatomy: tool call → `browser_exec()` → `_code_url_verdict()` / `_url_policy_error()` (metadata บล็อกเสมอ, private บล็อกเมื่อ `is_local_backend()` เป็น False) → `_route_backend()` → `get_session_info()` → `_create_chromium_session()` → `launch_chromium()` → `python -m browser_harness.run` ผ่าน CDP → โฟลเดอร์งาน `_workspace_dir()` → tool result `{success, exit_code, output, workspace, [stderr], [screenshot_path], [session]}` · `browser_exec` ถูกซ่อนเมื่อ session ไม่มี toolset terminal (`_rewrite_browser_exec()`)
+- docs กับโค้ด: tool แบบเก่า (`browser_navigate` ฯลฯ) ถูกเอาออกแล้วในโค้ดที่ปักหมุด (`tools/browser_tool.py:1-5`) เหลือ `browser_exec` + `browser_cdp`, `browser_dialog`, `browser_vault` · ยึดโค้ด
+- ทดสอบจริงใน cloud กับ image v0.23.6 (ไม่เรียก Claude, ไม่ออกอินเทอร์เน็ต) · คำศัพท์ 6 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27 · กล่อง "บทนี้จะได้เรียนรู้อะไร" + ตาราง "ผลที่คาดว่าจะได้รับ"
+- รวม commit ของบท 44-45 ที่ผ่านบน Windows แล้ว (ผู้เรียนแจ้ง 2026-12-17)
+
 ## lesson-45: approval และ guardrail (2026-12-17)
 
 issue #93 · PR #95 (ต่อจาก PR #94 ของบท 44 ให้ merge PR #94 ก่อน)
@@ -10,6 +21,7 @@ issue #93 · PR #95 (ต่อจาก PR #94 ของบท 44 ให้ merg
 - anatomy: `terminal_tool()` → `_run_approval_guards()` → `check_all_command_guards()` ไล่ ① backend แยกข้าม (เหลือ deny) ② `_floor_block()` hardline/runtime/sudo -S/deny ③ yolo/off/allowlist ④ `_presence()` (cron/-q → `*_mode` deny, ไม่มีช่องทางเลย → ปล่อย) ⑤ `detect_dangerous_command()` ⑥ `_human_decision()` (smart → model ผู้ช่วยก่อน)
 - docs กับโค้ด: `security.md:252` บอกว่า backend แยกข้ามด่าน ตรงกับโค้ด แต่โค้ดยังบังคับ `approvals.deny` และไม่ข้ามเมื่อ docker mount path ของ host · ลำดับใน `hermes_cli/approvals_test.py:7-11` ตรงกับ `check_all_command_guards()`
 - ทดสอบจริงใน cloud กับ image v0.23.6 (ไม่เรียก Claude, ไม่มีคำสั่งอันตรายถูกรัน) · คำศัพท์ 6 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27 · กล่องไฟล์มี "โค้ดนี้ทำอะไร (ฉบับย่อ)" · กล่อง 📋 มี "อ่านผลแบบง่าย (ทีละช่วง)" · ทุกกล่องมี "คำสั่งนี้ทำอะไร"
+- บท 45 ผ่านบน Windows แล้วทุกกล่อง (ผู้เรียนแจ้ง 2026-12-17): เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้า, flow และ notes ของบท 45 และชี้ลิงก์ notes ไป main
 
 ## lesson-44: Docker เป็น terminal backend และความเสี่ยงของ docker socket (2026-12-17)
 
@@ -19,6 +31,7 @@ issue #92 · PR #94 (รวมการเอาป้าย Windows ของ�
 - anatomy: `TERMINAL_ENV=docker` → `_get_env_config()` → `_build_docker_env()` → `DockerEnvironment` (`docker run -d ... sleep infinity` ผ่าน socket, sibling container) → `docker exec` ทุกคำสั่ง · ค่าความปลอดภัย cap-drop ALL + 5 caps, no-new-privileges, pids 2048, memory 5120 MB, cpu 1 · sandbox ไม่เห็น hermes-data/key/socket · กับดัก path: `-v /opt/data/...` ถูกแปลบนเครื่องของ Engine (skill 0 ตัว) · backend docker ข้ามด่าน approval (`_should_skip_container_guards()`) ยกเว้น `approvals.deny`
 - docs ขัดกับโค้ด: `security.md` แสดง `--pids-limit 256` ใน `_BASE_SECURITY_ARGS` แต่โค้ดตั้ง 2048 ใน resource args · docs บอกว่า backend แยกข้ามด่านทั้งหมด แต่โค้ดยังบังคับ `approvals.deny` และไม่ข้ามเมื่อ mount path ของ host (บันทึกไว้ในบท ยึดโค้ด)
 - ทดสอบจริงใน cloud กับ image v0.23.6 (ไม่เรียก Claude, socket ตั้งเป็น root:root 660 ให้เหมือน Docker Desktop) · คำศัพท์ 6 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27 · กล่องไฟล์มี "โค้ดนี้ทำอะไร (ฉบับย่อ)" · กล่อง 📋 มี "อ่านผลแบบง่าย (ทีละช่วง)" · ทุกกล่องมี "คำสั่งนี้ทำอะไร"
+- บท 44 ผ่านบน Windows แล้วทุกกล่อง (ผู้เรียนแจ้ง 2026-12-17): เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้า, flow และ notes ของบท 44 และชี้ลิงก์ notes ไป main
 
 ## lesson-43: terminal backend แบบ local (2026-12-15)
 
