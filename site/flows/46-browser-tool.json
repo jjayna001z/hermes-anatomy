@@ -1,0 +1,1972 @@
+{
+  "title": "tool call browser_exec → ① ตรวจ URL → ② หา browser → ③ Chromium → ④ harness รันโค้ด → ⑤ CDP → ⑥ โฟลเดอร์งาน → ⑦ tool result",
+  "intro": "ผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-17) กับ image v0.23.6 · บทนี้ไม่เรียก Claude · ยังไม่ได้ทดสอบบน Windows",
+  "nodes": [
+    {
+      "id": "loop",
+      "label": "agent loop (บท 42)",
+      "zone": "container"
+    },
+    {
+      "id": "bx",
+      "label": "browser_exec()",
+      "zone": "container",
+      "role": "พนักงานรับใบงานท่องเว็บ: ตรวจใบงาน หาเบราว์เซอร์ให้ แล้วส่งต่อให้คนขับ"
+    },
+    {
+      "id": "pol",
+      "label": "URL policy (browser_url_policy.py)",
+      "zone": "container",
+      "role": "ยามหน้าประตูที่ดูที่อยู่ก่อนว่าไปได้ไหม"
+    },
+    {
+      "id": "sess",
+      "label": "browser.session (หา/สร้าง browser)",
+      "zone": "container",
+      "role": "แผนกจัดรถ: มีรถว่างคันเดิมก็ใช้ต่อ ไม่มีก็ติดเครื่องคันใหม่"
+    },
+    {
+      "id": "chr",
+      "label": "Chromium (headless, CDP)",
+      "zone": "container",
+      "role": "รถคันจริงที่ขับไปเว็บ เปิดแท็บ อ่านหน้า ถ่ายรูป"
+    },
+    {
+      "id": "har",
+      "label": "browser-harness (python -m browser_harness.run)",
+      "zone": "container",
+      "role": "คนขับที่อ่านโค้ด Python ของ Claude แล้วบังคับเบราว์เซอร์ทีละคำสั่ง"
+    },
+    {
+      "id": "wsv",
+      "label": "hermes-data\\cache\\browser-use\\workspace\\lab46",
+      "zone": "volume",
+      "role": "ลิ้นชักงานของ task นี้ ของที่เก็บไว้ยังอยู่ข้ามรอบ"
+    }
+  ],
+  "steps": [
+    {
+      "from": "loop",
+      "to": "bx",
+      "label": "tool call: browser_exec",
+      "explain": "<code>_handle_browser_exec()</code> <code>tools/browser_use_cli.py:1031</code> → <code>browser_exec()</code> <code>:783</code>",
+      "payload": {
+        "title": "args",
+        "body": "{\"code\": \"# open the lab shop\\nnew_tab('http://127.0.0.1:8046/')\\n...\"}"
+      },
+      "io": {
+        "in": "tool call",
+        "out": "browser_exec()"
+      }
+    },
+    {
+      "from": "bx",
+      "to": "pol",
+      "label": "① ตรวจทุก URL ในโค้ดก่อนรัน",
+      "explain": "<code>_code_url_verdict()</code> <code>:157</code> → <code>evaluate_url_safety()</code> <code>tools/browser_url_policy.py:135</code>",
+      "payload": {
+        "title": "ผล",
+        "body": "metadata → บล็อกเสมอ · private + terminal ไม่ใช่ local → บล็อก · blocklist"
+      },
+      "simple": "Hermes ไม่รอให้เบราว์เซอร์ไปถึงก่อน แต่อ่านทุก http(s):// ในโค้ดที่ Claude ส่งมา ถ้าเจอที่อยู่ต้องห้ามก็ตอบ error เลย",
+      "analogy": "ยามดูที่อยู่บนใบงานก่อนปล่อยรถ",
+      "io": {
+        "in": "code",
+        "out": "ผ่าน/บล็อก"
+      }
+    },
+    {
+      "from": "pol",
+      "to": "sess",
+      "label": "② หา browser",
+      "explain": "<code>_route_backend()</code> <code>:525</code> → <code>get_session_info()</code> <code>browser/session.py:342</code>: cdp_url → cloud provider → local (Chromium / Lightpanda)",
+      "payload": {
+        "title": "ผล",
+        "body": "local Chromium (ไม่มี provider)"
+      },
+      "simple": "browser มีได้หลายที่: ต่อเข้า Chrome ที่เปิดอยู่ (cdp_url), เบราว์เซอร์บน cloud ที่เสียเงิน หรือ Chromium ใน container (ค่าตั้งต้น ฟรี)",
+      "analogy": "เลือกรถ: รถลูกค้า รถเช่า หรือรถของร้าน",
+      "io": {
+        "in": "task_id + config",
+        "out": "session"
+      }
+    },
+    {
+      "from": "sess",
+      "to": "chr",
+      "label": "③ เปิด/ใช้ Chromium เดิม",
+      "explain": "<code>launch_chromium()</code> <code>browser/launcher.py:579</code> · ปิดเองเมื่อว่าง <code>browser.inactivity_timeout</code> 120 วินาที",
+      "payload": {
+        "title": "cdp_url",
+        "body": "http://127.0.0.1:<port>"
+      },
+      "io": {
+        "in": "session",
+        "out": "cdp_url"
+      }
+    },
+    {
+      "from": "bx",
+      "to": "har",
+      "label": "④ รันโค้ดผ่าน harness",
+      "explain": "<code>python -m browser_harness.run</code> (<code>_find_cli()</code> <code>:258</code>) Python ตัวใหม่ทุกรอบ · env <code>BH_AGENT_WORKSPACE</code>",
+      "payload": {
+        "title": "stdin",
+        "body": "# open the lab shop\nnew_tab(...) ..."
+      },
+      "io": {
+        "in": "code + env",
+        "out": "process"
+      }
+    },
+    {
+      "from": "har",
+      "to": "chr",
+      "label": "⑤ สั่ง browser ผ่าน CDP",
+      "explain": "helper <code>new_tab</code>, <code>js</code>, <code>page_info</code>, <code>capture_screenshot</code> (<code>_HELPERS_DIGEST</code> <code>:958</code>)",
+      "payload": {
+        "title": "CDP",
+        "body": "Target.createTarget / Runtime.evaluate / Page.captureScreenshot"
+      },
+      "io": {
+        "in": "helper",
+        "out": "CDP"
+      }
+    },
+    {
+      "from": "har",
+      "to": "wsv",
+      "label": "⑥ เก็บของข้ามรอบ",
+      "explain": "โฟลเดอร์งานต่อ task <code>_workspace_dir()</code> <code>:271</code> = <code>/opt/data/cache/browser-use/workspace/&lt;task&gt;</code>",
+      "payload": {
+        "title": "ไฟล์",
+        "body": "items.json · shot.png"
+      },
+      "io": {
+        "in": "ข้อมูล",
+        "out": "ไฟล์"
+      }
+    },
+    {
+      "from": "wsv",
+      "to": "loop",
+      "label": "⑦ tool result กลับ",
+      "explain": "<code>{success, exit_code, output, workspace, [stderr], [screenshot_path]}</code> (<code>:885</code>) · ภาพแนบกลับเมื่อ model ดูภาพได้ (<code>_native_screenshot_result()</code> <code>:297</code>)",
+      "payload": {
+        "title": "tool result",
+        "body": "{\"success\": true, \"exit_code\": 0, \"output\": \"🐴 Lab46 Shop ['tea 40', 'coffee 55', 'cocoa 60']\\n\", \"workspace\": \"/opt/data/cache/browser-use/workspace/...\"}"
+      },
+      "io": {
+        "in": "stdout",
+        "out": "tool result"
+      }
+    }
+  ],
+  "flows": {
+    "b01": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs",
+          "label": "D:\\hermes-learn\\hermes-docker",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs",
+          "label": "เปลี่ยนโฟลเดอร์ปัจจุบัน",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-docker",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-docker>"
+          }
+        }
+      ],
+      "title": "ขั้น 1: เข้าโฟลเดอร์ hermes-docker",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b02": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cmd",
+          "label": "เปลี่ยน code page",
+          "explain": "เคยอธิบายแล้วในบท 23",
+          "payload": {
+            "title": "ผล",
+            "body": "Active code page: 65001"
+          }
+        }
+      ],
+      "title": "ขั้น 2: ให้ CMD แสดง UTF-8",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b03": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "สั่ง up",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "ตรงกับ compose.yaml อยู่แล้ว",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-learn-hermes-1 Running"
+          }
+        }
+      ],
+      "title": "ขั้น 3: ให้ Hermes ตัวจริงรันอยู่",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b04": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "cfgy",
+          "label": "config.yaml browser:",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes tools list"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes tools list"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:87</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes tools list"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cfgy",
+          "label": "อ่าน toolset ที่เปิด",
+          "explain": "<code>tools/toolsets.py:128</code> toolset <code>browser</code> = <code>browser_exec</code>, <code>browser_cdp</code>, <code>browser_dialog</code>, <code>browser_vault</code>",
+          "payload": {
+            "title": "อ่าน",
+            "body": "toolset browser + terminal"
+          }
+        },
+        {
+          "from": "cfgy",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix\n  ✓ enabled  browser  🌐 Browser Automation\n  ✓ enabled  terminal  💻 Terminal & Processes"
+          }
+        }
+      ],
+      "title": "ขั้น 4: ดูว่า toolset browser เปิดอยู่",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b05": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "cfgy",
+          "label": "config.yaml browser:",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes config get browser.engine"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes config get browser.engine"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:87</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes config get browser.engine"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cfgy",
+          "label": "อ่านค่า (ไม่มีในไฟล์ → ค่าตั้งต้น)",
+          "explain": "<code>hermes_cli/config_defaults.py:427</code> <code>\"engine\": \"auto\"</code>",
+          "payload": {
+            "title": "อ่าน",
+            "body": "browser.engine"
+          }
+        },
+        {
+          "from": "cfgy",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix\nauto"
+          }
+        }
+      ],
+      "title": "ขั้น 5: ดูว่าใช้เบราว์เซอร์ตัวไหน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b06": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "cfgy",
+          "label": "config.yaml browser:",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes config get browser.allow_private_urls"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes config get browser.allow_private_urls"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:87</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes config get browser.allow_private_urls"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cfgy",
+          "label": "อ่านค่า",
+          "explain": "<code>config_defaults.py:423</code> <code>\"allow_private_urls\": False</code>",
+          "payload": {
+            "title": "อ่าน",
+            "body": "browser.allow_private_urls"
+          }
+        },
+        {
+          "from": "cfgy",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix\nfalse"
+          }
+        }
+      ],
+      "title": "ขั้น 6: ดูว่าเปิดที่อยู่ภายในได้ไหม",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b07": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs",
+          "label": "D:\\hermes-learn\\hermes-docker",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs",
+          "label": "สร้างโฟลเดอร์",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-docker",
+          "payload": {
+            "title": "ผล",
+            "body": "D:\\hermes-learn\\hermes-docker\\lab46\\ (ว่าง)"
+          }
+        }
+      ],
+      "title": "ขั้น 7: สร้างโฟลเดอร์ lab46",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b08": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "bpf",
+          "label": "lab46\\browser.py",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์ใหม่",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code lab46\\browser.py"
+          }
+        },
+        {
+          "from": "code",
+          "to": "bpf",
+          "label": "คุณวางโค้ดแล้ว Save",
+          "explain": "VS Code → lab46\\browser.py",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "browser.py 64 บรรทัด"
+          }
+        }
+      ],
+      "title": "ขั้น 8: เขียน browser.py (ส่ง tool call browser_exec เอง)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b09": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "bpf",
+          "label": "lab46\\browser.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "reg",
+          "label": "tool registry (บท 40)",
+          "zone": "container"
+        },
+        {
+          "id": "bx",
+          "label": "browser_exec()",
+          "zone": "container",
+          "role": "พนักงานรับใบงานท่องเว็บ: ตรวจใบงาน หาเบราว์เซอร์ให้ แล้วส่งต่อให้คนขับ"
+        },
+        {
+          "id": "pol",
+          "label": "URL policy (browser_url_policy.py)",
+          "zone": "container",
+          "role": "ยามหน้าประตูที่ดูที่อยู่ก่อนว่าไปได้ไหม"
+        },
+        {
+          "id": "sess",
+          "label": "browser.session (หา/สร้าง browser)",
+          "zone": "container",
+          "role": "แผนกจัดรถ: มีรถว่างคันเดิมก็ใช้ต่อ ไม่มีก็ติดเครื่องคันใหม่"
+        },
+        {
+          "id": "chr",
+          "label": "Chromium (headless, CDP)",
+          "zone": "container",
+          "role": "รถคันจริงที่ขับไปเว็บ เปิดแท็บ อ่านหน้า ถ่ายรูป"
+        },
+        {
+          "id": "har",
+          "label": "browser-harness (python -m browser_harness.run)",
+          "zone": "container",
+          "role": "คนขับที่อ่านโค้ด Python ของ Claude แล้วบังคับเบราว์เซอร์ทีละคำสั่ง"
+        },
+        {
+          "id": "site",
+          "label": "เว็บจำลอง 127.0.0.1:8046 (ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "wsv",
+          "label": "hermes-data\\cache\\browser-use\\workspace\\lab46",
+          "zone": "volume",
+          "role": "ลิ้นชักงานของ task นี้ ของที่เก็บไว้ยังอยู่ข้ามรอบ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "bpf",
+          "label": "CMD ส่งไฟล์เข้า stdin",
+          "explain": "CMD (cmd.exe) → lab46\\browser.py",
+          "payload": {
+            "title": "stdin",
+            "body": "lab46\\browser.py"
+          }
+        },
+        {
+          "from": "bpf",
+          "to": "cli",
+          "label": "compose รับ stdin",
+          "explain": "lab46\\browser.py → docker compose (CLI)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 -"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes",
+          "explain": "docker compose (CLI) → python3 ใน container (user hermes)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 -"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "reg",
+          "label": "ข้อ 1: ดู tool ในสมุด",
+          "explain": "<code>registry.get_entry()</code> <code>tools/registry.py:600</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "1 tool: browser_exec · toolset: browser-use · พร้อมใช้: True\n    required: ['code'] · params: ['code', 'session', 'timeout_s']"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "bx",
+          "label": "ข้อ 2: tool call browser_exec",
+          "explain": "<code>handle_function_call()</code> <code>tools/calls.py:295</code> → <code>browser_exec()</code> <code>tools/browser_use_cli.py:783</code>",
+          "payload": {
+            "title": "args",
+            "body": "{\"code\": \"# open the lab shop\\nnew_tab('http://127.0.0.1:8046/') ...\"}"
+          }
+        },
+        {
+          "from": "bx",
+          "to": "pol",
+          "label": "ตรวจ URL ในโค้ดก่อน",
+          "explain": "<code>_code_url_verdict()</code> <code>:157</code>: terminal เป็น local จึงเปิด 127.0.0.1 ได้",
+          "payload": {
+            "title": "ผล",
+            "body": "ผ่าน (is_local_backend = True)"
+          }
+        },
+        {
+          "from": "bx",
+          "to": "sess",
+          "label": "หา browser ของ task นี้",
+          "explain": "<code>_route_backend()</code> <code>:525</code> → <code>get_session_info()</code> <code>browser/session.py:342</code> → <code>_create_chromium_session()</code> <code>:196</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "สร้าง Chromium ใหม่ (รอบแรก) / ใช้ตัวเดิม (รอบถัดไป)"
+          },
+          "simple": "ไม่มี cloud provider และไม่ได้ตั้ง cdp_url Hermes จึงเปิด Chromium ที่อยู่ใน image เอง แบบไม่มีหน้าต่าง (headless)",
+          "analogy": "แผนกจัดรถติดเครื่องรถคันใหม่ในโรงจอดของร้าน"
+        },
+        {
+          "from": "sess",
+          "to": "chr",
+          "label": "เปิด Chromium",
+          "explain": "<code>launch_chromium()</code> <code>browser/launcher.py:579</code> คุยด้วย CDP (Chrome DevTools Protocol)",
+          "payload": {
+            "title": "cdp_url",
+            "body": "http://127.0.0.1:<port> (CDP)"
+          }
+        },
+        {
+          "from": "bx",
+          "to": "har",
+          "label": "ส่งโค้ดให้ harness",
+          "explain": "<code>_run_cli_killing_process_group()</code> <code>:594</code> รัน <code>python -m browser_harness.run</code> (<code>_find_cli()</code> <code>:258</code>)",
+          "payload": {
+            "title": "stdin",
+            "body": "# open the lab shop\nnew_tab('http://127.0.0.1:8046/') ..."
+          }
+        },
+        {
+          "from": "har",
+          "to": "site",
+          "label": "เปิดเว็บ อ่านหน้า",
+          "explain": "helper <code>new_tab()</code> / <code>js()</code> / <code>page_info()</code> สั่ง Chromium ผ่าน CDP",
+          "payload": {
+            "title": "หน้าเว็บ",
+            "body": "<title>Lab46 Shop</title> ... tea 40 / coffee 55 / cocoa 60"
+          }
+        },
+        {
+          "from": "har",
+          "to": "wsv",
+          "label": "เขียนไฟล์ลงโฟลเดอร์งาน",
+          "explain": "<code>BH_AGENT_WORKSPACE</code> = <code>_workspace_dir()</code> <code>:271</code>",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "/opt/data/cache/browser-use/workspace/lab46/items.json"
+          }
+        },
+        {
+          "from": "bx",
+          "to": "pyh",
+          "label": "tool result กลับ",
+          "explain": "dict <code>success / exit_code / output / workspace</code> (<code>:885</code>)",
+          "payload": {
+            "title": "tool result",
+            "body": "2 tool result (JSON ที่ Claude จะได้): {\"success\": true, \"exit_code\": 0, \"output\": \"🐴 Lab46 Shop ['tea 40', 'coffee 55', 'cocoa 60']\\n\", \"workspace\": \"/opt/data/cache/browser-use/workspace/"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "bx",
+          "label": "ข้อ 3-5: รอบถัดไป",
+          "explain": "browser และโฟลเดอร์งานค้างอยู่ · ตัวแปร Python หาย · ภาพถูกใส่ <code>screenshot_path</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "3 keys = ['exit_code', 'output', 'success', 'workspace']\n    success = True\n    exit_code = 0\n    output = http://127.0.0.1:8046/\n4 keys = ['exit_code', 'output', 'stderr', 'success', 'workspace']\n    success = False\n    exit_code = 1\n    output = \n    stderr = NameError: name 'items' is not defined. Did you mean: 'iter'?\n5 keys = ['exit_code', 'output', 'screenshot_path', 'success', 'workspace']\n    success = True\n    exit_code = 0\n    output = /opt/data/cache/browser-use/workspace/lab46/shot.png\n    screenshot_path = /opt/data/cache/browser-use/workspace/lab46/shot.png"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "pol",
+          "label": "ข้อ 7: ที่อยู่ metadata",
+          "explain": "<code>is_always_blocked_url()</code> → <code>tools/browser_url_policy.py:124</code> บล็อกทุกกรณี",
+          "payload": {
+            "title": "ผล",
+            "body": "Blocked request to cloud metadata address (always-blocked floor): 169.254.169.254\n7 keys = ['error']\n    error = Blocked: URL targets a cloud metadata endpoint"
+          },
+          "simple": "169.254.169.254 คือที่อยู่ที่ cloud ใช้แจกกุญแจให้เครื่อง ถ้าเว็บหลอกให้ agent เปิด กุญแจอาจหลุด Hermes จึงบล็อกเสมอ ไม่ว่าตั้งค่าอะไร",
+          "analogy": "ที่อยู่ห้องเก็บกุญแจ ยามไม่ให้ไปเด็ดขาด"
+        },
+        {
+          "from": "pyh",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "mode = local\n1 tool: browser_exec · toolset: browser-use · พร้อมใช้: True\n    required: ['code'] · params: ['code', 'session', 'timeout_s']\n2 tool result (JSON ที่ Claude จะได้): {\"success\": true, \"exit_code\": 0, \"output\": \"🐴 Lab46 Shop ['tea 40', 'coffee 55', 'cocoa 60']\\n\", \"workspace\": \"/opt/data/cache/browser-use/workspace/\n2 keys = ['exit_code', 'output', 'success', 'workspace']\n    success = True\n    exit_code = 0\n    output = 🐴 Lab46 Shop ['tea 40', 'coffee 55', 'cocoa 60']\n3 keys = ['exit_code', 'output', 'success', 'workspace']\n    success = True\n    exit_code = 0\n    output = http://127.0.0.1:8046/\n4 keys = ['exit_code', 'output', 'stderr', 'success', 'workspace']\n    success = False\n    exit_code = 1\n    output = \n    stderr = NameError: name 'items' is not defined. Did you mean: 'iter'?\n5 keys = ['exit_code', 'output', 'screenshot_path', 'success', 'workspace']\n    success = True\n    exit_code = 0\n    output = /opt/data/cache/browser-use/workspace/lab46/shot.png\n    screenshot_path = /opt/data/cache/browser-use/workspace/lab46/shot.png\n6 workspace: /opt/data/cache/browser-use/workspace/lab46 → ['items.json', 'shot.png']\nBlocked request to cloud metadata address (always-blocked floor): 169.254.169.254\n7 keys = ['error']\n    error = Blocked: URL targets a cloud metadata endpoint"
+          }
+        }
+      ],
+      "title": "ขั้น 9: รัน browser.py (ไม่เรียก Claude)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b10": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "bpf",
+          "label": "lab46\\browser.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "reg",
+          "label": "tool registry (บท 40)",
+          "zone": "container"
+        },
+        {
+          "id": "bx",
+          "label": "browser_exec()",
+          "zone": "container",
+          "role": "พนักงานรับใบงานท่องเว็บ: ตรวจใบงาน หาเบราว์เซอร์ให้ แล้วส่งต่อให้คนขับ"
+        },
+        {
+          "id": "pol",
+          "label": "URL policy (browser_url_policy.py)",
+          "zone": "container",
+          "role": "ยามหน้าประตูที่ดูที่อยู่ก่อนว่าไปได้ไหม"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "bpf",
+          "label": "CMD ส่งไฟล์เข้า stdin",
+          "explain": "CMD (cmd.exe) → lab46\\browser.py",
+          "payload": {
+            "title": "stdin",
+            "body": "lab46\\browser.py"
+          }
+        },
+        {
+          "from": "bpf",
+          "to": "cli",
+          "label": "compose รับ stdin",
+          "explain": "lab46\\browser.py → docker compose (CLI)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 - docker"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes",
+          "explain": "docker compose (CLI) → python3 ใน container (user hermes)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 - docker"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "reg",
+          "label": "ข้อ 1: ดู tool ในสมุด",
+          "explain": "<code>registry.get_entry()</code> <code>tools/registry.py:600</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "1 tool: browser_exec · toolset: browser-use · พร้อมใช้: True\n    required: ['code'] · params: ['code', 'session', 'timeout_s']"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "bx",
+          "label": "ข้อ 2: tool call browser_exec",
+          "explain": "<code>handle_function_call()</code> <code>tools/calls.py:295</code> → <code>browser_exec()</code> <code>tools/browser_use_cli.py:783</code>",
+          "payload": {
+            "title": "args",
+            "body": "{\"code\": \"# open the lab shop\\nnew_tab('http://127.0.0.1:8046/') ...\"}"
+          }
+        },
+        {
+          "from": "bx",
+          "to": "pol",
+          "label": "ตรวจ URL ในโค้ดก่อน",
+          "explain": "<code>_code_url_verdict()</code> <code>:157</code> → <code>_url_policy_error()</code> <code>tools/browser_url_policy.py:126</code>: terminal ไม่ใช่ local → ห้าม private",
+          "payload": {
+            "title": "ผล",
+            "body": "Blocked request to private/internal address: 127.0.0.1 -> 127.0.0.1\n2 tool result (JSON ที่ Claude จะได้): {\"error\": \"Blocked: URL targets a private or internal address\"}\n2 keys = ['error']"
+          },
+          "simple": "ตอน terminal เป็น docker Hermes ถือว่าเบราว์เซอร์ไปถึงที่ที่ sandbox ไปไม่ถึง จึงห้ามที่อยู่ภายใน (127.0.0.1, 192.168.x.x) และไม่เปิดเบราว์เซอร์เลย",
+          "analogy": "ยามไม่ให้รถออกไปที่อยู่ในซอยหลังร้าน"
+        },
+        {
+          "from": "pyh",
+          "to": "bx",
+          "label": "ข้อ 3-5: รอบถัดไป",
+          "explain": "browser และโฟลเดอร์งานค้างอยู่ · ตัวแปร Python หาย · ภาพถูกใส่ <code>screenshot_path</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "3 keys = ['exit_code', 'output', 'success', 'workspace']\n    success = True\n    exit_code = 0\n    output = about:blank\n4 keys = ['exit_code', 'output', 'stderr', 'success', 'workspace']\n    success = False\n    exit_code = 1\n    output = \n    stderr = NameError: name 'items' is not defined. Did you mean: 'iter'?\n5 keys = ['exit_code', 'output', 'screenshot_path', 'success', 'workspace']\n    success = True\n    exit_code = 0\n    output = /opt/data/cache/browser-use/workspace/lab46/shot.png\n    screenshot_path = /opt/data/cache/browser-use/workspace/lab46/shot.png"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "pol",
+          "label": "ข้อ 7: ที่อยู่ metadata",
+          "explain": "<code>is_always_blocked_url()</code> → <code>tools/browser_url_policy.py:124</code> บล็อกทุกกรณี",
+          "payload": {
+            "title": "ผล",
+            "body": "Blocked request to cloud metadata address (always-blocked floor): 169.254.169.254\n7 keys = ['error']\n    error = Blocked: URL targets a cloud metadata endpoint"
+          },
+          "simple": "169.254.169.254 คือที่อยู่ที่ cloud ใช้แจกกุญแจให้เครื่อง ถ้าเว็บหลอกให้ agent เปิด กุญแจอาจหลุด Hermes จึงบล็อกเสมอ ไม่ว่าตั้งค่าอะไร",
+          "analogy": "ที่อยู่ห้องเก็บกุญแจ ยามไม่ให้ไปเด็ดขาด"
+        },
+        {
+          "from": "pyh",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "mode = docker\n1 tool: browser_exec · toolset: browser-use · พร้อมใช้: True\n    required: ['code'] · params: ['code', 'session', 'timeout_s']\nBlocked request to private/internal address: 127.0.0.1 -> 127.0.0.1\n2 tool result (JSON ที่ Claude จะได้): {\"error\": \"Blocked: URL targets a private or internal address\"}\n2 keys = ['error']\n    error = Blocked: URL targets a private or internal address\n3 keys = ['exit_code', 'output', 'success', 'workspace']\n    success = True\n    exit_code = 0\n    output = about:blank\n4 keys = ['exit_code', 'output', 'stderr', 'success', 'workspace']\n    success = False\n    exit_code = 1\n    output = \n    stderr = NameError: name 'items' is not defined. Did you mean: 'iter'?\n5 keys = ['exit_code', 'output', 'screenshot_path', 'success', 'workspace']\n    success = True\n    exit_code = 0\n    output = /opt/data/cache/browser-use/workspace/lab46/shot.png\n    screenshot_path = /opt/data/cache/browser-use/workspace/lab46/shot.png\n6 workspace: /opt/data/cache/browser-use/workspace/lab46 → ['shot.png']\nBlocked request to cloud metadata address (always-blocked floor): 169.254.169.254\n7 keys = ['error']\n    error = Blocked: URL targets a cloud metadata endpoint"
+          }
+        }
+      ],
+      "title": "ขั้น 10: 🔀 ลองอีกแบบ: รัน browser.py อีกครั้งแบบ terminal docker",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b11": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "bpf",
+          "label": "lab46\\browser.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "bx",
+          "label": "browser_exec()",
+          "zone": "container",
+          "role": "พนักงานรับใบงานท่องเว็บ: ตรวจใบงาน หาเบราว์เซอร์ให้ แล้วส่งต่อให้คนขับ"
+        },
+        {
+          "id": "sess",
+          "label": "browser.session (หา/สร้าง browser)",
+          "zone": "container",
+          "role": "แผนกจัดรถ: มีรถว่างคันเดิมก็ใช้ต่อ ไม่มีก็ติดเครื่องคันใหม่"
+        },
+        {
+          "id": "chr",
+          "label": "Chromium (headless, CDP)",
+          "zone": "container",
+          "role": "รถคันจริงที่ขับไปเว็บ เปิดแท็บ อ่านหน้า ถ่ายรูป"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "bpf",
+          "label": "CMD ส่งไฟล์เข้า stdin",
+          "explain": "CMD (cmd.exe) → lab46\\browser.py",
+          "payload": {
+            "title": "stdin",
+            "body": "lab46\\browser.py"
+          }
+        },
+        {
+          "from": "bpf",
+          "to": "cli",
+          "label": "compose รับ stdin + คำว่า session",
+          "explain": "lab46\\browser.py → docker compose (CLI)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 - session"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes",
+          "explain": "docker compose (CLI) → python3 ใน container (user hermes)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 - session"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "bx",
+          "label": "ข้อ 2: session ค่าตั้งต้น",
+          "explain": "เหมือนขั้นที่ 9",
+          "payload": {
+            "title": "ผล",
+            "body": "2 tool result (JSON ที่ Claude จะได้): {\"success\": true, \"exit_code\": 0, \"output\": \"🐴 Lab46 Shop ['tea 40', 'coffee 55', 'cocoa 60']\\n\", \"workspace\": \"/opt/data/cache/browser-use/workspace/"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "bx",
+          "label": "ข้อ 3: session lab46b",
+          "explain": "<code>env[\"BU_NAME\"] = session</code> <code>tools/browser_use_cli.py:813</code>",
+          "payload": {
+            "title": "args",
+            "body": "{\"code\": \"# where am I now\\nprint(page_info()['url'])\", \"session\": \"lab46b\"}"
+          }
+        },
+        {
+          "from": "bx",
+          "to": "sess",
+          "label": "หา browser ของชื่อนี้",
+          "explain": "cache key ต่อ task + ชื่อ session (<code>_backend_cache_key()</code> <code>:327</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "daemon ใหม่ แท็บใหม่"
+          },
+          "simple": "ชื่อ session ต่างกัน = daemon ของ harness คนละตัว และแท็บคนละแท็บ ของที่เปิดไว้ใน session อื่นจึงไม่เห็น",
+          "analogy": "ขอรถอีกคัน คันใหม่ยังไม่ได้ไปไหน"
+        },
+        {
+          "from": "sess",
+          "to": "chr",
+          "label": "แท็บว่าง",
+          "explain": "browser.session (หา/สร้าง browser) → Chromium (headless, CDP)",
+          "payload": {
+            "title": "ผล",
+            "body": "    success = True\n    exit_code = 0\n    output = about:blank\n4 keys = ['exit_code', 'output', 'stderr', 'success', 'workspace']"
+          }
+        },
+        {
+          "from": "chr",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "Chromium (headless, CDP) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "mode = session\n1 tool: browser_exec · toolset: browser-use · พร้อมใช้: True\n    required: ['code'] · params: ['code', 'session', 'timeout_s']\n2 tool result (JSON ที่ Claude จะได้): {\"success\": true, \"exit_code\": 0, \"output\": \"🐴 Lab46 Shop ['tea 40', 'coffee 55', 'cocoa 60']\\n\", \"workspace\": \"/opt/data/cache/browser-use/workspace/\n2 keys = ['exit_code', 'output', 'success', 'workspace']\n    success = True\n    exit_code = 0\n    output = 🐴 Lab46 Shop ['tea 40', 'coffee 55', 'cocoa 60']\n3 keys = ['exit_code', 'output', 'session', 'success', 'workspace']\n    success = True\n    exit_code = 0\n    output = about:blank\n4 keys = ['exit_code', 'output', 'stderr', 'success', 'workspace']\n    success = False\n    exit_code = 1\n    output = \n    stderr = NameError: name 'items' is not defined. Did you mean: 'iter'?\n5 keys = ['exit_code', 'output', 'screenshot_path', 'success', 'workspace']\n    success = True\n    exit_code = 0\n    output = /opt/data/cache/browser-use/workspace/lab46/shot.png\n    screenshot_path = /opt/data/cache/browser-use/workspace/lab46/shot.png\n6 workspace: /opt/data/cache/browser-use/workspace/lab46 → ['items.json', 'shot.png']\nBlocked request to cloud metadata address (always-blocked floor): 169.254.169.254\n7 keys = ['error']\n    error = Blocked: URL targets a cloud metadata endpoint"
+          }
+        }
+      ],
+      "title": "ขั้น 11: 🔀 ลองอีกแบบ: รัน browser.py อีกครั้งแบบแยก session",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b12": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / start)",
+          "zone": "host"
+        },
+        {
+          "id": "wsv",
+          "label": "hermes-data\\cache\\browser-use\\workspace\\lab46",
+          "zone": "volume",
+          "role": "ลิ้นชักงานของ task นี้ ของที่เก็บไว้ยังอยู่ข้ามรอบ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "dir",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "dir D:\\hermes-learn\\hermes-data\\cache\\browser-use\\workspace\\lab46"
+          }
+        },
+        {
+          "from": "win",
+          "to": "wsv",
+          "label": "อ่านโฟลเดอร์ใน hermes-data",
+          "explain": "Windows (dir / type / start) อ่านไฟล์ผ่าน bind mount (ไฟล์เดียวกับใน <code>/opt/data</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "items.json  35 bytes\nshot.png    7,839 bytes"
+          },
+          "simple": "ไฟล์ที่ browser tool เขียนใน container อยู่บน D: จริง เพราะ /opt/data คือ hermes-data ที่ mount ไว้ ลิ้นชักนี้อยู่ข้ามรอบ ข้าม restart",
+          "analogy": "ลิ้นชักงานที่เปิดดูได้จากหน้าร้าน"
+        }
+      ],
+      "title": "ขั้น 12: ดูไฟล์ในโฟลเดอร์งานจากฝั่ง Windows",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b13": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / start)",
+          "zone": "host"
+        },
+        {
+          "id": "wsv",
+          "label": "hermes-data\\cache\\browser-use\\workspace\\lab46",
+          "zone": "volume",
+          "role": "ลิ้นชักงานของ task นี้ ของที่เก็บไว้ยังอยู่ข้ามรอบ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "type",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "type D:\\hermes-learn\\hermes-data\\cache\\browser-use\\workspace\\lab46\\items.json"
+          }
+        },
+        {
+          "from": "win",
+          "to": "wsv",
+          "label": "อ่านไฟล์",
+          "explain": "Windows (dir / type / start) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "[\"tea 40\", \"coffee 55\", \"cocoa 60\"]"
+          }
+        }
+      ],
+      "title": "ขั้น 13: เปิด items.json ที่ browser tool เขียน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b14": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / start)",
+          "zone": "host"
+        },
+        {
+          "id": "wsv",
+          "label": "hermes-data\\cache\\browser-use\\workspace\\lab46",
+          "zone": "volume",
+          "role": "ลิ้นชักงานของ task นี้ ของที่เก็บไว้ยังอยู่ข้ามรอบ"
+        },
+        {
+          "id": "photo",
+          "label": "แอป Photos ของ Windows",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "start",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "start \"\" \"D:\\hermes-learn\\hermes-data\\cache\\browser-use\\workspace\\lab46\\shot.png\""
+          }
+        },
+        {
+          "from": "win",
+          "to": "wsv",
+          "label": "อ่าน shot.png",
+          "explain": "Windows (dir / type / start) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "shot.png 7,839 bytes"
+          }
+        },
+        {
+          "from": "wsv",
+          "to": "photo",
+          "label": "แสดงภาพ",
+          "explain": "hermes-data\\cache\\browser-use\\workspace\\lab46 → แอป Photos ของ Windows",
+          "payload": {
+            "title": "ภาพ",
+            "body": "Price list · tea 40 · coffee 55 · cocoa 60"
+          }
+        }
+      ],
+      "title": "ขั้น 14: เปิดภาพหน้าจอที่ browser tool ถ่าย",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b15": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "D:\\hermes-learn\\hermes-anatomy",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "repo",
+          "label": "เปลี่ยนโฟลเดอร์ปัจจุบัน",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-anatomy",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-anatomy>"
+          }
+        }
+      ],
+      "title": "ขั้น 15: กลับไปที่ repo บทเรียน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b16": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr checkout 98"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ถามว่า PR นี้อยู่ branch ไหน แล้ว fetch commit",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "branch claude/project-thread-630pca"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "สร้าง branch ในเครื่องแล้วสลับไป",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "branch claude/project-thread-630pca"
+          }
+        }
+      ],
+      "title": "ขั้น 16: ดึง branch ของ PR มาดูบนเครื่อง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b17": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli2",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "web",
+          "label": "container hermes-anatomy-web-1",
+          "zone": "container"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy (bind mount /repo)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli2",
+          "label": "อ่าน compose.yaml ของ repo",
+          "explain": "project <code>hermes-anatomy</code> service <code>web</code> (บท 09) คนละ project กับ <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli2",
+          "to": "eng",
+          "label": "สร้าง + เริ่ม container",
+          "explain": "image <code>node:22-alpine</code> ที่ล็อก digest · publish <code>127.0.0.1:8080</code>",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-anatomy-web-1 Started"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "web",
+          "label": "รัน node scripts/serve.mjs",
+          "explain": "server อ่านไฟล์เว็บจาก <code>/repo/site</code>",
+          "payload": {
+            "title": "process",
+            "body": "node scripts/serve.mjs  (PORT=8080)"
+          }
+        },
+        {
+          "from": "web",
+          "to": "repo",
+          "label": "อ่านไฟล์บทนี้",
+          "explain": "bind mount <code>.:/repo:ro</code> อ่านอย่างเดียว",
+          "payload": {
+            "title": "ไฟล์ที่ถูกอ่าน",
+            "body": "/repo/site/lessons/46-browser-tool.html\n/repo/site/flows/46-browser-tool.json"
+          }
+        }
+      ],
+      "title": "ขั้น 17: เปิดเว็บบทเรียนดูบท 46",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b18": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git pull"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ขอ commit ใหม่ของ branch",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Fast-forward"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "fast-forward branch ในเครื่อง",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Fast-forward"
+          }
+        }
+      ],
+      "title": "ขั้น 18: ดึง commit ที่แก้ตามผลจริงของคุณ",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b19": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr checks 98"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "อ่านสถานะ check ของ PR",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "build  pass"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "แค่แสดงผล",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "build  pass"
+          }
+        }
+      ],
+      "title": "ขั้น 19: เช็ก build ของ PR",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b20": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr merge 98 --merge"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สร้าง merge commit บน main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Merged #98"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ยังไม่เปลี่ยนจนกว่าจะ pull",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Merged #98"
+          }
+        }
+      ],
+      "title": "ขั้น 20: merge บท 46",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b21": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git switch main"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Switched to branch 'main'"
+          }
+        }
+      ],
+      "title": "ขั้น 21: กลับ main",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b22": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git pull"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ดึง merge commit",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Fast-forward"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "main ในเครื่องตรงกับ GitHub",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Fast-forward"
+          }
+        }
+      ],
+      "title": "ขั้น 22: ดึง main ล่าสุด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b23": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git submodule update --init"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "upstream/hermes-agent อยู่ที่ a6d60eda",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "(ไม่มี output)"
+          }
+        }
+      ],
+      "title": "ขั้น 23: ให้ submodule ตรงหมุด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b24": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git log --oneline -5"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "อ่านอย่างเดียว",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "xxxxxxx Merge pull request #98 ..."
+          }
+        }
+      ],
+      "title": "ขั้น 24: เช็กว่า merge ลงเครื่องแล้ว",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b25": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh release create lesson-46 --target main --title \"Lesson 46\" --generate-notes"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สร้าง tag lesson-46 ที่ main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "releases/tag/lesson-46"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ไม่เปลี่ยน",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "releases/tag/lesson-46"
+          }
+        }
+      ],
+      "title": "ขั้น 25: ติด tag lesson-46",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b26": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สั่ง workflow pages บน main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "build /, /v/00/ ... /v/46/"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ไม่เปลี่ยน",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "build /, /v/00/ ... /v/46/"
+          }
+        }
+      ],
+      "title": "ขั้น 26: build เว็บและ /v/46/",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b27": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli2",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "web",
+          "label": "container hermes-anatomy-web-1",
+          "zone": "container"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy (bind mount /repo)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli2",
+          "label": "สั่งปิด project",
+          "explain": "ที่ root ของ repo (ไม่ใช่ hermes-docker)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose down"
+          }
+        },
+        {
+          "from": "cli2",
+          "to": "eng",
+          "label": "หยุด + ลบ container และ network",
+          "explain": "ไฟล์ใน repo ไม่หาย (bind mount) · Hermes ของ project <code>hermes-learn</code> ไม่ถูกแตะ",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-anatomy-web-1 Removed\n Network hermes-anatomy_default Removed"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "web",
+          "label": "container หาย",
+          "explain": "เว็บที่ 127.0.0.1:8080 ปิด",
+          "payload": {
+            "title": "สถานะ",
+            "body": "docker compose ps → ว่าง"
+          }
+        }
+      ],
+      "title": "ขั้น 27: ปิดเว็บบทเรียน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    }
+  }
+}

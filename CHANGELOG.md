@@ -2,6 +2,17 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-46: browser tool (2026-12-17)
+
+issue #96 · PR #98 (รวม branch ที่เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 44-45 ออกแล้ว)
+
+- หน้า `site/lessons/46-browser-tool.html` และ `notes/46-browser-tool.md` 15 กล่อง lab + 12 กล่อง GitHub: `hermes tools list | findstr`, `hermes config get browser.engine` / `browser.allow_private_urls`, สคริปต์ที่ผู้เรียนเขียนเอง `lab46\browser.py` (เปิดเว็บจำลองใน container ที่ 127.0.0.1:8046, ส่ง tool call `browser_exec` 6 รอบ: เปิด+อ่าน+เขียน items.json / หน้าเว็บค้าง / ตัวแปรหาย / ถ่ายภาพ / ที่อยู่ metadata ถูกบล็อก), ดู `items.json` และ `shot.png` ใน `hermes-data\cache\browser-use\workspace\lab46` จาก Windows
+- 🔀 ลองอีกแบบ 2 แบบ: terminal docker (127.0.0.1 ถูกบล็อก `Blocked: URL targets a private or internal address`) และ `session` แยก (`about:blank`) เทียบกับขั้นที่ 9
+- anatomy: tool call → `browser_exec()` → `_code_url_verdict()` / `_url_policy_error()` (metadata บล็อกเสมอ, private บล็อกเมื่อ `is_local_backend()` เป็น False) → `_route_backend()` → `get_session_info()` → `_create_chromium_session()` → `launch_chromium()` → `python -m browser_harness.run` ผ่าน CDP → โฟลเดอร์งาน `_workspace_dir()` → tool result `{success, exit_code, output, workspace, [stderr], [screenshot_path], [session]}` · `browser_exec` ถูกซ่อนเมื่อ session ไม่มี toolset terminal (`_rewrite_browser_exec()`)
+- docs กับโค้ด: tool แบบเก่า (`browser_navigate` ฯลฯ) ถูกเอาออกแล้วในโค้ดที่ปักหมุด (`tools/browser_tool.py:1-5`) เหลือ `browser_exec` + `browser_cdp`, `browser_dialog`, `browser_vault` · ยึดโค้ด
+- ทดสอบจริงใน cloud กับ image v0.23.6 (ไม่เรียก Claude, ไม่ออกอินเทอร์เน็ต) · คำศัพท์ 6 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27 · กล่อง "บทนี้จะได้เรียนรู้อะไร" + ตาราง "ผลที่คาดว่าจะได้รับ"
+- รวม commit ของบท 44-45 ที่ผ่านบน Windows แล้ว (ผู้เรียนแจ้ง 2026-12-17)
+
 ## lesson-45: approval และ guardrail (2026-12-17)
 
 issue #93 · PR #95 (ต่อจาก PR #94 ของบท 44 ให้ merge PR #94 ก่อน)
