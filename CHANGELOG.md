@@ -2,6 +2,15 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-44: Docker เป็น terminal backend และความเสี่ยงของ docker socket (2026-12-17)
+
+issue #92 · PR #94 (รวมการเอาป้าย Windows ของบท 42-43 ออกด้วย)
+
+- หน้า `site/lessons/44-docker-backend.html` และ `notes/44-docker-backend.md` 15 กล่อง lab + 12 กล่อง GitHub: โหลด image sandbox `nousresearch/hermes-sandbox:desktop` (ล็อก digest `6bf0f004`), แผ่นใส `compose.sandbox.yaml` ที่ผู้เรียนเขียนเอง (mount `/var/run/docker.sock` + `group_add` + `LAB44_IMAGE`), เช็กสิทธิ์ socket, ความเสี่ยง 2 แบบ (user hermes เห็น container ทั้งเครื่อง, สร้าง container root ที่ mount `/` ของเครื่อง Engine ได้), สคริปต์ `lab44\sandbox.py` เรียก tool `terminal` ด้วย backend docker เฉพาะในสคริปต์, เช็กว่า sandbox ถูกลบ, ถอดแผ่นใสและยืนยันว่า socket หายไป
+- anatomy: `TERMINAL_ENV=docker` → `_get_env_config()` → `_build_docker_env()` → `DockerEnvironment` (`docker run -d ... sleep infinity` ผ่าน socket, sibling container) → `docker exec` ทุกคำสั่ง · ค่าความปลอดภัย cap-drop ALL + 5 caps, no-new-privileges, pids 2048, memory 5120 MB, cpu 1 · sandbox ไม่เห็น hermes-data/key/socket · กับดัก path: `-v /opt/data/...` ถูกแปลบนเครื่องของ Engine (skill 0 ตัว) · backend docker ข้ามด่าน approval (`_should_skip_container_guards()`) ยกเว้น `approvals.deny`
+- docs ขัดกับโค้ด: `security.md` แสดง `--pids-limit 256` ใน `_BASE_SECURITY_ARGS` แต่โค้ดตั้ง 2048 ใน resource args · docs บอกว่า backend แยกข้ามด่านทั้งหมด แต่โค้ดยังบังคับ `approvals.deny` และไม่ข้ามเมื่อ mount path ของ host (บันทึกไว้ในบท ยึดโค้ด)
+- ทดสอบจริงใน cloud กับ image v0.23.6 (ไม่เรียก Claude, socket ตั้งเป็น root:root 660 ให้เหมือน Docker Desktop) · คำศัพท์ 6 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27 · กล่องไฟล์มี "โค้ดนี้ทำอะไร (ฉบับย่อ)" · กล่อง 📋 มี "อ่านผลแบบง่าย (ทีละช่วง)" · ทุกกล่องมี "คำสั่งนี้ทำอะไร"
+
 ## lesson-43: terminal backend แบบ local (2026-12-15)
 
 issue #89 · PR #91 (ต่อจาก PR #90 ของบท 42 ให้ merge PR #90 ก่อน)
@@ -11,6 +20,7 @@ issue #89 · PR #91 (ต่อจาก PR #90 ของบท 42 ให้ merg
 - docs/คอมเมนต์: config.yaml ที่ seed บอกว่า local รัน "directly on your machine" ซึ่งในบทเรียนนี้คือ container · path `tools/environments/local.py` ในเอกสารเก่าเป็น shim โค้ดจริงอยู่ `terminal_backends/local.py` (บันทึกไว้ในบท ยึดโค้ด)
 - ทดสอบจริงใน cloud กับ image v0.23.6 (ไม่ต่อเน็ต ไม่เรียก Claude) ยกเว้นคำสั่ง Windows (`findstr` จำลองด้วย grep, `type`, `del`) · คำศัพท์ 5 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27 · ผลที่ควรเห็นแบบย่อยง่ายในกล่อง 📋 · ทุกกล่องมีบรรทัด "คำสั่งนี้ทำอะไร"
 - กล่องไฟล์ `local.py` มี "โค้ดนี้ทำอะไร (ฉบับย่อ)" และกล่อง 📋 ทั้ง 4 กล่องมี "อ่านผลแบบง่าย (ทีละช่วง)" (ผู้เรียนขอ 2026-12-17)
+- บท 43 ผ่านบน Windows แล้วทุกกล่อง (ผู้เรียนแจ้ง 2026-12-17): เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้า, flow และ notes ของบท 43 และชี้ลิงก์ notes ไป main
 
 ## lesson-42: tool call/result ใน loop (2026-12-15)
 
@@ -21,6 +31,7 @@ issue #88 · PR #90 (รวมการเอาป้าย Windows ของ�
 - docs ขัดกับโค้ด: `agent-loop.md:132-134` บอกว่า tool รันพร้อมกันเสมอ แต่โค้ดแบ่งช่วงตาม `_PARALLEL_SAFE_TOOLS` / `_NEVER_PARALLEL` · `max_turns` docs `:184` บอก 500, docstring `cli.py:1738` บอก 60, ค่าตั้งต้นในโค้ดไม่จำกัด แต่ config ที่ seed ตั้ง 500 (บันทึกไว้ในบท ยึดโค้ด)
 - ทดสอบจริงใน cloud กับ image v0.23.6 โดยใช้ mock แทน Claude (ไม่ต่อเน็ต) ยกเว้นคำสั่ง Windows · คำศัพท์ 6 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27 · ผลที่ควรเห็นแบบย่อยง่ายในกล่อง 📋 · ทุกกล่องมีบรรทัด "คำสั่งนี้ทำอะไร"
 - ผู้เรียนขอ (2026-12-17): กล่องไฟล์โค้ดมี "โค้ดนี้ทำอะไร (ฉบับย่อ)" สรุปเป็นข้อสั้น ๆ เหนือโค้ด (`.code-plain`) และกล่อง 📋 มี "อ่านผลแบบง่าย (ทีละช่วง)" ใต้สรุป 1 ประโยค (`.out-plain`) · check.mjs บังคับตั้งแต่บท 42 ขึ้นไป
+- บท 42 ผ่านบน Windows แล้วทุกกล่อง (ผู้เรียนแจ้ง 2026-12-17): เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้า, flow และ notes ของบท 42 และชี้ลิงก์ notes ไป main
 
 ## lesson-41: toolsets (2026-12-15)
 
