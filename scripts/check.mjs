@@ -11,7 +11,7 @@
 // - คำศัพท์ที่ควรรู้ (site/data/glossary.json): ทุกคำมี term / simple / analogy, id และชื่อคำไม่ซ้ำข้ามบท,
 //   seeAlso ชี้คำของบทก่อนหน้า · บท 22 ขึ้นไปต้องมีหัวข้อนี้ (อย่างน้อย 3 คำ) ทั้งในหน้าเว็บและ notes
 //   · หน้าเว็บ, notes และ site/glossary.html ต้องตรงกับ glossary.json (สร้างด้วย docker compose run --rm glossary)
-// - บท 44 ขึ้นไป: ต้นบทมี "บทนี้จะได้เรียนรู้อะไร" (section.learn) อย่างน้อย 3 ข้อ
+// - บท 44 ขึ้นไป: ต้นบทมี "บทนี้จะได้เรียนรู้อะไร" (section.learn) อย่างน้อย 3 ข้อ และตาราง "ผลที่คาดว่าจะได้รับ" (table.outcomes)
 // - กล่องไฟล์ (.file) มี path และเนื้อไฟล์ · บท 42 ขึ้นไปมี "โค้ดนี้ทำอะไร (ฉบับย่อ)" (.code-plain)
 // - ลิงก์ภายในเว็บไม่เสีย
 // - ไม่มี secret หลุดในไฟล์ของ repo
@@ -183,6 +183,8 @@ export function runChecks({ root = process.cwd(), requireUpstream = false } = {}
       const li = html.indexOf('class="learn"');
       const learn = li < 0 ? "" : elementAt(html, html.lastIndexOf("<section", li), "section");
       if (!learn.includes("บทนี้จะได้เรียนรู้อะไร") || (learn.match(/<li>/g) || []).length < 3) errors.push(`${R}: บท 44 ขึ้นไปต้องมีกล่อง "บทนี้จะได้เรียนรู้อะไร" (section.learn) อย่างน้อย 3 ข้อ`);
+      // และตาราง "ผลที่คาดว่าจะได้รับ" (table.outcomes): ทดลองแล้วเห็นอะไร คู่กับเอาไปใช้จริงยังไง อย่างน้อย 2 แถว
+      if (!learn.includes('class="outcomes"') || (learn.match(/<tr><td>/g) || []).length < 2) errors.push(`${R}: บท 44 ขึ้นไปต้องมีตาราง "ผลที่คาดว่าจะได้รับ" (table.outcomes) อย่างน้อย 2 แถว ในกล่อง section.learn`);
     }
 
     // กล่องคำสั่ง 6 ส่วน

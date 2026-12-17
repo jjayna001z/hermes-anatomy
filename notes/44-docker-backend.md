@@ -119,6 +119,16 @@
 - เขียนสคริปต์สั่ง terminal tool ให้รันใน sandbox แล้วส่องดูข้างในด้วย `docker ps` และ `docker inspect`
 - ถอดแผ่นใสออกแล้วยืนยันว่าไม่มี socket เหลืออยู่ใน container Hermes
 
+**ผลที่คาดว่าจะได้รับ: ทดลองแล้วจะเห็นอะไร และเอาไปใช้จริงยังไง**
+
+| จากการทดลองในบทนี้ จะเห็นว่า | เอาไปใช้จริงยังไง |
+|---|---|
+| ขั้น 8: container ที่ถือ socket สั่งเปิด container ใหม่ที่ mount `/` ของเครื่อง Docker ได้ แล้วพิมพ์ `0` (root) กับบรรทัดแรกของ `/etc/os-release` ของเครื่องนั้น | ก่อนให้โปรแกรมหรือ agent ตัวไหนถือ docker socket ให้ถือว่ายกสิทธิ์ root ของเครื่อง Docker ให้เลย ให้เฉพาะตัวที่ไว้ใจ และเปิดเท่าที่จำเป็น |
+| ขั้น 11: sandbox รันเป็น root แต่ `CapDrop=[ALL]` เหลือ capability 5 ตัว, `no-new-privileges`, process ไม่เกิน 2048, memory 5 GB, CPU 1 ตัว | เวลาให้ AI รันโค้ดที่ไม่แน่ใจ ให้รันในกล่องที่จำกัดสิทธิ์และทรัพยากรแบบนี้ และรู้ว่าปรับค่าได้จากไหน (`terminal.docker_*` ใน config) |
+| ขั้น 11: ใน sandbox นับ API key ได้ `0` และไม่มี `/opt/data` | ออกแบบให้ key และข้อมูลส่วนตัวอยู่ฝั่งตัวควบคุม (Hermes) เท่านั้น ที่ที่รันคำสั่งไม่ต้องเห็น key เลย |
+| ขั้น 11: skill ใน sandbox เป็น `0` ตัว เพราะ path ใน `-v` ถูกแปลที่ฝั่งเครื่อง Docker ไม่ใช่ใน container Hermes | ถ้าวันหนึ่งออกแบบระบบที่ container สั่งสร้าง container พี่น้อง ต้องส่ง path ของเครื่อง Docker ไม่ใช่ path ใน container ตัวเอง |
+| ขั้น 12-14: ป้าย `hermes-agent=1` ทำให้หา container ที่ agent สร้างเจอ และหลังถอดแผ่นใส `docker.sock` หายไปจาก container Hermes | ใช้ label ติดตามและเก็บกวาดของที่ agent สร้าง และใช้แผ่นใส compose เปิดของเสี่ยงเฉพาะตอนทดลองแล้วปิดคืนได้ในคำสั่งเดียว |
+
 ## 1.1 ความรู้ที่ต้องมีก่อน
 
 บท 10 (image, pull) · บท 13 (bind mount) · บท 15 (exec, inspect) · บท 32 (แผ่นใส compose) · บท 43 (terminal backend local, <code>handle_function_call()</code>)
