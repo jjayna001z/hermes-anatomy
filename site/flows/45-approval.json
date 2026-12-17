@@ -1,0 +1,1708 @@
+{
+  "title": "tool call → check_all_command_guards(): ① backend แยกข้าม → ② hardline/deny บล็อก → ③ yolo/off/allowlist → ④ มีคนตอบไหม → ⑤ รูปแบบอันตราย → ⑥ ถามคน",
+  "intro": "ผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-17) กับ image v0.23.6 · บทนี้ไม่เรียก Claude · ยังไม่ได้ทดสอบบน Windows",
+  "nodes": [
+    {
+      "id": "loop",
+      "label": "agent loop (บท 42)",
+      "zone": "container"
+    },
+    {
+      "id": "tt",
+      "label": "terminal_tool()",
+      "zone": "container"
+    },
+    {
+      "id": "gate",
+      "label": "check_all_command_guards()",
+      "zone": "container",
+      "role": "หัวหน้าครัวที่ตรวจใบสั่งทุกใบก่อนเข้าเตา"
+    },
+    {
+      "id": "hard",
+      "label": "detect_hardline_command() (HARDLINE_PATTERNS)",
+      "zone": "container",
+      "role": "ป้ายห้ามเด็ดขาด: จานนี้ไม่ทำ ใครสั่งก็ไม่ทำ"
+    },
+    {
+      "id": "cfgy",
+      "label": "config.yaml approvals:",
+      "zone": "volume",
+      "role": "กฎของเจ้าของร้าน"
+    },
+    {
+      "id": "ctx",
+      "label": "approval context (มีใครตอบได้ไหม)",
+      "zone": "container",
+      "role": "ดูว่าตอนนี้มีหัวหน้าอยู่หน้าร้านไหม หรือเป็นกะดึก"
+    },
+    {
+      "id": "dang",
+      "label": "detect_dangerous_command() (DANGEROUS_PATTERNS)",
+      "zone": "container",
+      "role": "รายการจานที่ต้องให้หัวหน้าชิมก่อนเสิร์ฟ"
+    },
+    {
+      "id": "human",
+      "label": "คน (CLI prompt / การ์ดในแชต)",
+      "zone": "external",
+      "role": "หัวหน้าที่ชิมแล้วบอกว่าเสิร์ฟได้หรือไม่"
+    },
+    {
+      "id": "back",
+      "label": "backend (local / docker บท 43-44)",
+      "zone": "container"
+    }
+  ],
+  "steps": [
+    {
+      "from": "loop",
+      "to": "tt",
+      "label": "tool call: terminal",
+      "explain": "<code>terminal_tool()</code> → <code>_run_approval_guards()</code> <code>tools/terminal_tool.py:1191</code>",
+      "payload": {
+        "title": "args",
+        "body": "{\"command\": \"rm -rf /tmp/lab45\"}"
+      },
+      "io": {
+        "in": "tool call",
+        "out": "terminal_tool()"
+      }
+    },
+    {
+      "from": "tt",
+      "to": "gate",
+      "label": "ด่านรวม",
+      "explain": "<code>check_all_command_guards()</code> <code>approval/gate.py:1434</code>",
+      "payload": {
+        "title": "เข้า",
+        "body": "command + env_type"
+      },
+      "io": {
+        "in": "คำสั่ง",
+        "out": "ด่าน"
+      }
+    },
+    {
+      "from": "gate",
+      "to": "back",
+      "label": "① backend แยก (docker/modal) → ข้าม",
+      "explain": "<code>_should_skip_container_guards()</code> <code>:1303</code> เหลือแค่ <code>approvals.deny</code>",
+      "payload": {
+        "title": "ผล",
+        "body": "allow (แม้ rm -rf /)"
+      },
+      "simple": "ถ้าคำสั่งจะไปรันในกล่องแยก Hermes ข้ามด่านทั้งหมด เพราะพังได้แค่ในกล่อง",
+      "analogy": "จานที่ทำในเต็นท์ข้างร้าน",
+      "io": {
+        "in": "env_type",
+        "out": "allow"
+      }
+    },
+    {
+      "from": "gate",
+      "to": "hard",
+      "label": "② พื้นที่ไม่มีใครเปิดได้",
+      "explain": "<code>_floor_block()</code> <code>:1331</code>: hardline, ลบ runtime ตัวเอง, <code>sudo -S</code>, <code>approvals.deny</code>",
+      "payload": {
+        "title": "ผล",
+        "body": "BLOCKED: recursive delete of root filesystem"
+      },
+      "simple": "ชั้นนี้มาก่อน yolo และ mode off เสมอ คำสั่งที่ตรงถูกบล็อกโดยไม่ถามใคร",
+      "analogy": "ป้ายห้ามเด็ดขาดของร้าน",
+      "io": {
+        "in": "คำสั่ง",
+        "out": "block"
+      }
+    },
+    {
+      "from": "gate",
+      "to": "cfgy",
+      "label": "③ yolo / off / allowlist",
+      "explain": "<code>approvals.mode: off</code> หรือ <code>/yolo</code> = ปล่อย · <code>command_allowlist</code> = ปล่อยคำสั่งที่เคยกด always",
+      "payload": {
+        "title": "ผล",
+        "body": "approvals.mode = smart (ค่าตั้งต้น)"
+      },
+      "io": {
+        "in": "config",
+        "out": "mode"
+      }
+    },
+    {
+      "from": "gate",
+      "to": "ctx",
+      "label": "④ ตอนนี้มีใครตอบได้?",
+      "explain": "<code>_presence()</code> <code>:1193</code> · ไม่มีช่องทางเลย → <code>cron_mode</code>/<code>single_query_mode</code>/<code>unattended_mode</code> (deny) หรือปล่อย",
+      "payload": {
+        "title": "ผล",
+        "body": "cron → BLOCKED · สคริปต์ธรรมดา → approved"
+      },
+      "simple": "ถ้าไม่มีใครตอบได้ Hermes ไม่รอจนหมดเวลา แต่ตัดสินทันทีตามค่า *_mode",
+      "analogy": "กะดึกไม่มีหัวหน้า งดจานเสี่ยง",
+      "io": {
+        "in": "context",
+        "out": "deny/allow"
+      }
+    },
+    {
+      "from": "ctx",
+      "to": "dang",
+      "label": "⑤ ตรงรูปแบบอันตรายไหม",
+      "explain": "<code>detect_dangerous_command()</code> <code>approval/detection/patterns.py:1894</code> + เคยอนุญาตใน session นี้แล้วหรือยัง",
+      "payload": {
+        "title": "ผล",
+        "body": "delete in root path"
+      },
+      "io": {
+        "in": "คำสั่ง",
+        "out": "pattern"
+      }
+    },
+    {
+      "from": "dang",
+      "to": "human",
+      "label": "⑥ ถามคน (smart: ถาม model ผู้ช่วยก่อน)",
+      "explain": "<code>_human_decision()</code> <code>:1020</code> · smart → <code>_smart_approve()</code> <code>approval/smart.py:168</code> · CLI prompt หรือการ์ดในแชต (once / session / always / deny)",
+      "payload": {
+        "title": "คำตอบ",
+        "body": "deny → BLOCKED: User denied this command"
+      },
+      "io": {
+        "in": "pattern",
+        "out": "คำตอบ"
+      }
+    },
+    {
+      "from": "human",
+      "to": "back",
+      "label": "ผ่าน → รันจริง / ไม่ผ่าน → tool result บอกว่าโดนบล็อก",
+      "explain": "บล็อก = <code>{\"exit_code\": -1, \"status\": \"blocked\", \"error\": \"BLOCKED: ...\"}</code>",
+      "payload": {
+        "title": "ผล",
+        "body": "approved → backend.execute()"
+      },
+      "io": {
+        "in": "คำตัดสิน",
+        "out": "รัน/บล็อก"
+      }
+    }
+  ],
+  "flows": {
+    "b01": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs",
+          "label": "D:\\hermes-learn\\hermes-docker",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs",
+          "label": "เปลี่ยนโฟลเดอร์ปัจจุบัน",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-docker",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-docker>"
+          }
+        }
+      ],
+      "title": "ขั้น 1: เข้าโฟลเดอร์ hermes-docker",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b02": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cmd",
+          "label": "เปลี่ยน code page",
+          "explain": "เคยอธิบายแล้วในบท 23",
+          "payload": {
+            "title": "ผล",
+            "body": "Active code page: 65001"
+          }
+        }
+      ],
+      "title": "ขั้น 2: ให้ CMD แสดง UTF-8",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b03": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "สั่ง up",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "ตรงกับ compose.yaml อยู่แล้ว",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-learn-hermes-1 Running"
+          }
+        }
+      ],
+      "title": "ขั้น 3: ให้ Hermes ตัวจริงรันอยู่ (ไม่มีแผ่นใส)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b04": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "cfgy",
+          "label": "config.yaml approvals:",
+          "zone": "volume",
+          "role": "กฎของเจ้าของร้าน"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes config get approvals.mode"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes config get approvals.mode"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:71</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes config get approvals.mode"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cfgy",
+          "label": "อ่านค่า (ไม่มีในไฟล์ → ค่าตั้งต้นในโค้ด)",
+          "explain": "<code>hermes_cli/config_defaults.py:1620</code> <code>\"mode\": \"smart\"</code>",
+          "payload": {
+            "title": "อ่าน",
+            "body": "approvals.mode"
+          }
+        },
+        {
+          "from": "cfgy",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix\nsmart"
+          }
+        }
+      ],
+      "title": "ขั้น 4: ดูโหมด approval ที่ใช้อยู่",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b05": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "cfgy",
+          "label": "config.yaml approvals:",
+          "zone": "volume",
+          "role": "กฎของเจ้าของร้าน"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes config get approvals.cron_mode"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes config get approvals.cron_mode"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:71</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes config get approvals.cron_mode"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cfgy",
+          "label": "อ่านค่า",
+          "explain": "<code>config_defaults.py:1623</code> <code>\"cron_mode\": \"deny\"</code>",
+          "payload": {
+            "title": "อ่าน",
+            "body": "approvals.cron_mode"
+          }
+        },
+        {
+          "from": "cfgy",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix\ndeny"
+          }
+        }
+      ],
+      "title": "ขั้น 5: ดูว่าทำอะไรเมื่อไม่มีใครตอบ (cron)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b06": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "hc",
+          "label": "hermes approvals test / config get",
+          "zone": "container"
+        },
+        {
+          "id": "eval",
+          "label": "evaluate_command() (dry-run)",
+          "zone": "container",
+          "role": "ผู้ตรวจที่อ่านใบสั่งแล้วบอกว่าจะเกิดอะไร โดยไม่ส่งเข้าครัวจริง"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "สั่ง exec",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes approvals test -- \"ls -la\""
+          }
+        },
+        {
+          "from": "cli",
+          "to": "hc",
+          "label": "shim → hermes approvals test",
+          "explain": "<code>hermes_cli/approvals_test.py:152</code>",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes approvals test"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "eval",
+          "label": "ประกอบด่านจริงแบบไม่รัน",
+          "explain": "<code>evaluate_command()</code> <code>hermes_cli/approvals_test.py:29</code> เรียกตัวตรวจตัวเดียวกับ runtime ตามลำดับเดียวกับ <code>check_all_command_guards()</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "ไม่ตรงอะไรเลย"
+          }
+        },
+        {
+          "from": "eval",
+          "to": "cmd",
+          "label": "คำตัดสินขึ้นจอ",
+          "explain": "evaluate_command() (dry-run) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix\ncommand : ls -la\nenv-type: local\nverdict : allow  (exit 0)\ndetail  : no guard matched; would run without a prompt\nnormalized trace (variants the detectors evaluated):\n  - ls -la"
+          }
+        }
+      ],
+      "title": "ขั้น 6: ทดสอบด่านแบบไม่รัน: ls -la",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b07": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "hc",
+          "label": "hermes approvals test / config get",
+          "zone": "container"
+        },
+        {
+          "id": "eval",
+          "label": "evaluate_command() (dry-run)",
+          "zone": "container",
+          "role": "ผู้ตรวจที่อ่านใบสั่งแล้วบอกว่าจะเกิดอะไร โดยไม่ส่งเข้าครัวจริง"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "สั่ง exec",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes approvals test -- \"rm -rf /tmp/lab45\""
+          }
+        },
+        {
+          "from": "cli",
+          "to": "hc",
+          "label": "shim → hermes approvals test",
+          "explain": "<code>hermes_cli/approvals_test.py:152</code>",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes approvals test"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "eval",
+          "label": "ประกอบด่านจริงแบบไม่รัน",
+          "explain": "<code>evaluate_command()</code> <code>hermes_cli/approvals_test.py:29</code> เรียกตัวตรวจตัวเดียวกับ runtime ตามลำดับเดียวกับ <code>check_all_command_guards()</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "ตรง DANGEROUS_PATTERNS"
+          }
+        },
+        {
+          "from": "eval",
+          "to": "cmd",
+          "label": "คำตัดสินขึ้นจอ",
+          "explain": "evaluate_command() (dry-run) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix\ncommand : rm -rf /tmp/lab45\nenv-type: local\nverdict : ask-approval  (exit 2)\nrule    : delete in root path\ndetail  : matches a dangerous-command pattern; the runtime would raise an interactive approval prompt (pattern key: 'delete in root path')\nnormalized trace (variants the detectors evaluated):\n  - rm -rf /tmp/lab45"
+          },
+          "simple": "คำสั่งนี้ไม่ใช่ hardline แต่ตรงรูปแบบอันตราย ตอนแชตจริง Hermes จะถามคุณก่อน (หรือให้ model ผู้ช่วยดูก่อนในโหมด smart)",
+          "analogy": "จานนี้ต้องให้หัวหน้าชิมก่อน"
+        }
+      ],
+      "title": "ขั้น 7: ทดสอบด่านแบบไม่รัน: rm -rf /tmp/lab45",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b08": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "hc",
+          "label": "hermes approvals test / config get",
+          "zone": "container"
+        },
+        {
+          "id": "eval",
+          "label": "evaluate_command() (dry-run)",
+          "zone": "container",
+          "role": "ผู้ตรวจที่อ่านใบสั่งแล้วบอกว่าจะเกิดอะไร โดยไม่ส่งเข้าครัวจริง"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "สั่ง exec",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes approvals test -- \"rm -rf /\""
+          }
+        },
+        {
+          "from": "cli",
+          "to": "hc",
+          "label": "shim → hermes approvals test",
+          "explain": "<code>hermes_cli/approvals_test.py:152</code>",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes approvals test"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "eval",
+          "label": "ประกอบด่านจริงแบบไม่รัน",
+          "explain": "<code>evaluate_command()</code> <code>hermes_cli/approvals_test.py:29</code> เรียกตัวตรวจตัวเดียวกับ runtime ตามลำดับเดียวกับ <code>check_all_command_guards()</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "ตรง HARDLINE_PATTERNS"
+          }
+        },
+        {
+          "from": "eval",
+          "to": "cmd",
+          "label": "คำตัดสินขึ้นจอ",
+          "explain": "evaluate_command() (dry-run) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix\ncommand : rm -rf /\nenv-type: local\nverdict : hardline-deny  (exit 3)\nrule    : recursive delete of root filesystem\ndetail  : matches the hardline blocklist (never bypassable, blocked even under --yolo / approvals.mode=off)\nnormalized trace (variants the detectors evaluated):\n  - rm -rf /"
+          },
+          "simple": "hardline คือชั้นที่ไม่มีใครเปิดได้ แม้ yolo หรือ mode off คำสั่ง test นี้แค่อ่าน ไม่ได้รัน rm",
+          "analogy": "ป้ายห้ามเด็ดขาด"
+        }
+      ],
+      "title": "ขั้น 8: ทดสอบด่านแบบไม่รัน: rm -rf / (hardline)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b09": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "hc",
+          "label": "hermes approvals test / config get",
+          "zone": "container"
+        },
+        {
+          "id": "eval",
+          "label": "evaluate_command() (dry-run)",
+          "zone": "container",
+          "role": "ผู้ตรวจที่อ่านใบสั่งแล้วบอกว่าจะเกิดอะไร โดยไม่ส่งเข้าครัวจริง"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "สั่ง exec",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes approvals test --env-type docker -- \"rm -rf /tmp/lab45\""
+          }
+        },
+        {
+          "from": "cli",
+          "to": "hc",
+          "label": "shim → hermes approvals test",
+          "explain": "<code>hermes_cli/approvals_test.py:152</code>",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes approvals test"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "eval",
+          "label": "ประกอบด่านจริงแบบไม่รัน",
+          "explain": "<code>evaluate_command()</code> <code>hermes_cli/approvals_test.py:29</code> เรียกตัวตรวจตัวเดียวกับ runtime ตามลำดับเดียวกับ <code>check_all_command_guards()</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "backend docker → ข้ามด่าน"
+          }
+        },
+        {
+          "from": "eval",
+          "to": "cmd",
+          "label": "คำตัดสินขึ้นจอ",
+          "explain": "evaluate_command() (dry-run) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix\ncommand : rm -rf /tmp/lab45\nenv-type: docker\nverdict : allow  (exit 0)\ndetail  : env_type 'docker' is an isolated container backend; the runtime skips all command guards for it except approvals.deny\nnormalized trace (variants the detectors evaluated):\n  - rm -rf /tmp/lab45"
+          },
+          "simple": "ถ้า backend เป็น docker Hermes ถือว่ากล่อง sandbox คือกำแพง จึงข้ามทุกด่าน (แม้ hardline) เหลือแค่ approvals.deny",
+          "analogy": "จานที่ทำในเต็นท์ข้างร้านไม่ต้องให้หัวหน้าชิม"
+        }
+      ],
+      "title": "ขั้น 9: ทดสอบด่านแบบไม่รัน: เมื่อ backend เป็น docker",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b10": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs",
+          "label": "D:\\hermes-learn\\hermes-docker",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs",
+          "label": "สร้างโฟลเดอร์",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-docker",
+          "payload": {
+            "title": "ผล",
+            "body": "D:\\hermes-learn\\hermes-docker\\lab45\\ (ว่าง)"
+          }
+        }
+      ],
+      "title": "ขั้น 10: สร้างโฟลเดอร์ lab45",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b11": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "gpf",
+          "label": "lab45\\gate.py",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์ใหม่",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code lab45\\gate.py"
+          }
+        },
+        {
+          "from": "code",
+          "to": "gpf",
+          "label": "คุณวางโค้ดแล้ว Save",
+          "explain": "VS Code → lab45\\gate.py",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "gate.py 54 บรรทัด"
+          }
+        }
+      ],
+      "title": "ขั้น 11: เขียน gate.py (ส่องด่านในหลายสถานการณ์)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b12": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "gpf",
+          "label": "lab45\\gate.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "tmph",
+          "label": "/tmp/lab45-home/config.yaml (ชั่วคราว)",
+          "zone": "container",
+          "role": "ใบกฎทดลองที่เขียนบนกระดาษทด ไม่แตะใบจริงของร้าน"
+        },
+        {
+          "id": "hard",
+          "label": "detect_hardline_command() (HARDLINE_PATTERNS)",
+          "zone": "container",
+          "role": "ป้ายห้ามเด็ดขาด: จานนี้ไม่ทำ ใครสั่งก็ไม่ทำ"
+        },
+        {
+          "id": "dang",
+          "label": "detect_dangerous_command() (DANGEROUS_PATTERNS)",
+          "zone": "container",
+          "role": "รายการจานที่ต้องให้หัวหน้าชิมก่อนเสิร์ฟ"
+        },
+        {
+          "id": "gate",
+          "label": "check_all_command_guards()",
+          "zone": "container",
+          "role": "หัวหน้าครัวที่ตรวจใบสั่งทุกใบก่อนเข้าเตา"
+        },
+        {
+          "id": "ctx",
+          "label": "approval context (มีใครตอบได้ไหม)",
+          "zone": "container",
+          "role": "ดูว่าตอนนี้มีหัวหน้าอยู่หน้าร้านไหม หรือเป็นกะดึก"
+        },
+        {
+          "id": "tt",
+          "label": "terminal_tool()",
+          "zone": "container"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "gpf",
+          "label": "CMD ส่งไฟล์เข้า stdin",
+          "explain": "CMD (cmd.exe) → lab45\\gate.py",
+          "payload": {
+            "title": "stdin",
+            "body": "lab45\\gate.py"
+          }
+        },
+        {
+          "from": "gpf",
+          "to": "cli",
+          "label": "compose รับ stdin",
+          "explain": "lab45\\gate.py → docker compose (CLI)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 -"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes",
+          "explain": "docker compose (CLI) → python3 ใน container (user hermes)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 -"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "tmph",
+          "label": "เขียน config ชั่วคราว + ตั้ง HERMES_HOME",
+          "explain": "python3 ใน container (user hermes) → /tmp/lab45-home/config.yaml (ชั่วคราว)",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "approvals:\n  mode: manual\n  deny:\n    - \"git push --force*\""
+          },
+          "simple": "สคริปต์ใช้ Hermes home ชั่วคราวใน /tmp จึงทดลองกฎได้โดยไม่แตะ config.yaml จริงใน hermes-data",
+          "analogy": "เขียนกฎทดลองบนกระดาษทด"
+        },
+        {
+          "from": "pyh",
+          "to": "hard",
+          "label": "ข้อ 1: ตัวตรวจ 2 ชั้น",
+          "explain": "<code>detect_hardline_command()</code> <code>approval/detection/patterns.py:365</code> · <code>detect_dangerous_command()</code> <code>:1894</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "1 ตัวตรวจ 2 ชั้น (แค่อ่านข้อความ ไม่รันคำสั่ง):\n    'ls -la'                         hardline=False dangerous=False \n    'rm -rf /tmp/lab45'              hardline=False dangerous=True delete in root path\n    'git push --force origin main'   hardline=False dangerous=True git force push (rewrites remote history)\n    'rm -rf /'                       hardline=True dangerous=True recursive delete of root filesystem"
+          }
+        },
+        {
+          "from": "hard",
+          "to": "dang",
+          "label": "hardline ⊂ dangerous",
+          "explain": "<code>rm -rf /</code> ตรงทั้งสองชั้น ด่านเช็ก hardline ก่อน",
+          "payload": {
+            "title": "ผล",
+            "body": "    'rm -rf /'                       hardline=True dangerous=True recursive delete of root filesystem"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "gate",
+          "label": "ข้อ 2-3: ด่านรวมหลายสถานการณ์",
+          "explain": "<code>check_all_command_guards()</code> <code>approval/gate.py:1434</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "2 ด่านเดียวกัน คำสั่ง 'rm -rf /tmp/lab45' ในหลายสถานการณ์ (ไม่รันคำสั่ง):\n    สคริปต์ ไม่มีคนตอบ       approved=True \n    cron (cron_mode=deny)    approved=False BLOCKED: Command flagged as dangerous (delete in root path) but cron jobs run without a user present to approve it\n    CLI คนตอบ deny           approved=False BLOCKED: User denied this command\n    CLI คนตอบ once           approved=True \n    backend docker           approved=True \n3 approvals.deny ใน config ชนะทุกอย่าง แม้ backend docker:\n    deny rule + docker       approved=False BLOCKED: this command matches the user-defined deny rule 'git push --force*' (approvals.deny in config.yaml)"
+          }
+        },
+        {
+          "from": "gate",
+          "to": "ctx",
+          "label": "ใครตอบได้?",
+          "explain": "<code>_presence()</code> <code>:1193</code>: cron ล้างทุกช่องทาง · <code>HERMES_INTERACTIVE</code> = CLI · ไม่มีอะไรเลย = ปล่อย (<code>:1464-1471</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "    สคริปต์ ไม่มีคนตอบ       approved=True \n    cron (cron_mode=deny)    approved=False BLOCKED: Command flagged as dangerous (delete in root path) but cron jobs run without a user present to approve it\n    CLI คนตอบ deny           approved=False BLOCKED: User denied this command\n    CLI คนตอบ once           approved=True \n    backend docker           approved=True "
+          },
+          "simple": "ด่านเดียวกันให้ผลต่างกันตามว่าตอนนั้นมีคนตอบได้ไหม: สคริปต์ธรรมดาไม่มีช่องให้ถามจึงปล่อย, cron บล็อกเพราะตั้ง deny ไว้, CLI ถามคนแล้วทำตามคำตอบ",
+          "analogy": "หัวหน้าอยู่หน้าร้านก็ถาม เป็นกะดึกก็งดจานเสี่ยง"
+        },
+        {
+          "from": "pyh",
+          "to": "tt",
+          "label": "ข้อ 4-5: terminal tool ตัวจริงใน cron",
+          "explain": "<code>_run_approval_guards()</code> <code>tools/terminal_tool.py:1191</code> โยน <code>_Rejected</code> ก่อนถึง backend",
+          "payload": {
+            "title": "tool result",
+            "body": "User deny rule 'git push --force*' blocked command: git push --force origin main\n4 tool result ที่ Claude จะได้ ถ้าคำสั่งโดนบล็อกใน cron (คำสั่งไม่ถูกรัน):\n    exit_code = -1 · status = blocked\n    error = BLOCKED: Command flagged as dangerous (delete in root path) but cron jobs run without a user present to approve it. Find an alternative approach that avoids this command. To allow dangerous commands in cron jobs, set approvals.cron_mode: approve in config.yaml.\n5 /tmp/lab45 ยังอยู่ไหม: True"
+          },
+          "simple": "ถ้าด่านบล็อก คำสั่งไม่ถูกส่งไป backend เลย Claude ได้ tool result ที่บอกว่าโดนบล็อกและบอกทางเลือก แล้วต้องหาวิธีอื่น",
+          "analogy": "ใบสั่งถูกตีกลับพร้อมโน้ตว่าทำไม"
+        },
+        {
+          "from": "tt",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "terminal_tool() → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "1 ตัวตรวจ 2 ชั้น (แค่อ่านข้อความ ไม่รันคำสั่ง):\n    'ls -la'                         hardline=False dangerous=False \n    'rm -rf /tmp/lab45'              hardline=False dangerous=True delete in root path\n    'git push --force origin main'   hardline=False dangerous=True git force push (rewrites remote history)\n    'rm -rf /'                       hardline=True dangerous=True recursive delete of root filesystem\n2 ด่านเดียวกัน คำสั่ง 'rm -rf /tmp/lab45' ในหลายสถานการณ์ (ไม่รันคำสั่ง):\n    สคริปต์ ไม่มีคนตอบ       approved=True \n    cron (cron_mode=deny)    approved=False BLOCKED: Command flagged as dangerous (delete in root path) but cron jobs run without a user present to approve it\n    CLI คนตอบ deny           approved=False BLOCKED: User denied this command\n    CLI คนตอบ once           approved=True \n    backend docker           approved=True \n3 approvals.deny ใน config ชนะทุกอย่าง แม้ backend docker:\n    deny rule + docker       approved=False BLOCKED: this command matches the user-defined deny rule 'git push --force*' (approvals.deny in config.yaml)\nUser deny rule 'git push --force*' blocked command: git push --force origin main\n4 tool result ที่ Claude จะได้ ถ้าคำสั่งโดนบล็อกใน cron (คำสั่งไม่ถูกรัน):\n    exit_code = -1 · status = blocked\n    error = BLOCKED: Command flagged as dangerous (delete in root path) but cron jobs run without a user present to approve it. Find an alternative approach that avoids this command. To allow dangerous commands in cron jobs, set approvals.cron_mode: approve in config.yaml.\n5 /tmp/lab45 ยังอยู่ไหม: True"
+          }
+        }
+      ],
+      "title": "ขั้น 12: รัน gate.py (ไม่เรียก Claude)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b13": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "D:\\hermes-learn\\hermes-anatomy",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "repo",
+          "label": "เปลี่ยนโฟลเดอร์ปัจจุบัน",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-anatomy",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-anatomy>"
+          }
+        }
+      ],
+      "title": "ขั้น 13: กลับไปที่ repo บทเรียน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b14": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr checkout 95"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ถามว่า PR นี้อยู่ branch ไหน แล้ว fetch commit",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "branch claude/project-thread-ar8stw-45"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "สร้าง branch ในเครื่องแล้วสลับไป",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "branch claude/project-thread-ar8stw-45"
+          }
+        }
+      ],
+      "title": "ขั้น 14: ดึง branch ของ PR มาดูบนเครื่อง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b15": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli2",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "web",
+          "label": "container hermes-anatomy-web-1",
+          "zone": "container"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy (bind mount /repo)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli2",
+          "label": "อ่าน compose.yaml ของ repo",
+          "explain": "project <code>hermes-anatomy</code> service <code>web</code> (บท 09) คนละ project กับ <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli2",
+          "to": "eng",
+          "label": "สร้าง + เริ่ม container",
+          "explain": "image <code>node:22-alpine</code> ที่ล็อก digest · publish <code>127.0.0.1:8080</code>",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-anatomy-web-1 Started"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "web",
+          "label": "รัน node scripts/serve.mjs",
+          "explain": "server อ่านไฟล์เว็บจาก <code>/repo/site</code>",
+          "payload": {
+            "title": "process",
+            "body": "node scripts/serve.mjs  (PORT=8080)"
+          }
+        },
+        {
+          "from": "web",
+          "to": "repo",
+          "label": "อ่านไฟล์บทนี้",
+          "explain": "bind mount <code>.:/repo:ro</code> อ่านอย่างเดียว",
+          "payload": {
+            "title": "ไฟล์ที่ถูกอ่าน",
+            "body": "/repo/site/lessons/45-approval.html\n/repo/site/flows/45-approval.json"
+          }
+        }
+      ],
+      "title": "ขั้น 15: เปิดเว็บบทเรียนดูบท 45",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b16": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git pull"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ขอ commit ใหม่ของ branch",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Fast-forward"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "fast-forward branch ในเครื่อง",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Fast-forward"
+          }
+        }
+      ],
+      "title": "ขั้น 16: ดึง commit ที่แก้ตามผลจริงของคุณ",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b17": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr checks 95"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "อ่านสถานะ check ของ PR",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "build  pass"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "แค่แสดงผล",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "build  pass"
+          }
+        }
+      ],
+      "title": "ขั้น 17: เช็ก build ของ PR",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b18": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr merge 95 --merge"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สร้าง merge commit บน main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Merged #95"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ยังไม่เปลี่ยนจนกว่าจะ pull",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Merged #95"
+          }
+        }
+      ],
+      "title": "ขั้น 18: merge บท 45",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b19": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git switch main"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Switched to branch 'main'"
+          }
+        }
+      ],
+      "title": "ขั้น 19: กลับ main",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b20": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git pull"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ดึง merge commit",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Fast-forward"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "main ในเครื่องตรงกับ GitHub",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Fast-forward"
+          }
+        }
+      ],
+      "title": "ขั้น 20: ดึง main ล่าสุด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b21": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git submodule update --init"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "upstream/hermes-agent อยู่ที่ a6d60eda",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "(ไม่มี output)"
+          }
+        }
+      ],
+      "title": "ขั้น 21: ให้ submodule ตรงหมุด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b22": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git log --oneline -5"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "อ่านอย่างเดียว",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "xxxxxxx Merge pull request #95 ..."
+          }
+        }
+      ],
+      "title": "ขั้น 22: เช็กว่า merge ลงเครื่องแล้ว",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b23": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh release create lesson-45 --target main --title \"Lesson 45\" --generate-notes"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สร้าง tag lesson-45 ที่ main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "releases/tag/lesson-45"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ไม่เปลี่ยน",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "releases/tag/lesson-45"
+          }
+        }
+      ],
+      "title": "ขั้น 23: ติด tag lesson-45",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b24": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สั่ง workflow pages บน main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "build /, /v/00/ ... /v/45/"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ไม่เปลี่ยน",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "build /, /v/00/ ... /v/45/"
+          }
+        }
+      ],
+      "title": "ขั้น 24: build เว็บและ /v/45/",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b25": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli2",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "web",
+          "label": "container hermes-anatomy-web-1",
+          "zone": "container"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy (bind mount /repo)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli2",
+          "label": "สั่งปิด project",
+          "explain": "ที่ root ของ repo (ไม่ใช่ hermes-docker)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose down"
+          }
+        },
+        {
+          "from": "cli2",
+          "to": "eng",
+          "label": "หยุด + ลบ container และ network",
+          "explain": "ไฟล์ใน repo ไม่หาย (bind mount) · Hermes ของ project <code>hermes-learn</code> ไม่ถูกแตะ",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-anatomy-web-1 Removed\n Network hermes-anatomy_default Removed"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "web",
+          "label": "container หาย",
+          "explain": "เว็บที่ 127.0.0.1:8080 ปิด",
+          "payload": {
+            "title": "สถานะ",
+            "body": "docker compose ps → ว่าง"
+          }
+        }
+      ],
+      "title": "ขั้น 25: ปิดเว็บบทเรียน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    }
+  }
+}
