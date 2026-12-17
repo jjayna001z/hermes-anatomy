@@ -42,7 +42,7 @@
    toolset = terminal · handler = _handle_terminal
    ```
 2. **เลือก tool (บท 41)**
-   - โปรแกรมทำอะไร: toolset ที่เปิดต่อ platform → tool ที่ผ่าน `check_fn` → Tool Search ซ่อน tool ที่ไม่ค่อยใช้และ **MCP** หลัง `tool_search` / `tool_describe` / `tool_call`
+   - โปรแกรมทำอะไร: toolset ที่เปิดต่อ platform → tool ที่ผ่าน `check_fn` → Tool Search ซ่อน tool ที่ไม่ค่อยใช้และ **MCP** หลัง `tool_search` / `tool_describe` / `tool_call` (ปิดได้ด้วย `tools.tool_search.enabled: off` แล้วทุกตัวส่งตรง)
    - 🍜 ในร้านอาหาร: หน้าเมนูที่หัวหน้าเห็น
    - เห็นได้ที่: ขั้นที่ 6 ข้อ 2 · ขั้นที่ 8 ข้อ 2 · โค้ด: `tools/toolsets.py:928` · `tools/deferral.py:453`
    - ของที่ถืออยู่ในมือ:
