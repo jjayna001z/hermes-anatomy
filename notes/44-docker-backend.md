@@ -154,7 +154,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 
 ### 2.5 docs กับโค้ด
 
-- docs `website/docs/user-guide/security.md:613-626` แสดง `_BASE_SECURITY_ARGS` ว่ามี `--pids-limit 256` แต่โค้ดย้าย pids ไปไว้ใน resource args และตั้ง `2048` (`terminal_backends/docker.py:339`) ผลจริงขั้นที่ 11 ได้ `PidsLimit=2048` · ยึดโค้ด
+- docs `website/docs/user-guide/security.md:617-628` แสดง `_BASE_SECURITY_ARGS` ว่ามี `--pids-limit 256` แต่โค้ดย้าย pids ไปไว้ใน resource args และตั้ง `2048` (`terminal_backends/docker.py:339`) ผลจริงขั้นที่ 11 ได้ `PidsLimit=2048` · ยึดโค้ด
 - docs `security.md:252` บอกว่า backend docker ข้ามด่านคำสั่งอันตรายทั้งหมด แต่โค้ดยังบังคับ `approvals.deny` และไม่ข้ามถ้า mount path ของ host (`approval/gate.py:1303-1307`, `tools/terminal_tool.py:155`) · ยึดโค้ด (บท 45)
 - image ของ sandbox ใช้ tag `desktop` ที่เลื่อนได้ และไม่ได้ผูกกับ commit ที่ปักหมุด บทนี้ล็อก digest ที่ใช้ทดสอบ (2026-12-17) ไว้แทน
 
