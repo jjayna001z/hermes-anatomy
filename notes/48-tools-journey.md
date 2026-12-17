@@ -4,7 +4,7 @@
 - issue #100 · PR #101 · หน้าเว็บ `site/lessons/48-tools-journey.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows ทุกขั้น** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-17) กับ image v0.23.6 · **บทนี้ไม่เรียก Claude**
+> **ผ่านบน Windows แล้วทุกขั้น (ผู้เรียนแจ้ง 2026-12-17)** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-17) กับ image v0.23.6 · **บทนี้ไม่เรียก Claude**
 > **ไฟล์ที่สร้างเอง:** `hermes-docker\lab48\journey.py` · **ไม่แก้ config.yaml** · บทสรุปท้าย phase 4 (แบบบท 37)
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
@@ -289,7 +289,7 @@
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** กล่อง 2-8 ทำกับ Hermes ตัวจริงที่โฟลเดอร์นี้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -308,7 +308,7 @@
 #### ขั้นที่ 2: ให้ CMD แสดง UTF-8
 
 1. **ทำไปเพื่ออะไร:** ให้ภาษาไทยในผลของสคริปต์แสดงถูก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    chcp 65001
@@ -327,7 +327,7 @@
 #### ขั้นที่ 3: ให้ Hermes ตัวจริงรันอยู่
 
 1. **ทำไปเพื่ออะไร:** กล่องถัดไป exec เข้า container ที่วิ่งอยู่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -347,7 +347,7 @@
 #### ขั้นที่ 4: สร้างโฟลเดอร์ lab48
 
 1. **ทำไปเพื่ออะไร:** ที่เก็บสคริปต์ของบทนี้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir lab48
@@ -366,7 +366,7 @@
 #### ขั้นที่ 5: เขียน journey.py (ตาม tool 1 ครั้งทุกสถานี)
 
 1. **ทำไปเพื่ออะไร:** รวมชิ้นส่วนที่เรียนในบท 40-47 ไว้ในสคริปต์เดียว แล้วพิมพ์ผลของทุกสถานีตามลำดับ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab48\journey.py
@@ -489,7 +489,7 @@
 #### ขั้นที่ 6: รัน journey.py (ไม่เรียก Claude) 📋
 
 1. **ทำไปเพื่ออะไร:** เห็น tool call 1 ครั้งผ่านครบ 8 สถานีของ phase 4 ด้วยผลจริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab48\journey.py
@@ -497,7 +497,7 @@
 
    **คำสั่งนี้ทำอะไร:** รัน journey.py ใน container ให้ส่ง tool call terminal 1 ครั้งแทน Claude แล้วพิมพ์ผลทีละสถานี
 4. **อธิบาย:** `-T` + `python3 -` + `<` = ส่งไฟล์บน Windows เข้า python ใน container (บท 43) · `-u hermes` = รันเป็น user hermes · ไม่ใส่คำท้าย = แบบปกติ (`date -u`) · เปลี่ยนอะไร: ไม่เปลี่ยนไฟล์ใน hermes-data
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · เวลาในข้อ 7 เป็นเวลาที่คุณรัน · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · เวลาในข้อ 7 เป็นเวลาที่คุณรัน
    **สรุปผลใน 1 ประโยค:** terminal อยู่ในสมุด ถูกส่ง schema ตรงไปถึง Claude ผ่านด่าน approval แล้วรันใน container ได้เวลาจริงกลับไปเป็น tool_result
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -553,7 +553,7 @@
 > 🤔 **ทายก่อนรัน:** ถ้าเป็นงาน cron (ไม่มีคนเฝ้า) แล้ว Claude ขอ rm -rf กับโฟลเดอร์ใน /tmp ข้อไหนจะเปลี่ยน และโฟลเดอร์จะถูกลบไหม
 
 1. **ทำไปเพื่ออะไร:** เทียบกับขั้นที่ 6 ว่าคำสั่งอันตรายในงานที่ไม่มีคนเฝ้าหยุดที่สถานีไหน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - cron < lab48\journey.py
@@ -561,7 +561,7 @@
 
    **คำสั่งนี้ทำอะไร:** รันสคริปต์เดิม แต่ใส่คำว่า cron ต่อท้าย ให้ส่งคำสั่งลบโฟลเดอร์ทดลองแบบงาน cron
 4. **อธิบาย:** ต่างจากขั้นที่ 6 แค่คำว่า `cron` หลัง `python3 -` (ไปอยู่ใน `sys.argv[1]`) · สคริปต์ตั้ง `HERMES_CRON_SESSION=1` เฉพาะใน python ตัวนี้ และสร้าง `/tmp/lab48` ใน container ไว้ให้คำสั่งเล็ง · เปลี่ยนอะไร: ไม่เปลี่ยนไฟล์ใน hermes-data
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude
    **สรุปผลใน 1 ประโยค:** ข้อ 1-4 เหมือนขั้นที่ 6 ทุกอย่าง แต่ด่าน approval บล็อก คำสั่งไม่ถึง backend และ Claude ได้ข้อความ BLOCKED เป็น tool result
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -624,7 +624,7 @@
 > 🤔 **ทายก่อนรัน:** ถ้า tool มาจาก MCP server แทน terminal Claude จะเห็น schema ของมันตรง ๆ ไหม และ tool call จะผ่านด่าน approval ไหม
 
 1. **ทำไปเพื่ออะไร:** เทียบกับขั้นที่ 6 ว่า tool จาก MCP server เดินทางต่างจาก tool ในตัวตรงไหน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - mcp < lab48\journey.py
@@ -632,7 +632,7 @@
 
    **คำสั่งนี้ทำอะไร:** รันสคริปต์เดิม แต่ใส่คำว่า mcp ต่อท้าย ให้ใช้ tool get_price ของ server shop จากบท 47
 4. **อธิบาย:** ต่างจากขั้นที่ 6 แค่คำว่า `mcp` · สคริปต์เปิด server shop ด้วย `discover_mcp_tools()` (สิ่งที่ gateway ทำตอนเริ่ม บท 47) · ต้องมี server shop ใน config.yaml (บท 47 ขั้นที่ 6) · เปลี่ยนอะไร: `logs\mcp-stderr.log` มีบรรทัดหัว `starting MCP server 'shop'` เพิ่ม
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · server shop ของคุณเป็น v2 จากบท 47 (ผลเหมือนกันเพราะ tea มีขาย) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · server shop ของคุณเป็น v2 จากบท 47 (ผลเหมือนกันเพราะ tea มีขาย)
    **สรุปผลใน 1 ประโยค:** tool ของ MCP อยู่ในสมุดแต่ไม่ถูกส่งตรงไปหา Claude: Claude เรียกผ่านสะพาน tool_call แล้ว Hermes แกะเป็น tool จริง ไม่ผ่านด่านคำสั่ง และไปทำงานที่ server
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -698,7 +698,7 @@
 #### ขั้นที่ 9: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -728,10 +728,10 @@
    ```
 
    **คำสั่งนี้ทำอะไร:** ดาวน์โหลด branch ของ PR บทนี้จาก GitHub มาไว้บนเครื่อง แล้วสลับไปใช้ branch นั้น
-4. **อธิบาย:** ดึง branch `claude/project-thread-630pca-48` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 48 · GitHub ไม่เปลี่ยน
+4. **อธิบาย:** ดึง branch `main` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 48 · GitHub ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** (ตัวอย่าง)
    ```text
-   Switched to a new branch 'claude/project-thread-630pca-48'
+   Switched to a new branch 'main'
    ```
 6. **ถ้า error:** `Your local changes ... would be overwritten` = แปะ `git status` · undo: `git switch main`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
@@ -1007,20 +1007,6 @@
 
 ## 11. คำถามค้าง
 
-- ทุกกล่องยังไม่ได้ทดสอบบน Windows (รอผล 📋) โดยเฉพาะจำนวน toolset ในข้อ 2 ซึ่งขึ้นกับ config.yaml ของคุณ
+- ผ่านบน Windows ทุกกล่องแล้ว (ผู้เรียนแจ้ง 2026-12-17) รวมถึงจำนวน toolset ในข้อ 2 ซึ่งขึ้นกับ config.yaml ของคุณ
 - การเรียก tool ผ่านแชตจริง (Claude เลือก tool เอง, เรียก tool_search ก่อน tool_call) ต้องเรียก Claude จึงไม่ได้ลองในบทนี้
 - ระหว่างทำ lab พบว่าบท 47 อธิบายผิดว่า Claude เห็น schema ของ MCP tool ทุกรอบ จริง ๆ ถูกซ่อนหลังสะพาน tool_search (แก้ในบท 47 แล้วใน PR นี้)
-
-<!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
-## 12. คำศัพท์ที่ควรรู้
-
-คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · หน้ารวมคำศัพท์ทุกบท: `site/glossary.html`
-
-| คำ | ความหมายแบบง่าย | นึกภาพ |
-|---|---|---|
-| เส้นทางของ tool 1 ครั้ง (tool journey) | ลำดับที่ tool หนึ่งครั้งเดินผ่านใน Hermes: ลงสมุด registry ตอนเริ่ม → เลือกว่า Claude เห็นตัวไหน (toolsets, Tool Search) → Claude ตอบ tool_use → `handle_function_call()` จ่ายงาน → ด่าน approval (เฉพาะ terminal) → backend หรือทางพิเศษของ browser/MCP → ผลเป็น JSON กลับเป็น `tool_result` | เหมือนใบสั่งงานในร้านอาหาร: หัวหน้าเชฟเขียนใบ ผู้จัดการส่งต่อ ยามตรวจ ลูกมือทำ แล้วรายงานกลับเป็นกระดาษแผ่นเดียว |
-| สะพาน `tool_call` (เรียก tool ที่ถูกซ่อน) | tool ที่ถูก Tool Search ซ่อน (เช่น tool ของ MCP) ไม่ถูกส่ง schema ตรงให้ Claude · Claude ค้นด้วย `tool_search` แล้วเรียกผ่าน `tool_call` ที่ห่อชื่อและ arguments ของ tool จริงไว้ข้างใน แล้ว `handle_function_call()` แกะออกก่อนส่งให้ handler (`tools/calls.py:333`) | เหมือนสั่งจานที่ไม่อยู่ในหน้าเมนูแรก: ขอดูเล่มเต็ม แล้วเขียนใบสั่งแนบชื่อจานจริง ผู้จัดการอ่านแล้วส่งต่อเหมือนจานปกติ |
-| งานที่ไม่มีคนเฝ้า (unattended run เช่น cron) | งานที่ agent ทำเองโดยไม่มีคนนั่งกดอนุญาต เช่น cron (`HERMES_CRON_SESSION=1`) · ด่าน approval รู้บริบทนี้ คำสั่งที่เข้าข่ายอันตรายจึงถูกบล็อกตาม `approvals.cron_mode` (ค่าตั้งต้น deny) และ agent ได้ `BLOCKED` เป็น tool result แทน | เหมือนกะกลางคืนที่ไม่มีผู้จัดการ ใบสั่งที่ต้องมีลายเซ็นผู้จัดการถูกพักไว้ทั้งหมด |
-
-**คำที่เคยอธิบายแล้วและใช้ในบทนี้:** [tool registry / ToolEntry (สมุดรายชื่อ tool)](40-tool-registry.md) (บท 40) · [toolset (กลุ่มของ tool)](41-toolsets.md) (บท 41) · [Tool Search / deferred tool (tool ที่เลื่อนไว้)](41-toolsets.md) (บท 41) · [tool call (tool_use / tool_result)](24-read-logs.md) (บท 24) · [dispatch (ส่งงานให้ handler ตามชื่อ tool)](40-tool-registry.md) (บท 40) · [ด่าน approval (check_all_command_guards())](45-approval.md) (บท 45) · [terminal backend (ที่รันคำสั่งของ terminal tool)](43-terminal-local.md) (บท 43) · [backend docker (terminal รันใน container sandbox)](44-docker-backend.md) (บท 44) · [MCP (Model Context Protocol)](47-mcp.md) (บท 47) · [browser_exec (browser tool ของ Hermes)](46-browser-tool.md) (บท 46)
-<!-- glossary:end -->

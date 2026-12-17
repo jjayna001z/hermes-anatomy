@@ -6,6 +6,7 @@
 
 issue #100 · PR #101
 
+- บท 48 ผ่านบน Windows แล้วทุกกล่อง (ผู้เรียนแจ้ง 2026-12-17): เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้า, flow และ notes ของบท 48 และชี้ลิงก์ notes ไป main
 - หน้า `site/lessons/48-tools-journey.html` และ `notes/48-tools-journey.md` 9 กล่อง lab + 12 กล่อง GitHub: สคริปต์ `journey.py` ตัวเดียวเรียกชิ้นส่วนจริงของบท 40-47 แล้วพิมพ์ผลทีละสถานี (สมุด → toolsets → schema → tool call → ด่าน → backend → tool result → tool_result)
 - สรุปภาพเดียวจบ 9 สถานี (แบบบท 27/37) · การ์ดบท 40-47 ต่อสถานี · ตารางเทียบ terminal / browser / MCP · ไฟล์ร่องรอยใน hermes-data · จำ 3 ข้อ
 - 🔀 ลองอีกแบบ 2 แบบ: คำสั่งลบในงาน cron (ด่าน approval บล็อก, โฟลเดอร์ยังอยู่) และ tool ของ MCP (ซ่อนหลังสะพาน `tool_call`, ไม่ผ่านด่านคำสั่ง)
