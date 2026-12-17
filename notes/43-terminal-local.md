@@ -4,7 +4,7 @@
 - issue #89 · PR #91 · หน้าเว็บ `site/lessons/43-terminal-local.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows ทุกขั้น** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-15) กับ image v0.23.6 · **บทนี้ไม่เรียก Claude และไม่ต่อเน็ต**
+> **ผ่านบน Windows แล้วทุกขั้น (ผู้เรียนแจ้ง 2026-12-17)** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-15) กับ image v0.23.6 · **บทนี้ไม่เรียก Claude และไม่ต่อเน็ต**
 > **ไฟล์ที่สร้างเอง:** `hermes-docker\lab43\local.py` · **ไม่แก้ config.yaml** · ไฟล์ทดลอง `hermes-data\workspace\lab43.txt` สร้างขั้นที่ 7 ลบขั้นที่ 10
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
@@ -258,7 +258,7 @@
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** ทุกกล่องจนถึงขั้นที่ 10 ทำกับ Hermes ตัวจริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -277,7 +277,7 @@
 #### ขั้นที่ 2: ให้ CMD แสดง UTF-8
 
 1. **ทำไปเพื่ออะไร:** ให้ภาษาไทยในผลของสคริปต์แสดงถูก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    chcp 65001
@@ -296,7 +296,7 @@
 #### ขั้นที่ 3: ให้ Hermes ตัวจริงรันอยู่
 
 1. **ทำไปเพื่ออะไร:** กล่องถัดไป exec เข้า container ที่วิ่งอยู่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -316,7 +316,7 @@
 #### ขั้นที่ 4: หาหมวด terminal ใน config.yaml 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นค่าที่บอกว่า terminal tool ใช้ backend ไหน เริ่มที่โฟลเดอร์ไหน และให้เวลากี่วินาที
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /n /b /l /i /c:"terminal:" /c:"  backend:" /c:"  cwd:" /c:"  timeout:" D:\hermes-learn\hermes-data\config.yaml
@@ -324,7 +324,7 @@
 
    **คำสั่งนี้ทำอะไร:** ค้นไฟล์ config.yaml แล้วโชว์เฉพาะบรรทัดที่ตั้งค่า terminal tool (อ่านอย่างเดียว ไม่แก้ไฟล์)
 4. **อธิบาย:** `findstr` (บท 22, 41) · `/n` = เลขบรรทัด · `/b` = ต้องอยู่ต้นบรรทัด (ตัดบรรทัดคอมเมนต์ที่ขึ้นต้นด้วย `#`) · `/l` = หาตรงตัว · `/i` = ไม่สนตัวพิมพ์เล็ก/ใหญ่ (กันบั๊ก findstr หลายคำ บท 36) · `/c:"..."` 4 ตัว = เจอตัวไหนก็แสดง · ช่องว่าง 2 ตัวหน้า `backend:` = key ใต้หมวด · **terminal backend** (ที่ที่คำสั่งของ terminal tool ถูกรันจริง) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ใน cloud จำลองด้วย `grep -n` บนไฟล์เดียวกัน (findstr รันบน Linux ไม่ได้) · ยังไม่ได้ทดสอบบน Windows · เลขบรรทัดของคุณอาจต่างถ้าไฟล์เคยถูกเขียนใหม่ (บท 34)
+5. **ผลที่ควรเห็น:** ใน cloud จำลองด้วย `grep -n` บนไฟล์เดียวกัน (findstr รันบน Linux ไม่ได้) · ผ่านบน Windows แล้ว (2026-12-17) · เลขบรรทัดของคุณอาจต่างถ้าไฟล์เคยถูกเขียนใหม่ (บท 34)
    **สรุปผลใน 1 ประโยค:** terminal tool ใช้ backend local เริ่มที่โฟลเดอร์ปัจจุบัน และให้เวลาคำสั่งละ 180 วินาที
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -361,7 +361,7 @@
 #### ขั้นที่ 5: สร้างโฟลเดอร์ lab43
 
 1. **ทำไปเพื่ออะไร:** ที่เก็บสคริปต์ของบทนี้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir lab43
@@ -380,7 +380,7 @@
 #### ขั้นที่ 6: เขียน local.py (ลอง terminal tool 11 แบบ)
 
 1. **ทำไปเพื่ออะไร:** เรียก terminal tool ตัวจริงตรง ๆ หลายครั้งติดกัน เพื่อดูว่า backend local ทำงานยังไงและเห็นอะไรได้บ้าง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab43\local.py
@@ -460,7 +460,7 @@
 #### ขั้นที่ 7: รัน local.py (ไม่เรียก Claude) 📋
 
 1. **ทำไปเพื่ออะไร:** เห็น 5 เรื่องของ backend local: รันในฐานะใคร/ที่ไหน, bash ใหม่ทุกคำสั่ง, cd/export ติดข้ามคำสั่ง, มองเห็นไฟล์อะไร, key และ timeout
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab43\local.py
@@ -539,7 +539,7 @@
 #### ขั้นที่ 8: เทียบ hostname กับ container ID 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า local ในที่นี้คือ container hermes-learn-hermes-1 ไม่ใช่เครื่อง Windows
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose ps --format "{{.ID}} {{.Name}}"
@@ -547,7 +547,7 @@
 
    **คำสั่งนี้ทำอะไร:** ถาม Docker ว่า container ของ Hermes มีรหัสอะไร เพื่อเทียบกับ hostname เมื่อกี้ (อ่านอย่างเดียว)
 4. **อธิบาย:** `docker compose ps` (บท 11) · `--format "..."` = เลือก field ที่จะแสดงด้วยแม่แบบ Go: `{{.ID}}` = รหัส container แบบสั้น 12 ตัว, `{{.Name}}` = ชื่อ · ใน CMD `{{ }}` ไม่มีความหมายพิเศษ ใส่ในเครื่องหมายคำพูดคู่ได้เลย · Docker ตั้ง hostname ของ container เป็นรหัสสั้นนี้ · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ใน cloud มี service อื่นอีก 1 ตัว (mock) ตัดออกแล้ว · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** ใน cloud มี service อื่นอีก 1 ตัว (mock) ตัดออกแล้ว · ผ่านบน Windows แล้ว (2026-12-17)
    **สรุปผลใน 1 ประโยค:** รหัส container ตรงกับ hostname ในขั้นที่ 7 = คำสั่งของ agent รันใน container นี้
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -575,7 +575,7 @@
 #### ขั้นที่ 9: เปิดไฟล์ที่ terminal เขียน จากฝั่ง Windows 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นกับตาว่าคำสั่งที่ agent รันใน container แก้ไฟล์บนไดรฟ์ D: ของคุณได้ (ผ่าน bind mount)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    type D:\hermes-learn\hermes-data\workspace\lab43.txt
@@ -583,7 +583,7 @@
 
    **คำสั่งนี้ทำอะไร:** เปิดอ่านไฟล์ที่คำสั่งใน container เขียนไว้ จากฝั่ง Windows
 4. **อธิบาย:** `type` = พิมพ์เนื้อไฟล์ข้อความของ Windows (บท 21) · `/opt/data/workspace/lab43.txt` ใน container = `D:\hermes-learn\hermes-data\workspace\lab43.txt` บน Windows เพราะ bind mount จับคู่ 2 path นี้ (บท 13) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows (คำสั่ง Windows)
+5. **ผลที่ควรเห็น:** ผ่านบน Windows แล้ว
    **สรุปผลใน 1 ประโยค:** ไฟล์ที่คำสั่งใน container เขียน โผล่บนไดรฟ์ D: ทันที
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -610,7 +610,7 @@
 #### ขั้นที่ 10: ลบไฟล์ทดลอง
 
 1. **ทำไปเพื่ออะไร:** เก็บกวาด hermes-data ให้เหมือนก่อนเริ่มบท
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    del D:\hermes-learn\hermes-data\workspace\lab43.txt
@@ -618,7 +618,7 @@
 
    **คำสั่งนี้ทำอะไร:** ลบไฟล์ทดลองที่เขียนไว้ใน hermes-data ทิ้ง
 4. **อธิบาย:** `del` = ลบไฟล์ของ Windows · ลบไฟล์เดียวที่สคริปต์สร้าง · เปลี่ยนอะไร: `lab43.txt` หาย
-5. **ผลที่ควรเห็น:** ไม่มีข้อความถ้าลบได้ · ยังไม่ได้ทดสอบบน Windows (คำสั่ง Windows)
+5. **ผลที่ควรเห็น:** ไม่มีข้อความถ้าลบได้ · ผ่านบน Windows แล้ว
    ```text
    (ไม่มีข้อความ)
    ```
@@ -630,7 +630,7 @@
 #### ขั้นที่ 11: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -648,7 +648,7 @@
 
 ## 7. ขั้นตอน GitHub ท้ายบท
 
-ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้วในบท 11-22 · **ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน** · **ลำดับ merge:** PR ของบท 42 → PR นี้ (บท 43) เพราะต่อ branch กัน
+ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้วในบท 11-22 · **บทนี้ผ่านบน Windows และ merge แล้ว**
 
 #### ขั้นที่ 12: ดึง branch ของ PR มาดูบนเครื่อง
 
@@ -660,10 +660,10 @@
    ```
 
    **คำสั่งนี้ทำอะไร:** ดาวน์โหลด branch ของ PR บทนี้จาก GitHub มาไว้บนเครื่อง แล้วสลับไปใช้ branch นั้น
-4. **อธิบาย:** ดึง branch `claude/project-thread-5iwb49-43` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 43 · GitHub ไม่เปลี่ยน
+4. **อธิบาย:** ดึง branch `main` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 43 · GitHub ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** (ตัวอย่าง)
    ```text
-   Switched to a new branch 'claude/project-thread-5iwb49-43'
+   Switched to a new branch 'main'
    ```
 6. **ถ้า error:** `Your local changes ... would be overwritten` = แปะ `git status` · undo: `git switch main`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
@@ -939,7 +939,6 @@
 
 ## 11. คำถามค้าง
 
-- ทุกกล่องยังไม่ได้ทดสอบบน Windows (รอผล 📋) โดยเฉพาะ `findstr` 4 คำ, `docker compose ps --format` และ `type`/`del` ใน hermes-data\workspace
 - path ของไฟล์ snapshot ใน container ยังไม่ยืนยัน (บทนี้ยืนยันเฉพาะพฤติกรรม cd/export ข้ามคำสั่ง)
 - การถาม approval ตอนแชตจริงกับคำสั่งอันตราย เรียนบท 45 · backend docker และ docker socket เรียนบท 44
 

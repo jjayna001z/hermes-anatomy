@@ -4,7 +4,7 @@
 - issue #88 · PR #90 · หน้าเว็บ `site/lessons/42-tool-calls.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows ทุกขั้น** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-15) กับ image v0.23.6 · **cloud ไม่มี API key จริง** จึงชี้ Hermes ไปที่ mock server: รูป JSON เป็นของจริง แต่ข้อความคำตอบเป็นของ mock · **ขั้นที่ 6 เรียก Claude จริง 2 ครั้ง**
+> **ผ่านบน Windows แล้วทุกขั้น (ผู้เรียนแจ้ง 2026-12-17)** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-15) กับ image v0.23.6 · **cloud ไม่มี API key จริง** จึงชี้ Hermes ไปที่ mock server: รูป JSON เป็นของจริง แต่ข้อความคำตอบเป็นของ mock · **ขั้นที่ 6 เรียก Claude จริง 2 ครั้ง**
 > **ไฟล์ที่สร้างเอง:** `hermes-docker\lab42\toolcall.py`, `dispatch.py` · **ไม่แก้ config.yaml** · เปิด dump ขั้นที่ 4 ปิดขั้นที่ 11
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
@@ -281,7 +281,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** ทุกกล่องจนถึงขั้นที่ 11 ทำกับ Hermes ตัวจริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -300,7 +300,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
 #### ขั้นที่ 2: ให้ CMD แสดง UTF-8
 
 1. **ทำไปเพื่ออะไร:** ให้ภาษาไทยในผลของสคริปต์และเส้น ─ ของ Hermes แสดงถูก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    chcp 65001
@@ -319,7 +319,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
 #### ขั้นที่ 3: สร้างโฟลเดอร์ lab42
 
 1. **ทำไปเพื่ออะไร:** ที่เก็บสคริปต์ของบทนี้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir lab42
@@ -338,7 +338,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
 #### ขั้นที่ 4: เปิดสวิตช์ dump ด้วยแผ่นใสของบท 32
 
 1. **ทำไปเพื่ออะไร:** ให้ Hermes เขียนสำเนาคำขอทุกรอบลง hermes-data เพื่อดูว่า tool call และผลของมันหน้าตาเป็นยังไงบนสาย
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose -f compose.yaml -f compose.dump.yaml up -d
@@ -381,7 +381,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
 #### ขั้นที่ 5: ลบ dump เก่าออกก่อน
 
 1. **ทำไปเพื่ออะไร:** ให้สคริปต์ในขั้นที่ 8 หยิบ dump 2 ก้อนล่าสุดได้ตรงกับแชตของบทนี้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    del D:\hermes-learn\hermes-data\sessions\request_dump_*.json
@@ -389,7 +389,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
 
    **คำสั่งนี้ทำอะไร:** ลบสำเนาคำขอเก่า ๆ ทิ้ง จะได้เหลือเฉพาะของแชตบทนี้
 4. **อธิบาย:** `del` = ลบไฟล์ของ Windows · `*` = ชื่ออะไรก็ได้ตรงนั้น (ลบทุกไฟล์ที่ขึ้นต้นด้วย `request_dump_`) · ไม่ต้องใส่เครื่องหมายคำพูดเพราะ path ไม่มีช่องว่าง · ลบแค่สำเนาคำขอเก่าของบท 32/36 ไม่แตะ session หรือ state.db · เปลี่ยนอะไร: ไฟล์ dump เก่าหาย
-5. **ผลที่ควรเห็น:** ไม่มีข้อความถ้าลบได้ · ยังไม่ได้ทดสอบบน Windows (คำสั่ง Windows)
+5. **ผลที่ควรเห็น:** ไม่มีข้อความถ้าลบได้ · ผ่านบน Windows แล้ว
    ```text
    (ไม่มีข้อความ)
    ```
@@ -401,7 +401,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
 #### ขั้นที่ 6: ถามคำถามที่ Claude ต้องใช้ tool (เรียก Claude จริง 2 ครั้ง) 📋
 
 1. **ทำไปเพื่ออะไร:** ให้ agent loop วนครบ 1 รอบของ tool: ขอใช้ tool → Hermes รัน → ส่งผลกลับ → Claude ตอบ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes chat -q "Use the terminal tool to run: echo hello-from-tool  Then reply with only its output."
@@ -473,7 +473,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
 #### ขั้นที่ 7: เขียน toolcall.py (ดู tool call 3 ที่)
 
 1. **ทำไปเพื่ออะไร:** ดูของชิ้นเดียวกันในอีก 3 รูป: คำขอที่ส่ง Claude, แถวใน state.db และบรรทัดใน log
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab42\toolcall.py
@@ -567,7 +567,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
 #### ขั้นที่ 8: รัน toolcall.py 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า tool_use ในคำขอรอบ 2, แถว tool_calls ใน state.db และบรรทัด tool completed ใน log คือเหตุการณ์เดียวกัน (id เดียวกัน)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab42\toolcall.py
@@ -637,7 +637,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
 #### ขั้นที่ 9: เขียน dispatch.py (รัน tool เองแบบที่ loop ทำ)
 
 1. **ทำไปเพื่ออะไร:** แยกครึ่งล่างของ loop ออกมาลองเอง: รัน tool, ห่อผล, แปลงเป็นรูปของ Claude, เจอ error และหลาย tool ในรอบเดียว
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab42\dispatch.py
@@ -727,7 +727,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
 #### ขั้นที่ 10: รัน dispatch.py (ไม่เรียก Claude) 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่าผลของ tool เป็น string JSON เสมอ แม้ตอนพัง และเห็นแผนรันพร้อมกัน/ทีละตัว
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab42\dispatch.py
@@ -786,7 +786,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
 #### ขั้นที่ 11: ปิดสวิตช์ dump
 
 1. **ทำไปเพื่ออะไร:** กลับไปใช้ compose.yaml v4 อย่างเดียว (dump เขียนไฟล์ทุกคำขอ ไม่ควรเปิดค้าง)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -810,7 +810,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
 #### ขั้นที่ 12: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -828,7 +828,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
 
 ## 7. ขั้นตอน GitHub ท้ายบท
 
-ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้วในบท 11-22 · **ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน** · **PR นี้รวมการเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากบท 41 ไว้ด้วย** (บท 41 ผ่านบน Windows แล้ว)
+ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้วในบท 11-22 · **บทนี้ผ่านบน Windows และ merge แล้ว**
 
 #### ขั้นที่ 13: ดึง branch ของ PR มาดูบนเครื่อง
 
@@ -840,10 +840,10 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
    ```
 
    **คำสั่งนี้ทำอะไร:** ดาวน์โหลด branch ของ PR บทนี้จาก GitHub มาไว้บนเครื่อง แล้วสลับไปใช้ branch นั้น
-4. **อธิบาย:** ดึง branch `claude/project-thread-5iwb49` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 42 · GitHub ไม่เปลี่ยน
+4. **อธิบาย:** ดึง branch `main` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 42 · GitHub ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** (ตัวอย่าง)
    ```text
-   Switched to a new branch 'claude/project-thread-5iwb49'
+   Switched to a new branch 'main'
    ```
 6. **ถ้า error:** `Your local changes ... would be overwritten` = แปะ `git status` · undo: `git switch main`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
@@ -1119,7 +1119,6 @@ Claude ขอ read_file 2 ตัวกับ terminal 1 ตัวในรอบ
 
 ## 11. คำถามค้าง
 
-- ทุกกล่องยังไม่ได้ทดสอบบน Windows (รอผล 📋) โดยเฉพาะ `del ...request_dump_*.json` และคำตอบของ Claude ตัวจริง
 - ใน cloud Claude เป็น mock จึงไม่เห็นกรณี Claude ขอหลาย tool ในรอบเดียวจริง (ขั้นที่ 10 จำลองแผนให้ดูแทน)
 - tool ที่ loop จัดการเอง (เช่น memory, todo, delegate_task) ไม่ผ่าน `handle_function_call()` เรียนในบทที่เกี่ยวข้อง (บท 51, phase 7)
 
