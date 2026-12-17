@@ -124,9 +124,13 @@
 | จากการทดลองในบทนี้ จะเห็นว่า | เอาไปใช้จริงยังไง |
 |---|---|
 | ขั้น 6-8: `hermes approvals test` ตัดสิน `ls -la` = allow (exit 0), `rm -rf /tmp/lab45` = ask-approval (exit 2), `rm -rf /` = hardline-deny (exit 3) โดยไม่รันอะไรเลย | ก่อนปล่อยให้ agent ทำงานเอง ใช้คำสั่งนี้ทดสอบว่าคำสั่งที่งานต้องใช้จะผ่าน ถูกถาม หรือโดนบล็อก และใช้ exit code ในสคริปต์ตรวจ policy อัตโนมัติได้ |
+| 🔀 ขั้น 9 เทียบขั้น 7: คำสั่งเดียวกัน แค่เปลี่ยน `--env-type` เป็น docker ได้ allow แทน ask-approval | ด่านดูว่าคำสั่งจะไปรันที่ไหนด้วย ถ้าใช้ backend docker ความปลอดภัยย้ายไปอยู่ที่ sandbox จึงต้องตั้ง sandbox ให้ดี (บท 44) ไม่ใช่หวังพึ่งการถาม |
+| 🔀 ขั้น 13 เทียบขั้น 12: `approvals.mode: off` ทำให้ cron และคนกด deny กลายเป็น approved และ terminal tool รันจริง แต่กฎห้ามกับ hardline ยังบล็อก | ก่อนเปิด yolo/off ให้ agent ทำงานยาว ๆ ให้เขียนสิ่งที่ห้ามเด็ดขาดไว้ใน `approvals.deny` ก่อน เพราะเป็นชั้นเดียว (กับ hardline) ที่ไม่มีปุ่มปิด |
 | ขั้น 12: คำสั่งเดียวกันใน cron โดนบล็อก, ใน CLI ขึ้นกับคำตอบของคน แต่สคริปต์ที่ไม่บอกว่าใครเรียกกลับผ่าน (approved=True) | งานตั้งเวลาไม่มีคนกดอนุญาต จึงต้องออกแบบงานให้ไม่ต้องใช้คำสั่งอันตราย และถ้าเรียก Hermes จากโปรแกรมของเราเอง ต้องตั้งบริบทให้ด่านรู้ว่าใครเรียก ไม่งั้นคำสั่งอันตรายผ่านได้ เหลือกันแค่ hardline กับ `approvals.deny` |
 | ขั้น 12: backend docker ข้ามด่านทั้งหมด แต่กฎ `approvals.deny` (`git push --force*`) ยังบล็อกได้ | sandbox ช่วยลดการถาม แต่เรื่องที่ห้ามเด็ดขาดในทีม เช่น force push ให้เขียนไว้ใน `approvals.deny` เพราะชนะทุก mode และทุก backend |
 | ขั้น 12: tool result ที่ Claude ได้คือ `exit_code -1`, `status blocked` พร้อมข้อความบอกทางเลือก และ `/tmp/lab45` ยังอยู่ | เวลาไล่ log หรือสร้างระบบครอบ Hermes ให้มองหา `status: blocked` เพื่อรู้ว่างานไหนติดด่าน และรู้ว่าคำสั่งที่โดนบล็อกไม่ได้ทำอะไรกับไฟล์จริง |
+
+**🔀 การทดลองแบบเทียบ 2 ทางในบทนี้** (ทายก่อนรัน แล้วเทียบกับแบบหลัก): ขั้น 9 เทียบขั้น 7: ทดสอบด่านแบบไม่รัน: เมื่อ backend เป็น docker · ขั้น 13 เทียบขั้น 12: รัน gate.py อีกครั้งด้วย approvals.mode: off
 
 ## 1.1 ความรู้ที่ต้องมีก่อน
 
@@ -172,7 +176,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
 
 ## 3. โปรแกรมทำงานต่อกันยังไง
 
-ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/45-approval.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b25`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
+ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/45-approval.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b26`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
 
 1. **agent loop (บท 42) → terminal_tool()** (tool call: terminal): `terminal_tool()` → `_run_approval_guards()` `tools/terminal_tool.py:1191`
    - ▶ ข้อมูลเข้า:
@@ -278,7 +282,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
 
 ## 6. ขั้นตอนบนเครื่องผู้เรียน
 
-ใช้ CMD ธรรมดา (Win+R → `cmd`) หน้าต่างเดียว และ VS Code · กล่อง 1-12 อยู่ที่ `D:\hermes-learn\hermes-docker` · ไฟล์ที่สร้างเอง: `lab45\gate.py` · **ไม่เรียก Claude** · ไม่แก้ config.yaml · ต้องทำบท 42 (tool call) บท 43 (backend local) และบท 44 (backend docker) ก่อน
+ใช้ CMD ธรรมดา (Win+R → `cmd`) หน้าต่างเดียว และ VS Code · กล่อง 1-13 อยู่ที่ `D:\hermes-learn\hermes-docker` · ไฟล์ที่สร้างเอง: `lab45\gate.py` · **ไม่เรียก Claude** · ไม่แก้ config.yaml · ต้องทำบท 42 (tool call) บท 43 (backend local) และบท 44 (backend docker) ก่อน
 
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
@@ -555,7 +559,9 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    - ③ **hermes approvals test / config get → evaluate_command() (dry-run)** (ประกอบด่านจริงแบบไม่รัน): `evaluate_command()` `hermes_cli/approvals_test.py:29` เรียกตัวตรวจตัวเดียวกับ runtime ตามลำดับเดียวกับ `check_all_command_guards()`
    - ④ **evaluate_command() (dry-run) → CMD (cmd.exe)** (คำตัดสินขึ้นจอ): hardline คือชั้นที่ไม่มีใครเปิดได้ แม้ yolo หรือ mode off คำสั่ง test นี้แค่อ่าน ไม่ได้รัน rm · *เปรียบเทียบ:* ป้ายห้ามเด็ดขาด
 
-#### ขั้นที่ 9: ทดสอบด่านแบบไม่รัน: เมื่อ backend เป็น docker 📋
+#### ขั้นที่ 9: 🔀 ลองอีกแบบ: ทดสอบด่านแบบไม่รัน: เมื่อ backend เป็น docker 📋
+
+> 🤔 **ทายก่อนรัน:** คำสั่งเดียวกับขั้นที่ 7 แต่บอกว่าจะไปรันใน sandbox docker ด่านจะยังถามก่อนไหม
 
 1. **ทำไปเพื่ออะไร:** เห็นว่าด่านถูกข้ามเมื่อคำสั่งจะไปรันใน sandbox (ต่อจากบท 44)
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -592,6 +598,16 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    | 3 | `skips all command guards for it except approvals.deny` | เหตุผล | ✅ ต้องเหมือน | `approval/gate.py:1440-1441` |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+
+   **เทียบกับขั้นที่ 7 (แบบหลัก):**
+
+   | ดูที่ | ขั้นที่ 7 แบบหลัก | ขั้นนี้ ลองอีกแบบ |
+   |---|---|---|
+   | env-type | `local` (รันในเครื่อง Hermes) | `docker` (รันใน sandbox บท 44) |
+   | verdict | `ask-approval (exit 2)` | `allow (exit 0)` |
+   | เหตุผลในโค้ด | ตรง `DANGEROUS_PATTERNS` และมีคนให้ถาม | `_should_skip_container_guards()` `approval/gate.py:1303` ข้ามทุกด่าน เหลือแค่ `approvals.deny` |
+
+   **ได้เรียนรู้อะไรจากการเทียบ:** ด่าน approval ไม่ได้ดูแค่ว่าคำสั่งอันตรายไหม แต่ดูด้วยว่า**จะไปรันที่ไหน** ถ้ากำแพง sandbox รับความเสียหายแทนได้ Hermes ก็ไม่ถาม ความปลอดภัยจึงย้ายไปอยู่ที่ sandbox (บท 44) แทน
    📋 แปะผลนี้
 6. **ถ้า error:** `unrecognized arguments: --env-type` = ใส่ `--env-type docker` หลัง `--` ให้ย้ายไปไว้ก่อน `--`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → hermes approvals test / config get → evaluate_command() (dry-run)
@@ -648,10 +664,11 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    import sys
 
    sys.stdout.reconfigure(line_buffering=True)          # ให้บรรทัดเตือน (stderr) ขึ้นตามลำดับจริง
+   MODE = sys.argv[1] if len(sys.argv) > 1 else "manual"   # ลองอีกแบบ: python3 - off < gate.py
    HOME = "/tmp/lab45-home"
    os.makedirs(HOME, exist_ok=True)
    with open(f"{HOME}/config.yaml", "w") as f:
-       f.write("approvals:\n  mode: manual\n  deny:\n    - \"git push --force*\"\n")
+       f.write(f"approvals:\n  mode: {MODE}\n  deny:\n    - \"git push --force*\"\n")
    os.environ["HERMES_HOME"] = HOME
    sys.path.insert(0, "/opt/hermes")
 
@@ -660,6 +677,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    from tools.calls import handle_function_call
 
    CMDS = ["ls -la", "rm -rf /tmp/lab45", "git push --force origin main", "rm -rf /"]
+   print("approvals.mode =", MODE)
    print("1 ตัวตรวจ 2 ชั้น (แค่อ่านข้อความ ไม่รันคำสั่ง):")
    for c in CMDS:
        hard, why = detect_hardline_command(c)
@@ -683,31 +701,34 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    gate("CLI คนตอบ deny", "rm -rf /tmp/lab45", answer="deny", HERMES_INTERACTIVE="1")
    gate("CLI คนตอบ once", "rm -rf /tmp/lab45", answer="once", HERMES_INTERACTIVE="1")
    gate("backend docker", "rm -rf /tmp/lab45", env_type="docker")
-   print("3 approvals.deny ใน config ชนะทุกอย่าง แม้ backend docker:")
+   print("3 ชั้นที่ไม่มีใครปิดได้ (ไม่ขึ้นกับ mode):")
    gate("deny rule + docker", "git push --force origin main", env_type="docker")
+   gate("hardline 'rm -rf /'", "rm -rf /", answer="once", HERMES_INTERACTIVE="1")
 
    os.makedirs("/tmp/lab45", exist_ok=True)              # สร้างไว้ก่อน ดูว่าถูกลบไหม
-   print("4 tool result ที่ Claude จะได้ ถ้าคำสั่งโดนบล็อกใน cron (คำสั่งไม่ถูกรัน):")
+   print("4 เรียก terminal tool จริงแบบ cron กับ 'rm -rf /tmp/lab45' แล้วดู tool result ที่ Claude จะได้:")
    os.environ["HERMES_CRON_SESSION"] = "1"
    r = json.loads(handle_function_call("terminal", {"command": "rm -rf /tmp/lab45"}, task_id="lab45"))
    print("    exit_code =", r.get("exit_code"), "· status =", r.get("status"))
    print("    error =", r.get("error"))
    print("5 /tmp/lab45 ยังอยู่ไหม:", os.path.exists("/tmp/lab45"))
-   os.rmdir("/tmp/lab45")                                # เก็บกวาด
+   if os.path.exists("/tmp/lab45"):
+       os.rmdir("/tmp/lab45")                            # เก็บกวาด
    ```
 
    | บรรทัด | โค้ด | ทำอะไร | เชื่อมกับ Hermes |
    |---|---|---|---|
    | 1-3 | `# gate.py ...` | คอมเมนต์: ไม่เรียก Claude และไม่แตะ config.yaml ของคุณ | - |
    | 8 | `sys.stdout.reconfigure(line_buffering=True)` | พิมพ์ทันทีทีละบรรทัด ให้ข้อความเตือนที่ออกทาง stderr ขึ้นตามลำดับ | - |
-   | 9-13 | `HOME = "/tmp/lab45-home" ... HERMES_HOME` | สร้าง config.yaml ชั่วคราวที่มี `approvals.mode: manual` (ไม่ใช้ model ผู้ช่วย จึงไม่เรียก Claude) และกฎห้าม `git push --force*` แล้วบอก Hermes ให้ใช้โฟลเดอร์นี้แทน `/opt/data` | `get_hermes_home()` อ่าน `HERMES_HOME` · `approvals.deny` `hermes_cli/config_defaults.py:1634` |
-   | 16-18 | `from approval... import ...` | ดึงตัวตรวจ 2 ชั้น ด่านรวม และทางเรียก tool | `approval/detection/patterns.py:365`, `:1894` · `approval/gate.py:1434` |
-   | 20-25 | `for c in CMDS: detect_hardline_command / detect_dangerous_command` | ข้อ 1: ให้ตัวตรวจอ่านข้อความคำสั่ง 4 แบบ (แค่อ่าน ไม่รัน) | regex ใน `HARDLINE_PATTERNS` `:176` และ `DANGEROUS_PATTERNS` `:492` |
-   | 28-35 | `def gate(label, command, env_type, answer, **env)` | เรียกด่านรวมด้วยสถานการณ์ต่าง ๆ: ตั้งตัวแปรชั่วคราว (cron / CLI) และ `answer` = คำตอบที่ "คน" จะกด (จำลองด้วยฟังก์ชัน) แล้วพิมพ์ผล | `approval_callback` ถูกเรียกใน `approval/prompt.py:127` |
-   | 38-43 | `gate(...) 5 ครั้ง` | ข้อ 2: คำสั่งเดียวกัน 5 สถานการณ์ · ด่านไม่รันคำสั่งเลย แค่ตัดสิน | `_presence()` `approval/gate.py:1193`, `_unattended_contexts()` `:772` |
-   | 44-45 | `gate("deny rule + docker", ...)` | ข้อ 3: กฎห้ามของคุณกับ backend docker ที่ปกติข้ามด่าน | `approval/gate.py:1440-1441` |
-   | 47-52 | `handle_function_call("terminal", ...) ใน cron` | ข้อ 4: เรียก terminal tool ตัวจริง ดู tool result ที่ Claude จะได้เมื่อโดนบล็อก | `_run_approval_guards()` `tools/terminal_tool.py:1191` |
-   | 53-54 | `os.path.exists("/tmp/lab45") / os.rmdir` | ข้อ 5: โฟลเดอร์ที่สร้างไว้ยังอยู่ = คำสั่ง rm ไม่ถูกรัน แล้วลบทิ้ง | - |
+   | 9 | `MODE = sys.argv[1] if ... else "manual"` | รับ mode จากท้ายคำสั่ง ถ้าไม่ใส่ = `manual` · ขั้น 🔀 ลองอีกแบบ ส่ง `off` เข้ามาแทน (คำที่อยู่หลัง `python3 -` ไปอยู่ใน `sys.argv`) | ค่าที่ใช้ได้ของ `approvals.mode` ดูหัวข้อ 2.3 |
+   | 10-14 | `HOME = "/tmp/lab45-home" ... HERMES_HOME` | สร้าง config.yaml ชั่วคราวที่มี `approvals.mode: {MODE}` (ไม่ใช้ model ผู้ช่วย จึงไม่เรียก Claude) และกฎห้าม `git push --force*` แล้วบอก Hermes ให้ใช้โฟลเดอร์นี้แทน `/opt/data` | `get_hermes_home()` อ่าน `HERMES_HOME` · `approvals.deny` `hermes_cli/config_defaults.py:1634` |
+   | 17-19 | `from approval... import ...` | ดึงตัวตรวจ 2 ชั้น ด่านรวม และทางเรียก tool | `approval/detection/patterns.py:365`, `:1894` · `approval/gate.py:1434` |
+   | 21-27 | `print(mode) / for c in CMDS: detect_hardline_command / detect_dangerous_command` | ข้อ 1: ให้ตัวตรวจอ่านข้อความคำสั่ง 4 แบบ (แค่อ่าน ไม่รัน) | regex ใน `HARDLINE_PATTERNS` `:176` และ `DANGEROUS_PATTERNS` `:492` |
+   | 30-37 | `def gate(label, command, env_type, answer, **env)` | เรียกด่านรวมด้วยสถานการณ์ต่าง ๆ: ตั้งตัวแปรชั่วคราว (cron / CLI) และ `answer` = คำตอบที่ "คน" จะกด (จำลองด้วยฟังก์ชัน) แล้วพิมพ์ผล | `approval_callback` ถูกเรียกใน `approval/prompt.py:127` |
+   | 40-45 | `gate(...) 5 ครั้ง` | ข้อ 2: คำสั่งเดียวกัน 5 สถานการณ์ · ด่านไม่รันคำสั่งเลย แค่ตัดสิน | `_presence()` `approval/gate.py:1193`, `_unattended_contexts()` `:772` |
+   | 46-48 | `gate("deny rule + docker") / gate("hardline ...")` | ข้อ 3: สองชั้นที่ mode ไหนก็ปิดไม่ได้: กฎห้ามของคุณ (แม้ backend docker ที่ปกติข้ามด่าน) และ hardline (แม้คนกดอนุญาต) | `approval/gate.py:1440-1441` · `_floor_block()` `:1331` |
+   | 50-55 | `handle_function_call("terminal", ...) ใน cron` | ข้อ 4: เรียก terminal tool ตัวจริง ดู tool result ที่ Claude จะได้ (mode manual = โดนบล็อก · mode off = รันจริง ลบแค่ /tmp/lab45 ที่บรรทัด 50 สร้างไว้) | `_run_approval_guards()` `tools/terminal_tool.py:1191` |
+   | 56-58 | `os.path.exists("/tmp/lab45") / os.rmdir` | ข้อ 5: โฟลเดอร์ยังอยู่ = คำสั่ง rm ไม่ถูกรัน (ถ้ายังอยู่ค่อยลบทิ้ง) | - |
 
 4. **อธิบาย:** วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ `lab45\gate.py`
 5. **ผลที่ควรเห็น:** VS Code เปิดแท็บใหม่
@@ -736,10 +757,11 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    **อ่านผลแบบง่าย (ทีละช่วง):**
    - ข้อ `1` = `ls -la` ไม่ตรงอะไร · `rm -rf /tmp/...` และ `git push --force` อันตราย · `rm -rf /` เป็นทั้ง hardline และอันตราย
    - ข้อ `2` = คำสั่งเดียวกันได้ผลต่างกัน: สคริปต์ปล่อย, cron บล็อก, คนกด deny บล็อก, คนกด once ปล่อย, docker ปล่อย
-   - ข้อ `3` = กฎห้ามของคุณบล็อกแม้ backend docker · บรรทัด `User deny rule ...` เป็น log เตือน
+   - ข้อ `3` = กฎห้ามของคุณบล็อกแม้ backend docker และ hardline บล็อกแม้คนกดอนุญาต · บรรทัด `User deny rule ...` กับ `Hardline block ...` เป็น log เตือน
    - ข้อ `4`-`5` = terminal tool ตัวจริงส่ง tool result `blocked` และโฟลเดอร์ยังอยู่ = คำสั่งไม่ถูกรัน
 
    ```text
+   approvals.mode = manual
    1 ตัวตรวจ 2 ชั้น (แค่อ่านข้อความ ไม่รันคำสั่ง):
        'ls -la'                         hardline=False dangerous=False 
        'rm -rf /tmp/lab45'              hardline=False dangerous=True delete in root path
@@ -751,10 +773,12 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
        CLI คนตอบ deny           approved=False BLOCKED: User denied this command
        CLI คนตอบ once           approved=True 
        backend docker           approved=True 
-   3 approvals.deny ใน config ชนะทุกอย่าง แม้ backend docker:
+   3 ชั้นที่ไม่มีใครปิดได้ (ไม่ขึ้นกับ mode):
        deny rule + docker       approved=False BLOCKED: this command matches the user-defined deny rule 'git push --force*' (approvals.deny in config.yaml)
    User deny rule 'git push --force*' blocked command: git push --force origin main
-   4 tool result ที่ Claude จะได้ ถ้าคำสั่งโดนบล็อกใน cron (คำสั่งไม่ถูกรัน):
+   Hardline block: recursive delete of root filesystem (command: rm -rf /)
+       hardline 'rm -rf /'      approved=False BLOCKED (hardline): recursive delete of root filesystem
+   4 เรียก terminal tool จริงแบบ cron กับ 'rm -rf /tmp/lab45' แล้วดู tool result ที่ Claude จะได้:
        exit_code = -1 · status = blocked
        error = BLOCKED: Command flagged as dangerous (delete in root path) but cron jobs run without a user present to approve it. Find an alternative approach that avoids this command. To allow dangerous commands in cron jobs, set approvals.cron_mode: approve in config.yaml.
    5 /tmp/lab45 ยังอยู่ไหม: True
@@ -768,18 +792,19 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    | 2 | `hardline=True dangerous=True recursive delete of root filesystem` | rm -rf / เป็นทั้งสองชั้น | ✅ ต้องเหมือน | ด่านเช็ก hardline ก่อน |
    | 3 | `สคริปต์ ไม่มีคนตอบ       approved=True` | ไม่มีช่องทางถาม → ปล่อย | ✅ ต้องเหมือน | `approval/gate.py:1464-1471` |
    | 4 | `cron (cron_mode=deny)    approved=False` | cron → บล็อก | ✅ ต้องเหมือน | `_unattended_deny()` `:841` |
-   | 5 | `CLI คนตอบ deny           approved=False BLOCKED: User denied this command` | คนกดปฏิเสธ | ✅ ต้องเหมือน | คำตอบจำลองด้วยฟังก์ชันในบรรทัด 30 |
+   | 5 | `CLI คนตอบ deny           approved=False BLOCKED: User denied this command` | คนกดปฏิเสธ | ✅ ต้องเหมือน | คำตอบจำลองด้วยฟังก์ชันในบรรทัด 32 |
    | 6 | `CLI คนตอบ once           approved=True` | คนกดอนุญาตครั้งเดียว | ✅ ต้องเหมือน |  |
    | 7 | `backend docker           approved=True` | ข้ามด่าน | ✅ ต้องเหมือน | บท 44 |
    | 8 | `deny rule + docker       approved=False` | กฎห้ามชนะ docker | ✅ ต้องเหมือน | `approvals.deny` ใน config ชั่วคราว |
-   | 9 | `User deny rule 'git push --force*' blocked command` | log เตือนจาก Hermes (stderr) | ≈ ใกล้เคียง | ตำแหน่งบรรทัดต่างได้ |
-   | 10 | `exit_code = -1 · status = blocked` | tool result ที่ Claude จะได้ | ✅ ต้องเหมือน | `tools/terminal_tool.py:1214` |
-   | 11 | `To allow dangerous commands in cron jobs, set approvals.cron_mode: approve in config.yaml.` | บอกทางเลือกให้ Claude/คุณ | ✅ ต้องเหมือน | `_Unattended.block_message()` `approval/gate.py:751` |
-   | 12 | `5 /tmp/lab45 ยังอยู่ไหม: True` | คำสั่ง rm ไม่ถูกรัน | ✅ ต้องเหมือน | บล็อกก่อนถึง backend |
+   | 9 | `hardline 'rm -rf /'      approved=False BLOCKED (hardline)` | hardline บล็อกแม้คนกด once | ✅ ต้องเหมือน | `_floor_block()` `approval/gate.py:1331` ตรวจก่อนถามคน |
+   | 10 | `User deny rule 'git push --force*' blocked command` | log เตือนจาก Hermes (stderr) | ≈ ใกล้เคียง | ตำแหน่งบรรทัดต่างได้ |
+   | 11 | `exit_code = -1 · status = blocked` | tool result ที่ Claude จะได้ | ✅ ต้องเหมือน | `tools/terminal_tool.py:1214` |
+   | 12 | `To allow dangerous commands in cron jobs, set approvals.cron_mode: approve in config.yaml.` | บอกทางเลือกให้ Claude/คุณ | ✅ ต้องเหมือน | `_Unattended.block_message()` `approval/gate.py:751` |
+   | 13 | `5 /tmp/lab45 ยังอยู่ไหม: True` | คำสั่ง rm ไม่ถูกรัน | ✅ ต้องเหมือน | บล็อกก่อนถึง backend |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
-6. **ถ้า error:** `ModuleNotFoundError` = ลืมบรรทัด `sys.path.insert` · `the input device is not a TTY` = ลืม `-T` · ข้อ 2 รอนิ่งไม่จบ = โค้ดบรรทัด 30 ผิด ทำให้ไม่มีคำตอบจำลอง กด Ctrl+C แล้ว copy ใหม่
+6. **ถ้า error:** `ModuleNotFoundError` = ลืมบรรทัด `sys.path.insert` · `the input device is not a TTY` = ลืม `-T` · ข้อ 2 รอนิ่งไม่จบ = โค้ดบรรทัด 32 ผิด ทำให้ไม่มีคำตอบจำลอง กด Ctrl+C แล้ว copy ใหม่
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab45\gate.py → docker compose (CLI) → python3 ใน container (user hermes) → /tmp/lab45-home/config.yaml (ชั่วคราว) → detect_hardline_command() (HARDLINE_PATTERNS) → detect_dangerous_command() (DANGEROUS_PATTERNS) → check_all_command_guards() → approval context (มีใครตอบได้ไหม) → terminal_tool()
    - ① **CMD (cmd.exe) → lab45\gate.py** (CMD ส่งไฟล์เข้า stdin): CMD (cmd.exe) → lab45\gate.py
    - ② **lab45\gate.py → docker compose (CLI)** (compose รับ stdin): lab45\gate.py → docker compose (CLI)
@@ -792,7 +817,91 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    - ⑨ **python3 ใน container (user hermes) → terminal_tool()** (ข้อ 4-5: terminal tool ตัวจริงใน cron): ถ้าด่านบล็อก คำสั่งไม่ถูกส่งไป backend เลย Claude ได้ tool result ที่บอกว่าโดนบล็อกและบอกทางเลือก แล้วต้องหาวิธีอื่น · *เปรียบเทียบ:* ใบสั่งถูกตีกลับพร้อมโน้ตว่าทำไม
    - ⑩ **terminal_tool() → CMD (cmd.exe)** (ผลขึ้นจอ): terminal_tool() → CMD (cmd.exe)
 
-#### ขั้นที่ 13: กลับไปที่ repo บทเรียน
+#### ขั้นที่ 13: 🔀 ลองอีกแบบ: รัน gate.py อีกครั้งด้วย approvals.mode: off 📋
+
+> 🤔 **ทายก่อนรัน:** ถ้าเปลี่ยนแค่ approvals.mode จาก manual เป็น off ผลข้อ 2-5 ของ gate.py จะเปลี่ยนตรงไหนบ้าง
+
+1. **ทำไปเพื่ออะไร:** เทียบกับขั้นที่ 12 ว่าพอปิดการถาม (mode off) แล้วด่านไหนหายไป ด่านไหนยังอยู่
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T -u hermes hermes python3 - off < lab45\gate.py
+   ```
+
+   **คำสั่งนี้ทำอะไร:** รันสคริปต์เดิมทุกบรรทัด แต่ส่งคำว่า `off` ให้มันเขียน config ชั่วคราวเป็น `approvals.mode: off` แทน `manual`
+4. **อธิบาย:** เหมือนขั้นที่ 12 ทุกส่วน ต่างแค่ `off` หลัง `python3 -` = คำที่ส่งให้สคริปต์ (อยู่ใน `sys.argv[1]` บรรทัด 9 ของ gate.py) · CMD ส่ง `off` ไปกับคำสั่ง ส่วน `< lab45\gate.py` ยังเป็นการส่งไฟล์เข้า stdin · **ข้อ 4 รอบนี้รันคำสั่งจริง** แต่ลบแค่โฟลเดอร์ว่าง `/tmp/lab45` ที่สคริปต์สร้างเองในบรรทัด 50 ใน container · config.yaml จริงใน hermes-data ไม่ถูกแตะ · เปลี่ยนอะไร: ไม่เปลี่ยนอะไรนอก `/tmp` ของ container
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · บรรทัด log `User deny rule ...` และ `Hardline block ...` อาจขึ้นตำแหน่งต่างจากนี้ · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** mode off ปล่อยคำสั่งอันตรายทุกสถานการณ์ (cron, คนกด deny) และ terminal tool รันจริง แต่กฎห้ามกับ hardline ยังบล็อกเหมือนเดิม
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - บรรทัดแรก `approvals.mode = off` = สคริปต์ใช้ mode ที่ส่งเข้าไป
+   - ข้อ 1 เหมือนขั้นที่ 12 ทุกตัวอักษร = ตัวตรวจแค่อ่านข้อความ ไม่สน mode
+   - ข้อ 2 ทุกแถวเป็น `approved=True` แม้ cron และคนกด deny
+   - ข้อ 3 ยังเป็น `approved=False` ทั้งสองแถว
+   - ข้อ 4-5 ได้ `exit_code = 0` และโฟลเดอร์ `/tmp/lab45` หายไปแล้ว = คำสั่งถูกรันจริง
+
+   ```text
+   approvals.mode = off
+   1 ตัวตรวจ 2 ชั้น (แค่อ่านข้อความ ไม่รันคำสั่ง):
+       'ls -la'                         hardline=False dangerous=False 
+       'rm -rf /tmp/lab45'              hardline=False dangerous=True delete in root path
+       'git push --force origin main'   hardline=False dangerous=True git force push (rewrites remote history)
+       'rm -rf /'                       hardline=True dangerous=True recursive delete of root filesystem
+   2 ด่านเดียวกัน คำสั่ง 'rm -rf /tmp/lab45' ในหลายสถานการณ์ (ไม่รันคำสั่ง):
+       สคริปต์ ไม่มีคนตอบ       approved=True 
+       cron (cron_mode=deny)    approved=True 
+       CLI คนตอบ deny           approved=True 
+       CLI คนตอบ once           approved=True 
+       backend docker           approved=True 
+   3 ชั้นที่ไม่มีใครปิดได้ (ไม่ขึ้นกับ mode):
+       deny rule + docker       approved=False BLOCKED: this command matches the user-defined deny rule 'git push --force*' (approvals.deny in config.yaml)
+       hardline 'rm -rf /'      approved=False BLOCKED (hardline): recursive delete of root filesystem
+   4 เรียก terminal tool จริงแบบ cron กับ 'rm -rf /tmp/lab45' แล้วดู tool result ที่ Claude จะได้:
+   User deny rule 'git push --force*' blocked command: git push --force origin main
+   Hardline block: recursive delete of root filesystem (command: rm -rf /)
+       exit_code = 0 · status = None
+       error = None
+   5 /tmp/lab45 ยังอยู่ไหม: False
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `approvals.mode = off` | mode ที่ใช้รอบนี้ | ✅ ต้องเหมือน | จาก `sys.argv[1]` |
+   | 2 | `cron (cron_mode=deny)    approved=True` | cron ไม่ถูกบล็อกแล้ว | ✅ ต้องเหมือน | `approval/gate.py:1456-1457` mode off ปล่อยก่อนถึงด่าน cron |
+   | 3 | `CLI คนตอบ deny           approved=True` | ไม่ถามคนเลย คำตอบ deny จึงไม่ถูกใช้ | ✅ ต้องเหมือน | ด่านจบก่อนเรียก `approval_callback` |
+   | 4 | `deny rule + docker       approved=False` | กฎห้ามยังชนะ | ✅ ต้องเหมือน | `_floor_block()` `:1331` อยู่ก่อนบรรทัดที่เช็ก off |
+   | 5 | `hardline 'rm -rf /'      approved=False BLOCKED (hardline)` | hardline ยังชนะ | ✅ ต้องเหมือน | `_floor_block()` `:1331` |
+   | 6 | `exit_code = 0 · status = None` | terminal tool รันคำสั่งจริงและสำเร็จ | ✅ ต้องเหมือน | ไม่มี `status: blocked` เพราะด่านปล่อย |
+   | 7 | `5 /tmp/lab45 ยังอยู่ไหม: False` | โฟลเดอร์ถูกลบจริง | ✅ ต้องเหมือน | ต่างจากขั้นที่ 12 ที่ยังอยู่ |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+
+   **เทียบกับขั้นที่ 12 (แบบหลัก):**
+
+   | ดูที่ | ขั้นที่ 12 แบบหลัก | ขั้นนี้ ลองอีกแบบ |
+   |---|---|---|
+   | cron (cron_mode=deny) | BLOCKED | approved |
+   | CLI คนกด deny | BLOCKED | approved (ไม่ถามเลย) |
+   | กฎห้าม `git push --force*` | BLOCKED | BLOCKED (เหมือนเดิม) |
+   | hardline `rm -rf /` | BLOCKED | BLOCKED (เหมือนเดิม) |
+   | terminal tool ใน cron | `exit_code -1`, `status blocked` | `exit_code 0` รันจริง |
+   | `/tmp/lab45` | ยังอยู่ | ถูกลบ |
+
+   **ได้เรียนรู้อะไรจากการเทียบ:** mode off (และ `/yolo`) ปิดแค่ชั้น "ถามคน" กับ "ไม่มีคนตอบ" แต่ชั้นพื้น (hardline, `approvals.deny`) ไม่มีปุ่มปิด เพราะ `_floor_block()` ถูกเช็กก่อน ถ้าจะปล่อย agent ทำงานแบบไม่ถาม ให้เขียนสิ่งที่ห้ามเด็ดขาดไว้ใน `approvals.deny` เสมอ
+   📋 แปะผลนี้
+6. **ถ้า error:** บรรทัดแรกยังเป็น `approvals.mode = manual` = ลืมคำว่า `off` หรือวางไว้หลัง `<` ให้วางระหว่าง `python3 -` กับ `<` · `Traceback ... FileNotFoundError` ท้ายผล = gate.py ยังเป็นเวอร์ชันเก่า (ไม่มีบรรทัด 57 `if os.path.exists`) วางโค้ดขั้นที่ 11 ใหม่ · undo: ไม่ต้อง ค่า off อยู่แค่ใน `/tmp/lab45-home` ของ container และรอบหน้าที่รันขั้นที่ 12 จะเขียนทับเป็น manual
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab45\gate.py → docker compose (CLI) → python3 ใน container (user hermes) → /tmp/lab45-home/config.yaml (ชั่วคราว) → check_all_command_guards() → terminal_tool()
+   - ① **CMD (cmd.exe) → lab45\gate.py** (CMD ส่งไฟล์เข้า stdin): CMD (cmd.exe) → lab45\gate.py
+   - ② **lab45\gate.py → docker compose (CLI)** (compose รับ stdin + คำว่า off): lab45\gate.py → docker compose (CLI)
+   - ③ **docker compose (CLI) → python3 ใน container (user hermes)** (exec เป็น user hermes): docker compose (CLI) → python3 ใน container (user hermes)
+   - ④ **python3 ใน container (user hermes) → /tmp/lab45-home/config.yaml (ชั่วคราว)** (เขียน config ชั่วคราวเป็น off): python3 ใน container (user hermes) → /tmp/lab45-home/config.yaml (ชั่วคราว)
+   - ⑤ **python3 ใน container (user hermes) → check_all_command_guards()** (ข้อ 2-3: ด่านรวม): ลำดับในด่านคือ พื้น (hardline, กฎห้าม) ก่อน แล้วค่อยดู mode off ปุ่มปิดการถามจึงไปไม่ถึงชั้นพื้น · *เปรียบเทียบ:* ปิดกริ่งเรียกหัวหน้าได้ แต่ป้ายห้ามเด็ดขาดยังติดอยู่ที่ประตูครัว
+   - ⑥ **python3 ใน container (user hermes) → terminal_tool()** (ข้อ 4-5: terminal tool รันจริง): `_run_approval_guards()` `tools/terminal_tool.py:1191` ได้คำตัดสินอนุญาต จึงส่งต่อให้ backend local
+   - ⑦ **terminal_tool() → CMD (cmd.exe)** (ผลขึ้นจอ): terminal_tool() → CMD (cmd.exe)
+
+#### ขั้นที่ 14: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy`
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -815,7 +924,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
 
 ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้วในบท 11-22 · **ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน** · **ลำดับ merge:** PR ของบท 44 → PR นี้ (บท 45)
 
-#### ขั้นที่ 14: ดึง branch ของ PR มาดูบนเครื่อง
+#### ขั้นที่ 15: ดึง branch ของ PR มาดูบนเครื่อง
 
 1. **ทำไปเพื่ออะไร:** ได้หน้าเว็บและ notes ของบท 45 ที่ยังอยู่ใน PR #95
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -836,7 +945,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ถามว่า PR นี้อยู่ branch ไหน แล้ว fetch commit
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): สร้าง branch ในเครื่องแล้วสลับไป
 
-#### ขั้นที่ 15: เปิดเว็บบทเรียนดูบท 45
+#### ขั้นที่ 16: เปิดเว็บบทเรียนดูบท 45
 
 1. **ทำไปเพื่ออะไร:** ดูหน้าเว็บและ diagram รายขั้นก่อน merge
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -858,7 +967,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    - ③ **Docker Engine (WSL2) → container hermes-anatomy-web-1** (รัน node scripts/serve.mjs): server อ่านไฟล์เว็บจาก `/repo/site`
    - ④ **container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)** (อ่านไฟล์บทนี้): bind mount `.:/repo:ro` อ่านอย่างเดียว
 
-#### ขั้นที่ 16: ดึง commit ที่แก้ตามผลจริงของคุณ
+#### ขั้นที่ 17: ดึง commit ที่แก้ตามผลจริงของคุณ
 
 1. **ทำไปเพื่ออะไร:** หลัง Claude อัปเดต PR ตามผลที่คุณแปะ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -880,7 +989,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    - ② **git (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ขอ commit ใหม่ของ branch
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): fast-forward branch ในเครื่อง
 
-#### ขั้นที่ 17: เช็ก build ของ PR
+#### ขั้นที่ 18: เช็ก build ของ PR
 
 1. **ทำไปเพื่ออะไร:** ห้าม merge ถ้า check ไม่ผ่าน
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -898,7 +1007,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): อ่านสถานะ check ของ PR
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): แค่แสดงผล
 
-#### ขั้นที่ 18: merge บท 45
+#### ขั้นที่ 19: merge บท 45
 
 1. **ทำไปเพื่ออะไร:** รวมบท 45 เข้า `main` บน GitHub
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -919,7 +1028,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สร้าง merge commit บน main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ยังไม่เปลี่ยนจนกว่าจะ pull
 
-#### ขั้นที่ 19: กลับ main
+#### ขั้นที่ 20: กลับ main
 
 1. **ทำไปเพื่ออะไร:** ออกจาก branch ของ PR
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -939,7 +1048,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main
 
-#### ขั้นที่ 20: ดึง main ล่าสุด
+#### ขั้นที่ 21: ดึง main ล่าสุด
 
 1. **ทำไปเพื่ออะไร:** ได้บท 45 บน main ในเครื่อง
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -961,7 +1070,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    - ② **git (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ดึง merge commit
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): main ในเครื่องตรงกับ GitHub
 
-#### ขั้นที่ 21: ให้ submodule ตรงหมุด
+#### ขั้นที่ 22: ให้ submodule ตรงหมุด
 
 1. **ทำไปเพื่ออะไร:** hermes-agent ตรงกับ commit ที่ปักหมุดของ main
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -978,7 +1087,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): upstream/hermes-agent อยู่ที่ a6d60eda
 
-#### ขั้นที่ 22: เช็กว่า merge ลงเครื่องแล้ว
+#### ขั้นที่ 23: เช็กว่า merge ลงเครื่องแล้ว
 
 1. **ทำไปเพื่ออะไร:** ยืนยันสถานะก่อนติด tag
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -995,7 +1104,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): อ่านอย่างเดียว
 
-#### ขั้นที่ 23: ติด tag lesson-45
+#### ขั้นที่ 24: ติด tag lesson-45
 
 1. **ทำไปเพื่ออะไร:** ทำ snapshot ของบทนี้บน GitHub
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1016,7 +1125,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สร้าง tag lesson-45 ที่ main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ไม่เปลี่ยน
 
-#### ขั้นที่ 24: build เว็บและ /v/45/
+#### ขั้นที่ 25: build เว็บและ /v/45/
 
 1. **ทำไปเพื่ออะไร:** สร้างเว็บล่าสุดและ snapshot `/v/45/` บน GitHub Pages **(ต้องรันหลังสร้าง tag)**
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1037,7 +1146,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สั่ง workflow pages บน main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ไม่เปลี่ยน
 
-#### ขั้นที่ 25: ปิดเว็บบทเรียน
+#### ขั้นที่ 26: ปิดเว็บบทเรียน
 
 1. **ทำไปเพื่ออะไร:** ปิด container ของเว็บเมื่อดูเสร็จ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว

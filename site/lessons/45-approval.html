@@ -27,7 +27,7 @@
       ผลในกล่องเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-17) · <b>บทนี้ไม่เรียก Claude</b> · กล่องที่มี 📋 <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> · <b>ทุกกล่องยังไม่ได้ทดสอบบน Windows</b>
       · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
       · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก</p>
-    <p><b>ปลอดภัย:</b> คำสั่งอันตรายทุกตัวในบทนี้<b>ถูกตรวจแต่ไม่ถูกรัน</b> (<code>approvals test</code> = dry-run, gate.py เรียกแค่ด่าน และข้อ 4 โดนบล็อกก่อนถึง backend) · ไม่พิมพ์ .env หรือ key · <b>ไม่แก้ config.yaml</b> (gate.py ใช้ config ชั่วคราวใน <code>/tmp</code> ของ container) · ไฟล์ใหม่: <code>hermes-docker\lab45\gate.py</code></p>
+    <p><b>ปลอดภัย:</b> คำสั่งอันตรายทุกตัวในบทนี้<b>ถูกตรวจแต่ไม่ถูกรัน</b> (<code>approvals test</code> = dry-run, gate.py เรียกแค่ด่าน และข้อ 4 โดนบล็อกก่อนถึง backend · ขั้น 🔀 mode off ข้อ 4 รันจริง แต่ลบแค่โฟลเดอร์ว่าง <code>/tmp/lab45</code> ที่สคริปต์สร้างเองใน container) · ไม่พิมพ์ .env หรือ key · <b>ไม่แก้ config.yaml</b> (gate.py ใช้ config ชั่วคราวใน <code>/tmp</code> ของ container) · ไฟล์ใหม่: <code>hermes-docker\lab45\gate.py</code></p>
     <section class="learn" id="learn">
       <h2>บทนี้จะได้เรียนรู้อะไร</h2>
       <h3>เรื่องที่จะเข้าใจ</h3>
@@ -35,7 +35,8 @@
       <h3>สิ่งที่จะลงมือทำเป็น</h3>
       <ul><li>อ่านค่า approval ปัจจุบันด้วย <code>hermes config get</code></li><li>ตรวจคำสั่งแบบไม่รันจริงด้วย <code>hermes approvals test</code> และอ่าน exit code 0 / 2 / 3</li><li>เขียนสคริปต์เรียกด่าน <code>check_all_command_guards()</code> ตรง ๆ ใน 5 สถานการณ์ แล้วดูผลว่าผ่านหรือโดนบล็อก</li><li>พิสูจน์ว่า <code>approvals.deny</code> ชนะทุกอย่าง แม้ backend เป็น docker</li></ul>
       <h3>ผลที่คาดว่าจะได้รับ: ทดลองแล้วจะเห็นอะไร และเอาไปใช้จริงยังไง</h3>
-      <div class="table-wrap"><table class="outcomes"><tr><th>จากการทดลองในบทนี้ จะเห็นว่า</th><th>เอาไปใช้จริงยังไง</th></tr><tr><td>ขั้น 6-8: <code>hermes approvals test</code> ตัดสิน <code>ls -la</code> = allow (exit 0), <code>rm -rf /tmp/lab45</code> = ask-approval (exit 2), <code>rm -rf /</code> = hardline-deny (exit 3) โดยไม่รันอะไรเลย</td><td>ก่อนปล่อยให้ agent ทำงานเอง ใช้คำสั่งนี้ทดสอบว่าคำสั่งที่งานต้องใช้จะผ่าน ถูกถาม หรือโดนบล็อก และใช้ exit code ในสคริปต์ตรวจ policy อัตโนมัติได้</td></tr><tr><td>ขั้น 12: คำสั่งเดียวกันใน cron โดนบล็อก, ใน CLI ขึ้นกับคำตอบของคน แต่สคริปต์ที่ไม่บอกว่าใครเรียกกลับผ่าน (approved=True)</td><td>งานตั้งเวลาไม่มีคนกดอนุญาต จึงต้องออกแบบงานให้ไม่ต้องใช้คำสั่งอันตราย และถ้าเรียก Hermes จากโปรแกรมของเราเอง ต้องตั้งบริบทให้ด่านรู้ว่าใครเรียก ไม่งั้นคำสั่งอันตรายผ่านได้ เหลือกันแค่ hardline กับ <code>approvals.deny</code></td></tr><tr><td>ขั้น 12: backend docker ข้ามด่านทั้งหมด แต่กฎ <code>approvals.deny</code> (<code>git push --force*</code>) ยังบล็อกได้</td><td>sandbox ช่วยลดการถาม แต่เรื่องที่ห้ามเด็ดขาดในทีม เช่น force push ให้เขียนไว้ใน <code>approvals.deny</code> เพราะชนะทุก mode และทุก backend</td></tr><tr><td>ขั้น 12: tool result ที่ Claude ได้คือ <code>exit_code -1</code>, <code>status blocked</code> พร้อมข้อความบอกทางเลือก และ <code>/tmp/lab45</code> ยังอยู่</td><td>เวลาไล่ log หรือสร้างระบบครอบ Hermes ให้มองหา <code>status: blocked</code> เพื่อรู้ว่างานไหนติดด่าน และรู้ว่าคำสั่งที่โดนบล็อกไม่ได้ทำอะไรกับไฟล์จริง</td></tr></table></div>
+      <div class="table-wrap"><table class="outcomes"><tr><th>จากการทดลองในบทนี้ จะเห็นว่า</th><th>เอาไปใช้จริงยังไง</th></tr><tr><td>ขั้น 6-8: <code>hermes approvals test</code> ตัดสิน <code>ls -la</code> = allow (exit 0), <code>rm -rf /tmp/lab45</code> = ask-approval (exit 2), <code>rm -rf /</code> = hardline-deny (exit 3) โดยไม่รันอะไรเลย</td><td>ก่อนปล่อยให้ agent ทำงานเอง ใช้คำสั่งนี้ทดสอบว่าคำสั่งที่งานต้องใช้จะผ่าน ถูกถาม หรือโดนบล็อก และใช้ exit code ในสคริปต์ตรวจ policy อัตโนมัติได้</td></tr><tr><td>🔀 ขั้น 9 เทียบขั้น 7: คำสั่งเดียวกัน แค่เปลี่ยน <code>--env-type</code> เป็น docker ได้ allow แทน ask-approval</td><td>ด่านดูว่าคำสั่งจะไปรันที่ไหนด้วย ถ้าใช้ backend docker ความปลอดภัยย้ายไปอยู่ที่ sandbox จึงต้องตั้ง sandbox ให้ดี (บท 44) ไม่ใช่หวังพึ่งการถาม</td></tr><tr><td>🔀 ขั้น 13 เทียบขั้น 12: <code>approvals.mode: off</code> ทำให้ cron และคนกด deny กลายเป็น approved และ terminal tool รันจริง แต่กฎห้ามกับ hardline ยังบล็อก</td><td>ก่อนเปิด yolo/off ให้ agent ทำงานยาว ๆ ให้เขียนสิ่งที่ห้ามเด็ดขาดไว้ใน <code>approvals.deny</code> ก่อน เพราะเป็นชั้นเดียว (กับ hardline) ที่ไม่มีปุ่มปิด</td></tr><tr><td>ขั้น 12: คำสั่งเดียวกันใน cron โดนบล็อก, ใน CLI ขึ้นกับคำตอบของคน แต่สคริปต์ที่ไม่บอกว่าใครเรียกกลับผ่าน (approved=True)</td><td>งานตั้งเวลาไม่มีคนกดอนุญาต จึงต้องออกแบบงานให้ไม่ต้องใช้คำสั่งอันตราย และถ้าเรียก Hermes จากโปรแกรมของเราเอง ต้องตั้งบริบทให้ด่านรู้ว่าใครเรียก ไม่งั้นคำสั่งอันตรายผ่านได้ เหลือกันแค่ hardline กับ <code>approvals.deny</code></td></tr><tr><td>ขั้น 12: backend docker ข้ามด่านทั้งหมด แต่กฎ <code>approvals.deny</code> (<code>git push --force*</code>) ยังบล็อกได้</td><td>sandbox ช่วยลดการถาม แต่เรื่องที่ห้ามเด็ดขาดในทีม เช่น force push ให้เขียนไว้ใน <code>approvals.deny</code> เพราะชนะทุก mode และทุก backend</td></tr><tr><td>ขั้น 12: tool result ที่ Claude ได้คือ <code>exit_code -1</code>, <code>status blocked</code> พร้อมข้อความบอกทางเลือก และ <code>/tmp/lab45</code> ยังอยู่</td><td>เวลาไล่ log หรือสร้างระบบครอบ Hermes ให้มองหา <code>status: blocked</code> เพื่อรู้ว่างานไหนติดด่าน และรู้ว่าคำสั่งที่โดนบล็อกไม่ได้ทำอะไรกับไฟล์จริง</td></tr></table></div>
+      <p class="variants"><b>🔀 การทดลองแบบเทียบ 2 ทางในบทนี้</b> (ทายก่อนรัน แล้วเทียบกับแบบหลัก): <a href="#s9">ขั้น 9 เทียบขั้น 7: ทดสอบด่านแบบไม่รัน: เมื่อ backend เป็น docker</a> · <a href="#s13">ขั้น 13 เทียบขั้น 12: รัน gate.py อีกครั้งด้วย approvals.mode: off</a></p>
     </section>
 
     <h2 id="one-picture">สรุปภาพเดียวจบ (อ่านก่อนลงมือ หรือกลับมาทบทวนหลังทำเสร็จ)</h2>
@@ -223,7 +224,7 @@ status = blocked</pre></div>
     </ul>
 
     <h2 id="handson">6. Hands-on</h2>
-    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) หน้าต่างเดียว และ VS Code · กล่อง 1-12 อยู่ที่ <code>D:\hermes-learn\hermes-docker</code> · ไฟล์ที่สร้างเอง: <code>lab45\gate.py</code> · <b>ไม่เรียก Claude</b> · ไม่แก้ config.yaml · ต้องทำบท 42 (tool call) บท 43 (backend local) และบท 44 (backend docker) ก่อน</p>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) หน้าต่างเดียว และ VS Code · กล่อง 1-13 อยู่ที่ <code>D:\hermes-learn\hermes-docker</code> · ไฟล์ที่สร้างเอง: <code>lab45\gate.py</code> · <b>ไม่เรียก Claude</b> · ไม่แก้ config.yaml · ต้องทำบท 42 (tool call) บท 43 (backend local) และบท 44 (backend docker) ก่อน</p>
     <h3 class="step" id="s1">1. เข้าโฟลเดอร์ hermes-docker</h3>
     <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทุกกล่องจนถึงขั้นที่ 12 ทำกับ Hermes ตัวจริง</p>
@@ -342,8 +343,9 @@ normalized trace (variants the detectors evaluated):
     <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 8"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 8</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes approvals test / config get → evaluate_command() (dry-run)</p>
       <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b08"></div>
     </section>
-    <h3 class="step" id="s9">9. ทดสอบด่านแบบไม่รัน: เมื่อ backend เป็น docker</h3>
-    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+    <h3 class="step" id="s9">9. 🔀 ลองอีกแบบ: ทดสอบด่านแบบไม่รัน: เมื่อ backend เป็น docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested data-variant="1">
+      <p class="predict"><b>🤔 ทายก่อนรัน:</b> คำสั่งเดียวกับขั้นที่ 7 แต่บอกว่าจะไปรันใน sandbox docker ด่านจะยังถามก่อนไหม (เดาไว้ในใจก่อน แล้วค่อยเปิด "ผลที่ควรเห็น" ดูเฉลยและตารางเทียบ)</p>
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าด่านถูกข้ามเมื่อคำสั่งจะไปรันใน sandbox (ต่อจากบท 44) <span class="badge">📋</span></p>
       <pre class="run">docker compose exec hermes hermes approvals test --env-type docker -- &quot;rm -rf /tmp/lab45&quot;</pre>
       <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ให้ Hermes บอกว่าคำสั่งลบโฟลเดอร์จะผ่านด่านไหม ถ้าคำสั่งไปรันในกล่อง sandbox (ไม่รันคำสั่ง)</p>
@@ -354,7 +356,7 @@ command : rm -rf /tmp/lab45
 <mark class="hl-see">verdict : allow  (exit 0)</mark><sup class="hl-see">2</sup>
 detail  : env_type &#x27;docker&#x27; is an isolated container backend; the runtime <mark class="hl-see">skips all command guards for it except approvals.deny</mark><sup class="hl-see">3</sup>
 normalized trace (variants the detectors evaluated):
-  - rm -rf /tmp/lab45</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>env-type: docker</code></td><td>ทดสอบแบบ backend docker</td><td>✅ ต้องเหมือน</td><td></td></tr><tr><td>2</td><td><code>verdict : allow  (exit 0)</code></td><td>ปล่อย</td><td>✅ ต้องเหมือน</td><td>ต่างจากขั้นที่ 7 ทั้งที่คำสั่งเดียวกัน</td></tr><tr><td>3</td><td><code>skips all command guards for it except approvals.deny</code></td><td>เหตุผล</td><td>✅ ต้องเหมือน</td><td><code>approval/gate.py:1440-1441</code></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+  - rm -rf /tmp/lab45</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>env-type: docker</code></td><td>ทดสอบแบบ backend docker</td><td>✅ ต้องเหมือน</td><td></td></tr><tr><td>2</td><td><code>verdict : allow  (exit 0)</code></td><td>ปล่อย</td><td>✅ ต้องเหมือน</td><td>ต่างจากขั้นที่ 7 ทั้งที่คำสั่งเดียวกัน</td></tr><tr><td>3</td><td><code>skips all command guards for it except approvals.deny</code></td><td>เหตุผล</td><td>✅ ต้องเหมือน</td><td><code>approval/gate.py:1440-1441</code></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><div class="table-wrap"><table class="vs"><caption>เทียบกับขั้นที่ 7 (แบบหลัก)</caption><tr><th>ดูที่</th><th>ขั้นที่ 7 แบบหลัก</th><th>ขั้นนี้ ลองอีกแบบ</th></tr><tr><td>env-type</td><td><code>local</code> (รันในเครื่อง Hermes)</td><td><code>docker</code> (รันใน sandbox บท 44)</td></tr><tr><td>verdict</td><td><code>ask-approval (exit 2)</code></td><td><code>allow (exit 0)</code></td></tr><tr><td>เหตุผลในโค้ด</td><td>ตรง <code>DANGEROUS_PATTERNS</code> และมีคนให้ถาม</td><td><code>_should_skip_container_guards()</code> <code>approval/gate.py:1303</code> ข้ามทุกด่าน เหลือแค่ <code>approvals.deny</code></td></tr></table></div><p class="take"><b>ได้เรียนรู้อะไรจากการเทียบ:</b> ด่าน approval ไม่ได้ดูแค่ว่าคำสั่งอันตรายไหม แต่ดูด้วยว่า<b>จะไปรันที่ไหน</b> ถ้ากำแพง sandbox รับความเสียหายแทนได้ Hermes ก็ไม่ถาม ความปลอดภัยจึงย้ายไปอยู่ที่ sandbox (บท 44) แทน</p><p>📋 แปะผลนี้</p></details>
       <details class="error"><summary>ถ้า error</summary><ul><li><code>unrecognized arguments: --env-type</code> = ใส่ <code>--env-type docker</code> หลัง <code>--</code> ให้ย้ายไปไว้ก่อน <code>--</code></li></ul></details>
     </div>
     <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 9"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 9</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes approvals test / config get → evaluate_command() (dry-run)</p>
@@ -387,10 +389,11 @@ import os
 import sys
 
 sys.stdout.reconfigure(line_buffering=True)          # ให้บรรทัดเตือน (stderr) ขึ้นตามลำดับจริง
+MODE = sys.argv[1] if len(sys.argv) &gt; 1 else &quot;manual&quot;   # ลองอีกแบบ: python3 - off &lt; gate.py
 HOME = &quot;/tmp/lab45-home&quot;
 os.makedirs(HOME, exist_ok=True)
 with open(f&quot;{HOME}/config.yaml&quot;, &quot;w&quot;) as f:
-    f.write(&quot;approvals:\n  mode: manual\n  deny:\n    - \&quot;git push --force*\&quot;\n&quot;)
+    f.write(f&quot;approvals:\n  mode: {MODE}\n  deny:\n    - \&quot;git push --force*\&quot;\n&quot;)
 os.environ[&quot;HERMES_HOME&quot;] = HOME
 sys.path.insert(0, &quot;/opt/hermes&quot;)
 
@@ -399,6 +402,7 @@ from approval.gate import check_all_command_guards
 from tools.calls import handle_function_call
 
 CMDS = [&quot;ls -la&quot;, &quot;rm -rf /tmp/lab45&quot;, &quot;git push --force origin main&quot;, &quot;rm -rf /&quot;]
+print(&quot;approvals.mode =&quot;, MODE)
 print(&quot;1 ตัวตรวจ 2 ชั้น (แค่อ่านข้อความ ไม่รันคำสั่ง):&quot;)
 for c in CMDS:
     hard, why = detect_hardline_command(c)
@@ -422,29 +426,32 @@ gate(&quot;cron (cron_mode=deny)&quot;, &quot;rm -rf /tmp/lab45&quot;, HERMES_CR
 gate(&quot;CLI คนตอบ deny&quot;, &quot;rm -rf /tmp/lab45&quot;, answer=&quot;deny&quot;, HERMES_INTERACTIVE=&quot;1&quot;)
 gate(&quot;CLI คนตอบ once&quot;, &quot;rm -rf /tmp/lab45&quot;, answer=&quot;once&quot;, HERMES_INTERACTIVE=&quot;1&quot;)
 gate(&quot;backend docker&quot;, &quot;rm -rf /tmp/lab45&quot;, env_type=&quot;docker&quot;)
-print(&quot;3 approvals.deny ใน config ชนะทุกอย่าง แม้ backend docker:&quot;)
+print(&quot;3 ชั้นที่ไม่มีใครปิดได้ (ไม่ขึ้นกับ mode):&quot;)
 gate(&quot;deny rule + docker&quot;, &quot;git push --force origin main&quot;, env_type=&quot;docker&quot;)
+gate(&quot;hardline &#x27;rm -rf /&#x27;&quot;, &quot;rm -rf /&quot;, answer=&quot;once&quot;, HERMES_INTERACTIVE=&quot;1&quot;)
 
 os.makedirs(&quot;/tmp/lab45&quot;, exist_ok=True)              # สร้างไว้ก่อน ดูว่าถูกลบไหม
-print(&quot;4 tool result ที่ Claude จะได้ ถ้าคำสั่งโดนบล็อกใน cron (คำสั่งไม่ถูกรัน):&quot;)
+print(&quot;4 เรียก terminal tool จริงแบบ cron กับ &#x27;rm -rf /tmp/lab45&#x27; แล้วดู tool result ที่ Claude จะได้:&quot;)
 os.environ[&quot;HERMES_CRON_SESSION&quot;] = &quot;1&quot;
 r = json.loads(handle_function_call(&quot;terminal&quot;, {&quot;command&quot;: &quot;rm -rf /tmp/lab45&quot;}, task_id=&quot;lab45&quot;))
 print(&quot;    exit_code =&quot;, r.get(&quot;exit_code&quot;), &quot;· status =&quot;, r.get(&quot;status&quot;))
 print(&quot;    error =&quot;, r.get(&quot;error&quot;))
 print(&quot;5 /tmp/lab45 ยังอยู่ไหม:&quot;, os.path.exists(&quot;/tmp/lab45&quot;))
-os.rmdir(&quot;/tmp/lab45&quot;)                                # เก็บกวาด</pre>
+if os.path.exists(&quot;/tmp/lab45&quot;):
+    os.rmdir(&quot;/tmp/lab45&quot;)                            # เก็บกวาด</pre>
       </div>
       <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
 <tr><td>1-3</td><td><code># gate.py ...</code></td><td>คอมเมนต์: ไม่เรียก Claude และไม่แตะ config.yaml ของคุณ</td><td>-</td></tr>
 <tr><td>8</td><td><code>sys.stdout.reconfigure(line_buffering=True)</code></td><td>พิมพ์ทันทีทีละบรรทัด ให้ข้อความเตือนที่ออกทาง stderr ขึ้นตามลำดับ</td><td>-</td></tr>
-<tr><td>9-13</td><td><code>HOME = &quot;/tmp/lab45-home&quot; ... HERMES_HOME</code></td><td>สร้าง config.yaml ชั่วคราวที่มี <code>approvals.mode: manual</code> (ไม่ใช้ model ผู้ช่วย จึงไม่เรียก Claude) และกฎห้าม <code>git push --force*</code> แล้วบอก Hermes ให้ใช้โฟลเดอร์นี้แทน <code>/opt/data</code></td><td><code>get_hermes_home()</code> อ่าน <code>HERMES_HOME</code> · <code>approvals.deny</code> <code>hermes_cli/config_defaults.py:1634</code></td></tr>
-<tr><td>16-18</td><td><code>from approval... import ...</code></td><td>ดึงตัวตรวจ 2 ชั้น ด่านรวม และทางเรียก tool</td><td><code>approval/detection/patterns.py:365</code>, <code>:1894</code> · <code>approval/gate.py:1434</code></td></tr>
-<tr><td>20-25</td><td><code>for c in CMDS: detect_hardline_command / detect_dangerous_command</code></td><td>ข้อ 1: ให้ตัวตรวจอ่านข้อความคำสั่ง 4 แบบ (แค่อ่าน ไม่รัน)</td><td>regex ใน <code>HARDLINE_PATTERNS</code> <code>:176</code> และ <code>DANGEROUS_PATTERNS</code> <code>:492</code></td></tr>
-<tr><td>28-35</td><td><code>def gate(label, command, env_type, answer, **env)</code></td><td>เรียกด่านรวมด้วยสถานการณ์ต่าง ๆ: ตั้งตัวแปรชั่วคราว (cron / CLI) และ <code>answer</code> = คำตอบที่ "คน" จะกด (จำลองด้วยฟังก์ชัน) แล้วพิมพ์ผล</td><td><code>approval_callback</code> ถูกเรียกใน <code>approval/prompt.py:127</code></td></tr>
-<tr><td>38-43</td><td><code>gate(...) 5 ครั้ง</code></td><td>ข้อ 2: คำสั่งเดียวกัน 5 สถานการณ์ · ด่านไม่รันคำสั่งเลย แค่ตัดสิน</td><td><code>_presence()</code> <code>approval/gate.py:1193</code>, <code>_unattended_contexts()</code> <code>:772</code></td></tr>
-<tr><td>44-45</td><td><code>gate(&quot;deny rule + docker&quot;, ...)</code></td><td>ข้อ 3: กฎห้ามของคุณกับ backend docker ที่ปกติข้ามด่าน</td><td><code>approval/gate.py:1440-1441</code></td></tr>
-<tr><td>47-52</td><td><code>handle_function_call(&quot;terminal&quot;, ...) ใน cron</code></td><td>ข้อ 4: เรียก terminal tool ตัวจริง ดู tool result ที่ Claude จะได้เมื่อโดนบล็อก</td><td><code>_run_approval_guards()</code> <code>tools/terminal_tool.py:1191</code></td></tr>
-<tr><td>53-54</td><td><code>os.path.exists(&quot;/tmp/lab45&quot;) / os.rmdir</code></td><td>ข้อ 5: โฟลเดอร์ที่สร้างไว้ยังอยู่ = คำสั่ง rm ไม่ถูกรัน แล้วลบทิ้ง</td><td>-</td></tr>
+<tr><td>9</td><td><code>MODE = sys.argv[1] if ... else &quot;manual&quot;</code></td><td>รับ mode จากท้ายคำสั่ง ถ้าไม่ใส่ = <code>manual</code> · ขั้น 🔀 ลองอีกแบบ ส่ง <code>off</code> เข้ามาแทน (คำที่อยู่หลัง <code>python3 -</code> ไปอยู่ใน <code>sys.argv</code>)</td><td>ค่าที่ใช้ได้ของ <code>approvals.mode</code> ดูหัวข้อ 2.3</td></tr>
+<tr><td>10-14</td><td><code>HOME = &quot;/tmp/lab45-home&quot; ... HERMES_HOME</code></td><td>สร้าง config.yaml ชั่วคราวที่มี <code>approvals.mode: {MODE}</code> (ไม่ใช้ model ผู้ช่วย จึงไม่เรียก Claude) และกฎห้าม <code>git push --force*</code> แล้วบอก Hermes ให้ใช้โฟลเดอร์นี้แทน <code>/opt/data</code></td><td><code>get_hermes_home()</code> อ่าน <code>HERMES_HOME</code> · <code>approvals.deny</code> <code>hermes_cli/config_defaults.py:1634</code></td></tr>
+<tr><td>17-19</td><td><code>from approval... import ...</code></td><td>ดึงตัวตรวจ 2 ชั้น ด่านรวม และทางเรียก tool</td><td><code>approval/detection/patterns.py:365</code>, <code>:1894</code> · <code>approval/gate.py:1434</code></td></tr>
+<tr><td>21-27</td><td><code>print(mode) / for c in CMDS: detect_hardline_command / detect_dangerous_command</code></td><td>ข้อ 1: ให้ตัวตรวจอ่านข้อความคำสั่ง 4 แบบ (แค่อ่าน ไม่รัน)</td><td>regex ใน <code>HARDLINE_PATTERNS</code> <code>:176</code> และ <code>DANGEROUS_PATTERNS</code> <code>:492</code></td></tr>
+<tr><td>30-37</td><td><code>def gate(label, command, env_type, answer, **env)</code></td><td>เรียกด่านรวมด้วยสถานการณ์ต่าง ๆ: ตั้งตัวแปรชั่วคราว (cron / CLI) และ <code>answer</code> = คำตอบที่ "คน" จะกด (จำลองด้วยฟังก์ชัน) แล้วพิมพ์ผล</td><td><code>approval_callback</code> ถูกเรียกใน <code>approval/prompt.py:127</code></td></tr>
+<tr><td>40-45</td><td><code>gate(...) 5 ครั้ง</code></td><td>ข้อ 2: คำสั่งเดียวกัน 5 สถานการณ์ · ด่านไม่รันคำสั่งเลย แค่ตัดสิน</td><td><code>_presence()</code> <code>approval/gate.py:1193</code>, <code>_unattended_contexts()</code> <code>:772</code></td></tr>
+<tr><td>46-48</td><td><code>gate(&quot;deny rule + docker&quot;) / gate(&quot;hardline ...&quot;)</code></td><td>ข้อ 3: สองชั้นที่ mode ไหนก็ปิดไม่ได้: กฎห้ามของคุณ (แม้ backend docker ที่ปกติข้ามด่าน) และ hardline (แม้คนกดอนุญาต)</td><td><code>approval/gate.py:1440-1441</code> · <code>_floor_block()</code> <code>:1331</code></td></tr>
+<tr><td>50-55</td><td><code>handle_function_call(&quot;terminal&quot;, ...) ใน cron</code></td><td>ข้อ 4: เรียก terminal tool ตัวจริง ดู tool result ที่ Claude จะได้ (mode manual = โดนบล็อก · mode off = รันจริง ลบแค่ /tmp/lab45 ที่บรรทัด 50 สร้างไว้)</td><td><code>_run_approval_guards()</code> <code>tools/terminal_tool.py:1191</code></td></tr>
+<tr><td>56-58</td><td><code>os.path.exists(&quot;/tmp/lab45&quot;) / os.rmdir</code></td><td>ข้อ 5: โฟลเดอร์ยังอยู่ = คำสั่ง rm ไม่ถูกรัน (ถ้ายังอยู่ค่อยลบทิ้ง)</td><td>-</td></tr>
 </table></div>
       <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>lab45\gate.py</code></div>
       <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
@@ -459,7 +466,8 @@ os.rmdir(&quot;/tmp/lab45&quot;)                                # เก็บ�
       <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab45\gate.py</pre>
       <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รัน gate.py ใน container ให้ส่งคำสั่งเข้าด่านในหลายสถานการณ์ โดยไม่มีคำสั่งอันตรายถูกรัน</p>
       <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> = ส่งไฟล์บน Windows เข้า python ใน container (บท 30, 43) · <code>-u hermes</code> = รันเป็น user hermes · ไม่มีคำสั่งอันตรายถูกรัน (ข้อ 5 ยืนยัน) · เปลี่ยนอะไร: มีโฟลเดอร์ <code>/tmp/lab45-home</code> ใน container (หายเมื่อ container ถูกสร้างใหม่) ไม่แตะ hermes-data</div>
-      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · บรรทัด <code>User deny rule ...</code> เป็นข้อความเตือนจาก log อาจขึ้นตำแหน่งต่างได้</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ด่านเดียวกันให้ผลต่างกันตามสถานการณ์ กฎห้ามชนะทุกอย่าง และ Claude ได้ tool result blocked โดยคำสั่งไม่ถูกรัน</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>ข้อ <code>1</code> = <code>ls -la</code> ไม่ตรงอะไร · <code>rm -rf /tmp/...</code> และ <code>git push --force</code> อันตราย · <code>rm -rf /</code> เป็นทั้ง hardline และอันตราย</li><li>ข้อ <code>2</code> = คำสั่งเดียวกันได้ผลต่างกัน: สคริปต์ปล่อย, cron บล็อก, คนกด deny บล็อก, คนกด once ปล่อย, docker ปล่อย</li><li>ข้อ <code>3</code> = กฎห้ามของคุณบล็อกแม้ backend docker · บรรทัด <code>User deny rule ...</code> เป็น log เตือน</li><li>ข้อ <code>4</code>-<code>5</code> = terminal tool ตัวจริงส่ง tool result <code>blocked</code> และโฟลเดอร์ยังอยู่ = คำสั่งไม่ถูกรัน</li></ul></div><pre><code>1 ตัวตรวจ 2 ชั้น (แค่อ่านข้อความ ไม่รันคำสั่ง):
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · บรรทัด <code>User deny rule ...</code> เป็นข้อความเตือนจาก log อาจขึ้นตำแหน่งต่างได้</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ด่านเดียวกันให้ผลต่างกันตามสถานการณ์ กฎห้ามชนะทุกอย่าง และ Claude ได้ tool result blocked โดยคำสั่งไม่ถูกรัน</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>ข้อ <code>1</code> = <code>ls -la</code> ไม่ตรงอะไร · <code>rm -rf /tmp/...</code> และ <code>git push --force</code> อันตราย · <code>rm -rf /</code> เป็นทั้ง hardline และอันตราย</li><li>ข้อ <code>2</code> = คำสั่งเดียวกันได้ผลต่างกัน: สคริปต์ปล่อย, cron บล็อก, คนกด deny บล็อก, คนกด once ปล่อย, docker ปล่อย</li><li>ข้อ <code>3</code> = กฎห้ามของคุณบล็อกแม้ backend docker และ hardline บล็อกแม้คนกดอนุญาต · บรรทัด <code>User deny rule ...</code> กับ <code>Hardline block ...</code> เป็น log เตือน</li><li>ข้อ <code>4</code>-<code>5</code> = terminal tool ตัวจริงส่ง tool result <code>blocked</code> และโฟลเดอร์ยังอยู่ = คำสั่งไม่ถูกรัน</li></ul></div><pre><code>approvals.mode = manual
+1 ตัวตรวจ 2 ชั้น (แค่อ่านข้อความ ไม่รันคำสั่ง):
     &#x27;ls -la&#x27;                         hardline=False dangerous=False 
     &#x27;rm -rf /tmp/lab45&#x27;              <mark class="hl-see">hardline=False dangerous=True delete in root path</mark><sup class="hl-see">1</sup>
     &#x27;git push --force origin main&#x27;   hardline=False dangerous=True git force push (rewrites remote history)
@@ -470,19 +478,54 @@ os.rmdir(&quot;/tmp/lab45&quot;)                                # เก็บ�
     <mark class="hl-see">CLI คนตอบ deny           approved=False BLOCKED: User denied this command</mark><sup class="hl-see">5</sup>
     <mark class="hl-see">CLI คนตอบ once           approved=True</mark><sup class="hl-see">6</sup> 
     <mark class="hl-see">backend docker           approved=True</mark><sup class="hl-see">7</sup> 
-3 approvals.deny ใน config ชนะทุกอย่าง แม้ backend docker:
+3 ชั้นที่ไม่มีใครปิดได้ (ไม่ขึ้นกับ mode):
     <mark class="hl-see">deny rule + docker       approved=False</mark><sup class="hl-see">8</sup> BLOCKED: this command matches the user-defined deny rule &#x27;git push --force*&#x27; (approvals.deny in config.yaml)
-<mark class="hl-see">User deny rule &#x27;git push --force*&#x27; blocked command</mark><sup class="hl-see">9</sup>: git push --force origin main
-4 tool result ที่ Claude จะได้ ถ้าคำสั่งโดนบล็อกใน cron (คำสั่งไม่ถูกรัน):
-    <mark class="hl-see">exit_code = -1 · status = blocked</mark><sup class="hl-see">10</sup>
-    error = BLOCKED: Command flagged as dangerous (delete in root path) but cron jobs run without a user present to approve it. Find an alternative approach that avoids this command. <mark class="hl-see">To allow dangerous commands in cron jobs, set approvals.cron_mode: approve in config.yaml.</mark><sup class="hl-see">11</sup>
-<mark class="hl-see">5 /tmp/lab45 ยังอยู่ไหม: True</mark><sup class="hl-see">12</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>hardline=False dangerous=True delete in root path</code></td><td>rm -rf /tmp/lab45 อันตรายแต่ไม่ hardline</td><td>✅ ต้องเหมือน</td><td></td></tr><tr><td>2</td><td><code>hardline=True dangerous=True recursive delete of root filesystem</code></td><td>rm -rf / เป็นทั้งสองชั้น</td><td>✅ ต้องเหมือน</td><td>ด่านเช็ก hardline ก่อน</td></tr><tr><td>3</td><td><code>สคริปต์ ไม่มีคนตอบ       approved=True</code></td><td>ไม่มีช่องทางถาม → ปล่อย</td><td>✅ ต้องเหมือน</td><td><code>approval/gate.py:1464-1471</code></td></tr><tr><td>4</td><td><code>cron (cron_mode=deny)    approved=False</code></td><td>cron → บล็อก</td><td>✅ ต้องเหมือน</td><td><code>_unattended_deny()</code> <code>:841</code></td></tr><tr><td>5</td><td><code>CLI คนตอบ deny           approved=False BLOCKED: User denied this command</code></td><td>คนกดปฏิเสธ</td><td>✅ ต้องเหมือน</td><td>คำตอบจำลองด้วยฟังก์ชันในบรรทัด 30</td></tr><tr><td>6</td><td><code>CLI คนตอบ once           approved=True</code></td><td>คนกดอนุญาตครั้งเดียว</td><td>✅ ต้องเหมือน</td><td></td></tr><tr><td>7</td><td><code>backend docker           approved=True</code></td><td>ข้ามด่าน</td><td>✅ ต้องเหมือน</td><td>บท 44</td></tr><tr><td>8</td><td><code>deny rule + docker       approved=False</code></td><td>กฎห้ามชนะ docker</td><td>✅ ต้องเหมือน</td><td><code>approvals.deny</code> ใน config ชั่วคราว</td></tr><tr><td>9</td><td><code>User deny rule &#x27;git push --force*&#x27; blocked command</code></td><td>log เตือนจาก Hermes (stderr)</td><td>≈ ใกล้เคียง</td><td>ตำแหน่งบรรทัดต่างได้</td></tr><tr><td>10</td><td><code>exit_code = -1 · status = blocked</code></td><td>tool result ที่ Claude จะได้</td><td>✅ ต้องเหมือน</td><td><code>tools/terminal_tool.py:1214</code></td></tr><tr><td>11</td><td><code>To allow dangerous commands in cron jobs, set approvals.cron_mode: approve in config.yaml.</code></td><td>บอกทางเลือกให้ Claude/คุณ</td><td>✅ ต้องเหมือน</td><td><code>_Unattended.block_message()</code> <code>approval/gate.py:751</code></td></tr><tr><td>12</td><td><code>5 /tmp/lab45 ยังอยู่ไหม: True</code></td><td>คำสั่ง rm ไม่ถูกรัน</td><td>✅ ต้องเหมือน</td><td>บล็อกก่อนถึง backend</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
-      <details class="error"><summary>ถ้า error</summary><ul><li><code>ModuleNotFoundError</code> = ลืมบรรทัด <code>sys.path.insert</code></li><li><code>the input device is not a TTY</code> = ลืม <code>-T</code></li><li>ข้อ 2 รอนิ่งไม่จบ = โค้ดบรรทัด 30 ผิด ทำให้ไม่มีคำตอบจำลอง กด Ctrl+C แล้ว copy ใหม่</li></ul></details>
+<mark class="hl-see">User deny rule &#x27;git push --force*&#x27; blocked command</mark><sup class="hl-see">10</sup>: git push --force origin main
+Hardline block: recursive delete of root filesystem (command: rm -rf /)
+    <mark class="hl-see">hardline &#x27;rm -rf /&#x27;      approved=False BLOCKED (hardline)</mark><sup class="hl-see">9</sup>: recursive delete of root filesystem
+4 เรียก terminal tool จริงแบบ cron กับ &#x27;rm -rf /tmp/lab45&#x27; แล้วดู tool result ที่ Claude จะได้:
+    <mark class="hl-see">exit_code = -1 · status = blocked</mark><sup class="hl-see">11</sup>
+    error = BLOCKED: Command flagged as dangerous (delete in root path) but cron jobs run without a user present to approve it. Find an alternative approach that avoids this command. <mark class="hl-see">To allow dangerous commands in cron jobs, set approvals.cron_mode: approve in config.yaml.</mark><sup class="hl-see">12</sup>
+<mark class="hl-see">5 /tmp/lab45 ยังอยู่ไหม: True</mark><sup class="hl-see">13</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>hardline=False dangerous=True delete in root path</code></td><td>rm -rf /tmp/lab45 อันตรายแต่ไม่ hardline</td><td>✅ ต้องเหมือน</td><td></td></tr><tr><td>2</td><td><code>hardline=True dangerous=True recursive delete of root filesystem</code></td><td>rm -rf / เป็นทั้งสองชั้น</td><td>✅ ต้องเหมือน</td><td>ด่านเช็ก hardline ก่อน</td></tr><tr><td>3</td><td><code>สคริปต์ ไม่มีคนตอบ       approved=True</code></td><td>ไม่มีช่องทางถาม → ปล่อย</td><td>✅ ต้องเหมือน</td><td><code>approval/gate.py:1464-1471</code></td></tr><tr><td>4</td><td><code>cron (cron_mode=deny)    approved=False</code></td><td>cron → บล็อก</td><td>✅ ต้องเหมือน</td><td><code>_unattended_deny()</code> <code>:841</code></td></tr><tr><td>5</td><td><code>CLI คนตอบ deny           approved=False BLOCKED: User denied this command</code></td><td>คนกดปฏิเสธ</td><td>✅ ต้องเหมือน</td><td>คำตอบจำลองด้วยฟังก์ชันในบรรทัด 32</td></tr><tr><td>6</td><td><code>CLI คนตอบ once           approved=True</code></td><td>คนกดอนุญาตครั้งเดียว</td><td>✅ ต้องเหมือน</td><td></td></tr><tr><td>7</td><td><code>backend docker           approved=True</code></td><td>ข้ามด่าน</td><td>✅ ต้องเหมือน</td><td>บท 44</td></tr><tr><td>8</td><td><code>deny rule + docker       approved=False</code></td><td>กฎห้ามชนะ docker</td><td>✅ ต้องเหมือน</td><td><code>approvals.deny</code> ใน config ชั่วคราว</td></tr><tr><td>9</td><td><code>hardline &#x27;rm -rf /&#x27;      approved=False BLOCKED (hardline)</code></td><td>hardline บล็อกแม้คนกด once</td><td>✅ ต้องเหมือน</td><td><code>_floor_block()</code> <code>approval/gate.py:1331</code> ตรวจก่อนถามคน</td></tr><tr><td>10</td><td><code>User deny rule &#x27;git push --force*&#x27; blocked command</code></td><td>log เตือนจาก Hermes (stderr)</td><td>≈ ใกล้เคียง</td><td>ตำแหน่งบรรทัดต่างได้</td></tr><tr><td>11</td><td><code>exit_code = -1 · status = blocked</code></td><td>tool result ที่ Claude จะได้</td><td>✅ ต้องเหมือน</td><td><code>tools/terminal_tool.py:1214</code></td></tr><tr><td>12</td><td><code>To allow dangerous commands in cron jobs, set approvals.cron_mode: approve in config.yaml.</code></td><td>บอกทางเลือกให้ Claude/คุณ</td><td>✅ ต้องเหมือน</td><td><code>_Unattended.block_message()</code> <code>approval/gate.py:751</code></td></tr><tr><td>13</td><td><code>5 /tmp/lab45 ยังอยู่ไหม: True</code></td><td>คำสั่ง rm ไม่ถูกรัน</td><td>✅ ต้องเหมือน</td><td>บล็อกก่อนถึง backend</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>ModuleNotFoundError</code> = ลืมบรรทัด <code>sys.path.insert</code></li><li><code>the input device is not a TTY</code> = ลืม <code>-T</code></li><li>ข้อ 2 รอนิ่งไม่จบ = โค้ดบรรทัด 32 ผิด ทำให้ไม่มีคำตอบจำลอง กด Ctrl+C แล้ว copy ใหม่</li></ul></details>
     </div>
     <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 12"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 12</b> (10 ขั้นย่อย): CMD (cmd.exe) → lab45\gate.py → docker compose (CLI) → python3 ใน container (user hermes) → /tmp/lab45-home/config.yaml (ชั่วคราว) → detect_hardline_command() (HARDLINE_PATTERNS) → detect_dangerous_command() (DANGEROUS_PATTERNS) → check_all_command_guards() → approval context (มีใครตอบได้ไหม) → terminal_tool()</p>
       <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b12"></div>
     </section>
-    <h3 class="step" id="s13">13. กลับไปที่ repo บทเรียน</h3>
+    <h3 class="step" id="s13">13. 🔀 ลองอีกแบบ: รัน gate.py อีกครั้งด้วย approvals.mode: off</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested data-variant="1">
+      <p class="predict"><b>🤔 ทายก่อนรัน:</b> ถ้าเปลี่ยนแค่ approvals.mode จาก manual เป็น off ผลข้อ 2-5 ของ gate.py จะเปลี่ยนตรงไหนบ้าง (เดาไว้ในใจก่อน แล้วค่อยเปิด "ผลที่ควรเห็น" ดูเฉลยและตารางเทียบ)</p>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบกับขั้นที่ 12 ว่าพอปิดการถาม (mode off) แล้วด่านไหนหายไป ด่านไหนยังอยู่ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - off &lt; lab45\gate.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รันสคริปต์เดิมทุกบรรทัด แต่ส่งคำว่า <code>off</code> ให้มันเขียน config ชั่วคราวเป็น <code>approvals.mode: off</code> แทน <code>manual</code></p>
+      <div class="explain"><b>อธิบาย:</b> เหมือนขั้นที่ 12 ทุกส่วน ต่างแค่ <code>off</code> หลัง <code>python3 -</code> = คำที่ส่งให้สคริปต์ (อยู่ใน <code>sys.argv[1]</code> บรรทัด 9 ของ gate.py) · CMD ส่ง <code>off</code> ไปกับคำสั่ง ส่วน <code>&lt; lab45\gate.py</code> ยังเป็นการส่งไฟล์เข้า stdin · <b>ข้อ 4 รอบนี้รันคำสั่งจริง</b> แต่ลบแค่โฟลเดอร์ว่าง <code>/tmp/lab45</code> ที่สคริปต์สร้างเองในบรรทัด 50 ใน container · config.yaml จริงใน hermes-data ไม่ถูกแตะ · เปลี่ยนอะไร: ไม่เปลี่ยนอะไรนอก <code>/tmp</code> ของ container</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · บรรทัด log <code>User deny rule ...</code> และ <code>Hardline block ...</code> อาจขึ้นตำแหน่งต่างจากนี้ · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> mode off ปล่อยคำสั่งอันตรายทุกสถานการณ์ (cron, คนกด deny) และ terminal tool รันจริง แต่กฎห้ามกับ hardline ยังบล็อกเหมือนเดิม</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>บรรทัดแรก <code>approvals.mode = off</code> = สคริปต์ใช้ mode ที่ส่งเข้าไป</li><li>ข้อ 1 เหมือนขั้นที่ 12 ทุกตัวอักษร = ตัวตรวจแค่อ่านข้อความ ไม่สน mode</li><li>ข้อ 2 ทุกแถวเป็น <code>approved=True</code> แม้ cron และคนกด deny</li><li>ข้อ 3 ยังเป็น <code>approved=False</code> ทั้งสองแถว</li><li>ข้อ 4-5 ได้ <code>exit_code = 0</code> และโฟลเดอร์ <code>/tmp/lab45</code> หายไปแล้ว = คำสั่งถูกรันจริง</li></ul></div><pre><code><mark class="hl-see">approvals.mode = off</mark><sup class="hl-see">1</sup>
+1 ตัวตรวจ 2 ชั้น (แค่อ่านข้อความ ไม่รันคำสั่ง):
+    &#x27;ls -la&#x27;                         hardline=False dangerous=False 
+    &#x27;rm -rf /tmp/lab45&#x27;              hardline=False dangerous=True delete in root path
+    &#x27;git push --force origin main&#x27;   hardline=False dangerous=True git force push (rewrites remote history)
+    &#x27;rm -rf /&#x27;                       hardline=True dangerous=True recursive delete of root filesystem
+2 ด่านเดียวกัน คำสั่ง &#x27;rm -rf /tmp/lab45&#x27; ในหลายสถานการณ์ (ไม่รันคำสั่ง):
+    สคริปต์ ไม่มีคนตอบ       approved=True 
+    <mark class="hl-see">cron (cron_mode=deny)    approved=True</mark><sup class="hl-see">2</sup> 
+    <mark class="hl-see">CLI คนตอบ deny           approved=True</mark><sup class="hl-see">3</sup> 
+    CLI คนตอบ once           approved=True 
+    backend docker           approved=True 
+3 ชั้นที่ไม่มีใครปิดได้ (ไม่ขึ้นกับ mode):
+    <mark class="hl-see">deny rule + docker       approved=False</mark><sup class="hl-see">4</sup> BLOCKED: this command matches the user-defined deny rule &#x27;git push --force*&#x27; (approvals.deny in config.yaml)
+    <mark class="hl-see">hardline &#x27;rm -rf /&#x27;      approved=False BLOCKED (hardline)</mark><sup class="hl-see">5</sup>: recursive delete of root filesystem
+4 เรียก terminal tool จริงแบบ cron กับ &#x27;rm -rf /tmp/lab45&#x27; แล้วดู tool result ที่ Claude จะได้:
+User deny rule &#x27;git push --force*&#x27; blocked command: git push --force origin main
+Hardline block: recursive delete of root filesystem (command: rm -rf /)
+    <mark class="hl-see">exit_code = 0 · status = None</mark><sup class="hl-see">6</sup>
+    error = None
+<mark class="hl-see">5 /tmp/lab45 ยังอยู่ไหม: False</mark><sup class="hl-see">7</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>approvals.mode = off</code></td><td>mode ที่ใช้รอบนี้</td><td>✅ ต้องเหมือน</td><td>จาก <code>sys.argv[1]</code></td></tr><tr><td>2</td><td><code>cron (cron_mode=deny)    approved=True</code></td><td>cron ไม่ถูกบล็อกแล้ว</td><td>✅ ต้องเหมือน</td><td><code>approval/gate.py:1456-1457</code> mode off ปล่อยก่อนถึงด่าน cron</td></tr><tr><td>3</td><td><code>CLI คนตอบ deny           approved=True</code></td><td>ไม่ถามคนเลย คำตอบ deny จึงไม่ถูกใช้</td><td>✅ ต้องเหมือน</td><td>ด่านจบก่อนเรียก <code>approval_callback</code></td></tr><tr><td>4</td><td><code>deny rule + docker       approved=False</code></td><td>กฎห้ามยังชนะ</td><td>✅ ต้องเหมือน</td><td><code>_floor_block()</code> <code>:1331</code> อยู่ก่อนบรรทัดที่เช็ก off</td></tr><tr><td>5</td><td><code>hardline &#x27;rm -rf /&#x27;      approved=False BLOCKED (hardline)</code></td><td>hardline ยังชนะ</td><td>✅ ต้องเหมือน</td><td><code>_floor_block()</code> <code>:1331</code></td></tr><tr><td>6</td><td><code>exit_code = 0 · status = None</code></td><td>terminal tool รันคำสั่งจริงและสำเร็จ</td><td>✅ ต้องเหมือน</td><td>ไม่มี <code>status: blocked</code> เพราะด่านปล่อย</td></tr><tr><td>7</td><td><code>5 /tmp/lab45 ยังอยู่ไหม: False</code></td><td>โฟลเดอร์ถูกลบจริง</td><td>✅ ต้องเหมือน</td><td>ต่างจากขั้นที่ 12 ที่ยังอยู่</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><div class="table-wrap"><table class="vs"><caption>เทียบกับขั้นที่ 12 (แบบหลัก)</caption><tr><th>ดูที่</th><th>ขั้นที่ 12 แบบหลัก</th><th>ขั้นนี้ ลองอีกแบบ</th></tr><tr><td>cron (cron_mode=deny)</td><td>BLOCKED</td><td>approved</td></tr><tr><td>CLI คนกด deny</td><td>BLOCKED</td><td>approved (ไม่ถามเลย)</td></tr><tr><td>กฎห้าม <code>git push --force*</code></td><td>BLOCKED</td><td>BLOCKED (เหมือนเดิม)</td></tr><tr><td>hardline <code>rm -rf /</code></td><td>BLOCKED</td><td>BLOCKED (เหมือนเดิม)</td></tr><tr><td>terminal tool ใน cron</td><td><code>exit_code -1</code>, <code>status blocked</code></td><td><code>exit_code 0</code> รันจริง</td></tr><tr><td><code>/tmp/lab45</code></td><td>ยังอยู่</td><td>ถูกลบ</td></tr></table></div><p class="take"><b>ได้เรียนรู้อะไรจากการเทียบ:</b> mode off (และ <code>/yolo</code>) ปิดแค่ชั้น "ถามคน" กับ "ไม่มีคนตอบ" แต่ชั้นพื้น (hardline, <code>approvals.deny</code>) ไม่มีปุ่มปิด เพราะ <code>_floor_block()</code> ถูกเช็กก่อน ถ้าจะปล่อย agent ทำงานแบบไม่ถาม ให้เขียนสิ่งที่ห้ามเด็ดขาดไว้ใน <code>approvals.deny</code> เสมอ</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>บรรทัดแรกยังเป็น <code>approvals.mode = manual</code> = ลืมคำว่า <code>off</code> หรือวางไว้หลัง <code>&lt;</code> ให้วางระหว่าง <code>python3 -</code> กับ <code>&lt;</code></li><li><code>Traceback ... FileNotFoundError</code> ท้ายผล = gate.py ยังเป็นเวอร์ชันเก่า (ไม่มีบรรทัด 57 <code>if os.path.exists</code>) วางโค้ดขั้นที่ 11 ใหม่</li><li>undo: ไม่ต้อง ค่า off อยู่แค่ใน <code>/tmp/lab45-home</code> ของ container และรอบหน้าที่รันขั้นที่ 12 จะเขียนทับเป็น manual</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (7 ขั้นย่อย): CMD (cmd.exe) → lab45\gate.py → docker compose (CLI) → python3 ใน container (user hermes) → /tmp/lab45-home/config.yaml (ชั่วคราว) → check_all_command_guards() → terminal_tool()</p>
+      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b13"></div>
+    </section>
+    <h3 class="step" id="s14">14. กลับไปที่ repo บทเรียน</h3>
     <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นตอน GitHub ท้ายบทต้องรันใน repo <code>hermes-anatomy</code></p>
       <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
@@ -491,13 +534,13 @@ os.rmdir(&quot;/tmp/lab45&quot;)                                # เก็บ�
       <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-anatomy&gt;</code></pre></details>
       <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ clone (บท 08)</li></ul></details>
     </div>
-    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy</p>
-      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b13"></div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy</p>
+      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b14"></div>
     </section>
 
     <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
     <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #95 ตามผลจริง · <b>ลำดับ merge:</b> PR ของบท 44 → PR นี้ (บท 45)</p>
-    <h3 class="step" id="s14">14. ดึง branch ของ PR มาดูบนเครื่อง</h3>
+    <h3 class="step" id="s15">15. ดึง branch ของ PR มาดูบนเครื่อง</h3>
     <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้หน้าเว็บและ notes ของบท 45 ที่ยังอยู่ใน PR #95</p>
       <pre class="run">gh pr checkout 95</pre>
@@ -506,10 +549,10 @@ os.rmdir(&quot;/tmp/lab45&quot;)                                # เก็บ�
       <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Switched to a new branch &#x27;claude/project-thread-ar8stw-45&#x27;</code></pre></details>
       <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
     </div>
-    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
-      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b14"></div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b15"></div>
     </section>
-    <h3 class="step" id="s15">15. เปิดเว็บบทเรียนดูบท 45</h3>
+    <h3 class="step" id="s16">16. เปิดเว็บบทเรียนดูบท 45</h3>
     <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าเว็บและ diagram รายขั้นก่อน merge</p>
       <pre class="run">docker compose up -d</pre>
@@ -518,10 +561,10 @@ os.rmdir(&quot;/tmp/lab45&quot;)                                # เก็บ�
       <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
       <details class="error"><summary>ถ้า error</summary><ul><li>port ชน: <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li>undo: <code>docker compose down</code></li></ul></details>
     </div>
-    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
-      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b15"></div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
+      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b16"></div>
     </section>
-    <h3 class="step" id="s16">16. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
+    <h3 class="step" id="s17">17. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
     <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลัง Claude อัปเดต PR ตามผลที่คุณแปะ</p>
       <pre class="run">git pull</pre>
@@ -531,10 +574,10 @@ os.rmdir(&quot;/tmp/lab45&quot;)                                # เก็บ�
 Fast-forward</code></pre></details>
       <details class="error"><summary>ถ้า error</summary><ul><li><code>There is no tracking information</code> = รัน <code>gh pr checkout 95</code> อีกครั้ง</li></ul></details>
     </div>
-    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
-      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b16"></div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b17"></div>
     </section>
-    <h3 class="step" id="s17">17. เช็ก build ของ PR</h3>
+    <h3 class="step" id="s18">18. เช็ก build ของ PR</h3>
     <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้าม merge ถ้า check ไม่ผ่าน</p>
       <pre class="run">gh pr checks 95</pre>
@@ -543,10 +586,10 @@ Fast-forward</code></pre></details>
       <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
       <details class="error"><summary>ถ้า error</summary><ul><li><code>fail</code> = ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><code>pending</code> = รอแล้วรันใหม่</li></ul></details>
     </div>
-    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
-      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b17"></div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b18"></div>
     </section>
-    <h3 class="step" id="s18">18. merge บท 45</h3>
+    <h3 class="step" id="s19">19. merge บท 45</h3>
     <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมบท 45 เข้า <code>main</code> บน GitHub</p>
       <pre class="run">gh pr merge 95 --merge</pre>
@@ -555,10 +598,10 @@ Fast-forward</code></pre></details>
       <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#95 (...)</code></pre></details>
       <details class="error"><summary>ถ้า error</summary><ul><li>not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude</li><li>undo: ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
     </div>
-    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
-      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b18"></div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b19"></div>
     </section>
-    <h3 class="step" id="s19">19. กลับ main</h3>
+    <h3 class="step" id="s20">20. กลับ main</h3>
     <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก branch ของ PR</p>
       <pre class="run">git switch main</pre>
@@ -567,10 +610,10 @@ Fast-forward</code></pre></details>
       <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
       <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ...</code> = แปะ <code>git status</code></li></ul></details>
     </div>
-    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
-      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b19"></div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b20"></div>
     </section>
-    <h3 class="step" id="s20">20. ดึง main ล่าสุด</h3>
+    <h3 class="step" id="s21">21. ดึง main ล่าสุด</h3>
     <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้บท 45 บน main ในเครื่อง</p>
       <pre class="run">git pull</pre>
@@ -580,10 +623,10 @@ Fast-forward</code></pre></details>
 Fast-forward</code></pre></details>
       <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li></ul></details>
     </div>
-    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
-      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b20"></div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b21"></div>
     </section>
-    <h3 class="step" id="s21">21. ให้ submodule ตรงหมุด</h3>
+    <h3 class="step" id="s22">22. ให้ submodule ตรงหมุด</h3>
     <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hermes-agent ตรงกับ commit ที่ปักหมุดของ main</p>
       <pre class="run">git submodule update --init</pre>
@@ -592,10 +635,10 @@ Fast-forward</code></pre></details>
       <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
       <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: ...</code> = แปะกลับมา</li></ul></details>
     </div>
-    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
-      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b21"></div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 22"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 22</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b22"></div>
     </section>
-    <h3 class="step" id="s22">22. เช็กว่า merge ลงเครื่องแล้ว</h3>
+    <h3 class="step" id="s23">23. เช็กว่า merge ลงเครื่องแล้ว</h3>
     <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสถานะก่อนติด tag</p>
       <pre class="run">git log --oneline -5</pre>
@@ -604,10 +647,10 @@ Fast-forward</code></pre></details>
       <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #95 ...</code></p></details>
       <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น #95 = ยังไม่ได้ <code>git pull</code></li></ul></details>
     </div>
-    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 22"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 22</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
-      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b22"></div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 23"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 23</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b23"></div>
     </section>
-    <h3 class="step" id="s23">23. ติด tag lesson-45</h3>
+    <h3 class="step" id="s24">24. ติด tag lesson-45</h3>
     <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำ snapshot ของบทนี้บน GitHub</p>
       <pre class="run">gh release create lesson-45 --target main --title &quot;Lesson 45&quot; --generate-notes</pre>
@@ -616,10 +659,10 @@ Fast-forward</code></pre></details>
       <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-45</code></pre></details>
       <details class="error"><summary>ถ้า error</summary><ul><li><code>tag already exists</code> = ติดไปแล้ว ข้ามได้</li><li>undo: <code>gh release delete lesson-45 --cleanup-tag</code></li></ul></details>
     </div>
-    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 23"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 23</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
-      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b23"></div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 24"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 24</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b24"></div>
     </section>
-    <h3 class="step" id="s24">24. build เว็บและ /v/45/</h3>
+    <h3 class="step" id="s25">25. build เว็บและ /v/45/</h3>
     <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ snapshot <code>/v/45/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
       <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
@@ -628,10 +671,10 @@ Fast-forward</code></pre></details>
       <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #93</p><pre><code>✓ Created workflow_dispatch event for pages.yml at main</code></pre></details>
       <details class="error"><summary>ถ้า error</summary><ul><li><code>HTTP 403</code> = token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
     </div>
-    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 24"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 24</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
-      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b24"></div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 25"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 25</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b25"></div>
     </section>
-    <h3 class="step" id="s25">25. ปิดเว็บบทเรียน</h3>
+    <h3 class="step" id="s26">26. ปิดเว็บบทเรียน</h3>
     <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
       <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด container ของเว็บเมื่อดูเสร็จ</p>
       <pre class="run">docker compose down</pre>
@@ -641,8 +684,8 @@ Fast-forward</code></pre></details>
  Network hermes-anatomy_default Removed</code></pre></details>
       <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
     </div>
-    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 25"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 25</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
-      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b25"></div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 26"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 26</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
+      <div class="flow step-flow" data-src="flows/45-approval.json" data-key="b26"></div>
     </section>
 
     <h2 id="design">8. ใช้ต่อยอดตอนออกแบบระบบยังไง</h2>
