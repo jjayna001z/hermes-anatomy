@@ -541,6 +541,9 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 
    def call(n, code, **extra):
        raw = handle_function_call("browser_exec", {"code": code, **extra}, task_id="lab46")
+       if isinstance(raw, dict):                         # มีภาพแนบ + model ของคุณมองเห็นภาพได้
+           print(f"{n} multimodal: content = {[c['type'] for c in raw['content']]}")
+           raw = raw["text_summary"]                     # ส่วนที่เป็นข้อความ (JSON string แบบเดิม)
        r = json.loads(raw)
        if n == "2":
            print("2 tool result (JSON ที่ Claude จะได้):", raw[:150])
@@ -579,15 +582,17 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
    | 18-19 | `from tools.calls import handle_function_call ...` | ทางเรียก tool เดียวกับที่ agent loop ใช้ (บท 43) และสมุดรายชื่อ tool (บท 40) | `tools/calls.py:295` |
    | 21-29 | `SITE = ... http.server 8046 --bind 127.0.0.1` | สร้างเว็บร้านค้าจำลอง 1 หน้า แล้วเปิด web server เล็ก ๆ ใน container ที่ `127.0.0.1:8046` (ไม่ออกอินเทอร์เน็ต) | - |
    | 30-33 | `WS = ... os.remove` | ลบผลรอบก่อนในโฟลเดอร์งาน ให้ข้อ 6 แสดงเฉพาะไฟล์ของรอบนี้ | `_workspace_dir()` `tools/browser_use_cli.py:271` |
-   | 36-46 | `def call(n, code, **extra): handle_function_call("browser_exec", ...)` | ส่ง tool call ชื่อ `browser_exec` แบบเดียวกับที่ Claude ส่ง แล้วพิมพ์ key ของ tool result ทีละช่อง | `browser_exec()` `tools/browser_use_cli.py:783` |
-   | 50-52 | `registry.get_entry("browser_exec")` | ข้อ 1: ดู tool ในสมุด: toolset, เช็กว่าพร้อมใช้ และ parameter ที่ Claude ต้องส่ง | `registry.register(...)` `:1046` |
-   | 53-56 | `call("2", ... new_tab / js / page_info / json.dump)` | ข้อ 2: เปิดเว็บ อ่านรายการสินค้าด้วย JavaScript แล้วเขียน `items.json` ลงโฟลเดอร์งาน | helper `new_tab()`, `js()` อธิบายใน `_HELPERS_DIGEST` `:958` |
-   | 57-58 | `call("3", ... page_info()['url'])` | ข้อ 3: รอบใหม่ไม่ใส่ URL ถามว่าตอนนี้อยู่หน้าไหน (🔀 แบบ session ใช้ session ชื่ออื่น) | browser ค้างอยู่ข้ามรอบ |
-   | 59 | `call("4", ... print(items))` | ข้อ 4: ใช้ตัวแปร `items` จากข้อ 2 | ตัวแปร Python ไม่ข้ามรอบ (`_HEADER_BASE` `:909`) |
-   | 60 | `call("5", ... capture_screenshot() ... shutil.copy)` | ข้อ 5: ถ่ายภาพหน้าจอ แล้ว copy ไปไว้ในโฟลเดอร์งานชื่อ `shot.png` | `_find_screenshot()` `:285` ใส่ `screenshot_path` |
-   | 61-62 | `os.listdir(ws)` | ข้อ 6: ดูว่าในโฟลเดอร์งานมีไฟล์อะไร | โฟลเดอร์เดียวกับ `hermes-data\cache\browser-use\workspace\lab46` |
-   | 63 | `call("7", ... 169.254.169.254 ...)` | ข้อ 7: ลองเปิดที่อยู่ metadata ของ cloud (ที่อยู่ลับของเครื่องบน cloud) | `_url_policy_error()` `tools/browser_url_policy.py:124` |
-   | 64 | `web.terminate()` | ปิด web server จำลอง | - |
+   | 36-37 | `def call(n, code, **extra): handle_function_call("browser_exec", ...)` | ส่ง tool call ชื่อ `browser_exec` แบบเดียวกับที่ Claude ส่ง | `browser_exec()` `tools/browser_use_cli.py:783` |
+   | 38-40 | `if isinstance(raw, dict): ... raw = raw["text_summary"]` | ถ้ารอบไหนมีภาพ และ model ใน config ของคุณมองเห็นภาพได้ Hermes จะคืน dict ที่แนบภาพ (`content` = ข้อความ + ภาพ) แทน JSON string · สคริปต์พิมพ์ชนิดของชิ้นที่แนบ แล้วใช้ `text_summary` (JSON string แบบเดิม) ต่อ | `_native_screenshot_result()` `tools/browser_use_cli.py:297` · ตัดสินโดย `_should_use_native_vision_fast_path()` `tools/vision_tools.py:584` |
+   | 41-49 | `r = json.loads(raw) ... print(f"{n} keys = ...")` | แปลง JSON เป็น dict แล้วพิมพ์ key ของ tool result ทีละช่อง | ผลลัพธ์ dict `:885-889` |
+   | 53-55 | `registry.get_entry("browser_exec")` | ข้อ 1: ดู tool ในสมุด: toolset, เช็กว่าพร้อมใช้ และ parameter ที่ Claude ต้องส่ง | `registry.register(...)` `:1046` |
+   | 56-59 | `call("2", ... new_tab / js / page_info / json.dump)` | ข้อ 2: เปิดเว็บ อ่านรายการสินค้าด้วย JavaScript แล้วเขียน `items.json` ลงโฟลเดอร์งาน | helper `new_tab()`, `js()` อธิบายใน `_HELPERS_DIGEST` `:958` |
+   | 60-61 | `call("3", ... page_info()['url'])` | ข้อ 3: รอบใหม่ไม่ใส่ URL ถามว่าตอนนี้อยู่หน้าไหน (🔀 แบบ session ใช้ session ชื่ออื่น) | browser ค้างอยู่ข้ามรอบ |
+   | 62 | `call("4", ... print(items))` | ข้อ 4: ใช้ตัวแปร `items` จากข้อ 2 | ตัวแปร Python ไม่ข้ามรอบ (`_HEADER_BASE` `:909`) |
+   | 63 | `call("5", ... capture_screenshot() ... shutil.copy)` | ข้อ 5: ถ่ายภาพหน้าจอ แล้ว copy ไปไว้ในโฟลเดอร์งานชื่อ `shot.png` | `_find_screenshot()` `:285` ใส่ `screenshot_path` |
+   | 64-65 | `os.listdir(ws)` | ข้อ 6: ดูว่าในโฟลเดอร์งานมีไฟล์อะไร | โฟลเดอร์เดียวกับ `hermes-data\cache\browser-use\workspace\lab46` |
+   | 66 | `call("7", ... 169.254.169.254 ...)` | ข้อ 7: ลองเปิดที่อยู่ metadata ของ cloud (ที่อยู่ลับของเครื่องบน cloud) | `_url_policy_error()` `tools/browser_url_policy.py:124` |
+   | 67 | `web.terminate()` | ปิด web server จำลอง | - |
 
 4. **อธิบาย:** วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ `lab46\browser.py`
 5. **ผลที่ควรเห็น:** VS Code เปิดแท็บใหม่
@@ -610,14 +615,14 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 
    **คำสั่งนี้ทำอะไร:** รัน browser.py ใน container ให้ส่ง tool call browser_exec 6 รอบ เปิดเว็บจำลอง อ่าน ถ่ายภาพ และลองที่อยู่ต้องห้าม
 4. **อธิบาย:** `-T` + `python3 -` + `<` = ส่งไฟล์บน Windows เข้า python ใน container (บท 30, 43) · `-u hermes` = รันเป็น user hermes · รอบแรกช้ากว่า (เปิด Chromium) · เปลี่ยนอะไร: มีไฟล์ใหม่ 2 ไฟล์ใน `hermes-data\cache\browser-use\workspace\lab46` (ขั้นที่ 12) · Chromium ถูกปิดเองเมื่อสคริปต์จบ
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · บรรทัด `Blocked request ...` เป็น log เตือนของ Hermes (stderr) อาจขึ้นตำแหน่งต่างได้ · 🐴 หน้าชื่อหน้าเว็บ = เครื่องหมายแท็บที่ harness คุมอยู่ (ใส่โดย package browser_harness ใน image ไม่ใช่โค้ดใน upstream) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · บรรทัด `Blocked request ...` เป็น log เตือนของ Hermes (stderr) อาจขึ้นตำแหน่งต่างได้ · 🐴 หน้าชื่อหน้าเว็บ = เครื่องหมายแท็บที่ harness คุมอยู่ (ใส่โดย package browser_harness ใน image ไม่ใช่โค้ดใน upstream) · ตัวอย่างนี้รันโดยตั้ง model ให้มองเห็นภาพ จึงมีบรรทัด `5 multimodal` · บน Windows ข้อ 2 อาจมี `stderr = [browser-harness] agents: run browser-harness --update -y ...` เพิ่ม = ข้อความแนะนำอัปเดตจาก package browser_harness ไม่ต้องทำตาม (image ปักหมุด v0.23.6) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** browser tool เปิดเว็บใน container ได้จริง หน้าเว็บกับไฟล์ค้างข้ามรอบ ตัวแปรหาย และ metadata ถูกบล็อก
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
    - ข้อ `1` = tool ชื่อ `browser_exec` อยู่ toolset `browser-use` พร้อมใช้ และต้องส่ง `code`
    - ข้อ `2` = tool result จริง: เปิดเว็บได้ อ่านรายการสินค้า 3 อย่าง
    - ข้อ `3` = รอบใหม่ไม่ใส่ URL แต่ยังอยู่หน้าเดิม (browser ค้าง) · ข้อ `4` = ตัวแปร `items` หาย ได้ NameError
-   - ข้อ `5`-`6` = ภาพถูกเก็บและบอกใน `screenshot_path` · โฟลเดอร์งานมี 2 ไฟล์
+   - ข้อ `5`-`6` = ภาพถูกเก็บและบอกใน `screenshot_path` · โฟลเดอร์งานมี 2 ไฟล์ · ถ้า model ของคุณมองเห็นภาพได้ จะมีบรรทัด `5 multimodal: content = ['text', 'image_url']` เพิ่ม (ภาพถูกแนบไปกับ tool result)
    - ข้อ `7` = ที่อยู่ metadata ถูกบล็อกก่อนเปิด tool result มีแค่ `error`
 
    ```text
@@ -638,15 +643,16 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
        exit_code = 1
        output = 
        stderr = NameError: name 'items' is not defined. Did you mean: 'iter'?
+   5 multimodal: content = ['text', 'image_url']
    5 keys = ['exit_code', 'output', 'screenshot_path', 'success', 'workspace']
        success = True
        exit_code = 0
        output = /opt/data/cache/browser-use/workspace/lab46/shot.png
        screenshot_path = /opt/data/cache/browser-use/workspace/lab46/shot.png
    6 workspace: /opt/data/cache/browser-use/workspace/lab46 → ['items.json', 'shot.png']
-   Blocked request to cloud metadata address (always-blocked floor): 169.254.169.254
    7 keys = ['error']
        error = Blocked: URL targets a cloud metadata endpoint
+   Blocked request to cloud metadata address (always-blocked floor): 169.254.169.254
    ```
 
    **อ่านผลทีละส่วน:**
@@ -660,13 +666,14 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
    | 5 | `output = http://127.0.0.1:8046/` | รอบใหม่ยังอยู่หน้าเดิม | ✅ ต้องเหมือน | browser ค้าง (`get_session_info()` `browser/session.py:342`) |
    | 6 | `stderr = NameError: name 'items' is not defined` | ตัวแปรรอบก่อนหาย | ✅ ต้องเหมือน | Python ตัวใหม่ทุกรอบ |
    | 7 | `screenshot_path = /opt/data/cache/browser-use/workspace/lab46/shot.png` | Hermes เจอ path ภาพใน output | ✅ ต้องเหมือน | `_find_screenshot()` `:285` |
-   | 8 | `→ ['items.json', 'shot.png']` | ไฟล์ในโฟลเดอร์งาน | ✅ ต้องเหมือน | ขั้นที่ 12 ดูจาก D: |
-   | 9 | `Blocked request to cloud metadata address` | log เตือนของ Hermes (stderr) | ≈ ใกล้เคียง | ตำแหน่งบรรทัดต่างได้ |
-   | 10 | `error = Blocked: URL targets a cloud metadata endpoint` | tool result เมื่อโดนบล็อก | ✅ ต้องเหมือน | `tools/browser_url_policy.py:124-125` |
+   | 8 | `5 multimodal: content = ['text', 'image_url']` | (อาจมี) ภาพถูกแนบไปกับ tool result ให้ model ที่มองเห็นภาพดูเองได้เลย | ≈ ใกล้เคียง | ขึ้นเมื่อ model ใน config ของคุณรองรับภาพ: `decide_image_input_mode()` `agent/image_routing.py:404` เช็กกับ catalog ของ model ทางอินเทอร์เน็ต (`_lookup_supports_vision()` `:359`) · cloud ออกเน็ตไป catalog ไม่ได้จึงไม่ขึ้น (ทดสอบแล้วโดยตั้ง `agent.image_input_mode: native` ชั่วคราว ได้บรรทัดนี้จริง) |
+   | 9 | `→ ['items.json', 'shot.png']` | ไฟล์ในโฟลเดอร์งาน | ✅ ต้องเหมือน | ขั้นที่ 12 ดูจาก D: |
+   | 10 | `Blocked request to cloud metadata address` | log เตือนของ Hermes (stderr) | ≈ ใกล้เคียง | ตำแหน่งบรรทัดต่างได้ |
+   | 11 | `error = Blocked: URL targets a cloud metadata endpoint` | tool result เมื่อโดนบล็อก | ✅ ต้องเหมือน | `tools/browser_url_policy.py:124-125` |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
-6. **ถ้า error:** `ModuleNotFoundError` = ลืมบรรทัด `sys.path.insert` · `the input device is not a TTY` = ลืม `-T` · ข้อ 2 ได้ `error` ที่มีคำว่า `Chromium` หรือ `could not be started` = แปะผลมา (Docker Desktop อาจให้หน่วยความจำ /dev/shm น้อย) · `OSError: [Errno 98] Address already in use` = port 8046 ค้างจากรอบก่อนที่ถูกกด Ctrl+C รอ 1 นาทีหรือ `docker compose restart`
+6. **ถ้า error:** `TypeError: the JSON object must be str, bytes or bytearray, not dict` ที่ข้อ 5 = ใช้ browser.py เวอร์ชันแรก (64 บรรทัด) ซึ่งไม่รองรับ tool result ที่แนบภาพ วางโค้ดเวอร์ชันปัจจุบัน (67 บรรทัด) ทับทั้งไฟล์ · `ModuleNotFoundError` = ลืมบรรทัด `sys.path.insert` · `the input device is not a TTY` = ลืม `-T` · ข้อ 2 ได้ `error` ที่มีคำว่า `Chromium` หรือ `could not be started` = แปะผลมา (Docker Desktop อาจให้หน่วยความจำ /dev/shm น้อย) · `OSError: [Errno 98] Address already in use` = port 8046 ค้างจากรอบก่อนที่ถูกกด Ctrl+C รอ 1 นาทีหรือ `docker compose restart`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab46\browser.py → docker compose (CLI) → python3 ใน container (user hermes) → tool registry (บท 40) → browser_exec() → URL policy (browser_url_policy.py) → browser.session (หา/สร้าง browser) → Chromium (headless, CDP) → browser-harness (python -m browser_harness.run) → เว็บจำลอง 127.0.0.1:8046 (ใน container) → hermes-data\cache\browser-use\workspace\lab46
    - ① **CMD (cmd.exe) → lab46\browser.py** (CMD ส่งไฟล์เข้า stdin): CMD (cmd.exe) → lab46\browser.py
    - ② **lab46\browser.py → docker compose (CLI)** (compose รับ stdin): lab46\browser.py → docker compose (CLI)
