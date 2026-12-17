@@ -347,6 +347,12 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
    **คำสั่งนี้ทำอะไร:** เปิด Hermes ใหม่พร้อมสวิตช์ที่ให้จดสำเนาทุกคำขอที่ส่งไปหา Claude ลงไฟล์
 
    **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-docker\compose.dump.yaml` (v1 (บท 32, ไม่เปลี่ยน)) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. เป็น "แผ่นใส" ที่วางซ้อนบน `compose.yaml` เวลาสั่งด้วย `-f compose.yaml -f compose.dump.yaml` ไฟล์หลักไม่ถูกแก้
+   2. เปิดสวิตช์ให้ Hermes จดทุกคำขอที่ส่งไป Claude ลงไฟล์ `request_dump_*.json` ใน hermes-data\sessions เราจะได้เปิดดูของที่ส่งจริง
+   3. สั่ง `docker compose up -d` แบบไม่มีแผ่นใส = ถอดออก กลับเป็นปกติ (ไม่จดอีก)
+
    ```yaml
    # compose.dump.yaml: แผ่นใสของบท 32 ใช้คู่กับ compose.yaml v4 (ไม่แก้ไฟล์หลัก)
    # เปิด: docker compose -f compose.yaml -f compose.dump.yaml up -d
@@ -405,6 +411,14 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
 4. **อธิบาย:** `hermes chat -q "..."` = ถามครั้งเดียวแล้วจบ (บท 23, 31) · คำถามสั่งชัดว่าให้ใช้ terminal tool รัน `echo hello-from-tool` ซึ่งเป็นคำสั่งที่ไม่แก้อะไรเลย แค่พิมพ์ข้อความกลับมา · ช่องว่าง 2 ตัวหลัง `hello-from-tool` ไม่มีผลกับ Claude (คั่นคำสั่งให้อ่านง่าย) · คำถามทั้งก้อนอยู่ในเครื่องหมายคำพูดคู่ `"` ของ CMD · **tool call** (การที่ model ขอให้โปรแกรมเรียก tool) และ **tool result** (ผลที่โปรแกรมส่งกลับ) คือหัวใจของบทนี้ · ค่าใช้จ่าย: 2 คำขอเล็ก ๆ · เปลี่ยนอะไร: session ใหม่ใน state.db (4 แถว), dump 2 ไฟล์ และบรรทัดใน agent.log
 5. **ผลที่ควรเห็น:** บนเครื่องคุณ Claude ตัวจริงเป็นคนตอบ ข้อความอาจต่างไปเล็กน้อย · ใน cloud คำตอบมาจาก mock server (key ปลอม) · บรรทัด Resume และ Session ตัดออก
    **สรุปผลใน 1 ประโยค:** Claude ขอใช้ terminal 1 ครั้ง Hermes รัน echo ให้ แล้ว Claude ตอบผลที่ได้ = 1 turn ที่มี 2 คำขอ
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - บรรทัด `Query:` = คำถามที่คุณพิมพ์
+   - กล่อง `☤ Hermes` กล่องแรก = Claude บอกว่าจะใช้ tool (คำตอบรอบที่ 1 ที่มีคำขอใช้ tool แนบมา · Claude ตัวจริงอาจพูดต่างหรือข้ามกล่องนี้ไปเลย)
+   - บรรทัด `💻 $ echo hello-from-tool` = Hermes รันคำสั่งให้จริงในตอนนั้น (ไม่ใช่ Claude รันเอง)
+   - กล่อง `☤ Hermes` กล่องที่สอง = Claude ได้ผลแล้วตอบ `hello-from-tool` (คำตอบรอบที่ 2)
+   - ท้ายสุด `Session:` / `Messages: 4` = แชตนี้ถูกจดไว้ 4 ข้อความ (คำถาม, ขอใช้ tool, ผล tool, คำตอบ) ใช้ id นี้ในขั้นถัดไป
+
    ```text
    ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
    Query: Use the terminal tool to run: echo hello-from-tool  Then reply with only 
@@ -468,6 +482,13 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
    **คำสั่งนี้ทำอะไร:** เปิด VS Code เพื่อสร้างไฟล์ toolcall.py แล้ววางโค้ดจากบทเรียน
 
    **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-docker\lab42\toolcall.py` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. เปิดไฟล์ dump 2 ไฟล์ล่าสุด (คำขอที่ส่งไป Claude) แล้วพิมพ์ทีละข้อความ ว่าเป็นข้อความธรรมดา, `tool_use` (Claude ขอใช้ tool) หรือ `tool_result` (ผลที่ส่งกลับไป)
+   2. เปิด state.db แบบอ่านอย่างเดียว แล้วพิมพ์แถวของแชตเดียวกัน ให้เห็นว่า Hermes จดคำขอใช้ tool และผลของมันไว้ยังไง
+   3. ค้น agent.log หาบรรทัดของแชตเดียวกัน (ส่งคำขอครั้งที่เท่าไร, tool ทำเสร็จ, จบรอบ)
+   4. สรุป: ดูเหตุการณ์เดียวกันจาก 3 มุม (บนสาย / ในสมุด / ในบันทึก) อ่านอย่างเดียว ไม่แก้ไฟล์และไม่เรียก Claude
+
    ```python
    # toolcall.py: ดู tool call / tool result ของแชตล่าสุด จาก 3 ที่ (บท 42)
    # รัน: docker compose exec -T -u hermes hermes python3 - < lab42\toolcall.py
@@ -556,6 +577,13 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
 4. **อธิบาย:** `-T` + `python3 -` + `<` = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · `-u hermes` = รันเป็น user hermes ให้อ่าน state.db, .env และ log ได้ (บท 32) · เปลี่ยนอะไร: ไม่เปลี่ยน (อ่านอย่างเดียว)
 5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · id, เวลา และตัวเลข token ของคุณต่าง
    **สรุปผลใน 1 ประโยค:** tool_use ในคำขอรอบ 2, แถว tool_calls/tool ใน state.db และ tool completed ใน log คือเหตุการณ์เดียวกัน ผูกด้วย id เดียวกัน
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ช่วงบน `คำขอที่ 1` / `คำขอที่ 2` = ของที่ส่งไป Claude 2 ครั้ง ครั้งที่ 2 มี `tool_use` (Claude ขอ) กับ `tool_result` (ผลที่ส่งคืน) เพิ่มเข้าไป
+   - ช่วงกลาง `state.db` = สมุดของ Hermes จดแชตเดียวกัน 4 แถว แถว `#3 tool` คือผลของ tool
+   - ช่วงล่าง (มีเวลานำหน้า) = บันทึกใน agent.log: ส่งคำขอ #1 → รัน tool เสร็จ → ส่งคำขอ #2 → จบรอบ
+   - จุดที่ต้องดู: id ที่ขึ้นต้น `toolu_` เหมือนกันทั้งสามช่วง แปลว่าเป็นเหตุการณ์เดียวกัน
+
    ```text
    คำขอที่ 1: messages=1 tools=18
      [0] user      text        "Use the terminal tool to run: echo hello-from-tool  Then reply with o…
@@ -618,6 +646,14 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
    **คำสั่งนี้ทำอะไร:** เปิด VS Code เพื่อสร้างไฟล์ dispatch.py แล้ววางโค้ดจากบทเรียน
 
    **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-docker\lab42\dispatch.py` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. สร้าง tool call ตัวอย่าง 1 อัน หน้าตาเหมือนที่ Claude ส่งมา (สั่ง terminal ให้รัน `echo hello-from-tool`)
+   2. ส่งเข้า `handle_function_call()` ทางเดียวกับที่ agent loop ใช้ รัน tool จริงแล้วพิมพ์ผล
+   3. ห่อผลเป็นข้อความ `role: tool` แล้วแปลงเป็นก้อน `tool_result` แบบที่จะส่งให้ Claude
+   4. ลองทำพัง 3 แบบ (คำสั่งผิด, ขาด argument, ชื่อ tool ไม่มีจริง) ให้เห็นว่าได้ error เป็น JSON กลับมา โปรแกรมไม่ล้ม
+   5. ให้ตัววางแผนบอกว่า tool 4 ตัวที่ขอพร้อมกัน ตัวไหนรันพร้อมกันได้ ตัวไหนต้องรอคิว · ทั้งไฟล์ไม่เรียก Claude ไม่เสียค่า API
+
    ```python
    # dispatch.py: เรียกทางเดียวกับที่ agent loop ใช้รัน tool แต่ไม่เรียก Claude (บท 42)
    # รัน: docker compose exec -T -u hermes hermes python3 - < lab42\dispatch.py
@@ -701,6 +737,14 @@ Claude สั่งรันคำสั่งเองไม่ได้ มั
 4. **อธิบาย:** `-T` + `python3 -` + `<` = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · `-u hermes` = รันเป็น user hermes ให้อ่าน state.db, .env และ log ได้ (บท 32) · สคริปต์รัน `echo` และ `ls /nope` จริงใน container (ไม่แก้ไฟล์) · `read_file` กับ `fly_to_moon` ไม่ถูกรันเพราะไม่ผ่านการเช็ก · ข้อ 7 แค่วางแผน ไม่ได้รัน 4 tool นั้นจริง · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่ต่อเน็ต
    **สรุปผลใน 1 ประโยค:** tool คืน string JSON เสมอ แม้ตอนพัง Hermes ห่อเป็น role tool แล้วแปลงเป็น tool_use/tool_result และวางแผนให้ tool ที่อ่านอย่างเดียวรันพร้อมกัน
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - บรรทัด `1` = ผลของ tool เป็นข้อความ JSON สั้น ๆ: output, exit_code, error
+   - บรรทัด `2` = Hermes ห่อผลนั้นเป็นข้อความ `role: tool` ติดเลข id ไว้
+   - บรรทัด `3` = หน้าตาที่ส่งให้ Claude จริง: ฝั่ง assistant มี `tool_use` ฝั่ง user มี `tool_result` เลข id เดียวกัน
+   - บรรทัด `4`-`6` = ทำพัง 3 แบบ ทุกแบบได้ JSON กลับมา ไม่มี error สีแดงเด้ง Claude จึงอ่านแล้วแก้ตัวได้
+   - บรรทัด `7` = แผนรัน: 2 ตัวที่แค่อ่านรันพร้อมกัน ส่วน terminal กับตัวที่ตามหลังรันทีละตัว
+
    ```text
    1 result      : {"output": "hello-from-tool", "exit_code": 0, "error": null}
    2 tool msg    : {'role': 'tool', 'tool_call_id': 'toolu_lab42', 'name': 'terminal'}
