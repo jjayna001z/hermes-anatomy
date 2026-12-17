@@ -2,6 +2,16 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-47: MCP (2026-12-17)
+
+issue #97 · PR #99 (ต่อจาก PR #98 ของบท 46 ให้ merge PR #98 ก่อน)
+
+- หน้า `site/lessons/47-mcp.html` และ `notes/47-mcp.md` 19 กล่อง lab + 12 กล่อง GitHub: เขียน MCP server เอง `hermes-data\mcp-lab\shop_server.py` (MCP SDK 2.3.0 `MCPServer`, tool `list_items` / `get_price`), `hermes mcp add` / `config get mcp_servers.shop` / `mcp list` / `mcp test`, สคริปต์ `lab47\mcp.py` (`discover_mcp_tools()` → ชื่อ `mcp__shop__*` ใน toolset `mcp-shop` + utility 4 ตัว, schema, tool call 3 ครั้ง), ดู error ที่ถูกซ่อนใน `logs\mcp-stderr.log`
+- 🔀 ลองอีกแบบ 2 แบบ: `hermes tools disable shop:list_items` (exclude → `Unknown tool`) และ server v2 ที่โยน `ToolError` (ข้อความ error ถึง Claude ครบ) เทียบกับขั้นที่ 12
+- anatomy: `mcp_servers:` → `_load_mcp_config()` → `discover_mcp_tools()` (gateway เรียกตอนเริ่ม) → `_connect_server()` → `_stdio_launch()` (env กรองด้วย `_build_safe_env()`) → `_register_server_tools()` (`_make_tool_filter()`, `mcp_prefixed_tool_name()`, `_convert_mcp_schema()`, `_scan_mcp_description()`) → `_make_tool_handler()` → `session.call_tool()` → `_render_call_tool_result()`
+- docs กับโค้ด: ตัวอย่าง `from mcp.server.fastmcp import FastMCP` ในเว็บใช้ไม่ได้กับ SDK 2.3.0 ใน image (ผลจริง: `FastMCP was renamed to MCPServer`) บทนี้ใช้ `MCPServer`
+- ทดสอบจริงใน cloud กับ image v0.23.6 (ไม่เรียก Claude) · คำศัพท์ 6 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27 · กล่อง "บทนี้จะได้เรียนรู้อะไร" + ตาราง "ผลที่คาดว่าจะได้รับ"
+
 ## lesson-46: browser tool (2026-12-17)
 
 issue #96 · PR #98 (รวม branch ที่เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 44-45 ออกแล้ว)
