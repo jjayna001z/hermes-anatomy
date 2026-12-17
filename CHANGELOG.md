@@ -2,6 +2,15 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-48: สรุป phase 4: tool 1 ครั้งเดินทางผ่านอะไรบ้าง (2026-12-17)
+
+issue #100 · PR #101
+
+- หน้า `site/lessons/48-tools-journey.html` และ `notes/48-tools-journey.md` 9 กล่อง lab + 12 กล่อง GitHub: สคริปต์ `journey.py` ตัวเดียวเรียกชิ้นส่วนจริงของบท 40-47 แล้วพิมพ์ผลทีละสถานี (สมุด → toolsets → schema → tool call → ด่าน → backend → tool result → tool_result)
+- สรุปภาพเดียวจบ 9 สถานี (แบบบท 27/37) · การ์ดบท 40-47 ต่อสถานี · ตารางเทียบ terminal / browser / MCP · ไฟล์ร่องรอยใน hermes-data · จำ 3 ข้อ
+- 🔀 ลองอีกแบบ 2 แบบ: คำสั่งลบในงาน cron (ด่าน approval บล็อก, โฟลเดอร์ยังอยู่) และ tool ของ MCP (ซ่อนหลังสะพาน `tool_call`, ไม่ผ่านด่านคำสั่ง)
+- ทดสอบจริงใน cloud กับ image v0.23.6 (ไม่เรียก Claude) · คำศัพท์ 3 คำ · quiz 5 ข้อ · ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-47: MCP (2026-12-17)
 
 issue #97 · PR #99 (ต่อจาก PR #98 ของบท 46 ให้ merge PR #98 ก่อน)
