@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 42: tool call/result ใน loop · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main data-step-flows>
+    <p class="meta">Phase 4: Tools และ security · บท 42 · anatomy: tools, agent-loop ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/88">issue #88</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/90">PR #90</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-5iwb49/notes/42-tool-calls.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/42-tool-calls.md">notes (main หลัง merge)</a></p>
+    <h1>บท 42: tool call/result ใน loop</h1>
+    <p class="lead">บท 40-41 เห็นว่า Hermes ส่งรายการ tool (<code>tools[]</code>) ไปกับคำขอ บทนี้ดูว่าเกิดอะไรขึ้นเมื่อ Claude <b>เลือกใช้</b> tool: Claude ตอบกลับเป็น <b>tool call</b> (ขอให้เรียก tool) → agent loop จดลง state.db → รัน tool → ได้ <b>tool result</b> → ส่งกลับไปเป็นคำขอรอบใหม่ จนกว่า Claude จะตอบเป็นข้อความธรรมดา · คุณจะถาม Hermes ให้รัน <code>echo</code> 1 ครั้ง แล้วดูของชิ้นเดียวกันใน 3 ที่ (dump, state.db, log) และลองรัน tool เองด้วยทางเดียวกับที่ loop ใช้</p>
+    <p><span class="badge">ยังไม่ได้ทดสอบบน Windows</span>
+      ผลในกล่องเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-15) · <b>ขั้นที่ 6 เรียก Claude จริง 2 ครั้ง</b> (ใน cloud ใช้ mock server: รูป JSON เป็นของจริง ข้อความเป็นของ mock) · กล่องที่มี 📋 <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> · <b>ทุกกล่องยังไม่ได้ทดสอบบน Windows</b>
+      · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
+      · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก</p>
+    <p><b>ปลอดภัย:</b> ไม่มีกล่องไหนพิมพ์ .env หรือ key · คำสั่งที่ Claude ถูกขอให้รันคือ <code>echo</code> (ไม่แก้อะไร) · <b>ไม่แก้ config.yaml</b> · เปิดสวิตช์ dump ในขั้นที่ 4 และปิดในขั้นที่ 11 · ไฟล์ dump มี system prompt และข้อความแชตทั้งหมด <b>อย่าแปะเนื้อไฟล์ dump</b> แปะแค่ผลของสคริปต์ · ไฟล์ใหม่: <code>hermes-docker\lab42\toolcall.py</code>, <code>dispatch.py</code></p>
+
+    <h2 id="one-picture">สรุปภาพเดียวจบ (อ่านก่อนลงมือ หรือกลับมาทบทวนหลังทำเสร็จ)</h2>
+    <p class="answer"><b>คำตอบสั้นที่สุด:</b> Claude ไม่ได้รันคำสั่งเอง มันตอบกลับมาเป็น <b>tool call</b> (<code>tool_use</code>: ขอให้เรียก tool ชื่อไหน argument อะไร พร้อม id) · agent loop เห็น <code>tool_calls</code> จึงเข้า <code>run_tool_round()</code>: <b>จดลง state.db ก่อน</b> → รันผ่าน <code>handle_function_call()</code> → <code>registry.dispatch()</code> → ได้ผลเป็น string JSON → ห่อเป็นข้อความ <code>role: tool</code> · แล้ว <b>วนกลับไปถาม Claude อีกรอบ</b> โดยแปลงผลเป็นก้อน <code>tool_result</code> ในข้อความ <code>user</code> ที่อ้าง id เดิม · Claude ตอบเป็นข้อความธรรมดา (<code>end_turn</code>) loop จึงจบ = 1 คำถามที่ใช้ tool 1 ครั้ง = 2 คำขอ</p>
+    <ul class="chain" aria-label="เส้นทางย่อ"><li>คุณ</li><li class="arrow">→</li><li>agent loop</li><li class="arrow">→</li><li>Claude: tool_use</li><li class="arrow">→</li><li>tool_calls</li><li class="arrow">→</li><li>จด state.db</li><li class="arrow">→</li><li>รัน tool</li><li class="arrow">→</li><li>role tool</li><li class="arrow">→</li><li class="loop">tool_result → Claude อีกรอบ</li><li class="arrow">→</li><li>คำตอบ</li></ul>
+    <p>กด <b>▶ เล่น</b> ดูก้อนข้อมูลสีแดงวิ่ง หรือกด <b>ถัดไป ▶</b> ทีละขั้น · กดที่วงกลมเลขไหนก็ได้เพื่อกระโดดไปสถานีนั้น · กรอบสี: <span style="color:var(--host)">Windows</span> › <span style="color:var(--vm)">Docker Desktop</span> › <span style="color:var(--container)">container</span> · <span style="color:var(--volume)">hermes-data</span> = ไดรฟ์ D: · <span style="color:var(--external)">อินเทอร์เน็ต</span> · ภาพเปรียบเทียบเดียวกับบท 27: <b>🍜 ร้านอาหาร</b> พนักงานรับเรื่อง (agent loop) โทรถามที่ปรึกษา (Claude) ที่ลงมือเองไม่ได้ ที่ปรึกษาสั่งว่า "ช่วยดูในตู้ให้หน่อย" พร้อมเลขใบสั่ง · พนักงานจดใบสั่งลงสมุดก่อน แล้วให้พ่อครัว (handler) ทำ · ได้ผลก็โทรกลับไปเล่าทั้งหมดพร้อมเลขใบสั่งเดิม จนที่ปรึกษาตอบคำตอบสุดท้าย</p>
+    <div class="journey">
+      <div class="j-scroll">
+<svg viewBox="0 0 1000 540" role="img" aria-label="แผนที่ 8 สถานีของ tool call จากคำถามของคุณ เข้า agent loop ไปหา Claude ได้ tool_use แปลงเป็น tool_calls จดลง state.db รัน tool ห่อผลเป็น tool_result แล้วกลับไปหา Claude จนได้คำตอบ">
+<g class="zone z-host"><rect x="10" y="30" width="980" height="505" rx="14"/><text x="24" y="52">Windows · เครื่องของคุณ</text></g>
+<g class="zone z-vm"><rect x="180" y="70" width="600" height="330" rx="14"/><text x="194" y="92">Docker Desktop (WSL2)</text></g>
+<g class="zone z-ct"><rect x="200" y="105" width="560" height="285" rx="14"/><text x="214" y="127">container · agent loop วนทีละรอบ</text></g>
+<g class="zone z-vol"><rect x="180" y="418" width="600" height="110" rx="14"/><text x="194" y="440">hermes-data (D:) ↔ /opt/data</text></g>
+<g class="zone z-net"><rect x="800" y="70" width="180" height="330" rx="14"/><text x="814" y="92">อินเทอร์เน็ต</text></g>
+<path class="road" d="M95,470 L270,200"/>
+<path class="road" d="M270,200 Q560,90 890,150"/>
+<path class="road" d="M890,150 L620,190"/>
+<path class="road" d="M620,190 L330,470"/>
+<path class="road" d="M330,470 L520,330"/>
+<path class="road" d="M520,330 L700,330"/>
+<path class="road loop" d="M700,330 L890,330"/>
+<path class="road" d="M890,330 L890,512 L95,512 L95,470"/>
+<g class="st" data-st="1" tabindex="0" role="button" aria-label="สถานี 1: คุณถามให้ใช้ terminal รัน echo"><circle cx="95" cy="470" r="22"/><text class="num" x="95" y="470">1</text><text class="lbl" x="95" y="418">คุณ</text><text class="sub" x="95" y="436">hermes chat -q</text></g>
+<g class="st" data-st="2" tabindex="0" role="button" aria-label="สถานี 2: agent loop ส่งคำขอรอบ 1 พร้อม tools 18 ตัว"><circle cx="270" cy="200" r="22"/><text class="num" x="270" y="200">2</text><text class="lbl" x="270" y="244">agent loop</text><text class="sub" x="270" y="262">ส่งรอบ 1</text></g>
+<g class="st" data-st="3" tabindex="0" role="button" aria-label="สถานี 3: Claude ตอบ stop_reason tool_use พร้อม id ชื่อ tool และ input"><circle cx="890" cy="150" r="22"/><text class="num" x="890" y="150">3</text><text class="lbl" x="890" y="194">Claude</text><text class="sub" x="890" y="212">tool_use</text></g>
+<g class="st" data-st="4" tabindex="0" role="button" aria-label="สถานี 4: Hermes แปลง tool_use เป็น tool_calls แล้วเลือกทาง run_tool_round"><circle cx="620" cy="190" r="22"/><text class="num" x="620" y="190">4</text><text class="lbl" x="620" y="234">แปลงคำตอบ</text><text class="sub" x="620" y="252">tool_calls</text></g>
+<g class="st" data-st="5" tabindex="0" role="button" aria-label="สถานี 5: บันทึกแถว assistant ที่มี tool_calls ก่อนรัน"><circle cx="330" cy="470" r="22"/><text class="num" x="330" y="470">5</text><text class="lbl" x="364" y="466" style="text-anchor:start">state.db</text><text class="sub" x="364" y="486" style="text-anchor:start">จดก่อนทำ</text></g>
+<g class="st" data-st="6" tabindex="0" role="button" aria-label="สถานี 6: handle_function_call และ registry.dispatch รัน handler ของ terminal"><circle cx="520" cy="330" r="22"/><text class="num" x="520" y="330">6</text><text class="lbl" x="520" y="374">รัน tool</text><text class="sub" x="520" y="392">dispatch</text></g>
+<g class="st" data-st="7" tabindex="0" role="button" aria-label="สถานี 7: ผลเป็น string JSON ห่อเป็นข้อความ role tool แล้วจด state.db"><circle cx="700" cy="330" r="22"/><text class="num" x="700" y="330">7</text><text class="lbl" x="700" y="374">ห่อผล</text><text class="sub" x="700" y="392">role tool</text></g>
+<g class="st" data-st="8" tabindex="0" role="button" aria-label="สถานี 8: แปลงเป็น tool_result ส่งรอบ 2 Claude ตอบข้อความธรรมดา loop จบ"><circle cx="890" cy="330" r="22"/><text class="num" x="890" y="330">8</text><text class="lbl" x="890" y="374">Claude</text><text class="sub" x="890" y="392">end_turn</text></g>
+<circle class="packet" r="9" cx="95" cy="470"/>
+</svg>
+      </div>
+      <div class="controls">
+        <button type="button" data-act="reset">⏮ เริ่มใหม่</button>
+        <button type="button" data-act="prev">◀ ย้อน</button>
+        <button type="button" data-act="play">▶ เล่น</button>
+        <button type="button" data-act="next">ถัดไป ▶</button>
+        <span class="count" aria-live="polite"></span>
+      </div>
+      <div class="caption" aria-live="polite"></div>
+      <script type="application/json" class="j-data">[{"st": 1, "via": [], "title": "คุณถามแบบที่ต้องใช้ tool", "what": "hermes chat -q \"Use the terminal tool to run: echo hello-from-tool ...\" เข้า gateway แล้วเข้า agent loop (บท 31)", "like": "ลูกค้าขอให้ร้านเช็กของในตู้", "carry": "{\"role\": \"user\", \"content\": \"Use the terminal tool to run: echo hello-from-tool ...\"}"}, {"st": 2, "via": [], "title": "รอบ 1: ส่งคำถาม + รายการ tool", "what": "messages 1 ก้อน + tools 18 ตัว (บท 41) · while วนตราบที่ยังไม่ครบเพดาน (500 จาก config.yaml)", "like": "พนักงานโทรหาที่ปรึกษา บอกเรื่องและบอกว่าร้านทำอะไรได้บ้าง", "carry": "คำขอที่ 1: messages=1 tools=18"}, {"st": 3, "via": [], "title": "Claude ตอบว่าขอใช้ tool", "what": "stop_reason = tool_use · ก้อน tool_use มี id, name, input · Claude ไม่ได้รันเอง", "like": "ที่ปรึกษาสั่ง \"ช่วยเปิดตู้ดูให้หน่อย\" พร้อมเลขใบสั่ง", "carry": "{\"type\": \"tool_use\", \"id\": \"toolu_01…\",\n \"name\": \"terminal\", \"input\": {\"command\": \"echo hello-from-tool\"}}"}, {"st": 4, "via": [], "title": "แปลงเป็น tool_calls แล้วแยกทาง", "what": "normalize_response แปลงเป็น ToolCall (arguments เป็น string JSON) · มี tool_calls → run_tool_round ไม่มี → จบ", "like": "พนักงานแปลใบสั่งเป็นแบบฟอร์มของร้าน", "carry": "tool_calls=[ToolCall(id=\"toolu_01…\", name=\"terminal\",\n  arguments=\"{\\\"command\\\": \\\"echo hello-from-tool\\\"}\")]"}, {"st": 5, "via": [], "title": "จดลงสมุดก่อนทำ", "what": "แถว assistant + tool_calls ลง state.db ก่อนรัน ถ้าจดไม่ได้จะไม่รัน tool", "like": "จดใบสั่งลงสมุดก่อนเข้าครัว ไฟดับก็ยังรู้ว่าค้างอะไร", "carry": "#2 assistant finish=tool_calls\n   tool_calls=[terminal {\"command\": \"echo hello-from-tool\"}]"}, {"st": 6, "via": [], "title": "รัน tool", "what": "1 ตัว = ทีละตัว · หลายตัว = แบ่งช่วง (อ่านอย่างเดียวรันพร้อมกัน terminal ทีละตัว) · handle_function_call → registry.dispatch → handler", "like": "พ่อครัวลงมือ จานเย็นทำพร้อมกันได้ จานที่ใช้เตาต้องรอคิว", "carry": "{\"output\": \"hello-from-tool\", \"exit_code\": 0, \"error\": null}"}, {"st": 7, "via": [], "title": "ห่อผลเป็น role tool", "what": "make_tool_result_message ได้ role tool + tool_call_id · จดลง state.db ทันที · ถ้าพัง ผลก็ยังเป็น JSON ที่มี error", "like": "พ่อครัวเขียนผลลงกระดาษแนบเลขใบสั่ง", "carry": "#3 tool tool_call_id=toolu_01… tool_name=terminal"}, {"st": 8, "via": [], "title": "รอบ 2: tool_result → คำตอบ", "what": "ตัวแปลงเปลี่ยน role tool เป็น user + tool_result ที่อ้าง id เดิม · Claude ตอบ end_turn · loop ออก log Turn ended api_calls=2", "like": "โทรกลับไปเล่าทั้งหมด ที่ปรึกษาตอบคำตอบสุดท้าย", "carry": "คำขอที่ 2: messages=3\n[2] user tool_result tool_use_id=toolu_01…\n→ hello-from-tool"}]</script>
+    </div>
+    <p class="meta">ถ้าเครื่องตั้งค่า "ลดการเคลื่อนไหว" (prefers-reduced-motion) ก้อนข้อมูลจะกระโดดไปสถานีถัดไปเลยไม่วิ่ง</p>
+
+    <h3 id="stations">8 สถานี ทีละสถานี: โปรแกรมจริง เทียบ ร้านอาหาร</h3>
+    <ol class="stations">
+      <li class="station">
+        <h3>คุณ: ถามให้ใช้ tool</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>คำถามที่ต้องลงมือทำ (รันคำสั่ง อ่านไฟล์) ทำให้ Claude ตอบเป็น tool call แทนข้อความ · 1 tool ต่อ 1 รอบ = 2 คำขอ</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ลูกค้าขอสิ่งที่ต้องเดินไปดูของจริง</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>Messages: 4 (1 user, 2 tool calls)</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 6<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/conversation_loop.py" data-line="1657" data-expect="def _run_conversation_turn(">agent/conversation_loop.py:1657</a></p>
+      </li>
+      <li class="station">
+        <h3>agent loop: วนจนกว่าจะไม่มี tool</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>while วนตราบที่ <code>api_call_count &lt; max_iterations</code> · seed config ตั้ง <code>agent.max_turns: 500</code> (ค่าตั้งต้นในโค้ด = ไม่จำกัด)</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>พนักงานโทรหาที่ปรึกษาซ้ำได้ แต่มีเพดานจำนวนครั้ง</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>api_calls=2/500 tool_turns=1</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 8 (log)<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/conversation_loop.py" data-line="1762" data-expect="while _prelude_action != &quot;break&quot; and (">agent/conversation_loop.py:1762</a></p>
+      </li>
+      <li class="station">
+        <h3>Claude: tool_use</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>stop_reason <code>tool_use</code> + ก้อน <code>tool_use</code> (id, name, input) · Claude เลือก tool จาก tools[] ที่ส่งไปเท่านั้น</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ที่ปรึกษาสั่งงานพร้อมเลขใบสั่ง</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>[1] assistant tool_use id=toolu_01… name=terminal</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 8 (dump)<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/transports/anthropic.py" data-line="43" data-expect="&quot;tool_use&quot;: &quot;tool_calls&quot;">agent/transports/anthropic.py:43</a></p>
+      </li>
+      <li class="station">
+        <h3>แปลงคำตอบ + ทางแยก</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>ToolCall(id, name, arguments=json.dumps(input))</code> · มี tool_calls → <code>run_tool_round</code> ไม่มี → <code>finish_text_response</code></div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>แปลใบสั่งแล้วตัดสินว่าต้องเข้าครัวไหม</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>finish_reason = tool_calls</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 8 (state.db)<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/conversation_loop.py" data-line="1800" data-expect="run_tool_round if s.assistant_message.tool_calls else finish_text_response">agent/conversation_loop.py:1800</a></p>
+      </li>
+      <li class="station">
+        <h3>state.db: จดก่อนทำ</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>แถว assistant (คอลัมน์ <code>tool_calls</code>) ถูก flush ก่อนรัน · ผลเป็นแถว <code>role=tool</code> (<code>tool_call_id</code>, <code>tool_name</code>)</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>สมุดใบสั่งของร้าน</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>#2 assistant finish=tool_calls
+#3 tool tool_call_id=toolu_01…</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 8<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/turn_tool_round.py" data-line="136" data-expect="_tool_turn_persisted = agent._flush_messages_to_session_db">agent/turn_tool_round.py:136</a></p>
+      </li>
+      <li class="station">
+        <h3>รัน tool: dispatch</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>handle_function_call()</code> → hook/middleware → <code>registry.dispatch()</code> (บท 40) · หลายตัวแบ่งช่วงด้วย <code>_plan_tool_batch_segments()</code></div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>พ่อครัวลงมือ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>parallel   [&#x27;read_file&#x27;, &#x27;web_search&#x27;]
+sequential [&#x27;terminal&#x27;, &#x27;read_file&#x27;]</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 10<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/calls.py" data-line="295" data-expect="def handle_function_call(">tools/calls.py:295</a></p>
+      </li>
+      <li class="station">
+        <h3>ห่อผล: role tool</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ผลเป็น string JSON เสมอ (สำเร็จหรือ error) · <code>make_tool_result_message()</code> ใส่ <code>tool_call_id</code> · error ไม่ทำให้ loop ล้ม</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ใบผลงานที่แนบเลขใบสั่ง</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>{&quot;error&quot;: &quot;Unknown tool: fly_to_moon&quot;}</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 10<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/tool_dispatch_helpers.py" data-line="436" data-expect="def make_tool_result_message(">agent/tool_dispatch_helpers.py:436</a></p>
+      </li>
+      <li class="station">
+        <h3>รอบ 2: tool_result → end_turn</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>role tool → <code>user</code> + <code>tool_result</code> (<code>tool_use_id</code> = id เดิม) · Claude ตอบข้อความ loop จบ</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>โทรกลับไปเล่าผล ที่ปรึกษาสรุปให้ลูกค้า</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>Turn ended: reason=text_response(finish_reason=stop)</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 8<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/anthropic_message_convert.py" data-line="465" data-expect="def _convert_tool_message_to_result">agent/anthropic_message_convert.py:465</a></p>
+      </li>
+    </ol>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (CMD, VS Code, <code>lab42</code>) → <b>Docker Desktop (WSL2)</b> → <b>container</b>: agent loop (<code>agent/conversation_loop.py</code>), <code>run_tool_round()</code>, <code>handle_function_call()</code> และ handler ของ terminal → <b>bind mount</b> <code>hermes-data</code>: <code>state.db</code> (แถว tool_calls / tool), <code>sessions\request_dump_*.json</code>, <code>logs\agent.log</code> → <b>อินเทอร์เน็ต</b>: Claude รับ <code>tool_result</code> และตอบ · บทนี้ไฮไลต์ tools (ต่อกับ agent loop)</p>
+    <div class="anatomy" data-current="tools"></div>
+
+    <h2 id="concept">2. เข้าใจก่อนลงมือ</h2>
+    <h3 id="one-thing">2.1 tool call ชิ้นเดียว มี 3 รูป</h3>
+    <p>Claude สั่งรันคำสั่งเองไม่ได้ มันทำได้แค่ <b>ตอบกลับ</b> ว่าอยากให้ Hermes เรียก tool ไหน ด้วย argument อะไร (tool call) แล้ว Hermes เป็นคนรันและส่งผลกลับ (tool result) · ของชิ้นเดียวกันนี้มี 3 รูปตามที่อยู่:</p>
+    <div class="table-wrap"><table class="shape">
+<tr><th>อยู่ที่ไหน</th><th>tool call (ขอใช้)</th><th>tool result (ผล)</th><th>โค้ดที่แปลง</th></tr>
+<tr><td>บนสายกับ Anthropic</td><td>ก้อน <code>{"type": "tool_use", "id", "name", "input"}</code> ในข้อความ <code>assistant</code></td><td>ก้อน <code>{"type": "tool_result", "tool_use_id", "content"}</code> ในข้อความ <b><code>user</code></b></td><td><code>agent/anthropic_message_convert.py:398</code>, <code>:465</code></td></tr>
+<tr><td>ในหน่วยความจำของ loop (รูปแบบ OpenAI)</td><td><code>assistant.tool_calls = [{"id", "function": {"name", "arguments": "&lt;string JSON&gt;"}}]</code></td><td>ข้อความ <code>{"role": "tool", "tool_call_id", "name", "content"}</code></td><td><code>agent/transports/anthropic.py:95-99</code>, <code>agent/tool_dispatch_helpers.py:436</code></td></tr>
+<tr><td>state.db ตาราง <code>messages</code></td><td>แถว <code>assistant</code> คอลัมน์ <code>tool_calls</code> (JSON) <code>finish_reason=tool_calls</code></td><td>แถว <code>tool</code> คอลัมน์ <code>tool_call_id</code>, <code>tool_name</code>, <code>content</code></td><td><code>persistence/sqlite/_schema_ddl.py:210-217</code></td></tr></table></div>
+    <p>สิ่งที่ผูกทั้ง 3 รูปเข้าด้วยกันคือ <b>id</b> (<code>toolu_01…</code>): ผลต้องอ้าง id ของคำขอเสมอ ไม่งั้น Anthropic ปฏิเสธคำขอ</p>
+
+    <h3 id="loop">2.2 loop ตัดสินใจยังไงว่าจะวนต่อหรือจบ</h3>
+    <ul>
+      <li>ทุกรอบ: ส่งคำขอ (<code>_run_api_retry_loop()</code> <code>agent/conversation_loop.py:1783</code>) → แปลงคำตอบ (<code>normalize_model_response</code> <code>:1794</code>) → <b>มี tool_calls ไหม</b> (<code>:1800</code>)</li>
+      <li>มี → <code>run_tool_round()</code> (<code>agent/turn_tool_round.py:50</code>) รัน tool แล้ว <code>continue</code> = ส่งคำขอรอบใหม่ · ไม่มี → <code>finish_text_response</code> แล้วจบ turn</li>
+      <li>Anthropic บอกด้วย <code>stop_reason</code>: <code>tool_use</code> → <code>tool_calls</code>, <code>end_turn</code> → <code>stop</code> (<code>agent/transports/anthropic.py:43</code>)</li>
+      <li>เพดานรอบ: <code>while</code> วนตราบที่ <code>api_call_count &lt; agent.max_iterations</code> (<code>:1762-1763</code>) · ค่าตั้งต้นในโค้ดคือไม่จำกัด (<code>agent.max_turns: None</code> <code>hermes_cli/config_defaults.py:67</code>) แต่ config.yaml ที่ seed ให้ตั้ง <code>max_turns: 500</code> (<code>cli-config.yaml.example:1241</code>) จึงเห็น <code>api_calls=2/500</code> ใน log</li>
+    </ul>
+
+    <h3 id="persist">2.3 จดก่อนทำ (persist before execute)</h3>
+    <p><code>run_tool_round()</code> ต่อท้ายข้อความ assistant ที่มี tool_calls ในหน่วยความจำ (<code>agent/turn_tool_round.py:116</code>) แล้วเขียนลง state.db <b>ก่อน</b> รัน tool (<code>_flush_messages_to_session_db()</code> <code>:136</code>) ถ้าบันทึกไม่ได้ จะไม่รัน tool เลยและจบ turn (<code>session_persistence_failed</code>) · หลังรันแต่ละตัวก็บันทึกผลทันที (<code>agent/tool_executor.py:1196-1197</code>) · เหตุผลในคอมเมนต์: ถ้า tool ทำให้ Hermes restart ตอนกลับมายังรู้ว่าทำอะไรไปแล้ว</p>
+
+    <h3 id="parallel">2.4 Claude ขอหลาย tool ในรอบเดียว</h3>
+    <ul>
+      <li>1 ตัว → รันทีละตัว (<code>run_agent.py:1376</code>)</li>
+      <li>หลายตัว → <code>_plan_tool_batch_segments()</code> (<code>agent/tool_dispatch_helpers.py:215</code>) แบ่งเป็นช่วง: tool ที่แค่อ่าน (<code>_PARALLEL_SAFE_TOOLS</code> <code>:36</code>) รันพร้อมกัน · tool อื่น เช่น terminal เป็น <b>ด่านกั้น</b> รันทีละตัว และปิดช่วงพร้อมกัน · ช่วงที่เหลือแค่ 1 ตัวถูกลดเป็นทีละตัว แต่ถ้าหลังด่านมี tool อ่านอย่างเดียว 2 ตัวขึ้นไปติดกัน ก็รวมเป็นช่วงพร้อมกันใหม่ได้ · <code>clarify</code> ไม่รันพร้อมใครเลย (<code>:33</code>)</li>
+      <li>ผลทุกตัวกลับเป็นข้อความ <code>role: tool</code> เรียงตามลำดับที่ Claude ขอ และตอนส่งรวมเป็นข้อความ <code>user</code> เดียวที่มีหลาย <code>tool_result</code> (<code>agent/anthropic_message_convert.py:474-476</code>)</li>
+    </ul>
+
+    <h3 id="errors">2.5 เมื่อ tool พัง loop ไม่พัง</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>เกิดอะไร</th><th>ผลที่ Claude ได้</th><th>โค้ด</th></tr>
+<tr><td>คำสั่งรันได้แต่ล้มเหลว</td><td><code>{"output": "ls: cannot access ...", "exit_code": 2, "error": null}</code></td><td>handler ของ terminal (บท 43)</td></tr>
+<tr><td>argument ขาด</td><td><code>{"error": "read_file is missing required argument(s): path. The tool was NOT invoked. ..."}</code></td><td><code>tools/arg_validation.py:119</code></td></tr>
+<tr><td>ไม่มี tool ชื่อนี้</td><td><code>{"error": "Unknown tool: fly_to_moon"}</code> · ใน loop จริงจะแนะนำชื่อที่ใกล้เคียง</td><td><code>tools/registry.py:1022</code>, <code>agent/conversation_loop.py:1126</code></td></tr>
+<tr><td>handler โยน exception</td><td><code>{"error": "Error executing ..."}</code></td><td><code>tools/calls.py:395-400</code></td></tr></table></div>
+
+    <h3 id="docs-vs-code">2.6 docs / คอมเมนต์ กับโค้ด</h3>
+    <ul>
+      <li><code>website/docs/developer-guide/agent-loop.md:132-134</code> บอกว่าหลาย tool call "executed concurrently" แต่โค้ดแบ่งช่วง: เฉพาะ tool ที่ปลอดภัยรันพร้อมกัน terminal รันทีละตัว (<code>agent/tool_dispatch_helpers.py:215</code>, ผลข้อ 7 ของขั้นที่ 10) · ยึดโค้ด</li>
+      <li><code>agent-loop.md:184</code> บอกว่า default 500 รอบ และ docstring <code>cli.py:1738</code> บอก 60 แต่ค่าตั้งต้นในโค้ดคือไม่จำกัด (<code>run_agent.py:243</code> <code>sys.maxsize</code>, <code>hermes_cli/config_defaults.py:67</code>) · 500 ที่เห็นมาจาก config.yaml ที่ seed</li>
+    </ul>
+
+    <h2 id="flow">3. โปรแกรมทำงานต่อกันยังไง (ภาพรวมทั้งสาย)</h2>
+    <p>ภาพรวม: 1 turn ที่มี tool 1 ตัว = 2 คำขอ · loop วนกลับไปหา Claude ทุกครั้งที่ได้ผล tool จนกว่า Claude จะตอบโดยไม่ขอ tool · diagram ของแต่ละขั้นอยู่ใต้กล่องคำสั่งในหัวข้อ 6</p>
+    <div class="flow" data-src="flows/42-tool-calls.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+<tr><td><code>content[].tool_use</code></td><td><code>{type, id, name, input}</code></td><td>Claude ขอใช้ tool (input เป็น object)</td><td>Claude</td><td><code>normalize_response()</code> <code>agent/transports/anthropic.py:71</code></td><td>dump: <code>/opt/data/sessions/request_dump_*.json</code> (ในคำขอรอบ 2)</td><td><code>hermes-data\sessions\request_dump_*.json</code></td></tr>
+<tr><td><code>assistant.tool_calls[]</code></td><td><code>{id, type: function, function: {name, arguments: string}}</code></td><td>รูปภายในของ Hermes (arguments เป็น string JSON)</td><td><code>agent/transports/anthropic.py:99</code></td><td><code>run_tool_round()</code>, ตัวแปลง</td><td>หน่วยความจำของ gateway</td><td>-</td></tr>
+<tr><td><code>messages.tool_calls</code></td><td>TEXT (JSON)</td><td>คอลัมน์ของแถว assistant · <code>finish_reason=tool_calls</code></td><td><code>_flush_messages_to_session_db()</code></td><td>resume, <code>hermes sessions</code></td><td><code>/opt/data/state.db</code></td><td><code>hermes-data\state.db</code></td></tr>
+<tr><td><code>{role: tool}</code></td><td><code>{role, name, tool_name, tool_call_id, content}</code></td><td>ผลของ tool 1 ตัว (content = string JSON)</td><td><code>make_tool_result_message()</code> <code>agent/tool_dispatch_helpers.py:436</code></td><td>ตัวแปลง, state.db</td><td>หน่วยความจำ + แถว <code>role=tool</code> ใน state.db</td><td><code>hermes-data\state.db</code></td></tr>
+<tr><td><code>content[].tool_result</code></td><td><code>{type, tool_use_id, content}</code></td><td>ผล tool บนสาย อยู่ในข้อความ <code>user</code></td><td><code>_convert_tool_message_to_result()</code> <code>agent/anthropic_message_convert.py:465</code></td><td>Claude</td><td>dump (คำขอรอบ 2)</td><td><code>hermes-data\sessions\request_dump_*.json</code></td></tr>
+<tr><td>ผลของ terminal</td><td>string JSON <code>{output, exit_code, error}</code></td><td>สิ่งที่ handler คืน</td><td><code>tools/terminal_tool.py</code> (บท 43)</td><td>Claude</td><td>-</td><td>-</td></tr>
+<tr><td><code>agent.max_turns</code></td><td>int / null</td><td>เพดานจำนวนคำขอต่อ turn · seed = 500</td><td>seed (บท 21)</td><td>gateway → <code>HERMES_MAX_ITERATIONS</code></td><td><code>/opt/data/config.yaml</code></td><td><code>hermes-data\config.yaml</code></td></tr></table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>เรียงตามรอบของ loop: วน → แปลงคำตอบ → แยกทาง → จดก่อนทำ → รัน → ห่อผล → แปลงกลับ (คลิกเพื่อเปิดบรรทัดบน GitHub ที่ commit ที่ปักหมุด):</p>
+    <ul>
+      <li><a class="code-ref" data-path="agent/conversation_loop.py" data-line="1762" data-expect="while _prelude_action != &quot;break&quot; and (">agent/conversation_loop.py:1762</a> วน <code>while</code> · <a class="code-ref" data-path="agent/conversation_loop.py" data-line="1783" data-expect="early_result = _run_api_retry_loop(agent, s)">agent/conversation_loop.py:1783</a> ส่งคำขอ · <a class="code-ref" data-path="agent/conversation_loop.py" data-line="1800" data-expect="run_tool_round if s.assistant_message.tool_calls else finish_text_response">agent/conversation_loop.py:1800</a> ทางแยก</li>
+      <li><a class="code-ref" data-path="agent/transports/anthropic.py" data-line="43" data-expect="&quot;tool_use&quot;: &quot;tool_calls&quot;">agent/transports/anthropic.py:43</a> stop_reason · <a class="code-ref" data-path="agent/transports/anthropic.py" data-line="95" data-expect="elif block.type == &quot;tool_use&quot;:">agent/transports/anthropic.py:95</a> tool_use → ToolCall · <a class="code-ref" data-path="agent/transports/anthropic.py" data-line="99" data-expect="tool_calls.append(ToolCall(">agent/transports/anthropic.py:99</a> <code>ToolCall</code></li>
+      <li><a class="code-ref" data-path="agent/turn_tool_round.py" data-line="50" data-expect="def run_tool_round(">agent/turn_tool_round.py:50</a> <code>run_tool_round()</code> · <a class="code-ref" data-path="agent/turn_tool_round.py" data-line="116" data-expect="append_message(messages, assistant_msg)">agent/turn_tool_round.py:116</a> จด assistant · <a class="code-ref" data-path="agent/turn_tool_round.py" data-line="136" data-expect="_tool_turn_persisted = agent._flush_messages_to_session_db">agent/turn_tool_round.py:136</a> flush ก่อนรัน · <a class="code-ref" data-path="agent/turn_tool_round.py" data-line="174" data-expect="agent._execute_tool_calls(assistant_message">agent/turn_tool_round.py:174</a> รัน</li>
+      <li><a class="code-ref" data-path="run_agent.py" data-line="1365" data-expect="def _execute_tool_calls">run_agent.py:1365</a> <code>_execute_tool_calls()</code> · <a class="code-ref" data-path="agent/tool_dispatch_helpers.py" data-line="215" data-expect="def _plan_tool_batch_segments">agent/tool_dispatch_helpers.py:215</a> แผนพร้อมกัน/ทีละตัว · <a class="code-ref" data-path="agent/tool_dispatch_helpers.py" data-line="36" data-expect="_PARALLEL_SAFE_TOOLS = frozenset({">agent/tool_dispatch_helpers.py:36</a> tool ที่อ่านอย่างเดียว · <a class="code-ref" data-path="tools/calls.py" data-line="295" data-expect="def handle_function_call(">tools/calls.py:295</a> <code>handle_function_call()</code></li>
+      <li><a class="code-ref" data-path="agent/tool_dispatch_helpers.py" data-line="436" data-expect="def make_tool_result_message(">agent/tool_dispatch_helpers.py:436</a> role tool · <a class="code-ref" data-path="agent/tool_executor.py" data-line="1196" data-expect="messages.append(tool_message)">agent/tool_executor.py:1196</a> ต่อท้าย · <a class="code-ref" data-path="agent/anthropic_message_convert.py" data-line="465" data-expect="def _convert_tool_message_to_result">agent/anthropic_message_convert.py:465</a> → tool_result · <a class="code-ref" data-path="agent/anthropic_message_convert.py" data-line="777" data-expect="elif role == &quot;tool&quot;:">agent/anthropic_message_convert.py:777</a> ตัวแปลง</li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) หน้าต่างเดียว และ VS Code · กล่อง 1-11 อยู่ที่ <code>D:\hermes-learn\hermes-docker</code> · ไฟล์ที่สร้างเอง: <code>lab42\toolcall.py</code>, <code>lab42\dispatch.py</code> · <b>เรียก Claude 2 ครั้งในขั้นที่ 6</b> · ไม่แก้ config.yaml · ต้องทำบท 32 (compose.dump.yaml, ตาราง messages) และบท 40-41 (registry, tools[]) ก่อน</p>
+    <h3 class="step" id="s1">1. เข้าโฟลเดอร์ hermes-docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทุกกล่องจนถึงขั้นที่ 11 ทำกับ Hermes ตัวจริง</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-docker</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ย้ายหน้าต่าง CMD ไปอยู่ในโฟลเดอร์ hermes-docker ที่มี compose.yaml ของ Hermes</p>
+      <div class="explain"><b>อธิบาย:</b> <code>cd /d</code> (บท 01) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-docker&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่มีโฟลเดอร์ (บท 20)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 1"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 1</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b01"></div>
+    </section>
+    <h3 class="step" id="s2">2. ให้ CMD แสดง UTF-8</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ภาษาไทยในผลของสคริปต์และเส้น ─ ของ Hermes แสดงถูก</p>
+      <pre class="run">chcp 65001</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สลับ CMD ให้อ่านตัวอักษรแบบ UTF-8 ภาษาไทยและเส้นกรอบจะได้ไม่เพี้ยน</p>
+      <div class="explain"><b>อธิบาย:</b> บท 23 · เปลี่ยนอะไร: การแสดงผลของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Active code page: 65001</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: ปิดหน้าต่าง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 2"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 2</b> (1 ขั้นย่อย): CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b02"></div>
+    </section>
+    <h3 class="step" id="s3">3. สร้างโฟลเดอร์ lab42</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่เก็บสคริปต์ของบทนี้</p>
+      <pre class="run">mkdir lab42</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สร้างโฟลเดอร์ว่างชื่อ lab42 ไว้เก็บสคริปต์ของบทนี้</p>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: มีโฟลเดอร์ใหม่ <code>hermes-docker\lab42</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความถ้าสำเร็จ</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file lab42 already exists.</code> = มีแล้ว ข้ามได้</li><li>undo: <code>rmdir /s lab42</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 3"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 3</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b03"></div>
+    </section>
+    <h3 class="step" id="s4">4. เปิดสวิตช์ dump ด้วยแผ่นใสของบท 32</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ Hermes เขียนสำเนาคำขอทุกรอบลง hermes-data เพื่อดูว่า tool call และผลของมันหน้าตาเป็นยังไงบนสาย</p>
+      <pre class="run">docker compose -f compose.yaml -f compose.dump.yaml up -d</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิด Hermes ใหม่พร้อมสวิตช์ที่ให้จดสำเนาทุกคำขอที่ส่งไปหา Claude ลงไฟล์</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\compose.dump.yaml" data-version="v1 (บท 32, ไม่เปลี่ยน)">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>เป็น "แผ่นใส" ที่วางซ้อนบน <code>compose.yaml</code> เวลาสั่งด้วย <code>-f compose.yaml -f compose.dump.yaml</code> ไฟล์หลักไม่ถูกแก้</li><li>เปิดสวิตช์ให้ Hermes จดทุกคำขอที่ส่งไป Claude ลงไฟล์ <code>request_dump_*.json</code> ใน hermes-data\sessions เราจะได้เปิดดูของที่ส่งจริง</li><li>สั่ง <code>docker compose up -d</code> แบบไม่มีแผ่นใส = ถอดออก กลับเป็นปกติ (ไม่จดอีก)</li></ol></div>
+        <pre class="file-code"># compose.dump.yaml: แผ่นใสของบท 32 ใช้คู่กับ compose.yaml v4 (ไม่แก้ไฟล์หลัก)
+# เปิด: docker compose -f compose.yaml -f compose.dump.yaml up -d
+# ปิด: docker compose up -d
+services:
+  hermes:
+    environment:
+      HERMES_DUMP_REQUESTS: &quot;1&quot;</pre>
+      </div>
+      <div class="explain"><b>อธิบาย:</b> <code>-f</code> สองไฟล์ = ใช้ compose.yaml v4 แล้วทาบด้วยแผ่นใส (บท 31-32, 36) · ไฟล์ <code>compose.dump.yaml</code> ทำไว้แล้วในบท 32 (ถ้าลบไปแล้ว ให้สร้างใหม่ด้วยเนื้อไฟล์ในกล่องนี้) · env เปลี่ยน compose จึง Recreate (รอราว 30 วินาที) · เปลี่ยนอะไร: container ใหม่ที่มี <code>HERMES_DUMP_REQUESTS=1</code> (ขั้นที่ 11 ปิด)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-learn-hermes-1 Recreate
+ Container hermes-learn-hermes-1 Recreated
+ Container hermes-learn-hermes-1 Starting
+ Container hermes-learn-hermes-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>open compose.dump.yaml: The system cannot find the file specified.</code> = สร้างไฟล์ตามกล่องนี้ก่อน (<code>code compose.dump.yaml</code>)</li><li><code>error during connect</code> = เปิด Docker Desktop ก่อน (บท 07)</li><li>undo: ขั้นที่ 11</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 4"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 4</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes-docker\compose.dump.yaml → Docker Engine (WSL2) → agent loop (conversation_loop.py)</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b04"></div>
+    </section>
+    <h3 class="step" id="s5">5. ลบ dump เก่าออกก่อน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้สคริปต์ในขั้นที่ 8 หยิบ dump 2 ก้อนล่าสุดได้ตรงกับแชตของบทนี้</p>
+      <pre class="run">del D:\hermes-learn\hermes-data\sessions\request_dump_*.json</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ลบสำเนาคำขอเก่า ๆ ทิ้ง จะได้เหลือเฉพาะของแชตบทนี้</p>
+      <div class="explain"><b>อธิบาย:</b> <code>del</code> = ลบไฟล์ของ Windows · <code>*</code> = ชื่ออะไรก็ได้ตรงนั้น (ลบทุกไฟล์ที่ขึ้นต้นด้วย <code>request_dump_</code>) · ไม่ต้องใส่เครื่องหมายคำพูดเพราะ path ไม่มีช่องว่าง · ลบแค่สำเนาคำขอเก่าของบท 32/36 ไม่แตะ session หรือ state.db · เปลี่ยนอะไร: ไฟล์ dump เก่าหาย</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความถ้าลบได้ · ยังไม่ได้ทดสอบบน Windows (คำสั่ง Windows)</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Could Not Find ...request_dump_*.json</code> = ไม่มี dump เก่าอยู่แล้ว ข้ามได้</li><li>undo: ไม่มี (สำเนาเก่าไม่จำเป็นต่อการใช้งาน Hermes)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 5"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 5</b> (2 ขั้นย่อย): CMD (cmd.exe) → del (Windows) → hermes-data\sessions\request_dump_*.json</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b05"></div>
+    </section>
+    <h3 class="step" id="s6">6. ถามคำถามที่ Claude ต้องใช้ tool (เรียก Claude จริง 2 ครั้ง)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ agent loop วนครบ 1 รอบของ tool: ขอใช้ tool → Hermes รัน → ส่งผลกลับ → Claude ตอบ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes chat -q &quot;Use the terminal tool to run: echo hello-from-tool  Then reply with only its output.&quot;</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ถาม Hermes ให้ใช้ tool รันคำสั่ง echo แล้วตอบผล (Claude ถูกเรียก 2 ครั้ง เสียค่าใช้จ่ายนิดเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>hermes chat -q "..."</code> = ถามครั้งเดียวแล้วจบ (บท 23, 31) · คำถามสั่งชัดว่าให้ใช้ terminal tool รัน <code>echo hello-from-tool</code> ซึ่งเป็นคำสั่งที่ไม่แก้อะไรเลย แค่พิมพ์ข้อความกลับมา · ช่องว่าง 2 ตัวหลัง <code>hello-from-tool</code> ไม่มีผลกับ Claude (คั่นคำสั่งให้อ่านง่าย) · คำถามทั้งก้อนอยู่ในเครื่องหมายคำพูดคู่ <code>"</code> ของ CMD · <b>tool call</b> (การที่ model ขอให้โปรแกรมเรียก tool) และ <b>tool result</b> (ผลที่โปรแกรมส่งกลับ) คือหัวใจของบทนี้ · ค่าใช้จ่าย: 2 คำขอเล็ก ๆ · เปลี่ยนอะไร: session ใหม่ใน state.db (4 แถว), dump 2 ไฟล์ และบรรทัดใน agent.log</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บนเครื่องคุณ Claude ตัวจริงเป็นคนตอบ ข้อความอาจต่างไปเล็กน้อย · ใน cloud คำตอบมาจาก mock server (key ปลอม) · บรรทัด Resume และ Session ตัดออก</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> Claude ขอใช้ terminal 1 ครั้ง Hermes รัน echo ให้ แล้ว Claude ตอบผลที่ได้ = 1 turn ที่มี 2 คำขอ</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>บรรทัด <code>Query:</code> = คำถามที่คุณพิมพ์</li><li>กล่อง <code>☤ Hermes</code> กล่องแรก = Claude บอกว่าจะใช้ tool (คำตอบรอบที่ 1 ที่มีคำขอใช้ tool แนบมา · Claude ตัวจริงอาจพูดต่างหรือข้ามกล่องนี้ไปเลย)</li><li>บรรทัด <code>💻 $ echo hello-from-tool</code> = Hermes รันคำสั่งให้จริงในตอนนั้น (ไม่ใช่ Claude รันเอง)</li><li>กล่อง <code>☤ Hermes</code> กล่องที่สอง = Claude ได้ผลแล้วตอบ <code>hello-from-tool</code> (คำตอบรอบที่ 2)</li><li>ท้ายสุด <code>Session:</code> / <code>Messages: 4</code> = แชตนี้ถูกจดไว้ 4 ข้อความ (คำถาม, ขอใช้ tool, ผล tool, คำตอบ) ใช้ id นี้ในขั้นถัดไป</li></ul></div><pre><code>⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
+<mark class="hl-see">Query: Use the terminal tool</mark><sup class="hl-see">1</sup> to run: echo hello-from-tool  Then reply with only 
+its output.
+
+────────────────────────────────────────
+☤ Hermes
+<mark class="hl-see">I&#x27;ll run that command with the terminal tool.</mark><sup class="hl-see">2</sup>
+────────────────────────────────────────
+
+<mark class="hl-see">💻 $ echo hello-from-tool</mark><sup class="hl-see">3</sup>  0.1s
+
+────────────────────────────────────────
+☤ Hermes
+<mark class="hl-see">hello-from-tool
+────</mark><sup class="hl-see">4</sup>────────────────────────────────────
+
+
+Duration:       2s
+<mark class="hl-see">Messages:       4 (1 user, 2 tool calls)</mark><sup class="hl-see">5</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>Query: Use the terminal tool</code></td><td>คำถามของคุณ</td><td>✅ ต้องเหมือน</td><td>เข้า agent loop ผ่าน gateway (บท 31)</td></tr><tr><td>2</td><td><code>I&#x27;ll run that command with the terminal tool.</code></td><td>ข้อความที่ Claude พูดก่อนขอ tool</td><td>🔀 ต่างได้</td><td>ก้อน text ที่มากับ tool_use ในคำตอบรอบ 1 · Claude ตัวจริงอาจพูดต่างหรือไม่พูดเลย</td></tr><tr><td>3</td><td><code>💻 $ echo hello-from-tool</code></td><td>Hermes กำลังรัน tool terminal</td><td>≈ ใกล้เคียง</td><td>บรรทัดแสดงความคืบหน้าของ tool · ตัวเลขท้ายคือเวลาที่ใช้</td></tr><tr><td>4</td><td><code>hello-from-tool
+────</code></td><td>คำตอบสุดท้าย (รอบ 2)</td><td>✅ ต้องเหมือน</td><td>Claude อ่าน tool_result แล้วตอบ · ตรงกับ output ของ echo</td></tr><tr><td>5</td><td><code>Messages:       4 (1 user, 2 tool calls)</code></td><td>session นี้มี 4 ข้อความ</td><td>✅ ต้องเหมือน</td><td>user + assistant(tool_calls) + tool + assistant (คำว่า 2 tool calls นับแถวที่เกี่ยวกับ tool 2 แถว)</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>401</code> / <code>invalid x-api-key</code> = key ผิด (บท 22)</li><li>ไม่มีบรรทัด <code>💻 $ echo hello-from-tool</code> = Claude ไม่ได้ใช้ tool ครั้งนี้ ถามซ้ำอีกครั้ง (ขั้นที่ 8 ต้องมี 2 คำขอต่อ session)</li><li>ขึ้นถาม <code>Approve?</code> = ไม่ควรเกิดกับ echo ถ้าเกิดตอบ <code>n</code> แล้วแปะผลมา (approval เรียนบท 45)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 6"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 6</b> (13 ขั้นย่อย): CMD (cmd.exe) → agent loop (conversation_loop.py) → Claude (api.anthropic.com) → normalize_response() (แปลงคำตอบ) → run_tool_round() → hermes-data\state.db (messages) → _execute_tool_calls() → handle_function_call() → handler ของ terminal (registry.dispatch) → convert_messages_to_anthropic()</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b06"></div>
+    </section>
+    <h3 class="step" id="s7">7. เขียน toolcall.py (ดู tool call 3 ที่)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูของชิ้นเดียวกันในอีก 3 รูป: คำขอที่ส่ง Claude, แถวใน state.db และบรรทัดใน log</p>
+      <pre class="run">code lab42\toolcall.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิด VS Code เพื่อสร้างไฟล์ toolcall.py แล้ววางโค้ดจากบทเรียน</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab42\toolcall.py" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>เปิดไฟล์ dump 2 ไฟล์ล่าสุด (คำขอที่ส่งไป Claude) แล้วพิมพ์ทีละข้อความ ว่าเป็นข้อความธรรมดา, <code>tool_use</code> (Claude ขอใช้ tool) หรือ <code>tool_result</code> (ผลที่ส่งกลับไป)</li><li>เปิด state.db แบบอ่านอย่างเดียว แล้วพิมพ์แถวของแชตเดียวกัน ให้เห็นว่า Hermes จดคำขอใช้ tool และผลของมันไว้ยังไง</li><li>ค้น agent.log หาบรรทัดของแชตเดียวกัน (ส่งคำขอครั้งที่เท่าไร, tool ทำเสร็จ, จบรอบ)</li><li>สรุป: ดูเหตุการณ์เดียวกันจาก 3 มุม (บนสาย / ในสมุด / ในบันทึก) อ่านอย่างเดียว ไม่แก้ไฟล์และไม่เรียก Claude</li></ol></div>
+        <pre class="file-code"># toolcall.py: ดู tool call / tool result ของแชตล่าสุด จาก 3 ที่ (บท 42)
+# รัน: docker compose exec -T -u hermes hermes python3 - &lt; lab42\toolcall.py
+import glob
+import json
+import re
+import sqlite3
+
+cut = lambda s, n=70: (s if len(s) &lt;= n else s[:n] + &quot;…&quot;)
+J = lambda v: json.dumps(v, ensure_ascii=False)
+
+# --- 1) คำขอที่ส่งไป Claude (request dump จาก compose.dump.yaml) ---
+dumps = sorted(glob.glob(&quot;/opt/data/sessions/request_dump_*.json&quot;))[-2:]
+for n, path in enumerate(dumps, 1):
+    body = json.load(open(path, encoding=&quot;utf-8&quot;))[&quot;request&quot;][&quot;body&quot;]
+    print(f&quot;คำขอที่ {n}: messages={len(body[&#x27;messages&#x27;])} tools={len(body[&#x27;tools&#x27;])}&quot;)
+    for i, m in enumerate(body[&quot;messages&quot;]):
+        c = m[&quot;content&quot;]
+        for b in (c if isinstance(c, list) else [{&quot;type&quot;: &quot;text&quot;, &quot;text&quot;: c}]):
+            if b[&quot;type&quot;] == &quot;tool_use&quot;:
+                print(f&quot;  [{i}] {m[&#x27;role&#x27;]:&lt;9} tool_use    id={b[&#x27;id&#x27;]} name={b[&#x27;name&#x27;]} input={J(b[&#x27;input&#x27;])}&quot;)
+            elif b[&quot;type&quot;] == &quot;tool_result&quot;:
+                print(f&quot;  [{i}] {m[&#x27;role&#x27;]:&lt;9} tool_result tool_use_id={b[&#x27;tool_use_id&#x27;]}&quot;)
+                print(f&quot;      content={b[&#x27;content&#x27;]}&quot;)
+            else:
+                print(f&quot;  [{i}] {m[&#x27;role&#x27;]:&lt;9} text        {cut(J(b.get(&#x27;text&#x27;, &#x27;&#x27;)))}&quot;)
+
+# --- 2) แถวที่ Hermes เก็บใน state.db (รูปภายใน: role tool + tool_call_id) ---
+sid = json.load(open(dumps[-1], encoding=&quot;utf-8&quot;))[&quot;session_id&quot;]
+db = sqlite3.connect(&quot;file:/opt/data/state.db?mode=ro&quot;, uri=True)
+print(f&quot;\nstate.db session={sid[:14]}…&quot;)
+rows = db.execute(&quot;SELECT role, content, tool_calls, tool_call_id, tool_name, finish_reason&quot;
+                  &quot; FROM messages WHERE session_id = ? ORDER BY id&quot;, (sid,))
+for k, (role, content, calls, call_id, name, fin) in enumerate(rows, 1):
+    if calls:
+        tc = json.loads(calls)[0]
+        print(f&quot;  #{k} {role:&lt;9} {cut(J(content or &#x27;&#x27;), 50)} finish={fin}&quot;)
+        print(f&quot;      tool_calls=[{tc[&#x27;function&#x27;][&#x27;name&#x27;]} {tc[&#x27;function&#x27;][&#x27;arguments&#x27;]}] id={tc[&#x27;id&#x27;]}&quot;)
+    elif role == &quot;tool&quot;:
+        print(f&quot;  #{k} {role:&lt;9} tool_call_id={call_id} tool_name={name}&quot;)
+        print(f&quot;      content={content}&quot;)
+    else:
+        print(f&quot;  #{k} {role:&lt;9} {cut(J(content or &#x27;&#x27;))} finish={fin}&quot;)
+
+# --- 3) บรรทัดใน agent.log ของ session นี้ ---
+print()
+for line in open(&quot;/opt/data/logs/agent.log&quot;, encoding=&quot;utf-8&quot;, errors=&quot;replace&quot;):
+    if sid in line and (&quot;API call #&quot; in line or &quot;tool &quot; in line and &quot;completed&quot; in line or &quot;Turn ended&quot; in line):
+        msg = line.split(&quot;] &quot;, 1)[1].split(&quot;: &quot;, 1)[1].split(&quot; id=&quot;)[0].strip()
+        if msg.startswith(&quot;Turn ended&quot;):
+            msg = &quot; &quot;.join(w for w in msg.split() if w.startswith((&quot;reason=&quot;, &quot;api_calls=&quot;, &quot;tool_turns=&quot;)))
+            msg = &quot;Turn ended: &quot; + msg
+        print(line[11:19], re.sub(r&quot; model=\S+ provider=\S+&quot;, &quot;&quot;, msg))</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-2</td><td><code># toolcall.py ...</code></td><td>คอมเมนต์: อ่านอย่างเดียว ไม่เรียก Claude</td><td>-</td></tr>
+<tr><td>8-9</td><td><code>cut / J</code></td><td>ตัวช่วยตัดข้อความยาว และแปลง Python เป็น JSON</td><td>-</td></tr>
+<tr><td>12</td><td><code>glob(&quot;/opt/data/sessions/request_dump_*.json&quot;)[-2:]</code></td><td>หยิบ dump 2 ไฟล์ล่าสุด = คำขอรอบ 1 และรอบ 2 ของแชตเมื่อกี้</td><td>dump เขียนโดย <code>agent/turn_api_request.py</code> (บท 32)</td></tr>
+<tr><td>13-24</td><td><code>for n, path in enumerate(dumps, 1): ...</code></td><td>ไล่ทุกข้อความใน <code>messages</code> แล้วพิมพ์ทีละก้อน (block): text / tool_use / tool_result</td><td>รูปของ Anthropic ที่ <code>convert_messages_to_anthropic()</code> สร้าง</td></tr>
+<tr><td>27-30</td><td><code>sid = ... sqlite3.connect(&quot;file:...?mode=ro&quot;)</code></td><td>เอา session id จาก dump แล้วเปิด state.db แบบอ่านอย่างเดียว</td><td>บท 32</td></tr>
+<tr><td>31-41</td><td><code>SELECT role, content, tool_calls, tool_call_id, tool_name, finish_reason</code></td><td>พิมพ์แถวของ session นี้ในตาราง <code>messages</code> = รูปภายในของ Hermes</td><td><code>persistence/sqlite/_schema_ddl.py:210</code></td></tr>
+<tr><td>44-52</td><td><code>for line in open(&quot;/opt/data/logs/agent.log&quot; ...)</code></td><td>หาบรรทัด log ของ session นี้: API call, tool completed, Turn ended</td><td>บท 24, 36</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>lab42\toolcall.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>undo: <code>del lab42\toolcall.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 7"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 7</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab42\toolcall.py</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b07"></div>
+    </section>
+    <h3 class="step" id="s8">8. รัน toolcall.py</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า tool_use ในคำขอรอบ 2, แถว tool_calls ใน state.db และบรรทัด tool completed ใน log คือเหตุการณ์เดียวกัน (id เดียวกัน) <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab42\toolcall.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รัน toolcall.py ใน container เพื่อดูคำขอ, แถวใน state.db และ log ของแชตเมื่อกี้ (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · <code>-u hermes</code> = รันเป็น user hermes ให้อ่าน state.db, .env และ log ได้ (บท 32) · เปลี่ยนอะไร: ไม่เปลี่ยน (อ่านอย่างเดียว)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · id, เวลา และตัวเลข token ของคุณต่าง</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> tool_use ในคำขอรอบ 2, แถว tool_calls/tool ใน state.db และ tool completed ใน log คือเหตุการณ์เดียวกัน ผูกด้วย id เดียวกัน</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>ช่วงบน <code>คำขอที่ 1</code> / <code>คำขอที่ 2</code> = ของที่ส่งไป Claude 2 ครั้ง ครั้งที่ 2 มี <code>tool_use</code> (Claude ขอ) กับ <code>tool_result</code> (ผลที่ส่งคืน) เพิ่มเข้าไป</li><li>ช่วงกลาง <code>state.db</code> = สมุดของ Hermes จดแชตเดียวกัน 4 แถว แถว <code>#3 tool</code> คือผลของ tool</li><li>ช่วงล่าง (มีเวลานำหน้า) = บันทึกใน agent.log: ส่งคำขอ #1 → รัน tool เสร็จ → ส่งคำขอ #2 → จบรอบ</li><li>จุดที่ต้องดู: id ที่ขึ้นต้น <code>toolu_</code> เหมือนกันทั้งสามช่วง แปลว่าเป็นเหตุการณ์เดียวกัน</li></ul></div><pre><code><mark class="hl-see">คำขอที่ 1: messages=1 tools=18</mark><sup class="hl-see">1</sup>
+  [0] user      text        &quot;Use the terminal tool to run: echo hello-from-tool  Then reply with o…
+<mark class="hl-see">คำขอที่ 2: messages=3 tools=18</mark><sup class="hl-see">2</sup>
+  [0] user      text        &quot;Use the terminal tool to run: echo hello-from-tool  Then reply with o…
+  [1] assistant text        &quot;I&#x27;ll run that command with the terminal tool.&quot;
+  <mark class="hl-see">[1] assistant tool_use    id=toolu_01Mock88f332ba477a</mark><sup class="hl-see">3</sup> name=terminal input={&quot;command&quot;: &quot;echo hello-from-tool&quot;}
+  <mark class="hl-see">[2] user      tool_result tool_use_id=toolu_01Mock88f332ba477a</mark><sup class="hl-see">4</sup>
+      <mark class="hl-see">content={&quot;output&quot;: &quot;hello-from-tool&quot;, &quot;exit_code&quot;: 0, &quot;error&quot;: null}</mark><sup class="hl-see">5</sup>
+
+state.db session=local-9505b460…
+  #1 user      &quot;Use the terminal tool to run: echo hello-from-tool  Then reply with o… finish=None
+  <mark class="hl-see">#2 assistant</mark><sup class="hl-see">6</sup> &quot;I&#x27;ll run that command with the terminal tool.&quot; finish=tool_calls
+      tool_calls=[terminal {&quot;command&quot;: &quot;echo hello-from-tool&quot;}] id=toolu_01Mock88f332ba477a
+  <mark class="hl-see">#3 tool      tool_call_id=toolu_01Mock88f332ba477a tool_name=terminal</mark><sup class="hl-see">7</sup>
+      content={&quot;output&quot;: &quot;hello-from-tool&quot;, &quot;exit_code&quot;: 0, &quot;error&quot;: null}
+  #4 assistant &quot;hello-from-tool&quot; finish=stop
+
+03:16:13 API call #1: in=1234 out=20 total=1254 latency=0.1s
+03:16:13 <mark class="hl-see">tool terminal completed (0.13s, 60 chars)</mark><sup class="hl-see">8</sup>
+03:16:13 API call #2: in=1234 out=20 total=1254 latency=0.1s
+03:16:13 <mark class="hl-see">Turn ended: reason=text_response(finish_reason=stop) api_calls=2/500 tool_turns=1</mark><sup class="hl-see">9</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>คำขอที่ 1: messages=1 tools=18</code></td><td>รอบ 1 มีแค่คำถาม</td><td>✅ ต้องเหมือน</td><td>tools 18 ตัว = รายการจากบท 41 (oneshot ตัด clarify)</td></tr><tr><td>2</td><td><code>คำขอที่ 2: messages=3 tools=18</code></td><td>รอบ 2 มี 3 ข้อความ</td><td>✅ ต้องเหมือน</td><td>คำถาม + คำตอบรอบ 1 + ผล tool · Claude ไม่จำ จึงส่งทั้งหมดใหม่</td></tr><tr><td>3</td><td><code>[1] assistant tool_use    id=toolu_01Mock88f332ba477a</code></td><td>คำขอใช้ tool ของ Claude</td><td>🔀 ต่างได้</td><td><code>id</code> ของคุณต่าง (ขึ้นต้น <code>toolu_</code>) · <code>input</code> เป็น object</td></tr><tr><td>4</td><td><code>[2] user      tool_result tool_use_id=toolu_01Mock88f332ba477a</code></td><td>ผล tool อยู่ในข้อความ user</td><td>✅ ต้องเหมือน</td><td><code>tool_use_id</code> ต้องเท่ากับ id บรรทัดบน (<code>agent/anthropic_message_convert.py:469</code>)</td></tr><tr><td>5</td><td><code>content={&quot;output&quot;: &quot;hello-from-tool&quot;, &quot;exit_code&quot;: 0, &quot;error&quot;: null}</code></td><td>ผลของ terminal เป็น string JSON</td><td>✅ ต้องเหมือน</td><td>3 field: output, exit_code (0 = สำเร็จ), error</td></tr><tr><td>6</td><td><code>#2 assistant</code></td><td>แถว assistant ใน state.db</td><td>✅ ต้องเหมือน</td><td><code>finish=tool_calls</code> และคอลัมน์ tool_calls เก็บชื่อ + arguments (string JSON)</td></tr><tr><td>7</td><td><code>#3 tool      tool_call_id=toolu_01Mock88f332ba477a tool_name=terminal</code></td><td>แถวผลของ tool</td><td>✅ ต้องเหมือน</td><td>รูปภายในของ Hermes: role tool (แบบ OpenAI) ไม่ใช่ user</td></tr><tr><td>8</td><td><code>tool terminal completed (0.13s, 60 chars)</code></td><td>log ตอนรันเสร็จ</td><td>≈ ใกล้เคียง</td><td><code>agent/tool_executor.py:1134</code> · 60 chars = ความยาว string JSON ของผล</td></tr><tr><td>9</td><td><code>Turn ended: reason=text_response(finish_reason=stop) api_calls=2/500 tool_turns=1</code></td><td>turn จบเพราะได้ข้อความธรรมดา</td><td>✅ ต้องเหมือน</td><td>2 คำขอ จากเพดาน 500 (config.yaml ที่ seed) · tool_turns=1 = วน tool 1 รอบ</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>IndexError</code> = ไม่มี dump (ลืมขั้นที่ 4 หรือ 5 เกิดหลังแชต)</li><li>มีคำขอแค่ 1 ก้อน หรือ 2 ก้อนคนละ session = Claude ไม่ได้ใช้ tool ถามซ้ำในขั้นที่ 6</li><li><code>unable to open database file</code> = ลืม <code>-u hermes</code></li><li><code>the input device is not a TTY</code> = ลืม <code>-T</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 8"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 8</b> (7 ขั้นย่อย): CMD (cmd.exe) → lab42\toolcall.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\sessions\request_dump_*.json → hermes-data\state.db (messages) → hermes-data\logs\agent.log</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b08"></div>
+    </section>
+    <h3 class="step" id="s9">9. เขียน dispatch.py (รัน tool เองแบบที่ loop ทำ)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> แยกครึ่งล่างของ loop ออกมาลองเอง: รัน tool, ห่อผล, แปลงเป็นรูปของ Claude, เจอ error และหลาย tool ในรอบเดียว</p>
+      <pre class="run">code lab42\dispatch.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิด VS Code เพื่อสร้างไฟล์ dispatch.py แล้ววางโค้ดจากบทเรียน</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab42\dispatch.py" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>สร้าง tool call ตัวอย่าง 1 อัน หน้าตาเหมือนที่ Claude ส่งมา (สั่ง terminal ให้รัน <code>echo hello-from-tool</code>)</li><li>ส่งเข้า <code>handle_function_call()</code> ทางเดียวกับที่ agent loop ใช้ รัน tool จริงแล้วพิมพ์ผล</li><li>ห่อผลเป็นข้อความ <code>role: tool</code> แล้วแปลงเป็นก้อน <code>tool_result</code> แบบที่จะส่งให้ Claude</li><li>ลองทำพัง 3 แบบ (คำสั่งผิด, ขาด argument, ชื่อ tool ไม่มีจริง) ให้เห็นว่าได้ error เป็น JSON กลับมา โปรแกรมไม่ล้ม</li><li>ให้ตัววางแผนบอกว่า tool 4 ตัวที่ขอพร้อมกัน ตัวไหนรันพร้อมกันได้ ตัวไหนต้องรอคิว · ทั้งไฟล์ไม่เรียก Claude ไม่เสียค่า API</li></ol></div>
+        <pre class="file-code"># dispatch.py: เรียกทางเดียวกับที่ agent loop ใช้รัน tool แต่ไม่เรียก Claude (บท 42)
+# รัน: docker compose exec -T -u hermes hermes python3 - &lt; lab42\dispatch.py
+import json
+import sys
+from types import SimpleNamespace
+
+sys.path.insert(0, &quot;/opt/hermes&quot;)
+from hermes_cli.env_loader import load_hermes_dotenv
+
+load_hermes_dotenv()
+from tools.calls import handle_function_call
+from agent.tool_dispatch_helpers import _plan_tool_batch_segments, make_tool_result_message
+from agent.anthropic_message_convert import convert_messages_to_anthropic
+
+# 1) tool call ที่ Claude ส่งมา = ชื่อ + arguments (string JSON) + id
+call = {&quot;id&quot;: &quot;toolu_lab42&quot;, &quot;type&quot;: &quot;function&quot;,
+        &quot;function&quot;: {&quot;name&quot;: &quot;terminal&quot;, &quot;arguments&quot;: json.dumps({&quot;command&quot;: &quot;echo hello-from-tool&quot;})}}
+args = json.loads(call[&quot;function&quot;][&quot;arguments&quot;])
+
+# 2) รัน tool จริง (handler ของ terminal ผ่าน registry) ได้ผลเป็น string JSON
+result = handle_function_call(&quot;terminal&quot;, args, task_id=&quot;lab42&quot;, tool_call_id=call[&quot;id&quot;])
+print(&quot;1 result      :&quot;, result)
+
+# 3) ห่อผลเป็นข้อความ role=tool (รูปภายในของ Hermes)
+tool_msg = make_tool_result_message(&quot;terminal&quot;, result, call[&quot;id&quot;])
+print(&quot;2 tool msg    :&quot;, {k: tool_msg[k] for k in (&quot;role&quot;, &quot;tool_call_id&quot;, &quot;name&quot;)})
+
+# 4) แปลงเป็นรูปของ Anthropic ก่อนส่ง (role tool → user + tool_result)
+msgs = [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;run it&quot;},
+        {&quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: &quot;&quot;, &quot;tool_calls&quot;: [call]}, tool_msg]
+_, wire = convert_messages_to_anthropic(msgs)
+print(&quot;3 to Claude   :&quot;, json.dumps(wire[1:], ensure_ascii=False))
+
+# 5) ผลเมื่อ tool พัง: ไม่ล้ม loop แต่คืน error เป็น JSON ให้ model อ่าน
+print(&quot;4 bad command :&quot;, handle_function_call(&quot;terminal&quot;, {&quot;command&quot;: &quot;ls /nope&quot;}, task_id=&quot;lab42&quot;))
+print(&quot;5 no required :&quot;, handle_function_call(&quot;read_file&quot;, {}, task_id=&quot;lab42&quot;))
+print(&quot;6 unknown tool:&quot;, handle_function_call(&quot;fly_to_moon&quot;, {}, task_id=&quot;lab42&quot;))
+
+# 6) หลาย tool ในรอบเดียว: แผนว่าตัวไหนรันพร้อมกันได้
+def tc(name, **a):  # ใน loop จริง tool call เป็น object ที่มี .id และ .function.name
+    return SimpleNamespace(id=name, function=SimpleNamespace(name=name, arguments=json.dumps(a)))
+
+batch = [tc(&quot;read_file&quot;, path=&quot;/opt/data/SOUL.md&quot;), tc(&quot;web_search&quot;, query=&quot;hermes&quot;),
+         tc(&quot;terminal&quot;, command=&quot;date -u&quot;), tc(&quot;read_file&quot;, path=&quot;/opt/data/config.yaml&quot;)]
+for kind, calls in _plan_tool_batch_segments(batch):
+    print(f&quot;7 plan        : {kind:&lt;10} {[c.function.name for c in calls]}&quot;)</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-2</td><td><code># dispatch.py ...</code></td><td>คอมเมนต์: ไม่เรียก Claude แต่รันคำสั่งจริงใน container</td><td>-</td></tr>
+<tr><td>7-11</td><td><code>load_hermes_dotenv() / import handle_function_call ...</code></td><td>เตรียมของจริง 4 ชิ้นที่ loop ใช้</td><td><code>tools/calls.py</code>, <code>agent/tool_dispatch_helpers.py</code>, <code>agent/anthropic_message_convert.py</code></td></tr>
+<tr><td>16-18</td><td><code>call = {&quot;id&quot;: ..., &quot;function&quot;: {&quot;name&quot;: &quot;terminal&quot;, &quot;arguments&quot;: ...}}</code></td><td>tool call รูปภายในของ Hermes: <code>arguments</code> เป็น <b>string</b> JSON ต้อง <code>json.loads</code> ก่อน</td><td><code>agent/transports/anthropic.py:99</code> สร้างแบบนี้</td></tr>
+<tr><td>21-22</td><td><code>handle_function_call(&quot;terminal&quot;, args, ...)</code></td><td>ทางเดียวกับที่ loop เรียก: hook → registry.dispatch → handler</td><td><code>tools/calls.py:295</code></td></tr>
+<tr><td>25-26</td><td><code>make_tool_result_message(&quot;terminal&quot;, result, call[&quot;id&quot;])</code></td><td>ห่อผลเป็นข้อความ <code>role: tool</code> ที่มี <code>tool_call_id</code></td><td><code>agent/tool_dispatch_helpers.py:436</code></td></tr>
+<tr><td>29-32</td><td><code>convert_messages_to_anthropic(msgs)</code></td><td>แปลงเป็นรูปที่ส่งให้ Claude: <code>tool_use</code> ↔ <code>tool_result</code></td><td><code>agent/anthropic_message_convert.py:761</code></td></tr>
+<tr><td>35-37</td><td><code>&quot;ls /nope&quot; / read_file {} / fly_to_moon</code></td><td>3 แบบของความผิดพลาด: คำสั่งพัง, argument ขาด, ไม่มี tool นี้</td><td>คำสั่งพัง = handler ของ terminal · argument ขาด <code>tools/arg_validation.py:119</code> · ไม่มี tool <code>tools/registry.py:1022</code></td></tr>
+<tr><td>40-46</td><td><code>_plan_tool_batch_segments(batch)</code></td><td>ถ้า Claude ขอหลาย tool ในรอบเดียว ตัวไหนรันพร้อมกันได้</td><td><code>agent/tool_dispatch_helpers.py:215</code></td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>lab42\dispatch.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: <code>del lab42\dispatch.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 9"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 9</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab42\dispatch.py</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b09"></div>
+    </section>
+    <h3 class="step" id="s10">10. รัน dispatch.py (ไม่เรียก Claude)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าผลของ tool เป็น string JSON เสมอ แม้ตอนพัง และเห็นแผนรันพร้อมกัน/ทีละตัว <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab42\dispatch.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รัน dispatch.py ใน container ให้ Hermes รัน tool เองโดยไม่ถาม Claude แล้วดูผลทั้งแบบสำเร็จและแบบพัง</p>
+      <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30) · <code>-u hermes</code> = รันเป็น user hermes ให้อ่าน state.db, .env และ log ได้ (บท 32) · สคริปต์รัน <code>echo</code> และ <code>ls /nope</code> จริงใน container (ไม่แก้ไฟล์) · <code>read_file</code> กับ <code>fly_to_moon</code> ไม่ถูกรันเพราะไม่ผ่านการเช็ก · ข้อ 7 แค่วางแผน ไม่ได้รัน 4 tool นั้นจริง · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ไม่ต่อเน็ต</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> tool คืน string JSON เสมอ แม้ตอนพัง Hermes ห่อเป็น role tool แล้วแปลงเป็น tool_use/tool_result และวางแผนให้ tool ที่อ่านอย่างเดียวรันพร้อมกัน</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>บรรทัด <code>1</code> = ผลของ tool เป็นข้อความ JSON สั้น ๆ: output, exit_code, error</li><li>บรรทัด <code>2</code> = Hermes ห่อผลนั้นเป็นข้อความ <code>role: tool</code> ติดเลข id ไว้</li><li>บรรทัด <code>3</code> = หน้าตาที่ส่งให้ Claude จริง: ฝั่ง assistant มี <code>tool_use</code> ฝั่ง user มี <code>tool_result</code> เลข id เดียวกัน</li><li>บรรทัด <code>4</code>-<code>6</code> = ทำพัง 3 แบบ ทุกแบบได้ JSON กลับมา ไม่มี error สีแดงเด้ง Claude จึงอ่านแล้วแก้ตัวได้</li><li>บรรทัด <code>7</code> = แผนรัน: 2 ตัวที่แค่อ่านรันพร้อมกัน ส่วน terminal กับตัวที่ตามหลังรันทีละตัว</li></ul></div><pre><code><mark class="hl-see">1 result      : {&quot;output&quot;: &quot;hello-from-tool&quot;, &quot;exit_code&quot;: 0, &quot;error&quot;: null}</mark><sup class="hl-see">1</sup>
+<mark class="hl-see">2 tool msg    : {&#x27;role&#x27;: &#x27;tool&#x27;, &#x27;tool_call_id&#x27;: &#x27;toolu_lab42&#x27;, &#x27;name&#x27;: &#x27;terminal&#x27;}</mark><sup class="hl-see">2</sup>
+3 to Claude   : [{&quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: [{&quot;type&quot;: &quot;tool_use&quot;, &quot;id&quot;: &quot;toolu_lab42&quot;, &quot;name&quot;: &quot;terminal&quot;, &quot;input&quot;: {&quot;command&quot;: &quot;echo hello-from-tool&quot;}}]}, {&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: [{<mark class="hl-see">&quot;type&quot;: &quot;tool_result&quot;, &quot;tool_use_id&quot;: &quot;toolu_lab42&quot;</mark><sup class="hl-see">3</sup>, &quot;content&quot;: &quot;{\&quot;output\&quot;: \&quot;hello-from-tool\&quot;, \&quot;exit_code\&quot;: 0, \&quot;error\&quot;: null}&quot;}]}]
+4 bad command : {&quot;output&quot;: &quot;ls: cannot access &#x27;/nope&#x27;: No such file or directory&quot;, <mark class="hl-see">&quot;exit_code&quot;: 2, &quot;error&quot;: null}</mark><sup class="hl-see">4</sup>
+5 no required : {&quot;error&quot;: &quot;read_file is missing required argument(s): path. <mark class="hl-see">The tool was NOT invoked.</mark><sup class="hl-see">5</sup> Valid parameters: path, offset, limit.&quot;}
+6 unknown tool: <mark class="hl-see">{&quot;error&quot;: &quot;Unknown tool: fly_to_moon&quot;}</mark><sup class="hl-see">6</sup>
+<mark class="hl-see">7 plan        : parallel   [&#x27;read_file&#x27;, &#x27;web_search&#x27;]</mark><sup class="hl-see">7</sup>
+<mark class="hl-see">7 plan        : sequential [&#x27;terminal&#x27;, &#x27;read_file&#x27;]</mark><sup class="hl-see">8</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>1 result      : {&quot;output&quot;: &quot;hello-from-tool&quot;, &quot;exit_code&quot;: 0, &quot;error&quot;: null}</code></td><td>ผลจาก handler ตัวจริง</td><td>✅ ต้องเหมือน</td><td>เหมือน content ในขั้นที่ 8 ทุกตัวอักษร</td></tr><tr><td>2</td><td><code>2 tool msg    : {&#x27;role&#x27;: &#x27;tool&#x27;, &#x27;tool_call_id&#x27;: &#x27;toolu_lab42&#x27;, &#x27;name&#x27;: &#x27;terminal&#x27;}</code></td><td>ห่อเป็นข้อความ role tool</td><td>✅ ต้องเหมือน</td><td><code>make_tool_result_message()</code> (<code>agent/tool_dispatch_helpers.py:436</code>)</td></tr><tr><td>3</td><td><code>&quot;type&quot;: &quot;tool_result&quot;, &quot;tool_use_id&quot;: &quot;toolu_lab42&quot;</code></td><td>หลังแปลง: ผลไปอยู่ใน user + tool_result</td><td>✅ ต้องเหมือน</td><td>id เดียวกับ tool_use ข้างหน้า</td></tr><tr><td>4</td><td><code>&quot;exit_code&quot;: 2, &quot;error&quot;: null}</code></td><td>คำสั่งพัง แต่ tool ไม่พัง</td><td>✅ ต้องเหมือน</td><td>exit_code ≠ 0 บอก Claude ว่าคำสั่งล้มเหลว</td></tr><tr><td>5</td><td><code>The tool was NOT invoked.</code></td><td>argument ขาด = ไม่รันเลย</td><td>✅ ต้องเหมือน</td><td><code>tools/arg_validation.py:119</code> บอกชื่อ argument ที่ถูกให้ Claude แก้</td></tr><tr><td>6</td><td><code>{&quot;error&quot;: &quot;Unknown tool: fly_to_moon&quot;}</code></td><td>ไม่มี tool ชื่อนี้</td><td>✅ ต้องเหมือน</td><td><code>tools/registry.py:1022</code></td></tr><tr><td>7</td><td><code>7 plan        : parallel   [&#x27;read_file&#x27;, &#x27;web_search&#x27;]</code></td><td>2 ตัวแรกรันพร้อมกันได้</td><td>✅ ต้องเหมือน</td><td>อยู่ใน <code>_PARALLEL_SAFE_TOOLS</code> (<code>agent/tool_dispatch_helpers.py:36</code>)</td></tr><tr><td>8</td><td><code>7 plan        : sequential [&#x27;terminal&#x27;, &#x27;read_file&#x27;]</code></td><td>terminal เป็นด่านกั้น</td><td>✅ ต้องเหมือน</td><td>terminal ปิดช่วงพร้อมกัน · read_file ที่เหลือตัวเดียวหลังมันถูกลดเป็นทีละตัว (ช่วงที่มีไม่ถึง 2 ตัว) ถ้ามี 2 ตัวขึ้นไปจะรวมกันรันพร้อมกันได้</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>ModuleNotFoundError</code> = ลืมบรรทัด <code>sys.path.insert</code></li><li><code>the input device is not a TTY</code> = ลืม <code>-T</code></li><li><code>AttributeError: 'dict' object has no attribute 'function'</code> = บรรทัด <code>def tc</code> ไม่ใช้ <code>SimpleNamespace</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 10"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 10</b> (9 ขั้นย่อย): CMD (cmd.exe) → lab42\dispatch.py → docker compose (CLI) → python3 ใน container (user hermes) → _execute_tool_calls() → handle_function_call() → handler ของ terminal (registry.dispatch) → convert_messages_to_anthropic()</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b10"></div>
+    </section>
+    <h3 class="step" id="s11">11. ปิดสวิตช์ dump</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับไปใช้ compose.yaml v4 อย่างเดียว (dump เขียนไฟล์ทุกคำขอ ไม่ควรเปิดค้าง)</p>
+      <pre class="run">docker compose up -d</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิด Hermes ใหม่แบบปกติ ปิดการจดสำเนาคำขอ</p>
+      <div class="explain"><b>อธิบาย:</b> ไม่มี <code>-f compose.dump.yaml</code> = env กลับเป็นแบบเดิม compose จึง Recreate อีกครั้ง · ไฟล์ dump 2 ไฟล์ยังอยู่ใน <code>hermes-data\sessions</code> (ลบด้วยคำสั่งขั้นที่ 5 ได้) · เปลี่ยนอะไร: container ใหม่ที่ไม่มี <code>HERMES_DUMP_REQUESTS</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-learn-hermes-1 Recreate
+ Container hermes-learn-hermes-1 Recreated
+ Container hermes-learn-hermes-1 Starting
+ Container hermes-learn-hermes-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยังเห็น dump ใหม่ในแชตถัดไป = ยังไม่ได้รันกล่องนี้</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 11"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 11</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → agent loop (conversation_loop.py)</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b11"></div>
+    </section>
+    <h3 class="step" id="s12">12. กลับไปที่ repo บทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นตอน GitHub ท้ายบทต้องรันใน repo <code>hermes-anatomy</code></p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ย้ายหน้าต่าง CMD กลับไปที่ repo บทเรียน เพื่อทำขั้น GitHub ท้ายบท</p>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-anatomy&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 12"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 12</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b12"></div>
+    </section>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #90 ตามผลจริง · <b>PR นี้รวมการเอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากบท 41 ไว้ด้วย</b> (บท 41 ผ่านบน Windows แล้ว)</p>
+    <h3 class="step" id="s13">13. ดึง branch ของ PR มาดูบนเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้หน้าเว็บและ notes ของบท 42 ที่ยังอยู่ใน PR #90</p>
+      <pre class="run">gh pr checkout 90</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดาวน์โหลด branch ของ PR บทนี้จาก GitHub มาไว้บนเครื่อง แล้วสลับไปใช้ branch นั้น</p>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch <code>claude/project-thread-5iwb49</code> แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 42 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Switched to a new branch &#x27;claude/project-thread-5iwb49&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b13"></div>
+    </section>
+    <h3 class="step" id="s14">14. เปิดเว็บบทเรียนดูบท 42</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าเว็บและ diagram รายขั้นก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดเว็บบทเรียนใน Docker เพื่อดูหน้าบทนี้ในเบราว์เซอร์ก่อน merge</p>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ไม่ใช่ <code>hermes-learn</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/42-tool-calls.html</code> · เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>port ชน: <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li>undo: <code>docker compose down</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b14"></div>
+    </section>
+    <h3 class="step" id="s15">15. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลัง Claude อัปเดต PR ตามผลที่คุณแปะ</p>
+      <pre class="run">git pull</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดึงการแก้ล่าสุดของ PR จาก GitHub ลงเครื่อง</p>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น · เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>There is no tracking information</code> = รัน <code>gh pr checkout 90</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b15"></div>
+    </section>
+    <h3 class="step" id="s16">16. เช็ก build ของ PR</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้าม merge ถ้า check ไม่ผ่าน</p>
+      <pre class="run">gh pr checks 90</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดูว่าการตรวจอัตโนมัติบน GitHub ของ PR นี้ผ่านหรือยัง (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติ (<code>pages / build</code> รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fail</code> = ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><code>pending</code> = รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b16"></div>
+    </section>
+    <h3 class="step" id="s17">17. merge บท 42</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมบท 42 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 90 --merge</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รวมบท 42 เข้า main บน GitHub</p>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) · เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 42 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#90 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude</li><li>undo: ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b17"></div>
+    </section>
+    <h3 class="step" id="s18">18. กลับ main</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก branch ของ PR</p>
+      <pre class="run">git switch main</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สลับไฟล์ในเครื่องกลับไปเป็น branch main</p>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 42 หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ...</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b18"></div>
+    </section>
+    <h3 class="step" id="s19">19. ดึง main ล่าสุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้บท 42 บน main ในเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดึง main ล่าสุด (ที่มีบท 42 แล้ว) จาก GitHub ลงเครื่อง</p>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #90 · เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b19"></div>
+    </section>
+    <h3 class="step" id="s20">20. ให้ submodule ตรงหมุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hermes-agent ตรงกับ commit ที่ปักหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ทำให้โค้ด hermes-agent ในเครื่องตรงกับ commit ที่ปักหมุดไว้</p>
+      <div class="explain"><b>อธิบาย:</b> หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: ...</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b20"></div>
+    </section>
+    <h3 class="step" id="s21">21. เช็กว่า merge ลงเครื่องแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสถานะก่อนติด tag</p>
+      <pre class="run">git log --oneline -5</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> โชว์ 5 commit ล่าสุด เพื่อเช็กว่าบทนี้อยู่ในเครื่องแล้ว (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #90 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น #90 = ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b21"></div>
+    </section>
+    <h3 class="step" id="s22">22. ติด tag lesson-42</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำ snapshot ของบทนี้บน GitHub</p>
+      <pre class="run">gh release create lesson-42 --target main --title &quot;Lesson 42&quot; --generate-notes</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ติดป้าย lesson-42 ให้ main บน GitHub เป็นจุดย้อนกลับมาดูบทนี้ได้</p>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-42</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง · เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-42</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>tag already exists</code> = ติดไปแล้ว ข้ามได้</li><li>undo: <code>gh release delete lesson-42 --cleanup-tag</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 22"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 22</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b22"></div>
+    </section>
+    <h3 class="step" id="s23">23. build เว็บและ /v/42/</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ snapshot <code>/v/42/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สั่ง GitHub สร้างเว็บใหม่และ snapshot /v/42/</p>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag จึงยังไม่มี <code>/v/42/</code> ต้องสั่งอีกรอบ · เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #88</p><pre><code>✓ Created workflow_dispatch event for pages.yml at main</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>HTTP 403</code> = token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 23"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 23</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b23"></div>
+    </section>
+    <h3 class="step" id="s24">24. ปิดเว็บบทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด container ของเว็บเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ปิดเว็บบทเรียนที่เปิดไว้ใน Docker</p>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network · เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 24"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 24</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
+      <div class="flow step-flow" data-src="flows/42-tool-calls.json" data-key="b24"></div>
+    </section>
+
+    <h2 id="design">8. ใช้ต่อยอดตอนออกแบบระบบยังไง</h2>
+    <p><b>(1) model ไม่ได้ลงมือเอง:</b> ทุกการกระทำของ agent ผ่านจุดเดียวคือ loop ที่รับ tool call แล้วรันเอง ระบบหลาย agent ควรมีจุดนี้จุดเดียวต่อ agent เพื่อใส่สิทธิ์ log และ approval (บท 45) · <b>(2) id ผูกคำขอกับผล:</b> ห้องที่ Hermes หลายตัวคุยกัน ควรให้ทุกงานมี id แบบ <code>tool_call_id</code> เพื่อจับคู่คำขอ ผล และ log ได้ · <b>(3) จดก่อนทำ:</b> งานที่มีผลข้างเคียง (deploy, แก้ไฟล์) ให้บันทึกเจตนาก่อนลงมือ กลับมาหลังล้มจะได้รู้ว่าทำค้างอะไร · <b>(4) error เป็นข้อมูล:</b> คืน error เป็นผลให้ agent อ่าน แทนการล้มทั้งระบบ · <b>(5) รูปภายในรูปเดียว:</b> Hermes เก็บแบบ OpenAI แล้วแปลงตอนส่ง ทำให้เปลี่ยน provider ได้ ระบบของคุณก็ควรมี format กลางของข้อความระหว่าง agent</p>
+
+    <h2 id="checklist">9. Checklist</h2>
+    <ul class="checklist" data-key="lesson-42">
+      <li data-id="c1">อธิบายได้ว่า Claude ไม่ได้รัน tool เอง แค่ตอบเป็น tool_use</li>
+      <li data-id="c2">ชี้ tool_use / tool_result ในผลของ toolcall.py และบอกได้ว่า id ตรงกัน</li>
+      <li data-id="c3">บอกได้ว่าแถว <code>role=tool</code> ใน state.db คือผลของ tool และ <code>tool_calls</code> อยู่ในแถว assistant</li>
+      <li data-id="c4">อธิบายได้ว่าทำไม error ของ tool ไม่ทำให้ loop ล้ม และทำไม terminal ไม่รันพร้อมกับตัวอื่น</li>
+      <li data-id="c5">ตอบ quiz ครบ</li>
+      <li data-id="c6">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #90, ติด tag <code>lesson-42</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">10. Quiz</h2>
+    <div class="quiz" data-answer="1">
+      <p class="q">ใครเป็นคนรันคำสั่ง <code>echo hello-from-tool</code> จริง ๆ</p>
+      <ol><li>Claude บนเซิร์ฟเวอร์ของ Anthropic</li><li>Hermes ใน container หลังได้ tool call จาก Claude</li><li>Windows CMD</li><li>Docker Desktop</li></ol>
+      <p class="why">Claude ตอบเป็น <code>tool_use</code> แล้ว <code>run_tool_round()</code> → <code>handle_function_call()</code> รันใน container</p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">ในคำขอรอบ 2 ผลของ tool อยู่ในข้อความ role อะไร</p>
+      <ol><li>tool</li><li>assistant</li><li>user (ก้อน tool_result)</li><li>system</li></ol>
+      <p class="why">Anthropic ไม่มี role tool · <code>agent/anthropic_message_convert.py:465</code> ใส่ใน <code>user</code></p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">อะไรทำให้ loop รู้ว่าต้องส่งคำขอรอบใหม่</p>
+      <ol><li>คำตอบมี tool_calls (stop_reason tool_use)</li><li>ครบ 2 รอบเสมอ</li><li>ผู้ใช้กด Enter</li><li>log เขียนเสร็จ</li></ol>
+      <p class="why"><code>agent/conversation_loop.py:1800</code></p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">ทำไม Hermes จดแถว assistant ที่มี tool_calls ลง state.db ก่อนรัน tool</p>
+      <ol><li>ให้เร็วขึ้น</li><li>Anthropic บังคับ</li><li>เพื่อประหยัด token</li><li>ถ้า tool ทำให้ Hermes ล้ม/restart ตอนกลับมายังรู้ว่าสั่งอะไรไปแล้ว</li></ol>
+      <p class="why"><code>agent/turn_tool_round.py:116-136</code> และ docstring <code>:55-58</code></p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">Claude ขอ read_file 2 ตัวกับ terminal 1 ตัวในรอบเดียว Hermes ทำยังไง</p>
+      <ol><li>รันพร้อมกันทั้ง 3</li><li>read_file ที่ติดกันรันพร้อมกันได้ terminal เป็นด่านกั้นรันทีละตัว และผลเรียงตามลำดับที่ขอ</li><li>ปฏิเสธทั้งหมด</li><li>รันแค่ตัวแรก</li></ol>
+      <p class="why"><code>_plan_tool_batch_segments()</code> <code>agent/tool_dispatch_helpers.py:215</code> · ผลข้อ 7 ขั้นที่ 10</p>
+    </div>
+
+    <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+    <h2 id="glossary">11. คำศัพท์ที่ควรรู้</h2>
+    <p class="meta">คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · ดูคำศัพท์ทุกบทได้ที่ <a href="../glossary.html">หน้ารวมคำศัพท์</a></p>
+    <dl class="glossary">
+      <div class="g-item" id="g-stop-reason">
+        <dt><code>stop_reason</code> (เหตุที่ model หยุดตอบ)</dt>
+        <dd><p class="g-simple">field ในคำตอบของ Anthropic ที่บอกว่าทำไมคำตอบจบ: <code>tool_use</code> = ขอใช้ tool (loop ต้องวนต่อ), <code>end_turn</code> = ตอบเสร็จแล้ว (loop จบ) · Hermes แปลงเป็น <code>finish_reason</code> แบบ OpenAI (<code>tool_calls</code> / <code>stop</code>)</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนที่ปรึกษาวางสายแล้วบอกว่า &quot;รอผลจากร้านก่อน&quot; หรือ &quot;จบแล้ว&quot;</p></dd>
+      </div>
+      <div class="g-item" id="g-tool-round">
+        <dt>tool round (<code>run_tool_round()</code> รอบของ tool)</dt>
+        <dd><p class="g-simple">ช่วงใน agent loop หลัง Claude ขอใช้ tool: จดคำขอลง state.db → รัน tool ทุกตัวที่ขอ → ต่อท้ายผลเป็นข้อความ role tool → ส่งคำขอรอบใหม่ · 1 คำถามที่ใช้ tool 1 ครั้ง = 2 คำขอ</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนรอบที่พนักงานวางสายไปทำงานตามใบสั่ง แล้วโทรกลับไปเล่าผล</p></dd>
+      </div>
+      <div class="g-item" id="g-tool-call-id">
+        <dt><code>tool_call_id</code> / <code>tool_use_id</code> (เลขใบสั่งของ tool)</dt>
+        <dd><p class="g-simple">id ที่ Claude ใส่ในก้อน <code>tool_use</code> (ขึ้นต้น <code>toolu_</code>) ผลของ tool ต้องอ้าง id เดียวกันเสมอ ใน state.db อยู่คอลัมน์ <code>tool_call_id</code> และบนสายอยู่ใน <code>tool_use_id</code> ของก้อน <code>tool_result</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนเลขใบสั่งที่แนบไปกับจานทุกจาน ร้านจะได้รู้ว่าจานไหนของใบสั่งไหน</p></dd>
+      </div>
+      <div class="g-item" id="g-tool-role-message">
+        <dt>ข้อความ <code>role: tool</code> (ผล tool แบบภายในของ Hermes)</dt>
+        <dd><p class="g-simple">Hermes เก็บผลของ tool เป็นข้อความ <code>{role: tool, tool_call_id, name, content}</code> แบบ OpenAI ตอนส่งไป Anthropic ตัวแปลงเปลี่ยนเป็นข้อความ <code>user</code> ที่มีก้อน <code>tool_result</code> เพราะ Anthropic ไม่มี role tool</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนสมุดร้านที่จดแบบของร้านเอง แล้วล่ามแปลเป็นภาษาของที่ปรึกษาตอนโทร</p></dd>
+      </div>
+      <div class="g-item" id="g-persist-before-execute">
+        <dt>จดก่อนทำ (persist before execute)</dt>
+        <dd><p class="g-simple">กติกาของ <code>run_tool_round()</code>: บันทึกแถว assistant ที่มี tool_calls ลง state.db ก่อนรัน tool ถ้าบันทึกไม่ได้จะไม่รันเลย เพื่อให้ Hermes ที่ล้มหรือ restart กลางทางรู้ว่าสั่งอะไรไปแล้ว</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนจดใบสั่งลงสมุดก่อนเข้าครัว ไฟดับก็ยังรู้ว่าค้างอะไรอยู่</p></dd>
+      </div>
+      <div class="g-item" id="g-tool-batch-plan">
+        <dt>แผนรัน tool หลายตัว (parallel / sequential)</dt>
+        <dd><p class="g-simple">ถ้า Claude ขอหลาย tool ในรอบเดียว <code>_plan_tool_batch_segments()</code> แบ่งเป็นช่วง: tool ที่แค่อ่าน (read_file, web_search) รันพร้อมกัน ส่วน tool ที่อาจแก้ของ เช่น terminal เป็นด่านกั้นรันทีละตัว ผลเรียงตามลำดับที่ขอ</p><p class="g-analogy"><b>นึกภาพ:</b> จานเย็นหลายจานทำพร้อมกันได้ จานที่ใช้เตาเดียวกันต้องรอคิว</p></dd>
+      </div>
+    </dl>
+    <p class="g-seealso"><b>คำที่เคยอธิบายแล้วและใช้ในบทนี้:</b> <a href="24-read-logs.html#g-tool-call">tool call (tool_use / tool_result)</a> (บท 24) · <a href="32-message-json.html#g-tool-use-result"><code>tool_use</code> / <code>tool_result</code></a> (บท 32) · <a href="27-prompt-journey.html#g-agent-loop">agent loop (<code>run_conversation()</code>)</a> (บท 27) · <a href="40-tool-registry.html#g-tool-dispatch">dispatch (ส่งงานให้ handler ตามชื่อ tool)</a> (บท 40) · <a href="40-tool-registry.html#g-tool-registry">tool registry / <code>ToolEntry</code> (สมุดรายชื่อ tool)</a> (บท 40) · <a href="32-message-json.html#g-request-dump">request dump (<code>HERMES_DUMP_REQUESTS</code>)</a> (บท 32)</p>
+    <!-- glossary:end -->
+  </main>
+</body>
+</html>

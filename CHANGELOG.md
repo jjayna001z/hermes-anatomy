@@ -2,6 +2,16 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-42: tool call/result ใน loop (2026-12-15)
+
+issue #88 · PR #90 (รวมการเอาป้าย Windows ของบท 41 ออกด้วย)
+
+- หน้า `site/lessons/42-tool-calls.html` และ `notes/42-tool-calls.md` 12 กล่อง lab + 12 กล่อง GitHub: เปิด request dump ด้วย `compose.dump.yaml`, `hermes chat -q` ให้ Claude ใช้ terminal tool รัน `echo hello-from-tool`, สคริปต์ที่ผู้เรียนเขียนเอง `lab42\toolcall.py` (อ่าน dump 2 ไฟล์ + แถวใน state.db ของ tool round) และ `lab42\dispatch.py` (เรียก `handle_function_call()` ตรง ๆ และจำลองแผน `_plan_tool_batch_segments()`)
+- anatomy: `_run_conversation_turn()` วนจน `stop_reason` เป็น `end_turn` · `tool_use` → `ToolCall` → `run_tool_round()` จดแถว assistant ลง state.db ก่อนรัน tool (persist before execute) → `handle_function_call()` → `registry.dispatch()` → ข้อความ `role: tool` → ตัวแปลงเปลี่ยนเป็นก้อน `tool_result` ใน `user` · 1 คำถามที่ใช้ tool 1 ครั้ง = 2 คำขอ
+- docs ขัดกับโค้ด: `agent-loop.md:132-134` บอกว่า tool รันพร้อมกันเสมอ แต่โค้ดแบ่งช่วงตาม `_PARALLEL_SAFE_TOOLS` / `_NEVER_PARALLEL` · `max_turns` docs `:184` บอก 500, docstring `cli.py:1738` บอก 60, ค่าตั้งต้นในโค้ดไม่จำกัด แต่ config ที่ seed ตั้ง 500 (บันทึกไว้ในบท ยึดโค้ด)
+- ทดสอบจริงใน cloud กับ image v0.23.6 โดยใช้ mock แทน Claude (ไม่ต่อเน็ต) ยกเว้นคำสั่ง Windows · คำศัพท์ 6 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27 · ผลที่ควรเห็นแบบย่อยง่ายในกล่อง 📋 · ทุกกล่องมีบรรทัด "คำสั่งนี้ทำอะไร"
+- ผู้เรียนขอ (2026-12-17): กล่องไฟล์โค้ดมี "โค้ดนี้ทำอะไร (ฉบับย่อ)" สรุปเป็นข้อสั้น ๆ เหนือโค้ด (`.code-plain`) และกล่อง 📋 มี "อ่านผลแบบง่าย (ทีละช่วง)" ใต้สรุป 1 ประโยค (`.out-plain`) · check.mjs บังคับตั้งแต่บท 42 ขึ้นไป
+
 ## lesson-41: toolsets (2026-12-15)
 
 issue #83 · PR #85 (ต่อจาก PR #84 ของบท 40)
@@ -10,7 +20,7 @@ issue #83 · PR #85 (ต่อจาก PR #84 ของบท 40)
 - anatomy: ตะแกรง 4 ชั้น registry 68 → `_get_platform_tools()` 17 กลุ่ม → `resolve_toolset()` 27 ชื่อ → check_fn 22 → Tool Search (ซ่อน 6 + สะพาน 3) 19 ตัว · `hermes chat -q` ตัด `clarify` = 18 ตรงกับคำขอจริงในบท 36 · `disable` บันทึกรายการกลุ่มแทน `[hermes-cli]` และเขียน config.yaml ใหม่ทั้งไฟล์ (`enable` คืนชุดเดิมไม่ได้ จึงสอนคืนจากไฟล์สำรอง)
 - docs/คอมเมนต์: config.yaml ที่ seed แนะนำ `hermes chat --list-toolsets` ซึ่งไม่มีใน v0.23.6 และใช้ชื่อ tool เก่า (`todo`, `process`) · `tools-runtime.md:107-117` ไม่พูดถึง Tool Search (บันทึกไว้ในบท ยึดโค้ด)
 - ทดสอบจริงใน cloud กับ image v0.23.6 (ไม่ต่อเน็ต ไม่เรียก Claude) ยกเว้นคำสั่ง Windows (`findstr`, `copy`, `code`) · คำศัพท์ 6 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27 (7 สถานี) · ผลที่ควรเห็นแบบย่อยง่ายในกล่อง 📋 ทั้ง 7 กล่อง
-- ทุกกล่องของบท 41 ยังไม่ได้ทดสอบบน Windows
+- บท 41 ผ่านบน Windows แล้วทุกกล่อง (ผู้เรียนแจ้ง 2026-12-15): เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้า, flow และ notes ของบท 41 และชี้ลิงก์ notes ไป main
 - ทุกกล่องคำสั่งมีบรรทัด "คำสั่งนี้ทำอะไร" อธิบายสั้นภาษาง่ายใต้คำสั่ง (ผู้เรียนขอ 2026-12-15)
 
 ## lesson-40: tool registry และ schema (2026-12-15)
