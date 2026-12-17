@@ -1010,3 +1010,17 @@
 - ผ่านบน Windows ทุกกล่องแล้ว (ผู้เรียนแจ้ง 2026-12-17) รวมถึงจำนวน toolset ในข้อ 2 ซึ่งขึ้นกับ config.yaml ของคุณ
 - การเรียก tool ผ่านแชตจริง (Claude เลือก tool เอง, เรียก tool_search ก่อน tool_call) ต้องเรียก Claude จึงไม่ได้ลองในบทนี้
 - ระหว่างทำ lab พบว่าบท 47 อธิบายผิดว่า Claude เห็น schema ของ MCP tool ทุกรอบ จริง ๆ ถูกซ่อนหลังสะพาน tool_search (แก้ในบท 47 แล้วใน PR นี้)
+
+<!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+## 12. คำศัพท์ที่ควรรู้
+
+คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · หน้ารวมคำศัพท์ทุกบท: `site/glossary.html`
+
+| คำ | ความหมายแบบง่าย | นึกภาพ |
+|---|---|---|
+| เส้นทางของ tool 1 ครั้ง (tool journey) | ลำดับที่ tool หนึ่งครั้งเดินผ่านใน Hermes: ลงสมุด registry ตอนเริ่ม → เลือกว่า Claude เห็นตัวไหน (toolsets, Tool Search) → Claude ตอบ tool_use → `handle_function_call()` จ่ายงาน → ด่าน approval (เฉพาะ terminal) → backend หรือทางพิเศษของ browser/MCP → ผลเป็น JSON กลับเป็น `tool_result` | เหมือนใบสั่งงานในร้านอาหาร: หัวหน้าเชฟเขียนใบ ผู้จัดการส่งต่อ ยามตรวจ ลูกมือทำ แล้วรายงานกลับเป็นกระดาษแผ่นเดียว |
+| สะพาน `tool_call` (เรียก tool ที่ถูกซ่อน) | tool ที่ถูก Tool Search ซ่อน (เช่น tool ของ MCP) ไม่ถูกส่ง schema ตรงให้ Claude · Claude ค้นด้วย `tool_search` แล้วเรียกผ่าน `tool_call` ที่ห่อชื่อและ arguments ของ tool จริงไว้ข้างใน แล้ว `handle_function_call()` แกะออกก่อนส่งให้ handler (`tools/calls.py:333`) | เหมือนสั่งจานที่ไม่อยู่ในหน้าเมนูแรก: ขอดูเล่มเต็ม แล้วเขียนใบสั่งแนบชื่อจานจริง ผู้จัดการอ่านแล้วส่งต่อเหมือนจานปกติ |
+| งานที่ไม่มีคนเฝ้า (unattended run เช่น cron) | งานที่ agent ทำเองโดยไม่มีคนนั่งกดอนุญาต เช่น cron (`HERMES_CRON_SESSION=1`) · ด่าน approval รู้บริบทนี้ คำสั่งที่เข้าข่ายอันตรายจึงถูกบล็อกตาม `approvals.cron_mode` (ค่าตั้งต้น deny) และ agent ได้ `BLOCKED` เป็น tool result แทน | เหมือนกะกลางคืนที่ไม่มีผู้จัดการ ใบสั่งที่ต้องมีลายเซ็นผู้จัดการถูกพักไว้ทั้งหมด |
+
+**คำที่เคยอธิบายแล้วและใช้ในบทนี้:** [tool registry / ToolEntry (สมุดรายชื่อ tool)](40-tool-registry.md) (บท 40) · [toolset (กลุ่มของ tool)](41-toolsets.md) (บท 41) · [Tool Search / deferred tool (tool ที่เลื่อนไว้)](41-toolsets.md) (บท 41) · [tool call (tool_use / tool_result)](24-read-logs.md) (บท 24) · [dispatch (ส่งงานให้ handler ตามชื่อ tool)](40-tool-registry.md) (บท 40) · [ด่าน approval (check_all_command_guards())](45-approval.md) (บท 45) · [terminal backend (ที่รันคำสั่งของ terminal tool)](43-terminal-local.md) (บท 43) · [backend docker (terminal รันใน container sandbox)](44-docker-backend.md) (บท 44) · [MCP (Model Context Protocol)](47-mcp.md) (บท 47) · [browser_exec (browser tool ของ Hermes)](46-browser-tool.md) (บท 46)
+<!-- glossary:end -->
