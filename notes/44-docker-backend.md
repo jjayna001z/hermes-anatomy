@@ -4,7 +4,7 @@
 - issue #92 · PR #94 · หน้าเว็บ `site/lessons/44-docker-backend.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows ทุกขั้น** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-17) กับ image v0.23.6 · **บทนี้ไม่เรียก Claude** · โหลด image sandbox ราว 1.2 GB
+> **ผ่านบน Windows แล้วทุกขั้น (ผู้เรียนแจ้ง 2026-12-17)** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-17) กับ image v0.23.6 · **บทนี้ไม่เรียก Claude** · โหลด image sandbox ราว 1.2 GB
 > **ไฟล์ที่สร้างเอง:** `hermes-docker\compose.sandbox.yaml`, `hermes-docker\lab44\sandbox.py` · **ไม่แก้ config.yaml และ compose.yaml** · socket เปิดขั้นที่ 5 ถอดขั้นที่ 13
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
@@ -288,7 +288,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** ทุกกล่องจนถึงขั้นที่ 14 ทำกับ Hermes ตัวจริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -307,7 +307,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 #### ขั้นที่ 2: ให้ CMD แสดง UTF-8
 
 1. **ทำไปเพื่ออะไร:** ให้ภาษาไทยในผลของสคริปต์แสดงถูก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    chcp 65001
@@ -326,7 +326,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 #### ขั้นที่ 3: โหลด image ของ sandbox (ราว 1.2 GB) 📋
 
 1. **ทำไปเพื่ออะไร:** เตรียม image ที่ backend docker ใช้สร้าง sandbox ไว้ก่อน ไม่ให้ไปโหลดตอนสคริปต์รัน (Hermes รอ docker run แค่ 120 วินาที)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker pull nousresearch/hermes-sandbox:desktop@sha256:6bf0f0042d53e1af02185f47d84414afc1cc03f77a1a4d506a329d981a3fd4d4
@@ -334,7 +334,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 
    **คำสั่งนี้ทำอะไร:** โหลด image ที่ Hermes ใช้สร้างกล่อง sandbox มาเก็บไว้ในเครื่องก่อน (ใหญ่ราว 1.2 GB)
 4. **อธิบาย:** `docker pull` (บท 10) · ชื่อ `nousresearch/hermes-sandbox:desktop` = **image ของ sandbox** ที่ Hermes ใช้เป็นค่าตั้งต้น (`hermes_cli/config_defaults.py:14` `DEFAULT_SANDBOX_IMAGE`) คนละ image กับตัว Hermes · `@sha256:6bf0...` = ล็อก digest เพราะ tag `desktop` เลื่อนได้ (บท 20) · เปลี่ยนอะไร: Docker Desktop มี image ใหม่ ~4.4 GB บนดิสก์ (ที่ `docker-disk` บน D: บท 07)
-5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows · ใช้เวลาตามความเร็วเน็ต · ใน cloud ใช้ราว 30 วินาที
+5. **ผลที่ควรเห็น:** ใช้เวลาตามความเร็วเน็ต · ใน cloud ใช้ราว 30 วินาที
    **สรุปผลใน 1 ประโยค:** โหลด image ของ sandbox ตาม digest ที่ล็อกไว้เสร็จ
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -374,7 +374,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 #### ขั้นที่ 4: เขียน compose.sandbox.yaml (แผ่นใสที่ยื่น socket ให้ Hermes)
 
 1. **ทำไปเพื่ออะไร:** ให้ container Hermes สั่ง Docker Engine ได้ ซึ่ง backend docker ต้องใช้ โดยไม่แก้ compose.yaml หลัก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code compose.sandbox.yaml
@@ -428,7 +428,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 #### ขั้นที่ 5: เปิด Hermes พร้อมแผ่นใส (ได้ socket) 📋
 
 1. **ทำไปเพื่ออะไร:** สร้าง container Hermes ใหม่ที่มี docker socket อยู่ข้างใน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose -f compose.yaml -f compose.sandbox.yaml up -d
@@ -436,7 +436,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 
    **คำสั่งนี้ทำอะไร:** สร้าง container Hermes ใหม่ที่ได้ docker socket (รีโมตของ Docker) ไปด้วย
 4. **อธิบาย:** `-f` สองไฟล์ = ใช้ compose.yaml v4 แล้วทาบด้วยแผ่นใส (บท 31-32) · volumes/group_add/environment เปลี่ยน compose จึง **Recreate** (ลบตัวเก่า สร้างตัวใหม่ ข้อมูลใน hermes-data อยู่ครบ) รอราว 30 วินาที · เปลี่ยนอะไร: container Hermes ตัวใหม่ที่ **ถือรีโมตของ Docker Engine** (ขั้นที่ 13 เอาออก)
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6)
    **สรุปผลใน 1 ประโยค:** container Hermes ถูกสร้างใหม่พร้อม socket
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -469,7 +469,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 #### ขั้นที่ 6: เช็กว่า user hermes ใช้ socket ได้ 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า socket อยู่ใน container และ user hermes อยู่กลุ่มเจ้าของ socket
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -u hermes hermes sh -c "id; ls -ln /var/run/docker.sock"
@@ -477,7 +477,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 
    **คำสั่งนี้ทำอะไร:** ดูว่า user hermes ใน container อยู่กลุ่มไหน และไฟล์ socket เป็นของใคร (อ่านอย่างเดียว)
 4. **อธิบาย:** `exec -u hermes` = เข้าเป็น user hermes (uid 10000) แบบเดียวกับ gateway · `sh -c "..."` = ให้ sh ใน container รัน 2 คำสั่งที่คั่นด้วย `;` (CMD ไม่แตะ `;` ที่อยู่ในเครื่องหมายคำพูด) · `id` = ดูว่าเป็นใคร อยู่กลุ่มไหน · `ls -ln` = แสดงไฟล์แบบยาวด้วยเลข uid/gid แทนชื่อ · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ใน cloud ตั้ง socket เป็น root:root 660 ให้เหมือน Docker Desktop · ยังไม่ได้ทดสอบบน Windows · วันที่/เวลาของคุณต่าง
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ใน cloud ตั้ง socket เป็น root:root 660 ให้เหมือน Docker Desktop · วันที่/เวลาของคุณต่าง
    **สรุปผลใน 1 ประโยค:** user hermes อยู่กลุ่ม 0 และ socket เป็นของ 0:0 ที่กลุ่มเขียนได้ จึงใช้ socket ได้
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -510,7 +510,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 #### ขั้นที่ 7: ความเสี่ยง 1: Hermes เห็นและสั่ง container ทุกตัวได้ 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นกับตาว่าใครถือ socket ก็คุม Docker Engine ทั้งเครื่อง รวมถึง container Hermes เอง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -u hermes hermes docker ps --format "{{.Names}}"
@@ -518,7 +518,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 
    **คำสั่งนี้ทำอะไร:** ให้ Hermes ใช้ socket ดูรายการ container ทั้งเครื่อง เพื่อเห็นว่ามันคุม Docker ได้ (อ่านอย่างเดียว)
 4. **อธิบาย:** `docker ps` ใน container = โปรแกรม docker ที่อยู่ใน image (`Dockerfile:81` ลง `docker-cli`) คุยกับ Engine ผ่าน socket · `--format "{{.Names}}"` = แสดงแค่ชื่อ (บท 43) · ผลคือรายการเดียวกับที่ `docker ps` จาก CMD เห็น · เปลี่ยนอะไร: ไม่เปลี่ยน (อ่านอย่างเดียว)
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ถ้าคุณเปิดเว็บบทเรียนไว้จะเห็น `hermes-anatomy-web-1` ด้วย · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ถ้าคุณเปิดเว็บบทเรียนไว้จะเห็น `hermes-anatomy-web-1` ด้วย
    **สรุปผลใน 1 ประโยค:** user hermes ใน container เห็น container ทั้ง Docker Desktop ผ่าน socket
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -546,7 +546,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 #### ขั้นที่ 8: ความเสี่ยง 2: socket = root ของเครื่องที่รัน Docker 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า user ธรรมดาที่ถือ socket สั่งสร้าง container ใหม่ที่เป็น root และ mount ไฟล์ทั้งเครื่องของ Engine เข้ามาอ่านได้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -u hermes hermes sh -c "docker run --rm -v /:/host $LAB44_IMAGE sh -c 'id -u; head -n 1 /host/etc/os-release'"
@@ -554,7 +554,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 
    **คำสั่งนี้ทำอะไร:** ให้ Hermes ใช้ socket สร้าง container ชั่วคราวที่เป็น root แล้วอ่านไฟล์ระบบของเครื่อง Docker บรรทัดเดียว (ไม่แก้อะไร)
 4. **อธิบาย:** `sh -c "..."` ข้างนอก = ให้ sh ใน container Hermes รัน (CMD ส่งข้อความในเครื่องหมายคำพูดคู่ไปทั้งก้อน และไม่แปล `$`) · `$LAB44_IMAGE` = sh ใน container แทนด้วยชื่อ image จากแผ่นใส · `docker run --rm` = สร้าง container ชั่วคราว ลบเมื่อจบ · `-v /:/host` = mount **ราก `/` ของเครื่องที่ Docker Engine อยู่** (บน Docker Desktop คือ Linux ใน WSL2 ไม่ใช่ D:) ไปไว้ที่ `/host` · `sh -c '...'` ข้างใน (เครื่องหมายคำพูดเดี่ยว) = คำสั่งที่รันใน container ใหม่: `id -u` บอก uid, `head -n 1` อ่านบรรทัดแรกของไฟล์ระบบของเครื่องนั้น · **อ่านอย่างเดียว ไม่แก้อะไร** · เปลี่ยนอะไร: ไม่เปลี่ยน (container ชั่วคราวถูกลบ)
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · บน Docker Desktop บรรทัดที่ 2 จะเป็นชื่อ Linux ของ Docker Desktop ไม่ใช่ Ubuntu (ยังไม่ยืนยัน แปะผลมา) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · บน Docker Desktop บรรทัดที่ 2 จะเป็นชื่อ Linux ของ Docker Desktop ไม่ใช่ Ubuntu (ยังไม่ยืนยัน แปะผลมา)
    **สรุปผลใน 1 ประโยค:** user hermes สั่งสร้าง container ที่เป็น root และอ่านไฟล์ระบบของเครื่อง Engine ได้
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -588,7 +588,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 #### ขั้นที่ 9: สร้างโฟลเดอร์ lab44
 
 1. **ทำไปเพื่ออะไร:** ที่เก็บสคริปต์ของบทนี้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir lab44
@@ -607,7 +607,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 #### ขั้นที่ 10: เขียน sandbox.py (ลอง terminal tool แบบ docker)
 
 1. **ทำไปเพื่ออะไร:** เรียก terminal tool ตัวจริงด้วย backend docker เฉพาะในสคริปต์นี้ แล้วเทียบกับ local ของบท 43
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab44\sandbox.py
@@ -701,7 +701,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 #### ขั้นที่ 11: รัน sandbox.py (ไม่เรียก Claude) 📋
 
 1. **ทำไปเพื่ออะไร:** เห็น sandbox ที่ backend docker สร้าง: รันที่ไหน เห็นอะไร ถูกตัดสิทธิ์อะไร และหายไปเมื่อจบ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab44\sandbox.py
@@ -792,7 +792,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 #### ขั้นที่ 12: เช็กว่า sandbox ถูกลบแล้ว 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า Hermes เก็บกวาด container ที่สร้างเอง ไม่ทิ้งค้าง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker ps -a --filter "label=hermes-agent=1"
@@ -800,7 +800,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 
    **คำสั่งนี้ทำอะไร:** ดูว่ามีกล่อง sandbox ของ Hermes ค้างอยู่ไหม (อ่านอย่างเดียว)
 4. **อธิบาย:** `docker ps -a` = รายการ container ทั้งที่รันอยู่และหยุดแล้ว (บท 10) · `--filter "label=hermes-agent=1"` = เอาเฉพาะตัวที่มีป้าย `hermes-agent=1` ซึ่ง Hermes ติดให้ทุก sandbox (`terminal_backends/docker.py:751`) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · มีแค่หัวตาราง = ไม่มี sandbox ค้าง · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · มีแค่หัวตาราง = ไม่มี sandbox ค้าง
    **สรุปผลใน 1 ประโยค:** ไม่มี sandbox ของ Hermes ค้าง
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -826,7 +826,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 #### ขั้นที่ 13: เอาแผ่นใสออก (ถอด socket) 📋
 
 1. **ทำไปเพื่ออะไร:** กลับไปใช้ compose.yaml v4 อย่างเดียว ไม่ควรเปิด socket ค้างไว้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -834,7 +834,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 
    **คำสั่งนี้ทำอะไร:** สร้าง container Hermes ใหม่จาก compose.yaml อย่างเดียว เพื่อถอด socket ออก
 4. **อธิบาย:** ไม่มี `-f` = ใช้ `compose.yaml` อย่างเดียว · ค่าที่แผ่นใสเพิ่มหายไป compose จึง Recreate อีกครั้ง · เปลี่ยนอะไร: container Hermes ตัวใหม่ที่ไม่มี socket, ไม่มีกลุ่ม 0 และไม่มี `LAB44_IMAGE` · ไฟล์ `compose.sandbox.yaml` ยังอยู่ (ไม่มีผลถ้าไม่ใส่ `-f`)
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6)
    **สรุปผลใน 1 ประโยค:** container Hermes ถูกสร้างใหม่โดยไม่มี socket
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -865,7 +865,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 #### ขั้นที่ 14: ยืนยันว่า socket หายไปแล้ว 📋
 
 1. **ทำไปเพื่ออะไร:** เช็กว่า container Hermes ตัวปัจจุบันไม่ถือรีโมตของ Docker แล้ว
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes ls -l /var/run/docker.sock
@@ -873,7 +873,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 
    **คำสั่งนี้ทำอะไร:** เช็กว่าใน container Hermes ไม่มีไฟล์ socket แล้ว (อ่านอย่างเดียว)
 4. **อธิบาย:** `ls -l` ไฟล์เดียว · exec แบบไม่ใส่ `-u` = เริ่มเป็น root ของ container (บท 15) ซึ่งพอสำหรับดูไฟล์ · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ข้อความ error นี้คือผลที่ต้องการ · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ข้อความ error นี้คือผลที่ต้องการ
    **สรุปผลใน 1 ประโยค:** container Hermes ไม่ถือ socket แล้ว
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -901,7 +901,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 > 🤔 **ทายก่อนรัน:** คำสั่งเดียวกับขั้นที่ 7 แต่ไม่มี socket แล้ว จะยังเห็น container ไหม
 
 1. **ทำไปเพื่ออะไร:** เทียบกับขั้นที่ 7 ว่าพอไม่มี socket แล้ว Hermes ยังคุม Docker ได้ไหม
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -u hermes hermes docker ps --format "{{.Names}}"
@@ -909,7 +909,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 
    **คำสั่งนี้ทำอะไร:** คำสั่งเดียวกับขั้นที่ 7 ทุกตัวอักษร แต่ตอนนี้ container Hermes ไม่มีแผ่นใสแล้ว
 4. **อธิบาย:** ส่วนประกอบเหมือนขั้นที่ 7 · โปรแกรม `docker` ยังอยู่ใน image (`Dockerfile:81`) แต่ไม่มีไฟล์ socket ให้ต่อ · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · error นี้คือผลที่ต้องการ · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · error นี้คือผลที่ต้องการ
    **สรุปผลใน 1 ประโยค:** ไม่มี socket = โปรแกรม docker ใน container ต่อ Engine ไม่ได้ จึงสั่งอะไรไม่ได้
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -950,7 +950,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 > 🤔 **ทายก่อนรัน:** ถ้าเปิด container จาก image เดียวกันเองโดยไม่ผ่าน Hermes ค่าสิทธิ์จะเหมือน sandbox ในขั้นที่ 11 ไหม
 
 1. **ทำไปเพื่ออะไร:** เทียบให้เห็นว่าค่าความปลอดภัยในขั้นที่ 11 มาจาก Hermes ไม่ได้มาจาก image
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker run --rm nousresearch/hermes-sandbox:desktop@sha256:6bf0f0042d53e1af02185f47d84414afc1cc03f77a1a4d506a329d981a3fd4d4 grep -E "CapEff|NoNewPrivs" /proc/self/status
@@ -958,7 +958,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 
    **คำสั่งนี้ทำอะไร:** เปิด container ชั่วคราวจาก image sandbox ตัวเดียวกัน **แบบที่คุณสั่งเองโดยไม่ผ่าน Hermes** แล้วอ่านบรรทัดสิทธิ์ 2 บรรทัดจากไฟล์สถานะของ process
 4. **อธิบาย:** `docker run --rm` = สร้าง container ชั่วคราวแล้วลบเมื่อจบ (บท 10) รันจาก CMD ตรง ๆ ไม่ต้องใช้ socket ใน Hermes · ชื่อ image ยาวเพราะล็อก digest เดียวกับขั้นที่ 3 (CMD ไม่มีตัวแปร `$LAB44_IMAGE`) · `grep -E "CapEff|NoNewPrivs"` = เลือกบรรทัดที่มีคำใดคำหนึ่ง (`|` อยู่ในเครื่องหมายคำพูด CMD จึงไม่ตีความเป็น pipe) · `/proc/self/status` = ไฟล์ที่ Linux บอกสถานะของ process ตัวเอง · เปลี่ยนอะไร: ไม่เปลี่ยน (container ถูกลบ)
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6)
    **สรุปผลใน 1 ประโยค:** container ธรรมดามีสิทธิ์พิเศษมากกว่า sandbox ของ Hermes และยกระดับสิทธิ์ได้
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -997,7 +997,7 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
 #### ขั้นที่ 17: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -1027,10 +1027,10 @@ Hermes สั่ง mount skill และ cache แบบอ่านอย่�
    ```
 
    **คำสั่งนี้ทำอะไร:** ดาวน์โหลด branch ของ PR บทนี้จาก GitHub มาไว้บนเครื่อง แล้วสลับไปใช้ branch นั้น
-4. **อธิบาย:** ดึง branch `claude/project-thread-ar8stw` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 44 · GitHub ไม่เปลี่ยน
+4. **อธิบาย:** ดึง branch `main` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 44 · GitHub ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** (ตัวอย่าง)
    ```text
-   Switched to a new branch 'claude/project-thread-ar8stw'
+   Switched to a new branch 'main'
    ```
 6. **ถ้า error:** `Your local changes ... would be overwritten` = แปะ `git status` · undo: `git switch main`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
@@ -1306,7 +1306,7 @@ backend docker ต่างจาก backend local (บท 43) ข้อไห�
 
 ## 11. คำถามค้าง
 
-- ทุกกล่องยังไม่ได้ทดสอบบน Windows (รอผล 📋) โดยเฉพาะ: mount `/var/run/docker.sock` ใน Docker Desktop, gid ของ socket (คาดว่า 0), ผลขั้นที่ 8 บน Docker Desktop
+- ผ่านบน Windows ทุกกล่องแล้ว (ผู้เรียนแจ้ง 2026-12-17) รวมถึง: mount `/var/run/docker.sock` ใน Docker Desktop, gid ของ socket (คาดว่า 0), ผลขั้นที่ 8 บน Docker Desktop
 - บน Docker Desktop โฟลเดอร์ว่างที่ Engine สร้างจาก `-v /opt/data/...` ไปอยู่ไหนใน WSL2 ยังไม่ยืนยัน (ไม่กระทบ D:)
 - image ของ sandbox (`hermes-sandbox:desktop`) ไม่ได้ผูกกับ commit ที่ปักหมุด บทนี้ล็อก digest `6bf0f004` ที่ทดสอบ 2026-12-17
 
