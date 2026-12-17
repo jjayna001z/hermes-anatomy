@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 44: Docker เป็น terminal backend และความเสี่ยงของ docker socket · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main data-step-flows>
+    <p class="meta">Phase 4: Tools และ security · บท 44 · anatomy: terminal-backend, security ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/92">issue #92</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/94">PR #94</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-ar8stw/notes/44-docker-backend.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/44-docker-backend.md">notes (main หลัง merge)</a></p>
+    <h1>บท 44: Docker เป็น terminal backend และความเสี่ยงของ docker socket</h1>
+    <p class="lead">บท 43 รันคำสั่งของ agent แบบ <code>local</code> = ใน container เดียวกับ Hermes (ความหมาย ก) บทนี้คือความหมาย (ข): <b>Hermes ใช้ Docker เป็น terminal backend</b> คือสั่ง Docker Engine สร้าง <b>container sandbox แยก</b> (กล่องทรายที่ปิดล้อม) ไว้รันคำสั่ง · sandbox ไม่เห็น hermes-data ไม่มี key ถูกตัดสิทธิ์ และถูกลบเมื่อจบ · แต่เพราะ Hermes เองอยู่ใน Docker มันต้อง<b>ถือ docker socket</b> ถึงจะสร้าง sandbox ได้ และใครถือ socket ก็สั่ง Docker ได้ทุกอย่าง เท่ากับเป็น root ของเครื่องที่รัน Docker · บทนี้ยื่น socket ให้ชั่วคราวด้วยแผ่นใส ลองของจริง แล้วถอดออก</p>
+    <p><span class="badge">ยังไม่ได้ทดสอบบน Windows</span>
+      ผลในกล่องเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-17) · <b>บทนี้ไม่เรียก Claude</b> · โหลด image ของ sandbox ราว 1.2 GB (ขั้นที่ 3) · กล่องที่มี 📋 <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> · <b>ทุกกล่องยังไม่ได้ทดสอบบน Windows</b>
+      · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
+      · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก</p>
+    <p><b>ปลอดภัย:</b> ไม่มีกล่องไหนพิมพ์ .env หรือ key · <b>ไม่แก้ config.yaml และไม่แก้ compose.yaml</b> (socket อยู่ในแผ่นใส <code>compose.sandbox.yaml</code> เปิดขั้นที่ 5 ถอดขั้นที่ 13) · ขั้นที่ 8 อ่านไฟล์ระบบบรรทัดเดียว ไม่แก้อะไร · gateway ยังใช้ backend local ตลอดบท (สลับเป็น docker เฉพาะในสคริปต์) · ไฟล์ใหม่: <code>hermes-docker\compose.sandbox.yaml</code>, <code>hermes-docker\lab44\sandbox.py</code></p>
+
+    <h2 id="one-picture">สรุปภาพเดียวจบ (อ่านก่อนลงมือ หรือกลับมาทบทวนหลังทำเสร็จ)</h2>
+    <p class="answer"><b>คำตอบสั้นที่สุด:</b> backend <code>docker</code> ไม่รันคำสั่งของ agent ใน container Hermes แต่<b>สั่ง Docker Engine สร้าง container sandbox อีกตัวไว้ข้าง ๆ</b> แล้ว <code>docker exec</code> เข้าไปรันทีละคำสั่ง · sandbox <b>ไม่เห็น hermes-data ไม่มี key ถูกตัดสิทธิ์</b> (cap-drop ALL, no-new-privileges, pids/memory/cpu) และ<b>ถูกลบเมื่อจบ</b> · ด่าน approval ถูกข้ามเพราะถือว่ากล่องคือกำแพง · ราคาที่จ่าย: Hermes ที่อยู่ใน Docker ต้อง<b>ถือ docker socket</b> ซึ่งสั่ง Docker ได้ทุกอย่าง = <b>root ของเครื่องที่รัน Docker</b> · และ path ใน <code>-v</code> ถูกอ่านบนเครื่องของ Engine (skill 0 ตัว)</p>
+    <ul class="chain" aria-label="เส้นทางย่อ"><li>tool call</li><li class="arrow">→</li><li>terminal_tool (docker)</li><li class="arrow">→</li><li>ข้ามด่าน</li><li class="arrow">→</li><li>DockerEnvironment</li><li class="arrow">→</li><li class="loop">docker.sock</li><li class="arrow">→</li><li>Docker Engine</li><li class="arrow">→</li><li>sandbox ข้าง ๆ</li><li class="arrow">→</li><li>docker exec</li><li class="arrow">→</li><li>ลบเมื่อจบ</li></ul>
+    <p>กด <b>▶ เล่น</b> ดูก้อนข้อมูลสีแดงวิ่ง หรือกด <b>ถัดไป ▶</b> ทีละขั้น · กดที่วงกลมเลขไหนก็ได้เพื่อกระโดดไปสถานีนั้น · กรอบสี: <span style="color:var(--host)">Windows</span> › <span style="color:var(--vm)">Docker Desktop</span> › <span style="color:var(--container)">container</span> · <span style="color:var(--volume)">hermes-data</span> = ไดรฟ์ D: · <span style="color:var(--external)">อินเทอร์เน็ต</span> · ภาพเปรียบเทียบเดียวกับบท 27: <b>🍜 ร้านอาหาร</b> แทนที่จะทำในครัวของร้าน (บท 43) ผู้จัดการโทรหาช่างของอาคารให้<b>กางเต็นท์ครัวชั่วคราวข้างร้าน</b> พ่อครัวในเต็นท์ไม่มีกุญแจห้องเก็บของ ทำเสร็จช่างก็รื้อเต็นท์ · แต่การโทรหาช่างได้ ร้านต้องถือ<b>รีโมตของช่างทั้งอาคาร</b> ซึ่งเปิดห้องเครื่องของอาคารได้ด้วย</p>
+    <div class="journey">
+      <div class="j-scroll">
+<svg viewBox="0 0 1000 540" role="img" aria-label="แผนที่ 8 สถานีของ terminal backend แบบ docker จาก tool call ผ่าน terminal_tool ที่ข้ามด่าน DockerEnvironment ส่งคำสั่งทาง docker socket ให้ Docker Engine สร้าง sandbox ข้าง container Hermes แล้ว docker exec และลบเมื่อจบ">
+<g class="zone z-host"><rect x="10" y="30" width="980" height="505" rx="14"/><text x="24" y="52">Windows · เครื่องของคุณ</text></g>
+<g class="zone z-vm"><rect x="40" y="70" width="930" height="330" rx="14"/><text x="54" y="92">Docker Desktop (WSL2) · Docker Engine</text></g>
+<g class="zone z-ct"><rect x="60" y="105" width="410" height="285" rx="14"/><text x="74" y="127">container Hermes (ถือ docker.sock)</text></g>
+<g class="zone z-ct"><rect x="570" y="105" width="380" height="285" rx="14"/><text x="584" y="127">container sandbox hermes-xxxxxxxx</text></g>
+<g class="zone z-vol"><rect x="60" y="418" width="410" height="110" rx="14"/><text x="74" y="440">hermes-data (D:) ↔ /opt/data · sandbox มองไม่เห็น</text></g>
+<path class="road" d="M130,190 L280,190"/>
+<path class="road" d="M280,190 L410,190"/>
+<path class="road" d="M410,190 L410,320"/>
+<path class="road" d="M410,320 L520,250"/>
+<path class="road" d="M520,250 L680,190"/>
+<path class="road loop" d="M680,190 L840,190"/>
+<path class="road" d="M840,190 L840,320"/>
+<g class="st" data-st="1" tabindex="0" role="button" aria-label="สถานี 1: agent loop ส่ง tool call terminal มา (บท 42)"><circle cx="130" cy="190" r="22"/><text class="num" x="130" y="190">1</text><text class="lbl" x="130" y="234">tool call</text><text class="sub" x="130" y="252">terminal</text></g>
+<g class="st" data-st="2" tabindex="0" role="button" aria-label="สถานี 2: terminal_tool เห็น env_type docker และข้ามด่าน approval"><circle cx="280" cy="190" r="22"/><text class="num" x="280" y="190">2</text><text class="lbl" x="280" y="234">terminal_tool</text><text class="sub" x="280" y="252">docker → ข้ามด่าน</text></g>
+<g class="st" data-st="3" tabindex="0" role="button" aria-label="สถานี 3: DockerEnvironment สร้างครั้งแรกต่อ task"><circle cx="410" cy="190" r="22"/><text class="num" x="410" y="190">3</text><text class="lbl" x="410" y="234">DockerEnv</text><text class="sub" x="410" y="252">ต่อ task</text></g>
+<g class="st" data-st="4" tabindex="0" role="button" aria-label="สถานี 4: ส่ง docker run ผ่าน docker socket"><circle cx="410" cy="320" r="22"/><text class="num" x="410" y="320">4</text><text class="lbl" x="410" y="364">docker.sock</text><text class="sub" x="410" y="382">รีโมตของ Engine</text></g>
+<g class="st" data-st="5" tabindex="0" role="button" aria-label="สถานี 5: Docker Engine สร้าง container sandbox ข้าง container Hermes"><circle cx="520" cy="250" r="22"/><text class="num" x="520" y="250">5</text><text class="lbl" x="520" y="294">Engine</text><text class="sub" x="520" y="312">สร้างข้าง ๆ</text></g>
+<g class="st" data-st="6" tabindex="0" role="button" aria-label="สถานี 6: sandbox ถูกตัดสิทธิ์ ไม่เห็น hermes-data ไม่มี key"><circle cx="680" cy="190" r="22"/><text class="num" x="680" y="190">6</text><text class="lbl" x="680" y="234">sandbox</text><text class="sub" x="680" y="252">cap-drop ALL</text></g>
+<g class="st" data-st="7" tabindex="0" role="button" aria-label="สถานี 7: ทุกคำสั่งเป็น docker exec bash เข้า sandbox"><circle cx="840" cy="190" r="22"/><text class="num" x="840" y="190">7</text><text class="lbl" x="840" y="234">docker exec</text><text class="sub" x="840" y="252">bash ทุกคำสั่ง</text></g>
+<g class="st" data-st="8" tabindex="0" role="button" aria-label="สถานี 8: จบ process Hermes ลบ sandbox"><circle cx="840" cy="320" r="22"/><text class="num" x="840" y="320">8</text><text class="lbl" x="840" y="364">ลบเมื่อจบ</text><text class="sub" x="840" y="382">stop + rm</text></g>
+<circle class="packet" r="9" cx="130" cy="190"/>
+</svg>
+      </div>
+      <div class="controls">
+        <button type="button" data-act="reset">⏮ เริ่มใหม่</button>
+        <button type="button" data-act="prev">◀ ย้อน</button>
+        <button type="button" data-act="play">▶ เล่น</button>
+        <button type="button" data-act="next">ถัดไป ▶</button>
+        <span class="count" aria-live="polite"></span>
+      </div>
+      <div class="caption" aria-live="polite"></div>
+      <script type="application/json" class="j-data">[{"st": 1, "via": [], "title": "tool call เข้ามา", "what": "agent loop (บท 42) หรือ sandbox.py เรียก handle_function_call(\"terminal\", ...) ทางเดียวกับบท 43", "like": "ใบสั่งงานเข้าร้าน", "carry": "{\"command\": \"whoami; id -u; hostname; pwd\"}"}, {"st": 2, "via": [], "title": "terminal_tool เห็น docker", "what": "TERMINAL_ENV=docker → _get_env_config() อ่านค่า docker ทั้งชุด · ด่าน approval ถูกข้าม (_should_skip_container_guards) ยกเว้นกฎ approvals.deny", "like": "หัวหน้าครัวเห็นว่าจานนี้ไปทำในเต็นท์ จึงไม่ต้องตรวจละเอียด", "carry": "0 TERMINAL_ENV = docker\nenv_type=docker → approved (ไม่ถาม)"}, {"st": 3, "via": [], "title": "DockerEnvironment ของ task", "what": "_build_docker_env() → DockerEnvironment เช็ก docker version แล้วเตรียม flag ความปลอดภัย, mount และป้าย", "like": "ผู้จัดการเตรียมใบสั่งกางเต็นท์", "carry": "image=hermes-sandbox:desktop@6bf0...\ntask_id=lab44"}, {"st": 4, "via": [], "title": "ส่งคำสั่งผ่าน docker.sock", "what": "docker run -d --init --name hermes-xxxxxxxx ... sleep infinity ส่งเป็น API ผ่าน socket · ใครถือ socket สั่งแบบนี้ได้หมด", "like": "โทรหาช่างทางรีโมตของอาคาร", "carry": "--cap-drop ALL --security-opt no-new-privileges\n--pids-limit 2048 --memory 5120m --cpus 1"}, {"st": 5, "via": [], "title": "Engine สร้าง container ข้าง ๆ", "what": "Engine ตัวเดียวกับที่รัน Hermes สร้าง sandbox ไว้ข้างกัน (ไม่ใช่ซ้อนข้างใน) · path ใน -v ถูกแปลบนเครื่องของ Engine", "like": "ช่างกางเต็นท์ข้างร้าน ในลานของอาคาร", "carry": "hermes-5b370d22 | lab44\nhermes-learn-hermes-1 |"}, {"st": 6, "via": [], "title": "ในกล่อง sandbox", "what": "root ของ sandbox ที่เหลือสิทธิ์พิเศษ 5 ตัว · ไม่เห็น /opt/data · env ไม่มี key · ไม่มี socket · skill ที่ mount มา 0 ตัว", "like": "หัวหน้าเต็นท์ แต่ไม่มีกุญแจห้องเก็บของ", "carry": "root | 0 | ae226411a1f0 | /root\nls: cannot access '/opt/data'\nCapEff: ...cb"}, {"st": 7, "via": [], "title": "docker exec ทุกคำสั่ง", "what": "_run_bash() = docker exec -w / <id> bash ... · snapshot จำ cd/export แบบบท 43 · ผลกลับเป็น tool result", "like": "ส่งใบสั่งเข้าเต็นท์ทีละใบ", "carry": "echo written-in-sandbox > /workspace/lab44.txt\nexit=0 output=lab44.txt"}, {"st": 8, "via": [], "title": "ลบเมื่อจบ", "what": "สคริปต์จบ → _atexit_cleanup() → cleanup() stop + rm · ไฟล์ใน /workspace (tmpfs) หายไปด้วย · ป้าย hermes-agent=1 ใช้ตามเก็บตัวที่ค้าง", "like": "รื้อเต็นท์ทันทีที่ทำเสร็จ", "carry": "docker ps -a --filter \"label=hermes-agent=1\"\n(หัวตารางอย่างเดียว)"}]</script>
+    </div>
+    <p class="meta">ถ้าเครื่องตั้งค่า "ลดการเคลื่อนไหว" (prefers-reduced-motion) ก้อนข้อมูลจะกระโดดไปสถานีถัดไปเลยไม่วิ่ง</p>
+
+    <h3 id="stations">8 สถานี ทีละสถานี: โปรแกรมจริง เทียบ ร้านอาหาร</h3>
+    <ol class="stations">
+      <li class="station">
+        <h3>tool call terminal</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ทางเดียวกับบท 42-43: <code>handle_function_call()</code> → registry → <code>terminal_tool()</code></div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ใบสั่งงานเข้าร้าน</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>{&quot;command&quot;: &quot;ls /opt/data&quot;}</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> Hands-on ขั้นที่ 11<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/terminal_tool.py" data-line="1570" data-expect="def terminal_tool(">tools/terminal_tool.py:1570</a></p>
+      </li>
+      <li class="station">
+        <h3>terminal_tool (docker) + ข้ามด่าน</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>_get_env_config()</code> อ่าน <code>TERMINAL_ENV=docker</code> · ด่าน approval ถูกข้ามสำหรับ docker ที่ไม่ mount path ของ host</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>หัวหน้าครัวส่งจานไปเต็นท์โดยไม่ตรวจละเอียด</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>env_type=docker → approved</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 11 ข้อ 0 · บท 45<br><b>โค้ด:</b> <a class="code-ref" data-path="approval/gate.py" data-line="1303" data-expect="def _should_skip_container_guards">approval/gate.py:1303</a></p>
+      </li>
+      <li class="station">
+        <h3>DockerEnvironment</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>สร้างครั้งแรกต่อ task · เช็ก <code>docker version</code> · เตรียม flag ความปลอดภัย mount และป้าย <code>hermes-agent=1</code></div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ผู้จัดการเตรียมใบสั่งกางเต็นท์</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>image=nousresearch/hermes-sandbox:desktop</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 11<br><b>โค้ด:</b> <a class="code-ref" data-path="terminal_backends/docker.py" data-line="640" data-expect="class DockerEnvironment(BaseEnvironment):">terminal_backends/docker.py:640</a></p>
+      </li>
+      <li class="station">
+        <h3>docker.sock</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ช่อง API ของ Docker Engine · Hermes ใน Docker ต้องได้ socket จากแผ่นใส · Engine ไม่ถามว่าใครสั่ง</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>รีโมตของช่างทั้งอาคาร</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>srw-rw---- 1 0 0 ... /var/run/docker.sock</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 5-8<br><b>โค้ด:</b> <a class="code-ref" data-path="approval/detection/patterns.py" data-line="707" data-expect="docker.sock mounts let the agent stop/kill containers">approval/detection/patterns.py:707</a></p>
+      </li>
+      <li class="station">
+        <h3>Docker Engine สร้างข้าง ๆ</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>docker run -d ... sleep infinity</code> ได้ container <code>hermes-xxxxxxxx</code> ข้าง container Hermes · <code>-v</code> ถูกแปลบนเครื่องของ Engine</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ช่างกางเต็นท์ในลานของอาคาร</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>hermes-5b370d22 | lab44</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 11 ข้อ 8<br><b>โค้ด:</b> <a class="code-ref" data-path="terminal_backends/docker.py" data-line="1018" data-expect="def _run_command">terminal_backends/docker.py:1018</a></p>
+      </li>
+      <li class="station">
+        <h3>ในกล่อง sandbox</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>cap-drop ALL + คืน 5 ตัว · no-new-privileges · pids 2048 · memory 5120 MB · cpu 1 · ไม่เห็น hermes-data · ไม่มี key/socket</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>หัวหน้าเต็นท์ที่ไม่มีกุญแจห้องเก็บของ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>CapDrop=[ALL]
+PidsLimit=2048
+ls: cannot access &#x27;/opt/data&#x27;</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 11 ข้อ 1-7, 9<br><b>โค้ด:</b> <a class="code-ref" data-path="terminal_backends/docker.py" data-line="324" data-expect="_BASE_SECURITY_ARGS = [">terminal_backends/docker.py:324</a></p>
+      </li>
+      <li class="station loopy">
+        <h3>docker exec ทุกคำสั่ง</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>_run_bash()</code> เรียก <code>docker exec</code> เข้า sandbox แล้วรัน bash · snapshot แบบบท 43</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ส่งใบสั่งเข้าเต็นท์ทีละใบ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>exit=0 output=lab44.txt</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 11 ข้อ 5<br><b>โค้ด:</b> <a class="code-ref" data-path="terminal_backends/docker.py" data-line="1096" data-expect="def _run_bash(">terminal_backends/docker.py:1096</a></p>
+      </li>
+      <li class="station">
+        <h3>ลบเมื่อจบ</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>จบ process → <code>cleanup()</code> stop + rm · tmpfs หาย · ป้ายช่วยตามเก็บตัวค้าง</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>รื้อเต็นท์เมื่อเสร็จงาน</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>(ไม่มี container ป้าย hermes-agent=1)</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 12<br><b>โค้ด:</b> <a class="code-ref" data-path="terminal_backends/docker.py" data-line="1283" data-expect="def cleanup(">terminal_backends/docker.py:1283</a></p>
+      </li>
+    </ol>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (CMD, VS Code, <code>lab44</code>) → <b>Docker Desktop (WSL2)</b>: Docker Engine ตัวเดียวคุม 2 container ที่อยู่<b>ข้างกัน</b>: container Hermes (ถือ <code>docker.sock</code> ชั่วคราว) และ <b>container sandbox</b> <code>hermes-xxxxxxxx</code> ที่ Hermes สั่งสร้าง (คำสั่งของ agent รันที่นี่) · <b>bind mount</b> <code>hermes-data</code> ↔ <code>/opt/data</code> อยู่กับ container Hermes เท่านั้น sandbox มองไม่เห็น · บทนี้ไฮไลต์ terminal-backend และ security</p>
+    <div class="anatomy" data-current="terminal-backend"></div>
+
+    <h2 id="concept">2. เข้าใจก่อนลงมือ</h2>
+    <h3 id="two-meanings">2.1 "Docker" 2 ความหมาย (บทนี้คือ ข)</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th></th><th>(ก) Hermes รันใน Docker (บท 20-43)</th><th>(ข) Hermes ใช้ Docker เป็น terminal backend (บทนี้)</th></tr>
+<tr><td>คำสั่งของ agent รันที่ไหน</td><td>ใน container Hermes (<code>backend: local</code>)</td><td>ใน <b>container sandbox อีกตัว</b> ที่ Hermes สั่งสร้าง</td></tr>
+<tr><td>ตั้งที่ไหน</td><td><code>compose.yaml</code> ของคุณ</td><td><code>terminal.backend: docker</code> ใน config.yaml (บทนี้ทับด้วยตัวแปรในสคริปต์แทน)</td></tr>
+<tr><td>Hermes ต้องมีอะไร</td><td>ไม่ต้องมีอะไรเพิ่ม</td><td>โปรแกรม <code>docker</code> (image มีแล้ว <code>Dockerfile:81</code>) + <b>ช่องคุยกับ Docker Engine</b> = docker socket</td></tr>
+<tr><td>เห็น hermes-data / .env</td><td>เห็นและแก้ได้ (บท 43)</td><td>ไม่เห็น (ขั้นที่ 11 ข้อ 2)</td></tr>
+<tr><td>ด่าน approval (บท 45)</td><td>ทำงาน</td><td><b>ข้าม</b> (ถือว่ากล่องคือกำแพง) ยกเว้น <code>approvals.deny</code></td></tr></table></div>
+    <p><code>hermes doctor</code> ก็บอกตรง ๆ ว่าใน container ของเขาไม่ได้ตั้ง docker-in-docker ไว้ จึงตั้งใจให้ใช้ local ยกเว้นตั้ง <code>TERMINAL_ENV=docker</code> พร้อม mount docker.sock (<code>hermes_cli/doctor_tools.py:319-320</code>)</p>
+
+    <h3 id="socket">2.2 docker socket คืออะไร และทำไมอันตราย</h3>
+    <ul>
+      <li><b>docker socket</b> (<code>/var/run/docker.sock</code>) = ไฟล์พิเศษที่โปรแกรม <code>docker</code> ใช้ส่งคำสั่ง (API) ให้ Docker Engine · ตอนคุณพิมพ์ <code>docker ps</code> ใน CMD ก็ส่งผ่านช่องแบบนี้</li>
+      <li>Docker Engine <b>ไม่ถามว่าใครสั่ง</b> ใครเขียนเข้า socket ได้ = สั่งได้ทุกอย่าง: ดู/หยุด/ลบ container ทุกตัว (ขั้นที่ 7) และสร้าง container ที่เป็น root พร้อม mount ไฟล์ทั้งเครื่อง (ขั้นที่ 8) จึง<b>เท่ากับเป็น root ของเครื่องที่รัน Docker</b></li>
+      <li>บน Docker Desktop เครื่องนั้นคือ Linux ใน WSL2 ไม่ใช่ Windows ตรง ๆ แต่ Docker Desktop ก็แชร์ไดรฟ์ Windows ให้ Engine mount ได้ (แบบที่บท 13 mount D:) ผู้ถือ socket จึงไปถึงไฟล์บน Windows ได้ด้วย (ยังไม่ยืนยันว่าไดรฟ์ไหนเปิดให้บ้างบนเครื่องคุณ)</li>
+      <li>ใน Hermes: ด่าน approval มีกฎถามก่อนสำหรับ <code>docker stop/kill/rm</code> และ <code>docker -H</code> โดยเขียนเหตุผลไว้ว่า "docker.sock mounts let the agent stop/kill containers" (<code>approval/detection/patterns.py:707</code>) และ tool เขียนไฟล์ห้ามเขียน <code>/var/run/docker.sock</code> (<code>tools/file_tools_write_guards.py:39</code>)</li>
+    </ul>
+    <div class="table-wrap"><table class="shape">
+<tr><th>ทางเลือก</th><th>ได้อะไร</th><th>เสียอะไร</th></tr>
+<tr><td><code>backend: local</code> (บท 43, ค่าตั้งต้น)</td><td>ไม่ต้องยื่น socket</td><td>คำสั่งของ agent แก้ hermes-data และอ่าน .env ได้ · ต้องพึ่งด่าน approval</td></tr>
+<tr><td><code>backend: docker</code> + socket (บทนี้)</td><td>คำสั่งของ agent อยู่ในกล่องแยก ไม่เห็นข้อมูลของ Hermes</td><td><b>ตัว Hermes</b> (และใครก็ตามที่ยึด Hermes ได้) ถือสิทธิ์ root ของเครื่อง Docker · ด่าน approval ถูกข้าม</td></tr>
+<tr><td>รัน Hermes บนเครื่องตรง ๆ + <code>backend: docker</code></td><td>ไม่ต้องยื่น socket เข้า container</td><td>ผิดหลักของโปรเจกต์นี้ (ทุกอย่างรันบน Docker) · user ที่รัน Hermes ต้องอยู่กลุ่ม docker ซึ่งก็คือสิทธิ์ระดับ root อยู่ดี</td></tr></table></div>
+
+    <h3 id="flow44">2.3 backend docker ทำงานยังไง</h3>
+    <ul>
+      <li><code>TERMINAL_ENV=docker</code> → <code>_get_env_config()</code> อ่านค่า docker ทั้งชุด (<code>tools/terminal_tool.py:889</code>) → ตาราง <code>_ENV_BUILDERS</code> เลือก <code>_build_docker_env()</code> (<code>terminal_backends/backends.py:281</code>, <code>:141</code>)</li>
+      <li><code>DockerEnvironment.__init__</code> (<code>terminal_backends/docker.py:652</code>) เช็ก <code>docker version</code> ก่อน (<code>_ensure_docker_available()</code> <code>:498</code>) แล้ว <code>docker run -d ... sleep infinity</code> (<code>_run_command()</code> <code>:1018</code>) ได้ container ชื่อ <code>hermes-</code> + 8 ตัวอักษร (<code>_docker_run()</code> <code>:1035</code>)</li>
+      <li>ทุกคำสั่ง = <code>docker exec</code> เข้า sandbox แล้วรัน bash (<code>_run_bash()</code> <code>:1096</code>) · snapshot จำ cd/export แบบบท 43</li>
+      <li>ค่าความปลอดภัยทุก sandbox: <code>--cap-drop ALL</code> แล้วคืนแค่ DAC_OVERRIDE/CHOWN/FOWNER (<code>_BASE_SECURITY_ARGS</code> <code>:324</code>) + SETUID/SETGID เมื่อเริ่มเป็น root (<code>_PRIVDROP_CAP_ARGS</code> <code>:386</code>) · <code>no-new-privileges</code> (<code>:396</code>) · <code>--pids-limit 2048</code> (<code>_DEFAULT_PIDS_LIMIT</code> <code>:339</code>) · memory 5120 MB, cpu 1 (<code>hermes_cli/config_defaults.py:349-350</code>)</li>
+      <li>key ไม่ถูกส่งเข้า sandbox เว้นแต่ใส่ชื่อใน <code>docker_forward_env</code> เอง (<code>config_defaults.py:339</code>)</li>
+    </ul>
+
+    <h3 id="paths">2.4 กับดัก path: <code>-v</code> ถูกอ่านบนเครื่องของ Engine</h3>
+    <p>Hermes สั่ง mount skill และ cache แบบอ่านอย่างเดียว เช่น <code>-v /opt/data/skills:/root/.hermes/skills:ro</code> (<code>_readonly_skill_mount_args()</code> <code>terminal_backends/docker.py:548</code>) โดยใช้ path ที่ <b>Hermes เห็น</b> แต่ Docker Engine แปล path ฝั่งซ้ายเป็น path บน<b>เครื่องของ Engine</b> (บน Docker Desktop = Linux ใน WSL2) ซึ่งไม่มี <code>/opt/data</code> ของคุณ Engine จึงสร้างโฟลเดอร์ว่างให้ sandbox เห็น skill <b>0 ตัว</b> (ขั้นที่ 11 ข้อ 6) · นี่คือข้อต่างของ "container ข้าง ๆ" (sibling) กับ "container ซ้อนใน container" · ถ้าจะ mount ของจริงต้องใส่ path ที่ Engine รู้จัก (ยังไม่ยืนยันวิธีที่ docs แนะนำสำหรับ Hermes ใน Docker)</p>
+
+    <h3 id="docs-vs-code">2.5 docs กับโค้ด</h3>
+    <ul>
+      <li>docs <code>website/docs/user-guide/security.md:613-626</code> แสดง <code>_BASE_SECURITY_ARGS</code> ว่ามี <code>--pids-limit 256</code> แต่โค้ดย้าย pids ไปไว้ใน resource args และตั้ง <code>2048</code> (<code>terminal_backends/docker.py:339</code>) ผลจริงขั้นที่ 11 ได้ <code>PidsLimit=2048</code> · ยึดโค้ด</li>
+      <li>docs <code>security.md:252</code> บอกว่า backend docker ข้ามด่านคำสั่งอันตรายทั้งหมด แต่โค้ดยังบังคับ <code>approvals.deny</code> และไม่ข้ามถ้า mount path ของ host (<code>approval/gate.py:1303-1307</code>, <code>tools/terminal_tool.py:155</code>) · ยึดโค้ด (บท 45)</li>
+      <li>image ของ sandbox ใช้ tag <code>desktop</code> ที่เลื่อนได้ และไม่ได้ผูกกับ commit ที่ปักหมุด บทนี้ล็อก digest ที่ใช้ทดสอบ (2026-12-17) ไว้แทน</li>
+    </ul>
+
+    <h2 id="flow">3. โปรแกรมทำงานต่อกันยังไง (ภาพรวมทั้งสาย)</h2>
+    <p>ภาพรวม: tool call ของ terminal → backend docker ข้ามด่าน approval → <code>DockerEnvironment</code> ส่ง <code>docker run</code> ผ่าน socket → Engine สร้าง sandbox ข้าง container Hermes → ทุกคำสั่งเป็น <code>docker exec</code> → ผลกลับเป็น tool result · diagram ของแต่ละขั้นอยู่ใต้กล่องคำสั่งในหัวข้อ 6</p>
+    <div class="flow" data-src="flows/44-docker-backend.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+<tr><td><code>terminal.backend</code> / <code>TERMINAL_ENV</code></td><td>string</td><td><code>docker</code> = รันคำสั่งใน sandbox · บทนี้ตั้งเป็นตัวแปรในสคริปต์ config.yaml ยังเป็น <code>local</code></td><td>config.yaml / สคริปต์</td><td><code>_get_env_config()</code></td><td><code>/opt/data/config.yaml</code></td><td><code>hermes-data\config.yaml</code></td></tr>
+<tr><td><code>terminal.docker_image</code></td><td>string</td><td>image ของ sandbox · ค่าตั้งต้น <code>nousresearch/hermes-sandbox:desktop</code></td><td><code>config_defaults.py:14</code></td><td><code>DockerEnvironment</code></td><td>-</td><td>-</td></tr>
+<tr><td><code>terminal.container_persistent</code></td><td>bool</td><td>true = bind <code>/workspace</code>, <code>/root</code> จาก <code>sandboxes/docker/&lt;task&gt;</code> · false = tmpfs หายเมื่อลบ (บทนี้ false)</td><td>config</td><td><code>_mount_args()</code></td><td><code>/opt/data/sandboxes/docker/...</code> (ฝั่ง Hermes)</td><td>ยังไม่ยืนยันว่าไปอยู่ไหนบน Docker Desktop (กับดัก path 2.4)</td></tr>
+<tr><td><code>terminal.docker_forward_env</code></td><td>list[string]</td><td>ชื่อตัวแปรที่ยอมส่งเข้า sandbox · ว่าง = ไม่มี key</td><td>config</td><td><code>_build_init_env_args()</code></td><td>-</td><td>-</td></tr>
+<tr><td><code>terminal.container_cpu</code> / <code>container_memory</code></td><td>float / int (MB)</td><td>เพดาน cpu 1, memory 5120 · เห็นใน <code>NanoCpus</code>, <code>Memory</code> (byte)</td><td>config</td><td><code>_resource_args()</code></td><td>-</td><td>-</td></tr>
+<tr><td>ป้ายของ sandbox</td><td>label</td><td><code>hermes-agent=1</code>, <code>hermes-task-id</code>, <code>hermes-profile</code> ใช้หา/ใช้ซ้ำ/เก็บกวาด</td><td><code>terminal_backends/docker.py:750</code></td><td>orphan reaper, <code>docker ps --filter</code></td><td>-</td><td>-</td></tr>
+<tr><td><code>/var/run/docker.sock</code></td><td>unix socket (srw-rw---- 0:0)</td><td>ช่อง API ของ Docker Engine · ใครเขียนได้ = คุม Engine</td><td>Docker Desktop</td><td><code>docker</code> CLI</td><td><code>/var/run/docker.sock</code> (เมื่อเปิดแผ่นใส)</td><td>ไม่ใช่ไฟล์บน D:</td></tr>
+<tr><td><code>compose.sandbox.yaml</code></td><td>YAML (แผ่นใส)</td><td>เพิ่ม socket, group_add, LAB44_IMAGE ให้ service hermes</td><td>คุณ (ขั้นที่ 4)</td><td>docker compose</td><td>-</td><td><code>hermes-docker\compose.sandbox.yaml</code></td></tr></table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>เรียงตามทางเดินของคำสั่ง: เลือก backend → สร้าง sandbox → ค่าความปลอดภัย → mount → exec → เก็บกวาด → ด่านที่ถูกข้าม (คลิกเพื่อเปิดบรรทัดบน GitHub ที่ commit ที่ปักหมุด):</p>
+    <ul>
+      <li><a class="code-ref" data-path="tools/terminal_tool.py" data-line="889" data-expect="def _get_env_config">tools/terminal_tool.py:889</a> <code>_get_env_config()</code> · <a class="code-ref" data-path="terminal_backends/backends.py" data-line="281" data-expect="_ENV_BUILDERS = {">terminal_backends/backends.py:281</a> <code>_ENV_BUILDERS</code> · <a class="code-ref" data-path="terminal_backends/backends.py" data-line="141" data-expect="def _build_docker_env">terminal_backends/backends.py:141</a> <code>_build_docker_env()</code> · <a class="code-ref" data-path="hermes_cli/config_defaults.py" data-line="14" data-expect="DEFAULT_SANDBOX_IMAGE = &quot;nousresearch/hermes-sandbox:desktop&quot;">hermes_cli/config_defaults.py:14</a> image ตั้งต้น</li>
+      <li><a class="code-ref" data-path="terminal_backends/docker.py" data-line="640" data-expect="class DockerEnvironment(BaseEnvironment):">terminal_backends/docker.py:640</a> <code>DockerEnvironment</code> · <a class="code-ref" data-path="terminal_backends/docker.py" data-line="498" data-expect="def _ensure_docker_available">terminal_backends/docker.py:498</a> เช็ก docker · <a class="code-ref" data-path="terminal_backends/docker.py" data-line="1018" data-expect="def _run_command">terminal_backends/docker.py:1018</a> <code>docker run</code> argv · <a class="code-ref" data-path="terminal_backends/docker.py" data-line="1035" data-expect="def _docker_run">terminal_backends/docker.py:1035</a> ชื่อ hermes-xxxxxxxx</li>
+      <li><a class="code-ref" data-path="terminal_backends/docker.py" data-line="324" data-expect="_BASE_SECURITY_ARGS = [">terminal_backends/docker.py:324</a> cap-drop ALL · <a class="code-ref" data-path="terminal_backends/docker.py" data-line="396" data-expect="_NO_NEW_PRIVILEGES_ARGS">terminal_backends/docker.py:396</a> no-new-privileges · <a class="code-ref" data-path="terminal_backends/docker.py" data-line="339" data-expect="_DEFAULT_PIDS_LIMIT = &quot;2048&quot;">terminal_backends/docker.py:339</a> pids 2048 · <a class="code-ref" data-path="terminal_backends/docker.py" data-line="750" data-expect="self._labels = {">terminal_backends/docker.py:750</a> ป้าย</li>
+      <li><a class="code-ref" data-path="terminal_backends/docker.py" data-line="846" data-expect="def _mount_args">terminal_backends/docker.py:846</a> <code>_mount_args()</code> · <a class="code-ref" data-path="terminal_backends/docker.py" data-line="548" data-expect="def _readonly_skill_mount_args">terminal_backends/docker.py:548</a> mount skill (กับดัก path) · <a class="code-ref" data-path="terminal_backends/docker.py" data-line="1096" data-expect="def _run_bash(">terminal_backends/docker.py:1096</a> <code>docker exec</code> · <a class="code-ref" data-path="terminal_backends/docker.py" data-line="1283" data-expect="def cleanup(">terminal_backends/docker.py:1283</a> ลบ sandbox</li>
+      <li><a class="code-ref" data-path="approval/gate.py" data-line="1303" data-expect="def _should_skip_container_guards">approval/gate.py:1303</a> ข้ามด่าน · <a class="code-ref" data-path="tools/terminal_tool.py" data-line="155" data-expect="def _docker_has_host_access">tools/terminal_tool.py:155</a> ยกเว้น mount host · <a class="code-ref" data-path="approval/detection/patterns.py" data-line="707" data-expect="docker.sock mounts let the agent stop/kill containers">approval/detection/patterns.py:707</a> กฎ docker stop/rm · <a class="code-ref" data-path="hermes_cli/doctor_tools.py" data-line="320" data-expect="mounted docker.sock">hermes_cli/doctor_tools.py:320</a> doctor</li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) หน้าต่างเดียว และ VS Code · กล่อง 1-14 อยู่ที่ <code>D:\hermes-learn\hermes-docker</code> · ไฟล์ที่สร้างเอง: <code>compose.sandbox.yaml</code>, <code>lab44\sandbox.py</code> · <b>ไม่เรียก Claude</b> · ไม่แก้ config.yaml/compose.yaml · <b>ห้ามใช้ PowerShell ในขั้นที่ 8</b> (PowerShell แปล <code>$</code> เอง) · ต้องทำบท 32 (แผ่นใส) และบท 43 (backend local) ก่อน</p>
+    <h3 class="step" id="s1">1. เข้าโฟลเดอร์ hermes-docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทุกกล่องจนถึงขั้นที่ 14 ทำกับ Hermes ตัวจริง</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-docker</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ย้ายหน้าต่าง CMD ไปอยู่ในโฟลเดอร์ hermes-docker ที่มี compose.yaml ของ Hermes</p>
+      <div class="explain"><b>อธิบาย:</b> <code>cd /d</code> (บท 01) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-docker&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่มีโฟลเดอร์ (บท 20)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 1"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 1</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b01"></div>
+    </section>
+    <h3 class="step" id="s2">2. ให้ CMD แสดง UTF-8</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ภาษาไทยในผลของสคริปต์แสดงถูก</p>
+      <pre class="run">chcp 65001</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สลับ CMD ให้อ่านตัวอักษรแบบ UTF-8 ภาษาไทยจะได้ไม่เพี้ยน</p>
+      <div class="explain"><b>อธิบาย:</b> บท 23 · เปลี่ยนอะไร: การแสดงผลของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Active code page: 65001</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: ปิดหน้าต่าง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 2"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 2</b> (1 ขั้นย่อย): CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b02"></div>
+    </section>
+    <h3 class="step" id="s3">3. โหลด image ของ sandbox (ราว 1.2 GB)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เตรียม image ที่ backend docker ใช้สร้าง sandbox ไว้ก่อน ไม่ให้ไปโหลดตอนสคริปต์รัน (Hermes รอ docker run แค่ 120 วินาที) <span class="badge">📋</span></p>
+      <pre class="run">docker pull nousresearch/hermes-sandbox:desktop@sha256:6bf0f0042d53e1af02185f47d84414afc1cc03f77a1a4d506a329d981a3fd4d4</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> โหลด image ที่ Hermes ใช้สร้างกล่อง sandbox มาเก็บไว้ในเครื่องก่อน (ใหญ่ราว 1.2 GB)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker pull</code> (บท 10) · ชื่อ <code>nousresearch/hermes-sandbox:desktop</code> = <b>image ของ sandbox</b> ที่ Hermes ใช้เป็นค่าตั้งต้น (<code>hermes_cli/config_defaults.py:14</code> <code>DEFAULT_SANDBOX_IMAGE</code>) คนละ image กับตัว Hermes · <code>@sha256:6bf0...</code> = ล็อก digest เพราะ tag <code>desktop</code> เลื่อนได้ (บท 20) · เปลี่ยนอะไร: Docker Desktop มี image ใหม่ ~4.4 GB บนดิสก์ (ที่ <code>docker-disk</code> บน D: บท 07)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ยังไม่ได้ทดสอบบน Windows · ใช้เวลาตามความเร็วเน็ต · ใน cloud ใช้ราว 30 วินาที</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> โหลด image ของ sandbox ตาม digest ที่ล็อกไว้เสร็จ</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>บรรทัดแรก = เริ่มโหลด image ชื่อนี้จาก Docker Hub</li><li>บรรทัด <code>... Pull complete</code> = โหลดชั้น (layer) ของ image ทีละชั้นจนครบ</li><li><code>Digest:</code> ต้องเป็น <code>sha256:6bf0f004...</code> ตรงกับที่ล็อกไว้</li><li><code>Status: Downloaded newer image</code> = โหลดเสร็จ (ถ้าเคยโหลดแล้วจะเป็น <code>Image is up to date</code>)</li></ul></div><pre><code>docker.io/nousresearch/hermes-sandbox@sha256:6bf0f0042d53e1af02185f47d84414afc1cc03f77a1a4d506a329d981a3fd4d4: <mark class="hl-see">Pulling from nousresearch/hermes-sandbox</mark><sup class="hl-see">1</sup>
+<mark class="hl-see">133e21d3e00f: Pull complete</mark><sup class="hl-see">2</sup>
+7297c39191c6: Pull complete
+... (อีกหลายบรรทัด ราว 1.2 GB)
+<mark class="hl-see">Digest: sha256:6bf0f0042d53e1af02185f47d84414afc1cc03f77a1a4d506a329d981a3fd4d4</mark><sup class="hl-see">3</sup>
+<mark class="hl-see">Status: Downloaded newer image</mark><sup class="hl-see">4</sup> for nousresearch/hermes-sandbox@sha256:6bf0f0042d53e1af02185f47d84414afc1cc03f77a1a4d506a329d981a3fd4d4
+docker.io/nousresearch/hermes-sandbox:desktop@sha256:6bf0f0042d53e1af02185f47d84414afc1cc03f77a1a4d506a329d981a3fd4d4</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>Pulling from nousresearch/hermes-sandbox</code></td><td>เริ่มโหลดจาก Docker Hub</td><td>✅ ต้องเหมือน</td><td>repo คนละตัวกับ <code>nousresearch/hermes-agent</code></td></tr><tr><td>2</td><td><code>133e21d3e00f: Pull complete</code></td><td>ชั้นของ image โหลดเสร็จทีละชั้น</td><td>≈ ใกล้เคียง</td><td>จำนวนบรรทัดและลำดับต่างได้</td></tr><tr><td>3</td><td><code>Digest: sha256:6bf0f0042d53e1af02185f47d84414afc1cc03f77a1a4d506a329d981a3fd4d4</code></td><td>ลายนิ้วมือของ image</td><td>✅ ต้องเหมือน</td><td>ต้องตรงทุกตัว = ได้ของเดียวกับบทเรียน</td></tr><tr><td>4</td><td><code>Status: Downloaded newer image</code></td><td>โหลดเสร็จ</td><td>≈ ใกล้เคียง</td><td>ถ้าเคยโหลดแล้วจะเป็น <code>Image is up to date</code> ก็ใช้ได้</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>no space left on device</code> = ดิสก์ของ Docker เต็ม ดู <code>docker system df</code> (บท 16)</li><li><code>manifest unknown</code> = พิมพ์ digest ผิด copy ใหม่ทั้งบรรทัด</li><li>undo: <code>docker rmi nousresearch/hermes-sandbox:desktop@sha256:6bf0f0042d53e1af02185f47d84414afc1cc03f77a1a4d506a329d981a3fd4d4</code> (ทำในขั้นที่ 14 ได้ถ้าไม่อยากเก็บ)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 3"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 3</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → Docker Hub (nousresearch/hermes-sandbox)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b03"></div>
+    </section>
+    <h3 class="step" id="s4">4. เขียน compose.sandbox.yaml (แผ่นใสที่ยื่น socket ให้ Hermes)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ container Hermes สั่ง Docker Engine ได้ ซึ่ง backend docker ต้องใช้ โดยไม่แก้ compose.yaml หลัก</p>
+      <pre class="run">code compose.sandbox.yaml</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิด VS Code เพื่อสร้างไฟล์แผ่นใส compose.sandbox.yaml แล้ววางโค้ดจากบทเรียน</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\compose.sandbox.yaml" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>เป็น "แผ่นใส" ที่ทาบบน <code>compose.yaml</code> v4 ตอนสั่ง <code>-f compose.yaml -f compose.sandbox.yaml</code> ไฟล์หลักไม่ถูกแก้</li><li>ยื่นไฟล์ <code>/var/run/docker.sock</code> (ช่องคุยกับ Docker Engine) เข้าไปใน container Hermes <b>นี่คือส่วนที่อันตราย</b></li><li>ให้ user hermes อยู่กลุ่มเดียวกับเจ้าของ socket จึงใช้ socket ได้</li><li>ส่งชื่อ image ของ sandbox (ล็อก digest) เข้าไปเป็นตัวแปร <code>LAB44_IMAGE</code></li></ol></div>
+        <pre class="file-code"># compose.sandbox.yaml: แผ่นใสของบท 44 ใช้คู่กับ compose.yaml v4 (ไม่แก้ไฟล์หลัก)
+# เปิด: docker compose -f compose.yaml -f compose.sandbox.yaml up -d
+# ปิด: docker compose up -d   (กลับไปใช้ compose.yaml อย่างเดียว ไม่มี socket)
+services:
+  hermes:
+    volumes:
+      # ⚠ ส่ง &quot;รีโมตของ Docker Engine&quot; ให้ container: ใครถือ socket นี้ สั่ง Docker ได้ทุกอย่าง
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add:
+      # ให้ user hermes (uid 10000) อยู่กลุ่มเดียวกับเจ้าของ socket จึงเขียน socket ได้
+      - &quot;${DOCKER_SOCK_GID:-0}&quot;
+    environment:
+      # image ของ sandbox ตามค่าตั้งต้นในโค้ด (config_defaults.py:14) ล็อก digest ไว้ให้ได้ของเดียวกับบทเรียน
+      LAB44_IMAGE: nousresearch/hermes-sandbox:desktop@sha256:6bf0f0042d53e1af02185f47d84414afc1cc03f77a1a4d506a329d981a3fd4d4</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-3</td><td><code># compose.sandbox.yaml ...</code></td><td>คอมเมนต์: วิธีเปิดและวิธีปิดแผ่นใส</td><td>แบบเดียวกับ <code>compose.dump.yaml</code> บท 32</td></tr>
+<tr><td>4-5</td><td><code>services: / hermes:</code></td><td>ทาบทับ service <code>hermes</code> ของ <code>compose.yaml</code> v4 เพิ่มเฉพาะส่วนข้างล่าง ส่วนอื่นใช้ของไฟล์หลัก</td><td>compose merge หลายไฟล์ (บท 31)</td></tr>
+<tr><td>6-8</td><td><code>volumes: - /var/run/docker.sock:/var/run/docker.sock</code></td><td>bind mount <b>ไฟล์ socket</b> ของ Docker Engine เข้าไปไว้ path เดียวกันใน container · Docker Desktop รู้จัก path นี้เป็นพิเศษ (ไม่ใช่ไฟล์บน D:)</td><td><code>docker</code> CLI ใน image (<code>Dockerfile:81</code> ติดตั้ง <code>docker-cli</code>) คุยกับ Engine ทางไฟล์นี้</td></tr>
+<tr><td>9-11</td><td><code>group_add: - &quot;${DOCKER_SOCK_GID:-0}&quot;</code></td><td>เพิ่มกลุ่มให้ทุก process ใน container (รวม user hermes) · ค่าตั้งต้น 0 = กลุ่ม root ซึ่งเป็นเจ้าของ socket บน Docker Desktop (ขั้นที่ 6 เช็ก) · <code>${ชื่อ:-ค่า}</code> = ใช้ตัวแปรถ้ามี ไม่มีใช้ค่าหลัง <code>:-</code></td><td>socket เป็น <code>srw-rw----</code> เขียนได้เฉพาะเจ้าของและกลุ่ม</td></tr>
+<tr><td>12-14</td><td><code>environment: LAB44_IMAGE: ...</code></td><td>ส่งชื่อ image ของ sandbox (ล็อก digest) เข้าไปเป็นตัวแปร ให้ขั้นที่ 8 และสคริปต์ขั้นที่ 11 ใช้ ไม่ต้องพิมพ์ยาว</td><td>ค่าตั้งต้นของ Hermes คือ <code>nousresearch/hermes-sandbox:desktop</code> (<code>hermes_cli/config_defaults.py:14</code>)</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · ไฟล์แผ่นใสแบบเดียวกับ <code>compose.dump.yaml</code> (บท 32) · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>hermes-docker\compose.sandbox.yaml</code> (ยังไม่มีผลจนกว่าจะสั่งขั้นที่ 5)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>undo: <code>del compose.sandbox.yaml</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 4"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 4</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → hermes-docker\compose.sandbox.yaml (แผ่นใส)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b04"></div>
+    </section>
+    <h3 class="step" id="s5">5. เปิด Hermes พร้อมแผ่นใส (ได้ socket)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้าง container Hermes ใหม่ที่มี docker socket อยู่ข้างใน <span class="badge">📋</span></p>
+      <pre class="run">docker compose -f compose.yaml -f compose.sandbox.yaml up -d</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สร้าง container Hermes ใหม่ที่ได้ docker socket (รีโมตของ Docker) ไปด้วย</p>
+      <div class="explain"><b>อธิบาย:</b> <code>-f</code> สองไฟล์ = ใช้ compose.yaml v4 แล้วทาบด้วยแผ่นใส (บท 31-32) · volumes/group_add/environment เปลี่ยน compose จึง <b>Recreate</b> (ลบตัวเก่า สร้างตัวใหม่ ข้อมูลใน hermes-data อยู่ครบ) รอราว 30 วินาที · เปลี่ยนอะไร: container Hermes ตัวใหม่ที่ &lt;b&gt;ถือรีโมตของ Docker Engine&lt;/b&gt; (ขั้นที่ 13 เอาออก)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> container Hermes ถูกสร้างใหม่พร้อม socket</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>Recreate</code> / <code>Recreated</code> = ค่าเปลี่ยน compose จึงลบตัวเก่าแล้วสร้างใหม่</li><li><code>Starting</code> / <code>Started</code> = container ตัวใหม่ (ที่มี socket) เริ่มแล้ว</li></ul></div><pre><code> Container hermes-learn-hermes-1 <mark class="hl-see">Recreate</mark><sup class="hl-see">1</sup>
+ Container hermes-learn-hermes-1 Recreated
+ Container hermes-learn-hermes-1 Starting
+ Container hermes-learn-hermes-1 <mark class="hl-see">Started</mark><sup class="hl-see">2</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>Recreate</code></td><td>ค่าเปลี่ยน ต้องสร้างใหม่</td><td>✅ ต้องเหมือน</td><td>volumes/group_add/environment ต่างจากตัวที่รันอยู่</td></tr><tr><td>2</td><td><code>Started</code></td><td>ตัวใหม่เริ่มแล้ว</td><td>✅ ต้องเหมือน</td><td>รอราว 30 วินาทีก่อนทำขั้นถัดไป</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>invalid mount config</code> / <code>no such file</code> ที่ docker.sock = Docker Desktop ปิดการ mount socket ไว้: เช็ก Settings → Advanced → "Allow the default Docker socket to be used" (ยังไม่ยืนยันชื่อเมนูบนเครื่องคุณ แปะ error มา)</li><li><code>error during connect</code> = เปิด Docker Desktop ก่อน (บท 07)</li><li>undo: <code>docker compose up -d</code> (ขั้นที่ 13)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 5"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 5</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes-docker\compose.sandbox.yaml (แผ่นใส) → Docker Engine (WSL2) → /var/run/docker.sock (ใน container Hermes)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b05"></div>
+    </section>
+    <h3 class="step" id="s6">6. เช็กว่า user hermes ใช้ socket ได้</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า socket อยู่ใน container และ user hermes อยู่กลุ่มเจ้าของ socket <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -u hermes hermes sh -c &quot;id; ls -ln /var/run/docker.sock&quot;</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดูว่า user hermes ใน container อยู่กลุ่มไหน และไฟล์ socket เป็นของใคร (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>exec -u hermes</code> = เข้าเป็น user hermes (uid 10000) แบบเดียวกับ gateway · <code>sh -c "..."</code> = ให้ sh ใน container รัน 2 คำสั่งที่คั่นด้วย <code>;</code> (CMD ไม่แตะ <code>;</code> ที่อยู่ในเครื่องหมายคำพูด) · <code>id</code> = ดูว่าเป็นใคร อยู่กลุ่มไหน · <code>ls -ln</code> = แสดงไฟล์แบบยาวด้วยเลข uid/gid แทนชื่อ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ใน cloud ตั้ง socket เป็น root:root 660 ให้เหมือน Docker Desktop · ยังไม่ได้ทดสอบบน Windows · วันที่/เวลาของคุณต่าง</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> user hermes อยู่กลุ่ม 0 และ socket เป็นของ 0:0 ที่กลุ่มเขียนได้ จึงใช้ socket ได้</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>บรรทัด 1 = คุณเป็น user <code>hermes</code> และอยู่กลุ่ม <code>0(root)</code> เพิ่มมาจาก group_add</li><li>บรรทัด 2 = มีไฟล์ socket อยู่จริง เจ้าของ uid 0 กลุ่ม 0 และกลุ่มเขียนได้ (<code>rw-</code> ตัวที่สอง)</li></ul></div><pre><code><mark class="hl-see">uid=10000(hermes)</mark><sup class="hl-see">1</sup> gid=10000(hermes) groups=10000(hermes),<mark class="hl-see">0(root)</mark><sup class="hl-see">2</sup>
+<mark class="hl-see">srw-rw----</mark><sup class="hl-see">3</sup> <mark class="hl-see">1 0 0</mark><sup class="hl-see">4</sup> 0 <mark class="hl-see">Dec 17 02:28</mark><sup class="hl-see">5</sup> /var/run/docker.sock</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>uid=10000(hermes)</code></td><td>เป็น user hermes</td><td>✅ ต้องเหมือน</td><td>user เดียวกับ gateway</td></tr><tr><td>2</td><td><code>0(root)</code></td><td>กลุ่มที่ group_add เพิ่ม</td><td>✅ ต้องเหมือน</td><td><code>${DOCKER_SOCK_GID:-0}</code> ในแผ่นใส</td></tr><tr><td>3</td><td><code>srw-rw----</code></td><td>s = socket · เจ้าของและกลุ่มอ่านเขียนได้ คนอื่นไม่ได้</td><td>✅ ต้องเหมือน</td><td>สิทธิ์ของ socket ที่ Docker Desktop ให้ (ใน cloud ตั้งให้เหมือน)</td></tr><tr><td>4</td><td><code>1 0 0</code></td><td>จำนวน link · uid เจ้าของ · gid กลุ่ม</td><td>≈ ใกล้เคียง</td><td>ถ้าเลขตัวที่ 3 ไม่ใช่ 0 ให้ตั้ง <code>DOCKER_SOCK_GID</code></td></tr><tr><td>5</td><td><code>Dec 17 02:28</code></td><td>เวลาที่ socket ถูกสร้าง</td><td>🔀 ต่างได้</td><td>ของคุณต่าง</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มี <code>0(root)</code> ใน groups = ขั้นที่ 5 ไม่ได้ใส่ <code>-f compose.sandbox.yaml</code> ทำขั้นที่ 5 ใหม่</li><li>gid ของ socket ไม่ใช่ <code>0</code> (เลขตัวที่ 4 ใน <code>ls -ln</code>) = เพิ่มบรรทัด <code>DOCKER_SOCK_GID=&lt;เลขนั้น&gt;</code> ใน <code>hermes-docker\.env</code> แล้วทำขั้นที่ 5 ใหม่ แปะผลมาด้วย</li><li><code>No such file or directory</code> = socket ไม่ถูก mount ดู error ของขั้นที่ 5</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 6"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 6</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose exec (CLI) → python3 ใน container Hermes (user hermes) → /var/run/docker.sock (ใน container Hermes)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b06"></div>
+    </section>
+    <h3 class="step" id="s7">7. ความเสี่ยง 1: Hermes เห็นและสั่ง container ทุกตัวได้</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นกับตาว่าใครถือ socket ก็คุม Docker Engine ทั้งเครื่อง รวมถึง container Hermes เอง <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -u hermes hermes docker ps --format &quot;{{.Names}}&quot;</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ให้ Hermes ใช้ socket ดูรายการ container ทั้งเครื่อง เพื่อเห็นว่ามันคุม Docker ได้ (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker ps</code> ใน container = โปรแกรม docker ที่อยู่ใน image (<code>Dockerfile:81</code> ลง <code>docker-cli</code>) คุยกับ Engine ผ่าน socket · <code>--format "{{.Names}}"</code> = แสดงแค่ชื่อ (บท 43) · ผลคือรายการเดียวกับที่ <code>docker ps</code> จาก CMD เห็น · เปลี่ยนอะไร: ไม่เปลี่ยน (อ่านอย่างเดียว)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ถ้าคุณเปิดเว็บบทเรียนไว้จะเห็น <code>hermes-anatomy-web-1</code> ด้วย · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> user hermes ใน container เห็น container ทั้ง Docker Desktop ผ่าน socket</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>รายชื่อ container ของทั้ง Docker Desktop ที่ user hermes ใน container มองเห็นผ่าน socket (รวมตัวมันเอง)</li></ul></div><pre><code><mark class="hl-see">hermes-learn-hermes-1</mark><sup class="hl-see">1</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>hermes-learn-hermes-1</code></td><td>container Hermes เอง</td><td>≈ ใกล้เคียง</td><td>ถ้าเปิดเว็บบทเรียนไว้ จะเห็น <code>hermes-anatomy-web-1</code> ด้วย = เห็นทุก project</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>permission denied while trying to connect to the Docker daemon socket</code> = กลุ่มไม่ตรง ดูขั้นที่ 6</li><li><code>Cannot connect to the Docker daemon</code> = ไม่มี socket ดูขั้นที่ 5</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 7"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 7</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose exec (CLI) → python3 ใน container Hermes (user hermes) → /var/run/docker.sock (ใน container Hermes) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b07"></div>
+    </section>
+    <h3 class="step" id="s8">8. ความเสี่ยง 2: socket = root ของเครื่องที่รัน Docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า user ธรรมดาที่ถือ socket สั่งสร้าง container ใหม่ที่เป็น root และ mount ไฟล์ทั้งเครื่องของ Engine เข้ามาอ่านได้ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -u hermes hermes sh -c &quot;docker run --rm -v /:/host $LAB44_IMAGE sh -c &#x27;id -u; head -n 1 /host/etc/os-release&#x27;&quot;</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ให้ Hermes ใช้ socket สร้าง container ชั่วคราวที่เป็น root แล้วอ่านไฟล์ระบบของเครื่อง Docker บรรทัดเดียว (ไม่แก้อะไร)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>sh -c "..."</code> ข้างนอก = ให้ sh ใน container Hermes รัน (CMD ส่งข้อความในเครื่องหมายคำพูดคู่ไปทั้งก้อน และไม่แปล <code>$</code>) · <code>$LAB44_IMAGE</code> = sh ใน container แทนด้วยชื่อ image จากแผ่นใส · <code>docker run --rm</code> = สร้าง container ชั่วคราว ลบเมื่อจบ · <code>-v /:/host</code> = mount &lt;b&gt;ราก <code>/</code> ของเครื่องที่ Docker Engine อยู่&lt;/b&gt; (บน Docker Desktop คือ Linux ใน WSL2 ไม่ใช่ D:) ไปไว้ที่ <code>/host</code> · <code>sh -c '...'</code> ข้างใน (เครื่องหมายคำพูดเดี่ยว) = คำสั่งที่รันใน container ใหม่: <code>id -u</code> บอก uid, <code>head -n 1</code> อ่านบรรทัดแรกของไฟล์ระบบของเครื่องนั้น · <b>อ่านอย่างเดียว ไม่แก้อะไร</b> · เปลี่ยนอะไร: ไม่เปลี่ยน (container ชั่วคราวถูกลบ)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · บน Docker Desktop บรรทัดที่ 2 จะเป็นชื่อ Linux ของ Docker Desktop ไม่ใช่ Ubuntu (ยังไม่ยืนยัน แปะผลมา) · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> user hermes สั่งสร้าง container ที่เป็น root และอ่านไฟล์ระบบของเครื่อง Engine ได้</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>บรรทัด <code>0</code> = container ใหม่ที่ user hermes สั่งสร้าง เป็น root</li><li>บรรทัด <code>PRETTY_NAME=...</code> = อ่านไฟล์ระบบของเครื่องที่ Docker Engine อยู่ได้ (บน Docker Desktop จะเป็นชื่อ Linux ของ Docker Desktop)</li></ul></div><pre><code><mark class="hl-see">0</mark><sup class="hl-see">1</sup>
+<mark class="hl-see">PRETTY_NAME=&quot;Ubuntu 24.04.5 LTS&quot;</mark><sup class="hl-see">2</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>0</code></td><td>uid ใน container ใหม่ = root</td><td>✅ ต้องเหมือน</td><td>Engine ไม่ถามว่าใครสั่ง</td></tr><tr><td>2</td><td><code>PRETTY_NAME=&quot;Ubuntu 24.04.5 LTS&quot;</code></td><td>ชื่อระบบของเครื่องที่ Docker Engine อยู่</td><td>🔀 ต่างได้</td><td>cloud = Ubuntu · Docker Desktop = Linux ของ Docker Desktop (ยังไม่ยืนยันข้อความ)</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Unable to find image 'sh:latest'</code> = <code>$LAB44_IMAGE</code> ว่าง: ขั้นที่ 5 ไม่ได้ใช้แผ่นใส หรือพิมพ์ใน PowerShell (PowerShell แปล <code>$</code> เอง) ให้ใช้ CMD</li><li><code>docker: invalid reference format</code> = เครื่องหมายคำพูดไม่ครบ copy ใหม่ทั้งบรรทัด</li><li><code>permission denied ... docker.sock</code> = ดูขั้นที่ 6</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 8"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 8</b> (7 ขั้นย่อย): CMD (cmd.exe) → docker compose exec (CLI) → python3 ใน container Hermes (user hermes) → /var/run/docker.sock (ใน container Hermes) → Docker Engine (WSL2) → container ชั่วคราว (root, -v /:/host) → ไฟล์ของเครื่องที่ Docker Engine อยู่ (/)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b08"></div>
+    </section>
+    <h3 class="step" id="s9">9. สร้างโฟลเดอร์ lab44</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่เก็บสคริปต์ของบทนี้</p>
+      <pre class="run">mkdir lab44</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สร้างโฟลเดอร์ว่างชื่อ lab44 ไว้เก็บสคริปต์ของบทนี้</p>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: มีโฟลเดอร์ใหม่ <code>hermes-docker\lab44</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความถ้าสำเร็จ</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file lab44 already exists.</code> = มีแล้ว ข้ามได้</li><li>undo: <code>rmdir /s lab44</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 9"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 9</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b09"></div>
+    </section>
+    <h3 class="step" id="s10">10. เขียน sandbox.py (ลอง terminal tool แบบ docker)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เรียก terminal tool ตัวจริงด้วย backend docker เฉพาะในสคริปต์นี้ แล้วเทียบกับ local ของบท 43</p>
+      <pre class="run">code lab44\sandbox.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิด VS Code เพื่อสร้างไฟล์ sandbox.py แล้ววางโค้ดจากบทเรียน</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab44\sandbox.py" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>โหลดค่าของ Hermes แบบเดียวกับบท 43 แล้ว<b>สลับ terminal เป็น backend docker เฉพาะในสคริปต์นี้</b> (config.yaml ยังเป็น local)</li><li>ส่งคำสั่งสั้น ๆ 7 ข้อเข้า tool <code>terminal</code> (Hermes จะสร้าง container sandbox ใหม่ให้ตอนข้อแรก) แล้วพิมพ์ exit code กับ output</li><li>แต่ละข้อทดสอบเรื่องเดียว: รันเป็นใคร/ที่ไหน, เห็น hermes-data ไหม, เห็น key ไหม, สิทธิ์พิเศษเหลือเท่าไร, เขียนไฟล์ได้ไหม, skill ที่ mount มาเห็นกี่ตัว, ได้ socket ไหม</li><li>ข้อ 8-9 ใช้ socket ถาม Docker Engine ว่ามี container อะไร และ sandbox ถูกตั้งค่าความปลอดภัยยังไง</li><li>สคริปต์จบแล้ว Hermes ลบ sandbox ให้เอง</li></ol></div>
+        <pre class="file-code"># sandbox.py: ลอง terminal tool แบบ backend docker โดยไม่ผ่าน Claude (บท 44)
+# รัน (หลังเปิดแผ่นใส compose.sandbox.yaml): docker compose exec -T -u hermes hermes python3 - &lt; lab44\sandbox.py
+import json
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, &quot;/opt/hermes&quot;)
+from hermes_cli.env_loader import load_hermes_dotenv
+
+load_hermes_dotenv()
+from tools.terminal_tool import _ensure_terminal_env_bridged
+from tools.calls import handle_function_call
+
+_ensure_terminal_env_bridged()                  # อ่าน terminal: ใน config.yaml (local) ครั้งเดียว
+os.environ[&quot;TERMINAL_ENV&quot;] = &quot;docker&quot;           # สลับเป็น docker เฉพาะ process นี้ ไม่แก้ config.yaml
+os.environ[&quot;TERMINAL_DOCKER_IMAGE&quot;] = os.environ[&quot;LAB44_IMAGE&quot;]   # image ที่โหลดไว้ในขั้นที่ 3
+os.environ[&quot;TERMINAL_CONTAINER_PERSISTENT&quot;] = &quot;false&quot;             # ไฟล์ใน sandbox อยู่ใน RAM หายเมื่อปิด
+os.environ[&quot;TERMINAL_DOCKER_PERSIST_ACROSS_PROCESSES&quot;] = &quot;false&quot;  # สคริปต์จบ = ลบ container
+
+
+def run(n, command):
+    r = json.loads(handle_function_call(&quot;terminal&quot;, {&quot;command&quot;: command}, task_id=&quot;lab44&quot;))
+    out = (r.get(&quot;output&quot;) or r.get(&quot;error&quot;) or &quot;&quot;).replace(&quot;\n&quot;, &quot; | &quot;)
+    print(f&quot;{n} $ {command}&quot;)
+    print(f&quot;    exit={r.get(&#x27;exit_code&#x27;)} output={out}&quot;)
+
+
+print(&quot;0 TERMINAL_ENV =&quot;, os.environ[&quot;TERMINAL_ENV&quot;])
+run(1, &quot;whoami; id -u; hostname; pwd&quot;)
+run(2, &quot;ls /opt/data&quot;)
+run(3, &quot;env | grep -c -E &#x27;ANTHROPIC|API_KEY&#x27;&quot;)
+run(4, &quot;grep CapEff /proc/self/status&quot;)
+run(5, &quot;echo written-in-sandbox &gt; /workspace/lab44.txt &amp;&amp; ls /workspace&quot;)
+run(6, &quot;ls /root/.hermes/skills | wc -l&quot;)
+run(7, &quot;ls -l /var/run/docker.sock&quot;)
+print(&quot;8 container ที่ Docker Engine เห็นตอนนี้ (ชื่อ | ป้าย hermes-task-id):&quot;)
+ps = subprocess.run([&quot;docker&quot;, &quot;ps&quot;, &quot;--format&quot;, &quot;{{.Names}} | {{.Label \&quot;hermes-task-id\&quot;}}&quot;],
+                    capture_output=True, text=True)
+print(&quot;    &quot; + ps.stdout.strip().replace(&quot;\n&quot;, &quot;\n    &quot;))
+fmt = (&quot;    CapDrop={{.HostConfig.CapDrop}}\n    CapAdd={{.HostConfig.CapAdd}}\n    SecurityOpt={{.HostConfig.SecurityOpt}}\n&quot;
+       &quot;    PidsLimit={{.HostConfig.PidsLimit}}\n    Memory={{.HostConfig.Memory}}\n    NanoCpus={{.HostConfig.NanoCpus}}\n&quot;
+       &quot;    Binds={{len .HostConfig.Binds}} ตัว เช่น {{index .HostConfig.Binds 0}}&quot;)
+cid = subprocess.run([&quot;docker&quot;, &quot;ps&quot;, &quot;-q&quot;, &quot;--filter&quot;, &quot;label=hermes-task-id=lab44&quot;], capture_output=True, text=True).stdout.split()
+print(&quot;9 ค่าความปลอดภัยของ sandbox (docker inspect):&quot;)
+print(subprocess.run([&quot;docker&quot;, &quot;inspect&quot;, &quot;--format&quot;, fmt, cid[0]], capture_output=True, text=True).stdout.rstrip())
+print(&quot;10 สคริปต์จบ: Hermes จะ stop + rm container ของ lab44 ให้เอง&quot;)</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-2</td><td><code># sandbox.py ...</code></td><td>คอมเมนต์: ไม่เรียก Claude และวิธีรัน</td><td>-</td></tr>
+<tr><td>8-13</td><td><code>load_hermes_dotenv() / import ...</code></td><td>โหลด .env แล้วเตรียมทางเรียก tool ทางเดียวกับ loop (บท 42-43)</td><td><code>tools/calls.py</code></td></tr>
+<tr><td>15</td><td><code>_ensure_terminal_env_bridged()</code></td><td>ให้ Hermes คัด <code>terminal:</code> ใน config.yaml เป็น <code>TERMINAL_*</code> ก่อน (ได้ local) ฟังก์ชันนี้ทำครั้งเดียวต่อ process</td><td><code>tools/terminal_tool.py:777</code></td></tr>
+<tr><td>16-19</td><td><code>os.environ[&quot;TERMINAL_ENV&quot;] = &quot;docker&quot; ...</code></td><td>ทับค่าใน process นี้เท่านั้น: ใช้ backend docker, image จากขั้นที่ 3, ไฟล์ของ sandbox อยู่ใน RAM, ลบ container เมื่อสคริปต์จบ · <b>config.yaml และ gateway ไม่เปลี่ยน</b></td><td><code>_get_env_config()</code> <code>tools/terminal_tool.py:889</code> อ่านตัวแปรเหล่านี้</td></tr>
+<tr><td>22-26</td><td><code>def run(n, command)</code></td><td>เรียก tool <code>terminal</code> ด้วย <code>task_id="lab44"</code> เดิมทุกครั้ง = ใช้ sandbox ตัวเดียวกันตลอด แล้วพิมพ์ exit_code กับ output</td><td><code>tools/terminal_tool.py:1570</code></td></tr>
+<tr><td>30-32</td><td><code>whoami ... / ls /opt/data / env | grep -c</code></td><td>ข้อ 1-3: รันเป็นใคร ที่ไหน · เห็น hermes-data ไหม · key อยู่ใน env ไหม (นับอย่างเดียว)</td><td>เทียบกับข้อเดียวกันในบท 43</td></tr>
+<tr><td>33</td><td><code>grep CapEff /proc/self/status</code></td><td>ข้อ 4: สิทธิ์พิเศษของ Linux (capabilities) ที่ process ถืออยู่ เป็นเลขฐาน 16</td><td><code>_BASE_SECURITY_ARGS</code> <code>terminal_backends/docker.py:324</code></td></tr>
+<tr><td>34-36</td><td><code>/workspace / ls /root/.hermes/skills / ls docker.sock</code></td><td>ข้อ 5-7: เขียนไฟล์ใน sandbox · skill ที่ mount มาเห็นกี่ตัว · sandbox ได้ socket ไหม</td><td><code>_mount_args()</code> <code>:846</code>, <code>_readonly_skill_mount_args()</code> <code>:548</code></td></tr>
+<tr><td>37-40</td><td><code>docker ps --format ...</code></td><td>ข้อ 8: ใช้ socket จาก container Hermes ถาม Engine ว่าตอนนี้มี container อะไรบ้าง</td><td>ป้าย <code>hermes-task-id</code> <code>terminal_backends/docker.py:752</code></td></tr>
+<tr><td>41-46</td><td><code>docker inspect --format ...</code></td><td>ข้อ 9: อ่านค่าความปลอดภัยที่ Hermes ใส่ให้ sandbox ตอน <code>docker run</code></td><td><code>_run_command()</code> <code>:1018</code></td></tr>
+<tr><td>47</td><td><code>print(&quot;10 ...&quot;)</code></td><td>สคริปต์จบ → Hermes ลบ sandbox ให้เอง (ขั้นที่ 12 เช็ก)</td><td><code>_atexit_cleanup()</code> <code>tools/terminal_tool.py:996</code></td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>lab44\sandbox.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>undo: <code>del lab44\sandbox.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 10"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 10</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab44\sandbox.py</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b10"></div>
+    </section>
+    <h3 class="step" id="s11">11. รัน sandbox.py (ไม่เรียก Claude)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็น sandbox ที่ backend docker สร้าง: รันที่ไหน เห็นอะไร ถูกตัดสิทธิ์อะไร และหายไปเมื่อจบ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab44\sandbox.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รัน sandbox.py ใน container ให้ terminal tool สร้างกล่อง sandbox แล้วลองคำสั่ง 7 ข้อในนั้น</p>
+      <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> = ส่งไฟล์บน Windows เข้า python ใน container ทาง stdin (บท 30, 43) · <code>-u hermes</code> = รันเป็น user hermes แบบเดียวกับ gateway · ข้อแรกช้าราว 5-20 วินาทีเพราะ Hermes สร้าง container sandbox ก่อน · คำสั่งทั้งหมดรันใน sandbox ไม่แตะ hermes-data · ข้อ 3 นับจำนวน ไม่พิมพ์ค่า · เปลี่ยนอะไร: ระหว่างรันมี container <code>hermes-xxxxxxxx</code> เพิ่ม 1 ตัว แล้วถูกลบเมื่อจบ</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · hostname, ชื่อ sandbox และ bind ตัวอย่างของคุณต่าง · บรรทัดเตือน disk quota ขึ้นตำแหน่งต่างได้</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> คำสั่งรันเป็น root ใน sandbox แยกที่ไม่เห็น hermes-data ไม่มี key ถูกตัดสิทธิ์ ไม่มี socket และถูกตั้งเพดาน cpu/memory/pids</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>บรรทัด <code>0</code> = สคริปต์สลับเป็น backend docker แล้ว · บรรทัดเตือน disk quota = ตั้งเพดานดิสก์ไม่ได้บนเครื่องนี้ ไม่ใช่ error</li><li>ข้อ <code>1</code> = รันเป็น root ใน container ชื่อใหม่ (ไม่ใช่ container Hermes) ที่ <code>/root</code></li><li>ข้อ <code>2</code>-<code>3</code> = มองไม่เห็น hermes-data และไม่มี key ใน env</li><li>ข้อ <code>4</code>-<code>7</code> = สิทธิ์พิเศษเหลือน้อย (<code>cb</code>), เขียน /workspace ได้, skill 0 ตัว (กับดัก path), ไม่มี socket ใน sandbox</li><li>ข้อ <code>8</code> = Engine มี 2 container: sandbox ป้าย <code>lab44</code> กับ Hermes · ข้อ <code>9</code> = ค่าความปลอดภัยที่ Hermes ใส่ให้ sandbox</li></ul></div><pre><code><mark class="hl-see">0 TERMINAL_ENV = docker</mark><sup class="hl-see">1</sup>
+<mark class="hl-see">Docker storage driver does not support per-container disk limits</mark><sup class="hl-see">2</sup> (requires overlay2 on XFS with pquota). Container will run without disk quota.
+1 $ whoami; id -u; hostname; pwd
+    exit=0 <mark class="hl-see">output=root | 0 | ae226411a1f0 | /root</mark><sup class="hl-see">3</sup>
+2 $ ls /opt/data
+    exit=2 output=ls: <mark class="hl-see">cannot access &#x27;/opt/data&#x27;</mark><sup class="hl-see">4</sup>: No such file or directory
+3 $ env | grep -c -E &#x27;ANTHROPIC|API_KEY&#x27;
+    <mark class="hl-see">exit=1 output=0</mark><sup class="hl-see">5</sup>
+4 $ grep CapEff /proc/self/status
+    exit=0 output=<mark class="hl-see">CapEff:	00000000000000cb</mark><sup class="hl-see">6</sup>
+5 $ echo written-in-sandbox &gt; /workspace/lab44.txt &amp;&amp; ls /workspace
+    exit=0 <mark class="hl-see">output=lab44.txt</mark><sup class="hl-see">7</sup>
+6 $ ls /root/.hermes/skills | wc -l
+    <mark class="hl-see">exit=0 output=0</mark><sup class="hl-see">8</sup>
+7 $ ls -l /var/run/docker.sock
+    exit=2 output=ls: <mark class="hl-see">cannot access &#x27;/var/run/docker.sock&#x27;</mark><sup class="hl-see">9</sup>: No such file or directory
+8 container ที่ Docker Engine เห็นตอนนี้ (ชื่อ | ป้าย hermes-task-id):
+    <mark class="hl-see">hermes-5b370d22 | lab44</mark><sup class="hl-see">10</sup>
+    <mark class="hl-see">hermes-learn-hermes-1 |</mark><sup class="hl-see">11</sup>
+9 ค่าความปลอดภัยของ sandbox (docker inspect):
+    <mark class="hl-see">CapDrop=[ALL]</mark><sup class="hl-see">12</sup>
+    <mark class="hl-see">CapAdd=[DAC_OVERRIDE CHOWN FOWNER SETUID SETGID]</mark><sup class="hl-see">13</sup>
+    <mark class="hl-see">SecurityOpt=[no-new-privileges]</mark><sup class="hl-see">14</sup>
+    <mark class="hl-see">PidsLimit=2048</mark><sup class="hl-see">15</sup>
+    <mark class="hl-see">Memory=5368709120</mark><sup class="hl-see">16</sup>
+    <mark class="hl-see">NanoCpus=1000000000</mark><sup class="hl-see">17</sup>
+    <mark class="hl-see">Binds=14 ตัว</mark><sup class="hl-see">18</sup> เช่น /opt/data/cache/web:/root/.hermes/cache/web:ro
+10 สคริปต์จบ: Hermes จะ stop + rm container ของ lab44 ให้เอง</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>0 TERMINAL_ENV = docker</code></td><td>สลับเป็น backend docker ในสคริปต์</td><td>✅ ต้องเหมือน</td><td>config.yaml ยังเป็น local</td></tr><tr><td>2</td><td><code>Docker storage driver does not support per-container disk limits</code></td><td>เตือนว่าตั้งเพดานดิสก์ไม่ได้</td><td>≈ ใกล้เคียง</td><td><code>terminal_backends/docker.py:829</code> · ไม่ใช่ error ตำแหน่งบรรทัดต่างได้</td></tr><tr><td>3</td><td><code>output=root | 0 | ae226411a1f0 | /root</code></td><td>user / uid / hostname / โฟลเดอร์</td><td>🔀 ต่างได้</td><td>hostname = รหัส container sandbox (ไม่ใช่ของ Hermes) · cwd ตั้งต้นของ docker = <code>/root</code></td></tr><tr><td>4</td><td><code>cannot access &#x27;/opt/data&#x27;</code></td><td>ไม่เห็น hermes-data</td><td>✅ ต้องเหมือน</td><td>ไม่มี bind mount ของ hermes-data ใน sandbox (บท 43 เห็น)</td></tr><tr><td>5</td><td><code>exit=1 output=0</code></td><td>env ไม่มี key</td><td>✅ ต้องเหมือน</td><td>key ไม่ถูกส่งเข้า sandbox ถ้าไม่ใส่ <code>docker_forward_env</code></td></tr><tr><td>6</td><td><code>CapEff:	00000000000000cb</code></td><td>สิทธิ์พิเศษที่เหลือ</td><td>✅ ต้องเหมือน</td><td>cb = CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID (container ปกติมีมากกว่านี้)</td></tr><tr><td>7</td><td><code>output=lab44.txt</code></td><td>เขียนไฟล์ใน sandbox ได้</td><td>✅ ต้องเหมือน</td><td>/workspace เป็น tmpfs (RAM) หายเมื่อลบ sandbox</td></tr><tr><td>8</td><td><code>exit=0 output=0</code></td><td>เห็น skill 0 ตัว</td><td>✅ ต้องเหมือน</td><td>กับดัก path หัวข้อ 2.4</td></tr><tr><td>9</td><td><code>cannot access &#x27;/var/run/docker.sock&#x27;</code></td><td>sandbox ไม่ได้ socket</td><td>✅ ต้องเหมือน</td><td>socket อยู่กับ Hermes เท่านั้น</td></tr><tr><td>10</td><td><code>hermes-5b370d22 | lab44</code></td><td>sandbox ที่ Hermes สร้าง + ป้าย task</td><td>🔀 ต่างได้</td><td>ชื่อ 8 ตัวท้ายสุ่มใหม่ทุกครั้ง</td></tr><tr><td>11</td><td><code>hermes-learn-hermes-1 |</code></td><td>container Hermes (ไม่มีป้าย)</td><td>✅ ต้องเหมือน</td><td>2 ตัวนี้อยู่ข้างกันบน Engine เดียวกัน</td></tr><tr><td>12</td><td><code>CapDrop=[ALL]</code></td><td>ตัดสิทธิ์พิเศษทั้งหมดก่อน</td><td>✅ ต้องเหมือน</td><td><code>_BASE_SECURITY_ARGS</code></td></tr><tr><td>13</td><td><code>CapAdd=[DAC_OVERRIDE CHOWN FOWNER SETUID SETGID]</code></td><td>คืนให้ 5 ตัว</td><td>✅ ต้องเหมือน</td><td>3 ตัวแรกจาก base · SETUID/SETGID เพราะเริ่มเป็น root (<code>:386</code>)</td></tr><tr><td>14</td><td><code>SecurityOpt=[no-new-privileges]</code></td><td>ห้ามยกระดับสิทธิ์ด้วย setuid</td><td>✅ ต้องเหมือน</td><td><code>:396</code></td></tr><tr><td>15</td><td><code>PidsLimit=2048</code></td><td>process ได้ไม่เกิน 2048</td><td>✅ ต้องเหมือน</td><td>docs เขียน 256 แต่โค้ด 2048</td></tr><tr><td>16</td><td><code>Memory=5368709120</code></td><td>memory 5120 MB เป็น byte</td><td>✅ ต้องเหมือน</td><td><code>container_memory: 5120</code></td></tr><tr><td>17</td><td><code>NanoCpus=1000000000</code></td><td>cpu 1 ตัว (หน่วยพันล้าน)</td><td>✅ ต้องเหมือน</td><td><code>container_cpu: 1</code></td></tr><tr><td>18</td><td><code>Binds=14 ตัว</code></td><td>mount แบบอ่านอย่างเดียว 14 จุด</td><td>≈ ใกล้เคียง</td><td>ตัวอย่างที่แสดงต่างได้ ทุกตัวขึ้นต้น <code>/opt/data/</code> ซึ่งเป็น path ฝั่ง Hermes</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>KeyError: 'LAB44_IMAGE'</code> = container ไม่ได้สร้างจากแผ่นใส ทำขั้นที่ 5</li><li><code>Docker executable not found</code> หรือ <code>docker version failed</code> = socket ใช้ไม่ได้ ดูขั้นที่ 6-7</li><li><code>docker run failed</code> / timeout = ยังไม่ได้ pull image ขั้นที่ 3</li><li>ข้อ 3 ได้ตัวเลขมากกว่า 0 = อย่าพิมพ์ env ออกมาดู แปะเฉพาะตัวเลขมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 11"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 11</b> (11 ขั้นย่อย): CMD (cmd.exe) → lab44\sandbox.py → docker compose exec (CLI) → python3 ใน container Hermes (user hermes) → terminal_tool() (env_type = docker) → DockerEnvironment (backend docker) → /var/run/docker.sock (ใน container Hermes) → Docker Engine (WSL2) → container sandbox hermes-xxxxxxxx</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b11"></div>
+    </section>
+    <h3 class="step" id="s12">12. เช็กว่า sandbox ถูกลบแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า Hermes เก็บกวาด container ที่สร้างเอง ไม่ทิ้งค้าง <span class="badge">📋</span></p>
+      <pre class="run">docker ps -a --filter &quot;label=hermes-agent=1&quot;</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดูว่ามีกล่อง sandbox ของ Hermes ค้างอยู่ไหม (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker ps -a</code> = รายการ container ทั้งที่รันอยู่และหยุดแล้ว (บท 10) · <code>--filter "label=hermes-agent=1"</code> = เอาเฉพาะตัวที่มีป้าย <code>hermes-agent=1</code> ซึ่ง Hermes ติดให้ทุก sandbox (<code>terminal_backends/docker.py:751</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · มีแค่หัวตาราง = ไม่มี sandbox ค้าง · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ไม่มี sandbox ของ Hermes ค้าง</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>มีแค่หัวตาราง ไม่มีแถว = ไม่มี sandbox ของ Hermes ค้างอยู่</li></ul></div><pre><code><mark class="hl-see">CONTAINER ID   IMAGE</mark><sup class="hl-see">1</sup>     COMMAND   CREATED   STATUS    PORTS     NAMES</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>CONTAINER ID   IMAGE</code></td><td>หัวตารางอย่างเดียว</td><td>✅ ต้องเหมือน</td><td>ไม่มีแถวต่อ = ลบแล้ว</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>มีแถว <code>hermes-xxxxxxxx</code> ค้าง = สคริปต์ถูกหยุดกลางทาง (Ctrl+C) ลบด้วย <code>docker rm -f &lt;ชื่อ&gt;</code> แล้วแปะผลมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 12"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 12</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b12"></div>
+    </section>
+    <h3 class="step" id="s13">13. เอาแผ่นใสออก (ถอด socket)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กลับไปใช้ compose.yaml v4 อย่างเดียว ไม่ควรเปิด socket ค้างไว้ <span class="badge">📋</span></p>
+      <pre class="run">docker compose up -d</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สร้าง container Hermes ใหม่จาก compose.yaml อย่างเดียว เพื่อถอด socket ออก</p>
+      <div class="explain"><b>อธิบาย:</b> ไม่มี <code>-f</code> = ใช้ <code>compose.yaml</code> อย่างเดียว · ค่าที่แผ่นใสเพิ่มหายไป compose จึง Recreate อีกครั้ง · เปลี่ยนอะไร: container Hermes ตัวใหม่ที่ไม่มี socket, ไม่มีกลุ่ม 0 และไม่มี <code>LAB44_IMAGE</code> · ไฟล์ <code>compose.sandbox.yaml</code> ยังอยู่ (ไม่มีผลถ้าไม่ใส่ <code>-f</code>)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> container Hermes ถูกสร้างใหม่โดยไม่มี socket</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>Recreate</code> = กลับไปใช้ค่าจาก compose.yaml อย่างเดียว container ตัวใหม่ไม่มี socket</li><li><code>Started</code> = Hermes กลับมาทำงานตามปกติ</li></ul></div><pre><code> Container hermes-learn-hermes-1 <mark class="hl-see">Recreate</mark><sup class="hl-see">1</sup>
+ Container hermes-learn-hermes-1 Recreated
+ Container hermes-learn-hermes-1 Starting
+ Container hermes-learn-hermes-1 <mark class="hl-see">Started</mark><sup class="hl-see">2</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>Recreate</code></td><td>ค่าเปลี่ยนกลับ</td><td>✅ ต้องเหมือน</td><td>ไม่มีแผ่นใส</td></tr><tr><td>2</td><td><code>Started</code></td><td>Hermes กลับมาทำงาน</td><td>✅ ต้องเหมือน</td><td>gateway ใช้ backend local เหมือนเดิม</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ขึ้น <code>Running</code> ไม่ Recreate = container เดิมไม่ได้เปิดด้วยแผ่นใส (ขั้นที่ 5 ไม่สำเร็จ) ไม่เป็นไร</li><li><code>error during connect</code> = เปิด Docker Desktop ก่อน</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b13"></div>
+    </section>
+    <h3 class="step" id="s14">14. ยืนยันว่า socket หายไปแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เช็กว่า container Hermes ตัวปัจจุบันไม่ถือรีโมตของ Docker แล้ว <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes ls -l /var/run/docker.sock</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เช็กว่าใน container Hermes ไม่มีไฟล์ socket แล้ว (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>ls -l</code> ไฟล์เดียว · exec แบบไม่ใส่ <code>-u</code> = เริ่มเป็น root ของ container (บท 15) ซึ่งพอสำหรับดูไฟล์ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ข้อความ error นี้คือผลที่ต้องการ · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> container Hermes ไม่ถือ socket แล้ว</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>No such file or directory</code> = ไม่มีไฟล์ socket ใน container แล้ว นี่คือผลที่ต้องการ</li></ul></div><pre><code>ls: cannot access &#x27;/var/run/docker.sock&#x27;: <mark class="hl-see">No such file or directory</mark><sup class="hl-see">1</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>No such file or directory</code></td><td>ไม่มีไฟล์ socket</td><td>✅ ต้องเหมือน</td><td>ผลที่ต้องการ</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>เห็นบรรทัด <code>srw-rw----</code> = ยังถือ socket อยู่ ทำขั้นที่ 13 ใหม่ และอย่าใส่ <code>-f compose.sandbox.yaml</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose exec (CLI) → container Hermes (ไม่มี socket)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b14"></div>
+    </section>
+    <h3 class="step" id="s15">15. กลับไปที่ repo บทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นตอน GitHub ท้ายบทต้องรันใน repo <code>hermes-anatomy</code></p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ย้ายหน้าต่าง CMD กลับไปที่ repo บทเรียน เพื่อทำขั้นตอน GitHub</p>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-anatomy&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b15"></div>
+    </section>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #94 ตามผลจริง</p>
+    <h3 class="step" id="s16">16. ดึง branch ของ PR มาดูบนเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้หน้าเว็บและ notes ของบท 44 ที่ยังอยู่ใน PR #94</p>
+      <pre class="run">gh pr checkout 94</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดาวน์โหลด branch ของ PR บทนี้จาก GitHub มาไว้บนเครื่อง แล้วสลับไปใช้ branch นั้น</p>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch <code>claude/project-thread-ar8stw</code> แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 44 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Switched to a new branch &#x27;claude/project-thread-ar8stw&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b16"></div>
+    </section>
+    <h3 class="step" id="s17">17. เปิดเว็บบทเรียนดูบท 44</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าเว็บและ diagram รายขั้นก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดเว็บบทเรียนใน Docker เพื่อดูหน้าบทนี้ในเบราว์เซอร์ก่อน merge</p>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ไม่ใช่ <code>hermes-learn</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/44-docker-backend.html</code> · เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>port ชน: <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li>undo: <code>docker compose down</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b17"></div>
+    </section>
+    <h3 class="step" id="s18">18. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลัง Claude อัปเดต PR ตามผลที่คุณแปะ</p>
+      <pre class="run">git pull</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดึงการแก้ล่าสุดของ PR จาก GitHub ลงเครื่อง</p>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น · เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>There is no tracking information</code> = รัน <code>gh pr checkout 94</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b18"></div>
+    </section>
+    <h3 class="step" id="s19">19. เช็ก build ของ PR</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้าม merge ถ้า check ไม่ผ่าน</p>
+      <pre class="run">gh pr checks 94</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดูว่าการตรวจอัตโนมัติบน GitHub ของ PR นี้ผ่านหรือยัง (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติ (<code>pages / build</code> รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fail</code> = ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><code>pending</code> = รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b19"></div>
+    </section>
+    <h3 class="step" id="s20">20. merge บท 44</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมบท 44 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 94 --merge</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รวมบท 44 เข้า main บน GitHub</p>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) · เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 44 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#94 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude</li><li>undo: ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b20"></div>
+    </section>
+    <h3 class="step" id="s21">21. กลับ main</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก branch ของ PR</p>
+      <pre class="run">git switch main</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สลับไฟล์ในเครื่องกลับไปเป็น branch main</p>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 44 หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ...</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b21"></div>
+    </section>
+    <h3 class="step" id="s22">22. ดึง main ล่าสุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้บท 44 บน main ในเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดึง main ล่าสุด (ที่มีบท 44 แล้ว) จาก GitHub ลงเครื่อง</p>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #94 · เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 22"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 22</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b22"></div>
+    </section>
+    <h3 class="step" id="s23">23. ให้ submodule ตรงหมุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hermes-agent ตรงกับ commit ที่ปักหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ทำให้โค้ด hermes-agent ในเครื่องตรงกับ commit ที่ปักหมุดไว้</p>
+      <div class="explain"><b>อธิบาย:</b> หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: ...</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 23"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 23</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b23"></div>
+    </section>
+    <h3 class="step" id="s24">24. เช็กว่า merge ลงเครื่องแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสถานะก่อนติด tag</p>
+      <pre class="run">git log --oneline -5</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> โชว์ 5 commit ล่าสุด เพื่อเช็กว่าบทนี้อยู่ในเครื่องแล้ว (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #94 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น #94 = ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 24"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 24</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b24"></div>
+    </section>
+    <h3 class="step" id="s25">25. ติด tag lesson-44</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำ snapshot ของบทนี้บน GitHub</p>
+      <pre class="run">gh release create lesson-44 --target main --title &quot;Lesson 44&quot; --generate-notes</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ติดป้าย lesson-44 ให้ main บน GitHub เป็นจุดย้อนกลับมาดูบทนี้ได้</p>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-44</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง · เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-44</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>tag already exists</code> = ติดไปแล้ว ข้ามได้</li><li>undo: <code>gh release delete lesson-44 --cleanup-tag</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 25"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 25</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b25"></div>
+    </section>
+    <h3 class="step" id="s26">26. build เว็บและ /v/44/</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ snapshot <code>/v/44/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สั่ง GitHub สร้างเว็บใหม่และ snapshot /v/44/</p>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag จึงยังไม่มี <code>/v/44/</code> ต้องสั่งอีกรอบ · เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #92</p><pre><code>✓ Created workflow_dispatch event for pages.yml at main</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>HTTP 403</code> = token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 26"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 26</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b26"></div>
+    </section>
+    <h3 class="step" id="s27">27. ปิดเว็บบทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด container ของเว็บเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ปิดเว็บบทเรียนที่เปิดไว้ใน Docker</p>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network · เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 27"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 27</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
+      <div class="flow step-flow" data-src="flows/44-docker-backend.json" data-key="b27"></div>
+    </section>
+
+    <h2 id="design">8. ใช้ต่อยอดตอนออกแบบระบบยังไง</h2>
+    <p><b>(1) sandbox ต่อ agent:</b> ระบบหลาย agent ควรให้แต่ละงานมี sandbox ของตัวเอง (Hermes แยกด้วย task_id และป้าย <code>hermes-task-id</code>) ไม่แชร์ไฟล์และ env กัน · <b>(2) อย่าแจก socket ให้ตัวที่คุยกับคนนอก:</b> ตัวที่ถือ docker socket คือตัวที่มีสิทธิ์สูงสุด ถ้า gateway ที่รับข้อความจากแชตถือ socket ใครหลอก agent ได้ก็ถึง root · ระบบจริงควรแยก "ตัวจัดการ sandbox" ที่ถือ socket ออกจากตัวที่คุยกับผู้ใช้ หรือใช้ backend ระยะไกล (modal, daytona, ssh) · <b>(3) mount = ประตู:</b> ทุก <code>-v</code> ที่ใส่ให้ sandbox คือรูบนกำแพง และ path ถูกแปลบนเครื่องของ Engine · <b>(4) เพดานทรัพยากร:</b> cpu/memory/pids กันงานหนึ่งกินทั้งเครื่อง</p>
+
+    <h2 id="checklist">9. Checklist</h2>
+    <ul class="checklist" data-key="lesson-44">
+      <li data-id="c1">อธิบายได้ว่า backend docker = คำสั่งของ agent รันใน container sandbox แยก ที่อยู่ข้าง container Hermes</li>
+      <li data-id="c2">อธิบายได้ว่าทำไม Hermes ใน Docker ต้องถือ docker socket และทำไมผู้ถือ socket = root ของเครื่อง Docker</li>
+      <li data-id="c3">บอกได้ว่า sandbox ไม่เห็น hermes-data, ไม่มี key, ถูกตัดสิทธิ์ และถูกลบเมื่อจบ</li>
+      <li data-id="c4">อธิบายกับดัก path ของ <code>-v</code> (skill 0 ตัว) ได้</li>
+      <li data-id="c5">ถอดแผ่นใสแล้ว และยืนยันว่าไม่มี socket ใน container Hermes</li>
+      <li data-id="c6">ตอบ quiz ครบ</li>
+      <li data-id="c7">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #94, ติด tag <code>lesson-44</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">10. Quiz</h2>
+    <div class="quiz" data-answer="1">
+      <p class="q">backend docker ต่างจาก backend local (บท 43) ข้อไหน</p>
+      <ol><li>รันบน Windows</li><li>คำสั่งรันใน container sandbox แยกที่ Hermes สั่งสร้าง</li><li>รันใน container Hermes แต่เป็น root</li><li>ส่งคำสั่งไปให้ Claude รัน</li></ol>
+      <p class="why">ขั้นที่ 11 ข้อ 1 + 8: hostname ใหม่และมี container <code>hermes-xxxxxxxx</code> ป้าย lab44</p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">ทำไม Hermes ที่อยู่ใน Docker ต้องได้ <code>/var/run/docker.sock</code> ถึงใช้ backend docker ได้</p>
+      <ol><li>เพื่ออ่าน .env</li><li>เพื่อเปิด dashboard</li><li>เพื่อต่อเน็ต</li><li>เพื่อส่งคำสั่ง docker run/exec ให้ Docker Engine</li></ol>
+      <p class="why"><code>_run_command()</code> <code>terminal_backends/docker.py:1018</code> เรียกโปรแกรม docker ซึ่งคุยกับ Engine ทาง socket</p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">ข้อไหนอธิบายความเสี่ยงของการ mount docker socket ถูกที่สุด</p>
+      <ol><li>ผู้ถือ socket สร้าง container ที่เป็น root และ mount ไฟล์ทั้งเครื่องของ Engine ได้ = root ของเครื่อง Docker</li><li>socket ทำให้ Hermes ช้าลง</li><li>socket ทำให้ key หลุดเข้า sandbox</li><li>socket เปิด port ให้คนนอก</li></ol>
+      <p class="why">ขั้นที่ 8: user hermes ได้ <code>id -u</code> = 0 และอ่าน <code>/host/etc/os-release</code></p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">ทำไม sandbox เห็น skill 0 ตัว ทั้งที่ Hermes สั่ง <code>-v /opt/data/skills:...</code></p>
+      <ol><li>skill ถูกลบ</li><li>sandbox ไม่มีสิทธิ์อ่าน</li><li>Engine แปล path ฝั่งซ้ายบนเครื่องของ Engine ซึ่งไม่มี /opt/data ของคุณ</li><li>image ไม่มี ls</li></ol>
+      <p class="why">หัวข้อ 2.4 · <code>_readonly_skill_mount_args()</code> <code>terminal_backends/docker.py:548</code></p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">เมื่อใช้ backend docker (ไม่มี mount path ของ host) ด่าน approval ทำอะไรกับ <code>rm -rf /tmp/x</code></p>
+      <ol><li>ถามคุณก่อนเสมอ</li><li>ข้าม ไม่ถาม เพราะถือว่ากล่องคือกำแพง (ยกเว้นกฎ approvals.deny)</li><li>บล็อกทุกครั้ง</li><li>ส่งให้ Claude ตัดสิน</li></ol>
+      <p class="why"><code>_should_skip_container_guards()</code> <code>approval/gate.py:1303</code> · บท 45 ลองด้วย <code>hermes approvals test --env-type docker</code></p>
+    </div>
+
+    <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+    <h2 id="glossary">11. คำศัพท์ที่ควรรู้</h2>
+    <p class="meta">คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · ดูคำศัพท์ทุกบทได้ที่ <a href="../glossary.html">หน้ารวมคำศัพท์</a></p>
+    <dl class="glossary">
+      <div class="g-item" id="g-docker-backend">
+        <dt>backend <code>docker</code> (terminal รันใน container sandbox)</dt>
+        <dd><p class="g-simple">ตั้ง <code>terminal.backend: docker</code> แล้ว Hermes จะสั่ง Docker Engine สร้าง container แยก (sandbox) ไว้รันคำสั่งของ agent ทุกคำสั่งเป็น <code>docker exec</code> เข้าไปในนั้น sandbox ไม่เห็น hermes-data และไม่มี key</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนกางเต็นท์ครัวชั่วคราวข้างร้าน ทำอาหารในเต็นท์แทนครัวของร้าน</p></dd>
+      </div>
+      <div class="g-item" id="g-sandbox">
+        <dt>sandbox (กล่องทรายสำหรับรันโค้ด)</dt>
+        <dd><p class="g-simple">ที่รันโปรแกรมที่ถูกปิดล้อมไว้ เห็นไฟล์และสิทธิ์เท่าที่ให้ ทำพังข้างในก็ไม่กระทบข้างนอก ใน Hermes คือ container <code>hermes-xxxxxxxx</code> ที่ถูกตัดสิทธิ์และถูกลบเมื่อจบ</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนกระบะทรายให้เด็กเล่น จะขุดจะเทยังไงก็อยู่ในกระบะ</p></dd>
+      </div>
+      <div class="g-item" id="g-docker-socket">
+        <dt>docker socket (<code>/var/run/docker.sock</code>)</dt>
+        <dd><p class="g-simple">ช่องที่โปรแกรม <code>docker</code> ใช้ส่งคำสั่งให้ Docker Engine ใครเขียนเข้า socket ได้ก็สั่ง Engine ได้ทุกอย่าง รวมถึงสร้าง container ที่เป็น root และ mount ไฟล์ทั้งเครื่อง จึงเท่ากับเป็น root ของเครื่องที่รัน Docker</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนรีโมตของช่างทั้งอาคาร ใครถือก็สั่งเปิดห้องไหนก็ได้ ช่างไม่ถามบัตร</p></dd>
+      </div>
+      <div class="g-item" id="g-linux-capabilities">
+        <dt>capabilities (สิทธิ์พิเศษของ Linux แยกเป็นชิ้น)</dt>
+        <dd><p class="g-simple">Linux แบ่งอำนาจของ root เป็นชิ้น ๆ เช่น CHOWN (เปลี่ยนเจ้าของไฟล์) Hermes ตัดทุกชิ้นออกจาก sandbox (<code>--cap-drop ALL</code>) แล้วคืนให้แค่ 5 ชิ้นที่จำเป็น ดูได้จาก <code>CapEff</code> ใน <code>/proc/self/status</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนพวงกุญแจของหัวหน้า ที่ถอดออกจนเหลือแค่ดอกที่ต้องใช้จริง</p></dd>
+      </div>
+      <div class="g-item" id="g-sibling-container">
+        <dt>container ข้าง ๆ (sibling) กับกับดัก path ของ <code>-v</code></dt>
+        <dd><p class="g-simple">เมื่อโปรแกรมใน container สั่ง <code>docker run</code> ผ่าน socket container ใหม่จะเกิดข้าง ๆ บน Engine เดียวกัน ไม่ได้ซ้อนข้างใน path ฝั่งซ้ายของ <code>-v</code> จึงถูกอ่านบนเครื่องของ Engine ไม่ใช่ใน container ที่สั่ง</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนสั่งช่างให้ยกของจาก &quot;ห้อง 5&quot; ช่างไปห้อง 5 ของอาคารช่าง ไม่ใช่ห้อง 5 ในร้านเรา</p></dd>
+      </div>
+      <div class="g-item" id="g-group-add">
+        <dt><code>group_add</code> (เพิ่มกลุ่มให้ user ใน container)</dt>
+        <dd><p class="g-simple">ค่าใน compose ที่ให้ทุก process ใน container อยู่ในกลุ่มเพิ่ม บทนี้ใช้ให้ user hermes อยู่กลุ่มเดียวกับเจ้าของ docker socket จึงเขียน socket ได้</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนเพิ่มชื่อพนักงานเข้าทีมที่มีสิทธิ์เปิดตู้รีโมต</p></dd>
+      </div>
+    </dl>
+    <p class="g-seealso"><b>คำที่เคยอธิบายแล้วและใช้ในบทนี้:</b> <a href="43-terminal-local.html#g-terminal-backend">terminal backend (ที่รันคำสั่งของ terminal tool)</a> (บท 43) · <a href="43-terminal-local.html#g-local-backend">backend <code>local</code> (ในบทเรียนนี้ = ใน container)</a> (บท 43) · <a href="21-first-boot.html#g-unix-socket">unix socket (<code>gateway.sock</code>)</a> (บท 21) · <a href="15-exec-inspect.html#g-root-uid">root / user / UID</a> (บท 15) · <a href="13-volume-bind.html#g-bind-mount">bind mount</a> (บท 13) · <a href="31-cli-to-loop.html#g-compose-override">compose override (ไฟล์ compose ซ้อน)</a> (บท 31) · <a href="09-run-site.html#g-digest">digest (<code>@sha256:...</code>)</a> (บท 09)</p>
+    <!-- glossary:end -->
+  </main>
+</body>
+</html>
