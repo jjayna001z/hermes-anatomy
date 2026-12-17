@@ -1,0 +1,2189 @@
+{
+  "title": "mcp_servers: → ① อ่าน config → ② เปิด server (stdio) → ③ ลงสมุดเป็น mcp__server__tool → ④ Claude เห็น → ⑤-⑥ tools/call → ⑦ log → ⑧ tool result",
+  "intro": "ผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-17) กับ image v0.23.6 · บทนี้ไม่เรียก Claude · ยังไม่ได้ทดสอบบน Windows",
+  "nodes": [
+    {
+      "id": "loop",
+      "label": "agent loop (บท 42)",
+      "zone": "container"
+    },
+    {
+      "id": "cfgy",
+      "label": "config.yaml mcp_servers:",
+      "zone": "volume",
+      "role": "สมุดรายชื่อร้านค้าข้างนอกที่ร้านเราสั่งของได้"
+    },
+    {
+      "id": "disc",
+      "label": "discover_mcp_tools()",
+      "zone": "container",
+      "role": "ฝ่ายจัดซื้อที่ไล่โทรหาร้านค้าทุกร้านในสมุด ถามว่ามีของอะไรขาย"
+    },
+    {
+      "id": "srv",
+      "label": "shop_server.py (MCP server, process ลูก)",
+      "zone": "container",
+      "role": "ร้านค้าข้างนอกที่รับใบสั่งทางช่องส่งของ"
+    },
+    {
+      "id": "reg",
+      "label": "tool registry (toolset mcp-shop)",
+      "zone": "container",
+      "role": "เมนูของร้านเรา ที่เพิ่มของจากร้านค้าข้างนอกพร้อมป้ายชื่อร้าน"
+    },
+    {
+      "id": "hnd",
+      "label": "MCP handler (_make_tool_handler)",
+      "zone": "container",
+      "role": "พนักงานที่ถือใบสั่งไปส่งที่ช่องของร้านค้า แล้วรอรับของกลับมา"
+    },
+    {
+      "id": "logf",
+      "label": "hermes-data\\logs\\mcp-stderr.log",
+      "zone": "volume",
+      "role": "สมุดบ่นของร้านค้า: เรื่องภายในที่ไม่ได้บอกลูกค้า"
+    }
+  ],
+  "steps": [
+    {
+      "from": "cfgy",
+      "to": "disc",
+      "label": "① อ่าน mcp_servers:",
+      "explain": "<code>_load_mcp_config()</code> <code>tools/mcp/config.py:742</code> · gateway เรียกตอนเริ่ม (<code>gateway/run_bootstrap.py:800-807</code>)",
+      "payload": {
+        "title": "config",
+        "body": "command: python3\nargs:\n  - /opt/data/mcp-lab/shop_server.py\nenabled: true"
+      },
+      "simple": "MCP server ไม่ได้ถูกเปิดตอน Claude ขอ แต่ถูกเปิดตอน Hermes เริ่ม (gateway / CLI session ใหม่) จาก config.yaml แล้วค้างไว้",
+      "analogy": "ฝ่ายจัดซื้อเปิดสมุดรายชื่อร้านค้าตอนเปิดร้าน",
+      "io": {
+        "in": "config.yaml",
+        "out": "servers"
+      }
+    },
+    {
+      "from": "disc",
+      "to": "srv",
+      "label": "② เปิด server + initialize + tools/list",
+      "explain": "<code>_connect_server()</code> <code>tools/mcp/discovery.py:148</code> → <code>_stdio_launch()</code> <code>tools/mcp/transport.py:127</code> · env กรอง key ออก <code>_build_safe_env()</code> <code>tools/mcp/config.py:199</code>",
+      "payload": {
+        "title": "JSON-RPC",
+        "body": "→ initialize\n→ tools/list\n← [list_items, get_price]"
+      },
+      "io": {
+        "in": "command+args",
+        "out": "tools"
+      }
+    },
+    {
+      "from": "srv",
+      "to": "reg",
+      "label": "③ ลงสมุดเป็น mcp__shop__*",
+      "explain": "<code>_register_server_tools()</code> <code>tools/mcp/registration.py:457</code> · ชื่อ <code>mcp_prefixed_tool_name()</code> <code>tools/mcp/schema.py:176</code> · schema <code>_convert_mcp_schema()</code> <code>:232</code> · สแกนคำอธิบาย <code>_scan_mcp_description()</code> <code>:36</code>",
+      "payload": {
+        "title": "ผล",
+        "body": "toolset mcp-shop: mcp__shop__get_price, mcp__shop__list_items + utility 4 ตัว"
+      },
+      "io": {
+        "in": "tools",
+        "out": "registry"
+      }
+    },
+    {
+      "from": "reg",
+      "to": "loop",
+      "label": "④ Claude เห็น tool ใน schema ทุกรอบ",
+      "explain": "เหมือน tool ในตัว (บท 40-42)",
+      "payload": {
+        "title": "schema",
+        "body": "{\"name\": \"mcp__shop__get_price\", \"parameters\": {\"properties\": {\"item\": {\"type\": \"string\"}}, \"required\": [\"item\"]}}"
+      },
+      "io": {
+        "in": "registry",
+        "out": "schema"
+      }
+    },
+    {
+      "from": "loop",
+      "to": "hnd",
+      "label": "⑤ tool call",
+      "explain": "<code>_make_tool_handler()</code> <code>tools/mcp/handlers.py:966</code>: trust gate, circuit breaker, หา server ที่ต่ออยู่",
+      "payload": {
+        "title": "args",
+        "body": "{\"item\": \"pizza\"}"
+      },
+      "io": {
+        "in": "tool call",
+        "out": "handler"
+      }
+    },
+    {
+      "from": "hnd",
+      "to": "srv",
+      "label": "⑥ tools/call",
+      "explain": "<code>session.call_tool()</code> <code>handlers.py:730</code>",
+      "payload": {
+        "title": "JSON-RPC",
+        "body": "→ tools/call get_price {\"item\": \"pizza\"}"
+      },
+      "io": {
+        "in": "args",
+        "out": "JSON-RPC"
+      }
+    },
+    {
+      "from": "srv",
+      "to": "logf",
+      "label": "⑦ stderr ของ server ลง log",
+      "explain": "<code>logs/mcp-stderr.log</code> (<code>tools/mcp/config.py:26</code>)",
+      "payload": {
+        "title": "log",
+        "body": "ValueError: unknown item: pizza"
+      },
+      "io": {
+        "in": "traceback",
+        "out": "log"
+      }
+    },
+    {
+      "from": "srv",
+      "to": "loop",
+      "label": "⑧ tool result กลับ",
+      "explain": "<code>_render_call_tool_result()</code> <code>handlers.py:895</code>: isError → <code>{\"error\"}</code> · ปกติ → <code>{\"result\"}</code>",
+      "payload": {
+        "title": "tool result",
+        "body": "{\"error\": \"Error executing tool get_price\"}"
+      },
+      "io": {
+        "in": "CallToolResult",
+        "out": "tool result"
+      }
+    }
+  ],
+  "flows": {
+    "b01": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs",
+          "label": "D:\\hermes-learn\\hermes-docker",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs",
+          "label": "เปลี่ยนโฟลเดอร์ปัจจุบัน",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-docker",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-docker>"
+          }
+        }
+      ],
+      "title": "ขั้น 1: เข้าโฟลเดอร์ hermes-docker",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b02": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cmd",
+          "label": "เปลี่ยน code page",
+          "explain": "เคยอธิบายแล้วในบท 23",
+          "payload": {
+            "title": "ผล",
+            "body": "Active code page: 65001"
+          }
+        }
+      ],
+      "title": "ขั้น 2: ให้ CMD แสดง UTF-8",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b03": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "สั่ง up",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "ตรงกับ compose.yaml อยู่แล้ว",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-learn-hermes-1 Running"
+          }
+        }
+      ],
+      "title": "ขั้น 3: ให้ Hermes ตัวจริงรันอยู่",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b04": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fsd",
+          "label": "D:\\hermes-learn\\hermes-data",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fsd",
+          "label": "สร้างโฟลเดอร์",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-data",
+          "payload": {
+            "title": "ผล",
+            "body": "D:\\hermes-learn\\hermes-data\\mcp-lab\\ (ว่าง) = /opt/data/mcp-lab/ ใน container"
+          }
+        }
+      ],
+      "title": "ขั้น 4: สร้างโฟลเดอร์ mcp-lab ใน hermes-data",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b05": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "srvf",
+          "label": "hermes-data\\mcp-lab\\shop_server.py ↔ /opt/data/mcp-lab",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์ใหม่",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\mcp-lab\\shop_server.py"
+          }
+        },
+        {
+          "from": "code",
+          "to": "srvf",
+          "label": "คุณวางโค้ดแล้ว Save",
+          "explain": "VS Code → hermes-data\\mcp-lab\\shop_server.py ↔ /opt/data/mcp-lab",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "shop_server.py 23 บรรทัด"
+          }
+        }
+      ],
+      "title": "ขั้น 5: เขียน shop_server.py (MCP server ของเราเอง)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b06": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "hmc",
+          "label": "hermes mcp add / list / test",
+          "zone": "container"
+        },
+        {
+          "id": "srv",
+          "label": "shop_server.py (MCP server, process ลูก)",
+          "zone": "container",
+          "role": "ร้านค้าข้างนอกที่รับใบสั่งทางช่องส่งของ"
+        },
+        {
+          "id": "cfgy",
+          "label": "config.yaml mcp_servers:",
+          "zone": "volume",
+          "role": "สมุดรายชื่อร้านค้าข้างนอกที่ร้านเราสั่งของได้"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes mcp add shop --command python3 --args /opt/data/mcp-lab/shop_server.py"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "hmc",
+          "label": "exec → shim → hermes mcp add",
+          "explain": "<code>cmd_mcp_add()</code> <code>hermes_cli/mcp_config.py:640</code>",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes mcp add shop"
+          }
+        },
+        {
+          "from": "hmc",
+          "to": "srv",
+          "label": "ลองต่อ 1 ครั้ง",
+          "explain": "เปิด <code>python3 /opt/data/mcp-lab/shop_server.py</code> แล้วถาม tools/list",
+          "payload": {
+            "title": "ผล",
+            "body": "  Connecting to 'shop'...\n\n  ✓ Connected! Found 2 tool(s) from 'shop':\n\n    list_items                               List every item the lab shop sells.\n    get_price                                Return the price in baht of one item from the lab shop."
+          },
+          "simple": "ก่อนจดลงสมุด Hermes ลองเปิด server จริงและถามรายชื่อ tool ถ้าเปิดไม่ได้จะถามก่อนว่าจะบันทึกไหม",
+          "analogy": "โทรลองร้านค้าก่อนจดเบอร์ลงสมุด"
+        },
+        {
+          "from": "hmc",
+          "to": "cfgy",
+          "label": "จดลง config.yaml",
+          "explain": "เขียน <code>mcp_servers.shop</code> (<code>:745</code>)",
+          "payload": {
+            "title": "config.yaml",
+            "body": "command: python3\nargs:\n  - /opt/data/mcp-lab/shop_server.py\nenabled: true"
+          }
+        },
+        {
+          "from": "cfgy",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "config.yaml mcp_servers: → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix\n\n  Connecting to 'shop'...\n\n  ✓ Connected! Found 2 tool(s) from 'shop':\n\n    list_items                               List every item the lab shop sells.\n    get_price                                Return the price in baht of one item from the lab shop.\n\n  Enable all 2 tools? [Y/n/select]:\n  ✓ Saved 'shop' to ~/./config.yaml (2/2 tools enabled)\n  Start a new session to use these tools, or run /reload mcp to load them into open sessions."
+          }
+        }
+      ],
+      "title": "ขั้น 6: ลงทะเบียน server shop ให้ Hermes (hermes mcp add)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b07": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "cfgy",
+          "label": "config.yaml mcp_servers:",
+          "zone": "volume",
+          "role": "สมุดรายชื่อร้านค้าข้างนอกที่ร้านเราสั่งของได้"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes config get mcp_servers.shop"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes config get mcp_servers.shop"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:87</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes config get mcp_servers.shop"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cfgy",
+          "label": "อ่าน mcp_servers.shop",
+          "explain": "<code>_load_mcp_config()</code> <code>tools/mcp/config.py:742</code> อ่านหมวดเดียวกันนี้",
+          "payload": {
+            "title": "อ่าน",
+            "body": "<code>_load_mcp_config()</code> <code>tools/mcp/config.py:742</code> อ่านหมวดเดียวกันนี้"
+          }
+        },
+        {
+          "from": "cfgy",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix\ncommand: python3\nargs:\n  - /opt/data/mcp-lab/shop_server.py\nenabled: true"
+          }
+        }
+      ],
+      "title": "ขั้น 7: ดูสิ่งที่ถูกจดลง config.yaml",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b08": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "cfgy",
+          "label": "config.yaml mcp_servers:",
+          "zone": "volume",
+          "role": "สมุดรายชื่อร้านค้าข้างนอกที่ร้านเราสั่งของได้"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes mcp list"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes mcp list"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:87</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes mcp list"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cfgy",
+          "label": "อ่าน mcp_servers",
+          "explain": "ตาราง name / transport / tools / status",
+          "payload": {
+            "title": "อ่าน",
+            "body": "ตาราง name / transport / tools / status"
+          }
+        },
+        {
+          "from": "cfgy",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix\n\n  MCP Servers:\n\n  Name             Transport                      Tools        Status\n  ──────────────── ────────────────────────────── ──────────── ──────────\n  shop             python3 /opt/data/mcp-lab...   all          ✓ enabled"
+          }
+        }
+      ],
+      "title": "ขั้น 8: ดูรายการ MCP server",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b09": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "hmc",
+          "label": "hermes mcp add / list / test",
+          "zone": "container"
+        },
+        {
+          "id": "srv",
+          "label": "shop_server.py (MCP server, process ลูก)",
+          "zone": "container",
+          "role": "ร้านค้าข้างนอกที่รับใบสั่งทางช่องส่งของ"
+        },
+        {
+          "id": "logf",
+          "label": "hermes-data\\logs\\mcp-stderr.log",
+          "zone": "volume",
+          "role": "สมุดบ่นของร้านค้า: เรื่องภายในที่ไม่ได้บอกลูกค้า"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes mcp test shop"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "hmc",
+          "label": "hermes mcp test",
+          "explain": "<code>hermes_cli/mcp_config.py:866</code>",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes mcp test shop"
+          }
+        },
+        {
+          "from": "hmc",
+          "to": "srv",
+          "label": "เปิด + initialize + tools/list",
+          "explain": "stdio",
+          "payload": {
+            "title": "ผล",
+            "body": "  Transport: stdio → python3\n  Auth: none\n  ✓ Connected (2777ms)\n  ✓ Tools discovered: 2\n\n    list_items                           List every item the lab shop sells."
+          }
+        },
+        {
+          "from": "srv",
+          "to": "logf",
+          "label": "stderr ของ server ลง log",
+          "explain": "<code>_get_mcp_stderr_log()</code> <code>tools/mcp/config.py:26</code>",
+          "payload": {
+            "title": "บรรทัดใหม่",
+            "body": "===== starting MCP server 'shop' ====="
+          },
+          "simple": "ทุกครั้งที่ Hermes เปิด server มันเขียนบรรทัดหัวลง mcp-stderr.log แล้วเก็บทุกอย่างที่ server พิมพ์ทาง stderr ไว้ตรงนั้น",
+          "analogy": "สมุดบ่นของร้านค้า"
+        },
+        {
+          "from": "hmc",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "hermes mcp add / list / test → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix\n\n  Testing 'shop'...\n  Transport: stdio → python3\n  Auth: none\n  ✓ Connected (2777ms)\n  ✓ Tools discovered: 2\n\n    list_items                           List every item the lab shop sells.\n    get_price                            Return the price in baht of one item from the lab shop."
+          }
+        }
+      ],
+      "title": "ขั้น 9: ทดสอบการต่อ (hermes mcp test)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b10": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs",
+          "label": "D:\\hermes-learn\\hermes-docker",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs",
+          "label": "สร้างโฟลเดอร์",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-docker",
+          "payload": {
+            "title": "ผล",
+            "body": "D:\\hermes-learn\\hermes-docker\\lab47\\ (ว่าง)"
+          }
+        }
+      ],
+      "title": "ขั้น 10: สร้างโฟลเดอร์ lab47",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b11": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "mpf",
+          "label": "lab47\\mcp.py",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์ใหม่",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code lab47\\mcp.py"
+          }
+        },
+        {
+          "from": "code",
+          "to": "mpf",
+          "label": "คุณวางโค้ดแล้ว Save",
+          "explain": "VS Code → lab47\\mcp.py",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "mcp.py 32 บรรทัด"
+          }
+        }
+      ],
+      "title": "ขั้น 11: เขียน mcp.py (ส่อง MCP client ของ Hermes)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b12": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "mpf",
+          "label": "lab47\\mcp.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "disc",
+          "label": "discover_mcp_tools()",
+          "zone": "container",
+          "role": "ฝ่ายจัดซื้อที่ไล่โทรหาร้านค้าทุกร้านในสมุด ถามว่ามีของอะไรขาย"
+        },
+        {
+          "id": "cfgy",
+          "label": "config.yaml mcp_servers:",
+          "zone": "volume",
+          "role": "สมุดรายชื่อร้านค้าข้างนอกที่ร้านเราสั่งของได้"
+        },
+        {
+          "id": "srv",
+          "label": "shop_server.py (MCP server, process ลูก)",
+          "zone": "container",
+          "role": "ร้านค้าข้างนอกที่รับใบสั่งทางช่องส่งของ"
+        },
+        {
+          "id": "reg",
+          "label": "tool registry (toolset mcp-shop)",
+          "zone": "container",
+          "role": "เมนูของร้านเรา ที่เพิ่มของจากร้านค้าข้างนอกพร้อมป้ายชื่อร้าน"
+        },
+        {
+          "id": "hnd",
+          "label": "MCP handler (_make_tool_handler)",
+          "zone": "container",
+          "role": "พนักงานที่ถือใบสั่งไปส่งที่ช่องของร้านค้า แล้วรอรับของกลับมา"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "mpf",
+          "label": "CMD ส่งไฟล์เข้า stdin",
+          "explain": "CMD (cmd.exe) → lab47\\mcp.py",
+          "payload": {
+            "title": "stdin",
+            "body": "lab47\\mcp.py"
+          }
+        },
+        {
+          "from": "mpf",
+          "to": "cli",
+          "label": "compose รับ stdin",
+          "explain": "lab47\\mcp.py → docker compose (CLI)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 -"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes",
+          "explain": "docker compose (CLI) → python3 ใน container (user hermes)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 -"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "disc",
+          "label": "discover_mcp_tools()",
+          "explain": "<code>tools/mcp/discovery.py:619</code> → <code>_load_mcp_config()</code> <code>tools/mcp/config.py:742</code>",
+          "payload": {
+            "title": "อ่าน",
+            "body": "command: python3\nargs:\n  - /opt/data/mcp-lab/shop_server.py\nenabled: true"
+          }
+        },
+        {
+          "from": "disc",
+          "to": "srv",
+          "label": "เปิด server เป็น process ลูก + initialize + tools/list",
+          "explain": "<code>_stdio_launch()</code> <code>tools/mcp/transport.py:127</code> env ถูกกรอง (<code>_build_safe_env()</code> <code>tools/mcp/config.py:199</code>)",
+          "payload": {
+            "title": "JSON-RPC",
+            "body": "→ {\"method\": \"initialize\", ...}\n→ {\"method\": \"tools/list\"}\n← {\"tools\": [{\"name\": \"list_items\", ...}, {\"name\": \"get_price\", \"inputSchema\": {...}}]}"
+          },
+          "simple": "Hermes เปิด shop_server.py แบบเดียวกับพิมพ์ python3 แล้วคุยผ่าน stdin/stdout เป็นข้อความ JSON-RPC ถามก่อนว่ามี tool อะไร โดยไม่ส่ง API key ใน .env ให้ server",
+          "analogy": "ฝ่ายจัดซื้อโทรถามร้านค้าว่ามีอะไรขาย"
+        },
+        {
+          "from": "srv",
+          "to": "reg",
+          "label": "ลงสมุดเป็น mcp__shop__*",
+          "explain": "<code>_register_server_tools()</code> <code>tools/mcp/registration.py:457</code> · filter <code>tools.include/exclude</code> <code>:272</code> · utility tools <code>:210</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "1 tool จาก server shop: ['mcp__shop__get_price', 'mcp__shop__get_prompt', 'mcp__shop__list_items', 'mcp__shop__list_prompts', 'mcp__shop__list_resources', 'mcp__shop__read_resource']\n2 toolset: mcp-shop\n    schema: {\"name\": \"mcp__shop__get_price\", \"description\": \"Return the price in baht of one item from the lab shop.\", \"parameters\": {\"properties\": {\"item\": {\"title\": \"Item\", \"type\": \"string\"}}, \"required\": [\"item\"], \"type\": \"object\", \"title\": \"get_priceArguments\"}}"
+          },
+          "simple": "ทุก tool ของ server ได้ชื่อใหม่ขึ้นต้นด้วย mcp__shop__ และอยู่ใน toolset mcp-shop และ Hermes เพิ่ม tool ช่วยอีก 4 ตัวสำหรับ resources/prompts เพราะ server บอกว่ามีความสามารถนี้",
+          "analogy": "เอาของร้านค้ามาใส่เมนูพร้อมป้ายชื่อร้าน"
+        },
+        {
+          "from": "pyh",
+          "to": "hnd",
+          "label": "ข้อ 3-5: tool call",
+          "explain": "<code>handle_function_call()</code> → handler ของ MCP <code>tools/mcp/handlers.py:966</code>",
+          "payload": {
+            "title": "args",
+            "body": "{\"item\": \"pizza\"}"
+          }
+        },
+        {
+          "from": "hnd",
+          "to": "srv",
+          "label": "tools/call",
+          "explain": "<code>session.call_tool()</code> <code>handlers.py:730</code>",
+          "payload": {
+            "title": "JSON-RPC",
+            "body": "→ {\"method\": \"tools/call\", \"params\": {\"name\": \"get_price\", \"arguments\": {\"item\": \"pizza\"}}}"
+          }
+        },
+        {
+          "from": "srv",
+          "to": "hnd",
+          "label": "ผลกลับ (isError ถ้าพัง)",
+          "explain": "<code>_render_call_tool_result()</code> <code>handlers.py:895</code> แปลงเป็น <code>{\"result\": ...}</code> หรือ <code>{\"error\": ...}</code>",
+          "payload": {
+            "title": "tool result",
+            "body": "3 mcp__shop__list_items {}\n    tool result: {\"result\": \"[\\\"cocoa\\\", \\\"coffee\\\", \\\"tea\\\"]\"}\n4 mcp__shop__get_price {\"item\": \"coffee\"}\n    tool result: {\"result\": \"55\"}\n5 mcp__shop__get_price {\"item\": \"pizza\"}\n    tool result: {\"error\": \"Error executing tool get_price\"}"
+          }
+        },
+        {
+          "from": "hnd",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "MCP handler (_make_tool_handler) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "1 tool จาก server shop: ['mcp__shop__get_price', 'mcp__shop__get_prompt', 'mcp__shop__list_items', 'mcp__shop__list_prompts', 'mcp__shop__list_resources', 'mcp__shop__read_resource']\n2 toolset: mcp-shop\n    schema: {\"name\": \"mcp__shop__get_price\", \"description\": \"Return the price in baht of one item from the lab shop.\", \"parameters\": {\"properties\": {\"item\": {\"title\": \"Item\", \"type\": \"string\"}}, \"required\": [\"item\"], \"type\": \"object\", \"title\": \"get_priceArguments\"}}\n3 mcp__shop__list_items {}\n    tool result: {\"result\": \"[\\\"cocoa\\\", \\\"coffee\\\", \\\"tea\\\"]\"}\n4 mcp__shop__get_price {\"item\": \"coffee\"}\n    tool result: {\"result\": \"55\"}\n5 mcp__shop__get_price {\"item\": \"pizza\"}\n    tool result: {\"error\": \"Error executing tool get_price\"}"
+          }
+        }
+      ],
+      "title": "ขั้น 12: รัน mcp.py (ไม่เรียก Claude)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b13": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "logf",
+          "label": "hermes-data\\logs\\mcp-stderr.log",
+          "zone": "volume",
+          "role": "สมุดบ่นของร้านค้า: เรื่องภายในที่ไม่ได้บอกลูกค้า"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "findstr",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "findstr /c:\"ValueError\" D:\\hermes-learn\\hermes-data\\logs\\mcp-stderr.log"
+          }
+        },
+        {
+          "from": "win",
+          "to": "logf",
+          "label": "อ่าน log บน D:",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "2026-12-17 13:36:57,331   ValueError: unknown item: pizza"
+          },
+          "simple": "Claude ได้แค่ Error executing tool get_price แต่สาเหตุจริง (ValueError: unknown item: pizza) อยู่ใน log ของ server เท่านั้น",
+          "analogy": "เรื่องภายในอยู่ในสมุดบ่นของร้านค้า ไม่ได้บอกลูกค้า"
+        }
+      ],
+      "title": "ขั้น 13: ดูรายละเอียด error ที่ Claude ไม่เห็น",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b14": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "tc",
+          "label": "hermes tools disable/enable",
+          "zone": "container"
+        },
+        {
+          "id": "cfgy",
+          "label": "config.yaml mcp_servers:",
+          "zone": "volume",
+          "role": "สมุดรายชื่อร้านค้าข้างนอกที่ร้านเราสั่งของได้"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes tools disable shop:list_items"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "tc",
+          "label": "hermes tools disable",
+          "explain": "<code>hermes_cli/tools_config_mcp.py:248</code>",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes tools disable shop:list_items"
+          }
+        },
+        {
+          "from": "tc",
+          "to": "cfgy",
+          "label": "เขียน exclude",
+          "explain": "hermes tools disable/enable → config.yaml mcp_servers:",
+          "payload": {
+            "title": "config.yaml",
+            "body": "command: python3\nargs:\n  - /opt/data/mcp-lab/shop_server.py\nenabled: true\ntools:\n  exclude:\n    - list_items"
+          }
+        },
+        {
+          "from": "cfgy",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "config.yaml mcp_servers: → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix\n✓ Disabled: shop:list_items"
+          }
+        }
+      ],
+      "title": "ขั้น 14: ปิด tool list_items ของ server shop",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b15": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "mpf",
+          "label": "lab47\\mcp.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "disc",
+          "label": "discover_mcp_tools()",
+          "zone": "container",
+          "role": "ฝ่ายจัดซื้อที่ไล่โทรหาร้านค้าทุกร้านในสมุด ถามว่ามีของอะไรขาย"
+        },
+        {
+          "id": "cfgy",
+          "label": "config.yaml mcp_servers:",
+          "zone": "volume",
+          "role": "สมุดรายชื่อร้านค้าข้างนอกที่ร้านเราสั่งของได้"
+        },
+        {
+          "id": "srv",
+          "label": "shop_server.py (MCP server, process ลูก)",
+          "zone": "container",
+          "role": "ร้านค้าข้างนอกที่รับใบสั่งทางช่องส่งของ"
+        },
+        {
+          "id": "reg",
+          "label": "tool registry (toolset mcp-shop)",
+          "zone": "container",
+          "role": "เมนูของร้านเรา ที่เพิ่มของจากร้านค้าข้างนอกพร้อมป้ายชื่อร้าน"
+        },
+        {
+          "id": "hnd",
+          "label": "MCP handler (_make_tool_handler)",
+          "zone": "container",
+          "role": "พนักงานที่ถือใบสั่งไปส่งที่ช่องของร้านค้า แล้วรอรับของกลับมา"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "mpf",
+          "label": "CMD ส่งไฟล์เข้า stdin",
+          "explain": "CMD (cmd.exe) → lab47\\mcp.py",
+          "payload": {
+            "title": "stdin",
+            "body": "lab47\\mcp.py"
+          }
+        },
+        {
+          "from": "mpf",
+          "to": "cli",
+          "label": "compose รับ stdin",
+          "explain": "lab47\\mcp.py → docker compose (CLI)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 -"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes",
+          "explain": "docker compose (CLI) → python3 ใน container (user hermes)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 -"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "disc",
+          "label": "discover_mcp_tools()",
+          "explain": "<code>tools/mcp/discovery.py:619</code> → <code>_load_mcp_config()</code> <code>tools/mcp/config.py:742</code>",
+          "payload": {
+            "title": "อ่าน",
+            "body": "command: python3\nargs:\n  - /opt/data/mcp-lab/shop_server.py\nenabled: true\ntools:\n  exclude:\n    - list_items"
+          }
+        },
+        {
+          "from": "disc",
+          "to": "srv",
+          "label": "เปิด server เป็น process ลูก + initialize + tools/list",
+          "explain": "<code>_stdio_launch()</code> <code>tools/mcp/transport.py:127</code> env ถูกกรอง (<code>_build_safe_env()</code> <code>tools/mcp/config.py:199</code>)",
+          "payload": {
+            "title": "JSON-RPC",
+            "body": "→ {\"method\": \"initialize\", ...}\n→ {\"method\": \"tools/list\"}\n← {\"tools\": [{\"name\": \"list_items\", ...}, {\"name\": \"get_price\", \"inputSchema\": {...}}]}"
+          },
+          "simple": "Hermes เปิด shop_server.py แบบเดียวกับพิมพ์ python3 แล้วคุยผ่าน stdin/stdout เป็นข้อความ JSON-RPC ถามก่อนว่ามี tool อะไร โดยไม่ส่ง API key ใน .env ให้ server",
+          "analogy": "ฝ่ายจัดซื้อโทรถามร้านค้าว่ามีอะไรขาย"
+        },
+        {
+          "from": "srv",
+          "to": "reg",
+          "label": "ลงสมุดเป็น mcp__shop__*",
+          "explain": "<code>_register_server_tools()</code> <code>tools/mcp/registration.py:457</code> · filter <code>tools.include/exclude</code> <code>:272</code> · utility tools <code>:210</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "1 tool จาก server shop: ['mcp__shop__get_price', 'mcp__shop__get_prompt', 'mcp__shop__list_prompts', 'mcp__shop__list_resources', 'mcp__shop__read_resource']\n2 toolset: mcp-shop\n    schema: {\"name\": \"mcp__shop__get_price\", \"description\": \"Return the price in baht of one item from the lab shop.\", \"parameters\": {\"properties\": {\"item\": {\"title\": \"Item\", \"type\": \"string\"}}, \"required\": [\"item\"], \"type\": \"object\", \"title\": \"get_priceArguments\"}}"
+          },
+          "simple": "ทุก tool ของ server ได้ชื่อใหม่ขึ้นต้นด้วย mcp__shop__ และอยู่ใน toolset mcp-shop และ Hermes เพิ่ม tool ช่วยอีก 4 ตัวสำหรับ resources/prompts เพราะ server บอกว่ามีความสามารถนี้",
+          "analogy": "เอาของร้านค้ามาใส่เมนูพร้อมป้ายชื่อร้าน"
+        },
+        {
+          "from": "pyh",
+          "to": "hnd",
+          "label": "ข้อ 3-5: tool call",
+          "explain": "<code>handle_function_call()</code> → handler ของ MCP <code>tools/mcp/handlers.py:966</code>",
+          "payload": {
+            "title": "args",
+            "body": "{\"item\": \"pizza\"}"
+          }
+        },
+        {
+          "from": "hnd",
+          "to": "srv",
+          "label": "tools/call",
+          "explain": "<code>session.call_tool()</code> <code>handlers.py:730</code>",
+          "payload": {
+            "title": "JSON-RPC",
+            "body": "→ {\"method\": \"tools/call\", \"params\": {\"name\": \"get_price\", \"arguments\": {\"item\": \"pizza\"}}}"
+          }
+        },
+        {
+          "from": "srv",
+          "to": "hnd",
+          "label": "ผลกลับ (isError ถ้าพัง)",
+          "explain": "<code>_render_call_tool_result()</code> <code>handlers.py:895</code> แปลงเป็น <code>{\"result\": ...}</code> หรือ <code>{\"error\": ...}</code>",
+          "payload": {
+            "title": "tool result",
+            "body": "3 mcp__shop__list_items {}\n    tool result: {\"error\": \"Unknown tool: mcp__shop__list_items\"}\n4 mcp__shop__get_price {\"item\": \"coffee\"}\n    tool result: {\"result\": \"55\"}\n5 mcp__shop__get_price {\"item\": \"pizza\"}\n    tool result: {\"error\": \"Error executing tool get_price\"}"
+          }
+        },
+        {
+          "from": "hnd",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "MCP handler (_make_tool_handler) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "1 tool จาก server shop: ['mcp__shop__get_price', 'mcp__shop__get_prompt', 'mcp__shop__list_prompts', 'mcp__shop__list_resources', 'mcp__shop__read_resource']\n2 toolset: mcp-shop\n    schema: {\"name\": \"mcp__shop__get_price\", \"description\": \"Return the price in baht of one item from the lab shop.\", \"parameters\": {\"properties\": {\"item\": {\"title\": \"Item\", \"type\": \"string\"}}, \"required\": [\"item\"], \"type\": \"object\", \"title\": \"get_priceArguments\"}}\n3 mcp__shop__list_items {}\n    tool result: {\"error\": \"Unknown tool: mcp__shop__list_items\"}\n4 mcp__shop__get_price {\"item\": \"coffee\"}\n    tool result: {\"result\": \"55\"}\n5 mcp__shop__get_price {\"item\": \"pizza\"}\n    tool result: {\"error\": \"Error executing tool get_price\"}"
+          }
+        }
+      ],
+      "title": "ขั้น 15: 🔀 ลองอีกแบบ: รัน mcp.py อีกครั้งหลังปิด list_items",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b16": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "tc",
+          "label": "hermes tools disable/enable",
+          "zone": "container"
+        },
+        {
+          "id": "cfgy",
+          "label": "config.yaml mcp_servers:",
+          "zone": "volume",
+          "role": "สมุดรายชื่อร้านค้าข้างนอกที่ร้านเราสั่งของได้"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec hermes hermes tools enable shop:list_items"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "tc",
+          "label": "hermes tools enable",
+          "explain": "docker compose (CLI) → hermes tools disable/enable",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes tools enable shop:list_items"
+          }
+        },
+        {
+          "from": "tc",
+          "to": "cfgy",
+          "label": "ล้าง exclude",
+          "explain": "hermes tools disable/enable → config.yaml mcp_servers:",
+          "payload": {
+            "title": "config.yaml",
+            "body": "tools:\n  exclude: []"
+          }
+        },
+        {
+          "from": "cfgy",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "config.yaml mcp_servers: → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix\n✓ Enabled: shop:list_items"
+          }
+        }
+      ],
+      "title": "ขั้น 16: เปิด tool list_items คืน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b17": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "srvf",
+          "label": "hermes-data\\mcp-lab\\shop_server.py ↔ /opt/data/mcp-lab",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "เปิดไฟล์เดิม",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\mcp-lab\\shop_server.py"
+          }
+        },
+        {
+          "from": "code",
+          "to": "srvf",
+          "label": "วาง v2 แล้ว Save",
+          "explain": "VS Code → hermes-data\\mcp-lab\\shop_server.py ↔ /opt/data/mcp-lab",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "shop_server.py 24 บรรทัด (v2)"
+          }
+        }
+      ],
+      "title": "ขั้น 17: แก้ shop_server.py เป็น v2 (ใช้ ToolError)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b18": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "mpf",
+          "label": "lab47\\mcp.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "disc",
+          "label": "discover_mcp_tools()",
+          "zone": "container",
+          "role": "ฝ่ายจัดซื้อที่ไล่โทรหาร้านค้าทุกร้านในสมุด ถามว่ามีของอะไรขาย"
+        },
+        {
+          "id": "cfgy",
+          "label": "config.yaml mcp_servers:",
+          "zone": "volume",
+          "role": "สมุดรายชื่อร้านค้าข้างนอกที่ร้านเราสั่งของได้"
+        },
+        {
+          "id": "srv",
+          "label": "shop_server.py (MCP server, process ลูก)",
+          "zone": "container",
+          "role": "ร้านค้าข้างนอกที่รับใบสั่งทางช่องส่งของ"
+        },
+        {
+          "id": "reg",
+          "label": "tool registry (toolset mcp-shop)",
+          "zone": "container",
+          "role": "เมนูของร้านเรา ที่เพิ่มของจากร้านค้าข้างนอกพร้อมป้ายชื่อร้าน"
+        },
+        {
+          "id": "hnd",
+          "label": "MCP handler (_make_tool_handler)",
+          "zone": "container",
+          "role": "พนักงานที่ถือใบสั่งไปส่งที่ช่องของร้านค้า แล้วรอรับของกลับมา"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "mpf",
+          "label": "CMD ส่งไฟล์เข้า stdin",
+          "explain": "CMD (cmd.exe) → lab47\\mcp.py",
+          "payload": {
+            "title": "stdin",
+            "body": "lab47\\mcp.py"
+          }
+        },
+        {
+          "from": "mpf",
+          "to": "cli",
+          "label": "compose รับ stdin",
+          "explain": "lab47\\mcp.py → docker compose (CLI)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 -"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes",
+          "explain": "docker compose (CLI) → python3 ใน container (user hermes)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 -"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "disc",
+          "label": "discover_mcp_tools()",
+          "explain": "<code>tools/mcp/discovery.py:619</code> → <code>_load_mcp_config()</code> <code>tools/mcp/config.py:742</code>",
+          "payload": {
+            "title": "อ่าน",
+            "body": "command: python3\nargs:\n  - /opt/data/mcp-lab/shop_server.py\nenabled: true"
+          }
+        },
+        {
+          "from": "disc",
+          "to": "srv",
+          "label": "เปิด server เป็น process ลูก + initialize + tools/list",
+          "explain": "<code>_stdio_launch()</code> <code>tools/mcp/transport.py:127</code> env ถูกกรอง (<code>_build_safe_env()</code> <code>tools/mcp/config.py:199</code>)",
+          "payload": {
+            "title": "JSON-RPC",
+            "body": "→ {\"method\": \"initialize\", ...}\n→ {\"method\": \"tools/list\"}\n← {\"tools\": [{\"name\": \"list_items\", ...}, {\"name\": \"get_price\", \"inputSchema\": {...}}]}"
+          },
+          "simple": "Hermes เปิด shop_server.py แบบเดียวกับพิมพ์ python3 แล้วคุยผ่าน stdin/stdout เป็นข้อความ JSON-RPC ถามก่อนว่ามี tool อะไร โดยไม่ส่ง API key ใน .env ให้ server",
+          "analogy": "ฝ่ายจัดซื้อโทรถามร้านค้าว่ามีอะไรขาย"
+        },
+        {
+          "from": "srv",
+          "to": "reg",
+          "label": "ลงสมุดเป็น mcp__shop__*",
+          "explain": "<code>_register_server_tools()</code> <code>tools/mcp/registration.py:457</code> · filter <code>tools.include/exclude</code> <code>:272</code> · utility tools <code>:210</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "1 tool จาก server shop: ['mcp__shop__get_price', 'mcp__shop__get_prompt', 'mcp__shop__list_items', 'mcp__shop__list_prompts', 'mcp__shop__list_resources', 'mcp__shop__read_resource']\n2 toolset: mcp-shop\n    schema: {\"name\": \"mcp__shop__get_price\", \"description\": \"Return the price in baht of one item from the lab shop.\", \"parameters\": {\"properties\": {\"item\": {\"title\": \"Item\", \"type\": \"string\"}}, \"required\": [\"item\"], \"type\": \"object\", \"title\": \"get_priceArguments\"}}"
+          },
+          "simple": "ทุก tool ของ server ได้ชื่อใหม่ขึ้นต้นด้วย mcp__shop__ และอยู่ใน toolset mcp-shop และ Hermes เพิ่ม tool ช่วยอีก 4 ตัวสำหรับ resources/prompts เพราะ server บอกว่ามีความสามารถนี้",
+          "analogy": "เอาของร้านค้ามาใส่เมนูพร้อมป้ายชื่อร้าน"
+        },
+        {
+          "from": "pyh",
+          "to": "hnd",
+          "label": "ข้อ 3-5: tool call",
+          "explain": "<code>handle_function_call()</code> → handler ของ MCP <code>tools/mcp/handlers.py:966</code>",
+          "payload": {
+            "title": "args",
+            "body": "{\"item\": \"pizza\"}"
+          }
+        },
+        {
+          "from": "hnd",
+          "to": "srv",
+          "label": "tools/call",
+          "explain": "<code>session.call_tool()</code> <code>handlers.py:730</code>",
+          "payload": {
+            "title": "JSON-RPC",
+            "body": "→ {\"method\": \"tools/call\", \"params\": {\"name\": \"get_price\", \"arguments\": {\"item\": \"pizza\"}}}"
+          }
+        },
+        {
+          "from": "srv",
+          "to": "hnd",
+          "label": "ผลกลับ (isError ถ้าพัง)",
+          "explain": "<code>_render_call_tool_result()</code> <code>handlers.py:895</code> แปลงเป็น <code>{\"result\": ...}</code> หรือ <code>{\"error\": ...}</code>",
+          "payload": {
+            "title": "tool result",
+            "body": "3 mcp__shop__list_items {}\n    tool result: {\"result\": \"[\\\"cocoa\\\", \\\"coffee\\\", \\\"tea\\\"]\"}\n4 mcp__shop__get_price {\"item\": \"coffee\"}\n    tool result: {\"result\": \"55\"}\n5 mcp__shop__get_price {\"item\": \"pizza\"}\n    tool result: {\"error\": \"Error executing tool get_price: unknown item: pizza. Try one of: cocoa, coffee, tea\"}"
+          },
+          "simple": "v2 โยน ToolError ข้อความจึงถึง Hermes ครบ ต่างจาก ValueError ที่ SDK ซ่อนไว้",
+          "analogy": "ร้านค้าบอกเหตุผลที่ตั้งใจบอกลูกค้า"
+        },
+        {
+          "from": "hnd",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "MCP handler (_make_tool_handler) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "1 tool จาก server shop: ['mcp__shop__get_price', 'mcp__shop__get_prompt', 'mcp__shop__list_items', 'mcp__shop__list_prompts', 'mcp__shop__list_resources', 'mcp__shop__read_resource']\n2 toolset: mcp-shop\n    schema: {\"name\": \"mcp__shop__get_price\", \"description\": \"Return the price in baht of one item from the lab shop.\", \"parameters\": {\"properties\": {\"item\": {\"title\": \"Item\", \"type\": \"string\"}}, \"required\": [\"item\"], \"type\": \"object\", \"title\": \"get_priceArguments\"}}\n3 mcp__shop__list_items {}\n    tool result: {\"result\": \"[\\\"cocoa\\\", \\\"coffee\\\", \\\"tea\\\"]\"}\n4 mcp__shop__get_price {\"item\": \"coffee\"}\n    tool result: {\"result\": \"55\"}\n5 mcp__shop__get_price {\"item\": \"pizza\"}\n    tool result: {\"error\": \"Error executing tool get_price: unknown item: pizza. Try one of: cocoa, coffee, tea\"}"
+          }
+        }
+      ],
+      "title": "ขั้น 18: 🔀 ลองอีกแบบ: รัน mcp.py อีกครั้งกับ server v2",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b19": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "D:\\hermes-learn\\hermes-anatomy",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "repo",
+          "label": "เปลี่ยนโฟลเดอร์ปัจจุบัน",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-anatomy",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-anatomy>"
+          }
+        }
+      ],
+      "title": "ขั้น 19: กลับไปที่ repo บทเรียน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ผลจริงจาก cloud 2026-12-17 (ไม่เรียก Claude) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b20": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr checkout 99"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ถามว่า PR นี้อยู่ branch ไหน แล้ว fetch commit",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "branch claude/project-thread-630pca-47"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "สร้าง branch ในเครื่องแล้วสลับไป",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "branch claude/project-thread-630pca-47"
+          }
+        }
+      ],
+      "title": "ขั้น 20: ดึง branch ของ PR มาดูบนเครื่อง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b21": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli2",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "web",
+          "label": "container hermes-anatomy-web-1",
+          "zone": "container"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy (bind mount /repo)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli2",
+          "label": "อ่าน compose.yaml ของ repo",
+          "explain": "project <code>hermes-anatomy</code> service <code>web</code> (บท 09) คนละ project กับ <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli2",
+          "to": "eng",
+          "label": "สร้าง + เริ่ม container",
+          "explain": "image <code>node:22-alpine</code> ที่ล็อก digest · publish <code>127.0.0.1:8080</code>",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-anatomy-web-1 Started"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "web",
+          "label": "รัน node scripts/serve.mjs",
+          "explain": "server อ่านไฟล์เว็บจาก <code>/repo/site</code>",
+          "payload": {
+            "title": "process",
+            "body": "node scripts/serve.mjs  (PORT=8080)"
+          }
+        },
+        {
+          "from": "web",
+          "to": "repo",
+          "label": "อ่านไฟล์บทนี้",
+          "explain": "bind mount <code>.:/repo:ro</code> อ่านอย่างเดียว",
+          "payload": {
+            "title": "ไฟล์ที่ถูกอ่าน",
+            "body": "/repo/site/lessons/47-mcp.html\n/repo/site/flows/47-mcp.json"
+          }
+        }
+      ],
+      "title": "ขั้น 21: เปิดเว็บบทเรียนดูบท 47",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b22": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git pull"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ขอ commit ใหม่ของ branch",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Fast-forward"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "fast-forward branch ในเครื่อง",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Fast-forward"
+          }
+        }
+      ],
+      "title": "ขั้น 22: ดึง commit ที่แก้ตามผลจริงของคุณ",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b23": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr checks 99"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "อ่านสถานะ check ของ PR",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "build  pass"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "แค่แสดงผล",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "build  pass"
+          }
+        }
+      ],
+      "title": "ขั้น 23: เช็ก build ของ PR",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b24": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr merge 99 --merge"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สร้าง merge commit บน main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Merged #99"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ยังไม่เปลี่ยนจนกว่าจะ pull",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Merged #99"
+          }
+        }
+      ],
+      "title": "ขั้น 24: merge บท 47",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b25": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git switch main"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Switched to branch 'main'"
+          }
+        }
+      ],
+      "title": "ขั้น 25: กลับ main",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b26": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git pull"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ดึง merge commit",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Fast-forward"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "main ในเครื่องตรงกับ GitHub",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Fast-forward"
+          }
+        }
+      ],
+      "title": "ขั้น 26: ดึง main ล่าสุด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b27": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git submodule update --init"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "upstream/hermes-agent อยู่ที่ a6d60eda",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "(ไม่มี output)"
+          }
+        }
+      ],
+      "title": "ขั้น 27: ให้ submodule ตรงหมุด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b28": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git log --oneline -5"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "อ่านอย่างเดียว",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "xxxxxxx Merge pull request #99 ..."
+          }
+        }
+      ],
+      "title": "ขั้น 28: เช็กว่า merge ลงเครื่องแล้ว",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b29": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh release create lesson-47 --target main --title \"Lesson 47\" --generate-notes"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สร้าง tag lesson-47 ที่ main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "releases/tag/lesson-47"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ไม่เปลี่ยน",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "releases/tag/lesson-47"
+          }
+        }
+      ],
+      "title": "ขั้น 29: ติด tag lesson-47",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b30": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สั่ง workflow pages บน main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "build /, /v/00/ ... /v/47/"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ไม่เปลี่ยน",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "build /, /v/00/ ... /v/47/"
+          }
+        }
+      ],
+      "title": "ขั้น 30: build เว็บและ /v/47/",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b31": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli2",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "web",
+          "label": "container hermes-anatomy-web-1",
+          "zone": "container"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy (bind mount /repo)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli2",
+          "label": "สั่งปิด project",
+          "explain": "ที่ root ของ repo (ไม่ใช่ hermes-docker)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose down"
+          }
+        },
+        {
+          "from": "cli2",
+          "to": "eng",
+          "label": "หยุด + ลบ container และ network",
+          "explain": "ไฟล์ใน repo ไม่หาย (bind mount) · Hermes ของ project <code>hermes-learn</code> ไม่ถูกแตะ",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-anatomy-web-1 Removed\n Network hermes-anatomy_default Removed"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "web",
+          "label": "container หาย",
+          "explain": "เว็บที่ 127.0.0.1:8080 ปิด",
+          "payload": {
+            "title": "สถานะ",
+            "body": "docker compose ps → ว่าง"
+          }
+        }
+      ],
+      "title": "ขั้น 31: ปิดเว็บบทเรียน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    }
+  }
+}

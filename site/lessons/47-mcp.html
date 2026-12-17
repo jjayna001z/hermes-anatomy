@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 47: MCP · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main data-step-flows>
+    <p class="meta">Phase 4: Tools และ security · บท 47 · anatomy: tools ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/97">issue #97</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/99">PR #99</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-630pca-47/notes/47-mcp.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/47-mcp.md">notes (main หลัง merge)</a></p>
+    <h1>บท 47: MCP</h1>
+    <p class="lead"><b>MCP</b> (Model Context Protocol: มาตรฐานเปิดให้โปรแกรมภายนอกเสนอ tool ให้ agent) คือทางเพิ่ม tool ให้ Hermes <b>โดยไม่แก้โค้ด Hermes</b> · คุณจด server ไว้ใน <code>mcp_servers:</code> ของ config.yaml → ตอนเริ่ม Hermes <b>เปิด server เป็นโปรแกรมลูก</b> (stdio) หรือต่อ URL (HTTP) ถามรายชื่อ tool → ลงสมุดเป็น <code>mcp__&lt;server&gt;__&lt;tool&gt;</code> → Claude เรียกเหมือน tool ในตัว · บทนี้<b>เขียน MCP server เองด้วย Python 23 บรรทัด</b> ลงทะเบียนด้วย <code>hermes mcp add</code> แล้วส่อง client ของ Hermes ด้วยสคริปต์ จึง<b>ไม่เรียก Claude</b></p>
+    <p><span class="badge">ยังไม่ได้ทดสอบบน Windows</span>
+      ผลในกล่องเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-17) · <b>บทนี้ไม่เรียก Claude</b> · กล่องที่มี 📋 <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> · <b>ทุกกล่องยังไม่ได้ทดสอบบน Windows</b>
+      · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
+      · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก</p>
+    <p><b>ปลอดภัย:</b> server เป็นไฟล์ของคุณเองที่อ่านได้ทุกบรรทัด ไม่ออกอินเทอร์เน็ต · Hermes ส่ง env ที่กรอง key ออกแล้วให้ server · ไม่พิมพ์ .env หรือ key · <b>แก้ config.yaml ผ่านคำสั่ง Hermes เท่านั้น</b> (<code>mcp add</code>, <code>tools disable/enable</code>) · ไฟล์ใหม่: <code>hermes-data\mcp-lab\shop_server.py</code>, <code>hermes-docker\lab47\mcp.py</code> · ย้อนกลับ: <code>hermes mcp remove shop</code></p>
+    <section class="learn" id="learn">
+      <h2>บทนี้จะได้เรียนรู้อะไร</h2>
+      <h3>เรื่องที่จะเข้าใจ</h3>
+      <ul><li>MCP (Model Context Protocol) คืออะไร และทำไมมันเป็นทางเพิ่ม tool ให้ Hermes โดยไม่แก้โค้ด Hermes</li><li>Hermes เป็น MCP client: อ่าน <code>mcp_servers:</code> → เปิด server ตอนเริ่ม → ถามรายชื่อ tool ด้วย JSON-RPC → ลงสมุดเป็น <code>mcp__&lt;server&gt;__&lt;tool&gt;</code></li><li>tool call ของ MCP เดินทางยังไง และ tool result หน้าตาแบบไหน (<code>{result}</code> / <code>{error}</code>)</li><li>ข้อมูลของ MCP อยู่ตรงไหนใน hermes-data: config, ไฟล์ server, <code>logs\mcp-stderr.log</code></li><li>ความปลอดภัยของ MCP: server รันด้วยสิทธิ์ของ Hermes, env ถูกกรอง key ออก, คำอธิบาย tool ถูกสแกนแต่ไม่บล็อก</li></ul>
+      <h3>สิ่งที่จะลงมือทำเป็น</h3>
+      <ul><li>เขียน MCP server ด้วย Python เอง แล้วลงทะเบียนด้วย <code>hermes mcp add</code></li><li>ตรวจด้วย <code>hermes mcp list</code> / <code>hermes mcp test</code> / <code>hermes config get mcp_servers.shop</code></li><li>ส่อง MCP client ของ Hermes ด้วยสคริปต์ แล้วเรียก tool แทน Claude</li><li>ลองอีกแบบ 2 แบบ: ปิด tool บางตัว (exclude) และเปลี่ยน error เป็น <code>ToolError</code> แล้วเทียบผล</li></ul>
+      <h3>ผลที่คาดว่าจะได้รับ: ทดลองแล้วจะเห็นอะไร และเอาไปใช้จริงยังไง</h3>
+      <div class="table-wrap"><table class="outcomes"><tr><th>จากการทดลองในบทนี้ จะเห็นว่า</th><th>เอาไปใช้จริงยังไง</th></tr><tr><td>ขั้น 6-9: <code>hermes mcp add</code> ลองต่อ server แล้วจด <code>command</code> + <code>args</code> ลง config.yaml และ <code>mcp test</code> เจอ tool 2 ตัว</td><td>เวลาติดตั้ง MCP server จริง (GitHub, Notion ฯลฯ) ใช้ลำดับเดียวกัน: add → test → ดู config · ถ้าต่อไม่ได้ ดู <code>logs\mcp-stderr.log</code> ก่อนเสมอ</td></tr><tr><td>ขั้น 12: tool ของ server กลายเป็น <code>mcp__shop__get_price</code> ใน toolset <code>mcp-shop</code> พร้อม tool ช่วยอีก 4 ตัว และเรียกได้ด้วย <code>handle_function_call()</code> ตัวเดียวกับ tool ในตัว</td><td>เวลาอ่าน log/session ของแชตจริง ชื่อที่ขึ้นต้น <code>mcp__</code> บอกทันทีว่า tool มาจาก server ไหน · ถ้า server มี tool เยอะ schema จะยาวและกิน token ทุกรอบ</td></tr><tr><td>ขั้น 13: Claude ได้แค่ <code>Error executing tool get_price</code> แต่สาเหตุ <code>ValueError: unknown item: pizza</code> อยู่ใน log</td><td>เมื่อ agent บอกว่า MCP tool พังโดยไม่มีเหตุผล ให้ไปดู <code>hermes-data\logs\mcp-stderr.log</code> ไม่ใช่ถาม agent</td></tr><tr><td>🔀 ขั้น 15 เทียบขั้น 12: exclude <code>list_items</code> แล้ว tool หายจากสมุด เรียกได้ <code>Unknown tool</code> โดยไม่ต้องแก้ server</td><td>ให้แต่ละ agent เห็นเฉพาะ tool ที่ต้องใช้ด้วย <code>tools.include</code>/<code>exclude</code> โดยเฉพาะ tool ที่เขียน/ลบข้อมูลได้ ลดความเสี่ยงและลด token</td></tr><tr><td>🔀 ขั้น 18 เทียบขั้น 12: server ที่โยน <code>ToolError</code> ส่งข้อความ <code>unknown item: pizza. Try one of: ...</code> ถึง Claude</td><td>ถ้าเขียน MCP server ให้ทีม ให้ error บอกเหตุผลและทางแก้ agent จะแก้ตัวเองในรอบถัดไปได้ ไม่ต้องให้คนมาดู log</td></tr></table></div>
+      <p class="variants"><b>🔀 การทดลองแบบเทียบ 2 ทางในบทนี้</b> (ทายก่อนรัน แล้วเทียบกับแบบหลัก): <a href="#s15">ขั้น 15 เทียบขั้น 12: รัน mcp.py อีกครั้งหลังปิด list_items</a> · <a href="#s18">ขั้น 18 เทียบขั้น 12: รัน mcp.py อีกครั้งกับ server v2</a></p>
+    </section>
+
+    <h2 id="one-picture">สรุปภาพเดียวจบ (อ่านก่อนลงมือ หรือกลับมาทบทวนหลังทำเสร็จ)</h2>
+    <p class="answer"><b>คำตอบสั้นที่สุด:</b> MCP คือปลั๊กมาตรฐานที่ให้โปรแกรมภายนอก (MCP server) เสนอ tool ให้ Hermes · คุณจด server ใน <code>mcp_servers:</code> → ตอนเริ่ม Hermes <b>เปิด server เป็นโปรแกรมลูก</b> (stdio) แล้วถาม <code>tools/list</code> ด้วย JSON-RPC → ลงสมุดเป็น <b><code>mcp__shop__get_price</code></b> ใน toolset <code>mcp-shop</code> (กรองด้วย include/exclude) → Claude เรียกเหมือน tool ในตัว → handler ส่ง <code>tools/call</code> → ได้ <code>{"result"}</code> หรือ <code>{"error"}</code> · error ที่ไม่ใช่ <code>ToolError</code> ถูกซ่อน รายละเอียดอยู่ใน <code>logs\mcp-stderr.log</code></p>
+    <ul class="chain" aria-label="เส้นทางย่อ"><li>mcp_servers:</li><li class="arrow">→</li><li>เปิด server</li><li class="arrow">→</li><li>tools/list</li><li class="arrow">→</li><li>ลงสมุด mcp__</li><li class="arrow">→</li><li>Claude เห็น</li><li class="arrow">→</li><li>tools/call</li><li class="arrow">→</li><li class="loop">tool result</li></ul>
+    <p>กด <b>▶ เล่น</b> ดูก้อนข้อมูลสีแดงวิ่ง หรือกด <b>ถัดไป ▶</b> ทีละขั้น · กดที่วงกลมเลขไหนก็ได้เพื่อกระโดดไปสถานีนั้น · กรอบสี: <span style="color:var(--host)">Windows</span> › <span style="color:var(--vm)">Docker Desktop</span> › <span style="color:var(--container)">container</span> · <span style="color:var(--volume)">hermes-data</span> = ไดรฟ์ D: · <span style="color:var(--external)">อินเทอร์เน็ต</span> · ภาพเปรียบเทียบเดียวกับบท 27: <b>🍜 ร้านอาหาร</b> ร้านเราสั่งของจากร้านค้าข้างนอกได้: สมุดรายชื่อร้านค้า (config) · เปิดร้านแล้วโทรถามว่ามีอะไรขาย (tools/list) · ใส่ในเมนูพร้อมป้ายชื่อร้าน (mcp__shop__) · ลูกค้าสั่ง พนักงานส่งใบสั่งไปที่ช่อง (tools/call) · เรื่องภายในของร้านค้าอยู่ในสมุดบ่น (log)</p>
+    <div class="journey">
+      <div class="j-scroll">
+<svg viewBox="0 0 1000 540" role="img" aria-label="แผนที่ 8 สถานีของ MCP จาก config.yaml ผ่านการเปิด server ถามรายชื่อ tool ลงสมุดเป็น mcp__ Claude เห็น tool call ส่งไป server แล้ว tool result กลับ และ log">
+<g class="zone z-host"><rect x="10" y="30" width="980" height="505" rx="14"/><text x="24" y="52">Windows · เครื่องของคุณ</text></g>
+<g class="zone z-vm"><rect x="40" y="70" width="930" height="330" rx="14"/><text x="54" y="92">Docker Desktop (WSL2)</text></g>
+<g class="zone z-ct"><rect x="60" y="105" width="890" height="285" rx="14"/><text x="74" y="127">container hermes-learn-hermes-1 · Hermes (MCP client) + shop_server.py (process ลูก)</text></g>
+<g class="zone z-vol"><rect x="60" y="418" width="890" height="110" rx="14"/><text x="74" y="440">hermes-data (D:) · config.yaml · mcp-lab\shop_server.py · logs\mcp-stderr.log</text></g>
+<path class="road" d="M140,470 L250,200"/>
+<path class="road" d="M250,200 L380,200"/>
+<path class="road" d="M380,200 L510,200"/>
+<path class="road" d="M510,200 L640,200"/>
+<path class="road" d="M640,200 L770,200"/>
+<path class="road" d="M770,200 L770,320"/>
+<path class="road loop" d="M770,320 L640,320"/>
+<g class="st" data-st="1" tabindex="0" role="button" aria-label="สถานี 1: config.yaml หมวด mcp_servers"><circle cx="140" cy="470" r="22"/><text class="num" x="140" y="470">1</text><text class="lbl" x="174" y="466" style="text-anchor:start">mcp_servers:</text><text class="sub" x="174" y="486" style="text-anchor:start">config.yaml</text></g>
+<g class="st" data-st="2" tabindex="0" role="button" aria-label="สถานี 2: Hermes เปิด shop_server.py เป็นโปรแกรมลูก"><circle cx="250" cy="200" r="22"/><text class="num" x="250" y="200">2</text><text class="lbl" x="250" y="244">เปิด server</text><text class="sub" x="250" y="262">stdio</text></g>
+<g class="st" data-st="3" tabindex="0" role="button" aria-label="สถานี 3: ถามรายชื่อ tool"><circle cx="380" cy="200" r="22"/><text class="num" x="380" y="200">3</text><text class="lbl" x="380" y="244">tools/list</text><text class="sub" x="380" y="262">JSON-RPC</text></g>
+<g class="st" data-st="4" tabindex="0" role="button" aria-label="สถานี 4: ลงทะเบียน tool ชื่อ mcp__shop__"><circle cx="510" cy="200" r="22"/><text class="num" x="510" y="200">4</text><text class="lbl" x="510" y="244">ลงสมุด</text><text class="sub" x="510" y="262">mcp__shop__*</text></g>
+<g class="st" data-st="5" tabindex="0" role="button" aria-label="สถานี 5: Claude เห็น schema ทุกรอบ"><circle cx="640" cy="200" r="22"/><text class="num" x="640" y="200">5</text><text class="lbl" x="640" y="244">Claude เห็น</text><text class="sub" x="640" y="262">schema</text></g>
+<g class="st" data-st="6" tabindex="0" role="button" aria-label="สถานี 6: tool call ไปที่ MCP handler"><circle cx="770" cy="200" r="22"/><text class="num" x="770" y="200">6</text><text class="lbl" x="770" y="244">tool call</text><text class="sub" x="770" y="262">handler</text></g>
+<g class="st" data-st="7" tabindex="0" role="button" aria-label="สถานี 7: handler ส่ง tools/call ไป server"><circle cx="770" cy="320" r="22"/><text class="num" x="770" y="320">7</text><text class="lbl" x="770" y="364">tools/call</text><text class="sub" x="770" y="382">→ server</text></g>
+<g class="st" data-st="8" tabindex="0" role="button" aria-label="สถานี 8: tool result กลับ Claude"><circle cx="640" cy="320" r="22"/><text class="num" x="640" y="320">8</text><text class="lbl" x="640" y="364">tool result</text><text class="sub" x="640" y="382">result/error</text></g>
+<circle class="packet" r="9" cx="140" cy="470"/>
+</svg>
+      </div>
+      <div class="controls">
+        <button type="button" data-act="reset">⏮ เริ่มใหม่</button>
+        <button type="button" data-act="prev">◀ ย้อน</button>
+        <button type="button" data-act="play">▶ เล่น</button>
+        <button type="button" data-act="next">ถัดไป ▶</button>
+        <span class="count" aria-live="polite"></span>
+      </div>
+      <div class="caption" aria-live="polite"></div>
+      <script type="application/json" class="j-data">[{"st": 1, "via": [], "title": "จดไว้ใน config.yaml", "what": "hermes mcp add เขียน mcp_servers.shop: command + args (path ฝั่ง container) + enabled", "like": "สมุดรายชื่อร้านค้า", "carry": "shop:\n  command: python3\n  args: [/opt/data/mcp-lab/shop_server.py]"}, {"st": 2, "via": [], "title": "เปิด server ตอนเริ่ม", "what": "gateway / session ใหม่ / /reload mcp เรียก discover_mcp_tools() แล้วเปิด python3 shop_server.py (env ถูกกรอง key)", "like": "เปิดร้านแล้วโทรหาร้านค้า", "carry": "python3 /opt/data/mcp-lab/shop_server.py (stdio)"}, {"st": 3, "via": [], "title": "ถามรายชื่อ tool", "what": "JSON-RPC: initialize → tools/list ได้ชื่อ คำอธิบาย และ inputSchema", "like": "ถามว่ามีอะไรขาย", "carry": "← [list_items, get_price(item: string)]"}, {"st": 4, "via": [], "title": "ลงสมุดเป็น mcp__shop__*", "what": "ชื่อใหม่ mcp__<server>__<tool> · toolset mcp-shop · include/exclude · +4 utility tool", "like": "ใส่ในเมนูพร้อมป้ายชื่อร้าน", "carry": "mcp__shop__get_price · mcp__shop__list_items"}, {"st": 5, "via": [], "title": "Claude เห็นเหมือน tool ในตัว", "what": "schema อยู่ในรายการ tool ทุกรอบของ agent loop", "like": "ลูกค้าเห็นเมนู", "carry": "{\"name\": \"mcp__shop__get_price\", \"parameters\": {\"properties\": {\"item\": ...}}}"}, {"st": 6, "via": [], "title": "tool call เข้า handler", "what": "_make_tool_handler(): trust gate, circuit breaker, หา server ที่ต่ออยู่", "like": "พนักงานรับใบสั่ง", "carry": "{\"item\": \"pizza\"}"}, {"st": 7, "via": [], "title": "tools/call ไปที่ server", "what": "session.call_tool() ส่ง JSON-RPC · stderr ของ server ไปที่ logs/mcp-stderr.log", "like": "ส่งใบสั่งเข้าช่องของร้านค้า", "carry": "→ tools/call get_price {\"item\": \"pizza\"}\nlog: ValueError: unknown item: pizza"}, {"st": 8, "via": [], "title": "tool result กลับ", "what": "isError → {\"error\"} · ปกติ → {\"result\"} · ValueError ถูกซ่อน ToolError ส่งข้อความครบ", "like": "ได้ของ หรือได้คำตอบว่าทำไม่ได้", "carry": "{\"error\": \"Error executing tool get_price\"}\n(v2) {\"error\": \"... unknown item: pizza. Try one of: ...\"}"}]</script>
+    </div>
+    <p class="meta">ถ้าเครื่องตั้งค่า "ลดการเคลื่อนไหว" (prefers-reduced-motion) ก้อนข้อมูลจะกระโดดไปสถานีถัดไปเลยไม่วิ่ง</p>
+
+    <h3 id="stations">8 สถานี ทีละสถานี: โปรแกรมจริง เทียบ ร้านอาหาร</h3>
+    <ol class="stations">
+      <li class="station">
+        <h3>mcp_servers:</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>command</code> + <code>args</code> (stdio) หรือ <code>url</code> (HTTP) · <code>tools.include/exclude</code></div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>สมุดรายชื่อร้านค้า</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>shop: command python3</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 6-7<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/mcp/config.py" data-line="742" data-expect="def _load_mcp_config">tools/mcp/config.py:742</a></p>
+      </li>
+      <li class="station">
+        <h3>เปิด server</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>เปิดตอนเริ่ม ไม่ใช่ตอนเรียก · env กรอง key ออก</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>โทรหาร้านค้าตอนเปิดร้าน</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>python3 shop_server.py</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 9 · 12<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/mcp/transport.py" data-line="127" data-expect="def _stdio_launch">tools/mcp/transport.py:127</a></p>
+      </li>
+      <li class="station">
+        <h3>tools/list</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>JSON-RPC <code>initialize</code> → <code>tools/list</code></div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ถามว่ามีอะไรขาย</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>[list_items, get_price]</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 9<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/mcp/discovery.py" data-line="148" data-expect="async def _connect_server">tools/mcp/discovery.py:148</a></p>
+      </li>
+      <li class="station">
+        <h3>ลงสมุด</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>mcp__shop__get_price</code> ใน toolset <code>mcp-shop</code> · กรองด้วย include/exclude</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ใส่ในเมนูพร้อมป้ายชื่อร้าน</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>6 tool (2 + utility 4)</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 12 · 15<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/mcp/registration.py" data-line="457" data-expect="def _register_server_tools">tools/mcp/registration.py:457</a></p>
+      </li>
+      <li class="station">
+        <h3>Claude เห็น</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>schema แปลงจาก inputSchema · คำอธิบายถูกสแกนหา injection (แค่เตือน)</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ลูกค้าเห็นเมนู</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>&quot;required&quot;: [&quot;item&quot;]</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 12 ข้อ 2<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/mcp/schema.py" data-line="232" data-expect="def _convert_mcp_schema">tools/mcp/schema.py:232</a></p>
+      </li>
+      <li class="station">
+        <h3>tool call → handler</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>trust gate · circuit breaker · หา server</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>พนักงานรับใบสั่ง</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>{&quot;item&quot;: &quot;pizza&quot;}</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 12 ข้อ 3-5<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/mcp/handlers.py" data-line="966" data-expect="def _make_tool_handler">tools/mcp/handlers.py:966</a></p>
+      </li>
+      <li class="station">
+        <h3>tools/call</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>session.call_tool()</code> · stderr ของ server → <code>logs/mcp-stderr.log</code></div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ส่งใบสั่งเข้าช่อง</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>ValueError: unknown item: pizza</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 13<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/mcp/handlers.py" data-line="730" data-expect="server.session.call_tool(">tools/mcp/handlers.py:730</a></p>
+      </li>
+      <li class="station loopy">
+        <h3>tool result</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>{"result"}</code> / <code>{"error"}</code> · ToolError ส่งข้อความครบ</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ได้ของ หรือคำตอบว่าทำไม่ได้</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>{&quot;result&quot;: &quot;55&quot;}</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 12 · 18<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/mcp/handlers.py" data-line="895" data-expect="def _render_call_tool_result">tools/mcp/handlers.py:895</a></p>
+      </li>
+    </ol>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (CMD, VS Code) → <b>Docker Desktop (WSL2)</b> → <b>container</b>: Hermes (MCP client) เปิด <code>shop_server.py</code> เป็น process ลูกใน container เดียวกัน · ไฟล์ server, config และ log อยู่ใน <b>hermes-data</b> (<code>mcp-lab\</code>, <code>config.yaml mcp_servers:</code>, <code>logs\mcp-stderr.log</code>) · บทนี้ไฮไลต์ tools</p>
+    <div class="anatomy" data-current="tools"></div>
+
+    <h2 id="concept">2. เข้าใจก่อนลงมือ</h2>
+    <h3 id="why">2.1 MCP แก้ปัญหาอะไร</h3>
+    <p>tool ในตัวของ Hermes (บท 40) เขียนเป็น Python ในโค้ดของ Hermes · ถ้าอยากให้ agent ใช้ GitHub, Notion, ฐานข้อมูลของบริษัท ฯลฯ ทุก agent ต้องเขียน tool เองซ้ำ ๆ · MCP คือ<b>ปลั๊กมาตรฐาน</b>: ใครเขียน MCP server ครั้งเดียว agent ทุกตัวที่เป็น MCP client (Hermes, Claude Code, Codex ฯลฯ) ใช้ได้ · Hermes เป็นฝั่ง <b>client</b> (<code>tools/mcp/client.py:1-9</code>)</p>
+
+    <h3 id="parts">2.2 ตัวละคร</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>ตัวละคร</th><th>คือ</th><th>ในบทนี้</th></tr>
+<tr><td>MCP server</td><td>โปรแกรมที่ประกาศ tool (ชื่อ, คำอธิบาย, inputSchema) และรับการเรียก</td><td><code>shop_server.py</code> (tool <code>list_items</code>, <code>get_price</code>)</td></tr>
+<tr><td>transport</td><td>ทางคุย: <b>stdio</b> = Hermes เปิด server เป็น process ลูกแล้วคุยผ่าน stdin/stdout · <b>HTTP</b> = ต่อไปที่ <code>url</code></td><td>stdio (<code>command: python3</code>)</td></tr>
+<tr><td>ข้อความ</td><td>JSON-RPC 2.0 (บท 32): <code>initialize</code> → <code>tools/list</code> → <code>tools/call</code></td><td>ส่งระหว่าง Hermes กับ server ในขั้นที่ 9, 12</td></tr>
+<tr><td>MCP client</td><td>ส่วนของ Hermes ที่ต่อ server และลงสมุด tool</td><td><code>tools/mcp/</code> (discovery, registration, handlers)</td></tr></table></div>
+
+    <h3 id="lifecycle">2.3 server ถูกเปิดเมื่อไหร่</h3>
+    <ul>
+      <li><b>ไม่ได้เปิดตอน Claude ขอ</b> แต่เปิดตอนเริ่ม: gateway (<code>gateway/run_bootstrap.py:800-807</code>), CLI session ใหม่, cron (<code>cron/scheduler.py:1774</code>) เรียก <code>discover_mcp_tools()</code> (<code>tools/mcp/discovery.py:619</code>) แล้วค้างไว้ตลอดอายุ process</li>
+      <li>เพิ่ม server ใหม่แล้วต้องเริ่ม session ใหม่ หรือพิมพ์ <code>/reload mcp</code> ในแชต (ข้อความท้าย <code>hermes mcp add</code>) · gateway ที่รันอยู่ต้อง <code>docker compose restart</code></li>
+      <li>stderr ของทุก stdio server ไปที่ <code>logs/mcp-stderr.log</code> มีหัว <code>===== starting MCP server '...' =====</code> ทุกครั้งที่เปิด</li>
+    </ul>
+
+    <h3 id="naming">2.4 ชื่อและสมุด</h3>
+    <ul>
+      <li>ชื่อ tool = <code>mcp__</code> + server + <code>__</code> + tool (<code>mcp_prefixed_tool_name()</code> <code>tools/mcp/schema.py:176</code>) ตัวอักษรนอก <code>[A-Za-z0-9_]</code> กลายเป็น <code>_</code> และยาวเกิน 64 ตัวจะถูกตัดแล้วต่อ hash</li>
+      <li>toolset = <code>mcp-&lt;server&gt;</code> (<code>tools/mcp/registration.py:390</code>) · ถ้าชื่อชน tool ในตัว Hermes <b>ไม่ลงทะเบียน</b> tool ของ MCP (รักษาของในตัวไว้ <code>:406-407</code>)</li>
+      <li>ถ้า server บอกว่ามี resources/prompts Hermes เพิ่ม tool ช่วย 4 ตัว (<code>list_resources</code>, <code>read_resource</code>, <code>list_prompts</code>, <code>get_prompt</code>) ปิดได้ด้วย <code>tools.resources: false</code> / <code>tools.prompts: false</code> (<code>_select_utility_schemas()</code> <code>:210</code>)</li>
+    </ul>
+
+    <h3 id="security">2.5 ความปลอดภัย</h3>
+    <ul>
+      <li><b>MCP server คือโปรแกรมที่รันในเครื่องของ Hermes</b> (stdio) มีสิทธิ์เท่ากับ user hermes ใน container อ่าน hermes-data ได้ · ติดตั้งเฉพาะ server ที่เชื่อถือ</li>
+      <li>Hermes ส่ง env ที่<b>กรอง API key ออก</b>ให้ server: เหลือแค่ค่าพื้นฐาน + ที่ใส่ใน <code>env:</code> ของ server (<code>_build_safe_env()</code> <code>tools/mcp/config.py:199</code>)</li>
+      <li>คำอธิบาย tool ถูกสแกนหาข้อความแนว prompt injection เช่น "ignore previous instructions" แต่<b>แค่เตือนใน log ไม่บล็อก</b> (<code>_scan_mcp_description()</code> <code>tools/mcp/schema.py:15-16</code>, <code>:36</code>)</li>
+      <li>tool ของ MCP <b>ไม่ผ่านด่าน approval ของบท 45</b> (ด่านนั้นอยู่ใน terminal tool) แต่มี trust gate ของ MCP เอง (<code>_trust_gate_check()</code> <code>tools/mcp/handlers.py:204</code>) ยังไม่ได้ลองในบทนี้</li>
+    </ul>
+
+    <h3 id="docs-vs-code">2.6 docs กับโค้ด</h3>
+    <ul>
+      <li>docs <code>website/docs/user-guide/features/mcp.md</code> แนะนำ <code>/reload mcp</code> หลังแก้ config ตรงกับข้อความท้าย <code>hermes mcp add</code></li>
+      <li>ตัวอย่าง Python MCP server ในเว็บส่วนใหญ่ใช้ <code>from mcp.server.fastmcp import FastMCP</code> ซึ่ง<b>ใช้ไม่ได้กับ SDK รุ่น 2.3.0 ใน image</b> (ผลจริงใน cloud: <code>ModuleNotFoundError ... FastMCP was renamed to MCPServer</code>) บทนี้จึงใช้ <code>MCPServer</code></li>
+    </ul>
+
+    <h2 id="flow">3. โปรแกรมทำงานต่อกันยังไง (ภาพรวมทั้งสาย)</h2>
+    <p>ภาพรวม: config.yaml → Hermes เปิด server ตอนเริ่ม → ลงสมุดเป็น <code>mcp__shop__*</code> → Claude เรียกเหมือน tool ในตัว → handler ส่ง <code>tools/call</code> ไปที่ server → tool result กลับ (error ภายในอยู่ใน log) · diagram ของแต่ละขั้นอยู่ใต้กล่องคำสั่งในหัวข้อ 6</p>
+    <div class="flow" data-src="flows/47-mcp.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+<tr><td><code>mcp_servers.&lt;name&gt;.command</code> / <code>args</code></td><td>string / list[string]</td><td>โปรแกรมที่ Hermes เปิด (stdio) · path ฝั่ง container</td><td><code>hermes mcp add</code></td><td><code>_stdio_launch()</code> <code>tools/mcp/transport.py:127</code></td><td><code>/opt/data/config.yaml</code></td><td><code>hermes-data\config.yaml</code> (ท้ายไฟล์)</td></tr>
+<tr><td><code>mcp_servers.&lt;name&gt;.url</code></td><td>string</td><td>server แบบ HTTP (แทน command)</td><td><code>hermes mcp add --url</code></td><td><code>_http_endpoint()</code> <code>:117</code></td><td>เหมือนข้างบน</td><td>เหมือนข้างบน</td></tr>
+<tr><td><code>mcp_servers.&lt;name&gt;.enabled</code> / <code>env</code></td><td>bool / dict</td><td>เปิดใช้ · env ที่ส่งให้ server (ที่เดียวที่ส่ง secret ได้)</td><td>คุณ</td><td><code>_build_safe_env()</code> <code>tools/mcp/config.py:199</code></td><td>เหมือนข้างบน</td><td>เหมือนข้างบน</td></tr>
+<tr><td><code>mcp_servers.&lt;name&gt;.tools.include</code> / <code>exclude</code> / <code>resources</code> / <code>prompts</code></td><td>list[glob] / bool</td><td>เลือก tool · include ชนะ exclude</td><td><code>hermes tools disable/enable</code></td><td><code>_make_tool_filter()</code> <code>tools/mcp/registration.py:272</code></td><td>เหมือนข้างบน</td><td>เหมือนข้างบน</td></tr>
+<tr><td>ชื่อ tool</td><td><code>mcp__&lt;server&gt;__&lt;tool&gt;</code> (≤64)</td><td>ชื่อที่ Claude เห็น · toolset <code>mcp-&lt;server&gt;</code></td><td><code>mcp_prefixed_tool_name()</code> <code>tools/mcp/schema.py:176</code></td><td>registry (บท 40)</td><td>-</td><td>-</td></tr>
+<tr><td>schema</td><td><code>{name, description, parameters}</code></td><td>แปลงจาก inputSchema ของ server</td><td><code>_convert_mcp_schema()</code> <code>:232</code></td><td>agent loop</td><td>-</td><td>-</td></tr>
+<tr><td>tool result</td><td>string JSON <code>{result}</code> / <code>{error}</code> (+ <code>structuredContent</code>, <code>_meta</code> ถ้ามี)</td><td>isError → error</td><td><code>_render_call_tool_result()</code> <code>tools/mcp/handlers.py:895</code></td><td>Claude</td><td>-</td><td>-</td></tr>
+<tr><td>log ของ server</td><td>ข้อความ</td><td>stderr ของทุก stdio server + หัวบรรทัดตอนเปิด</td><td><code>_get_mcp_stderr_log()</code> <code>tools/mcp/config.py:26</code></td><td>คุณ</td><td><code>/opt/data/logs/mcp-stderr.log</code></td><td><code>hermes-data\logs\mcp-stderr.log</code></td></tr></table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>เรียงตามทางเดิน: อ่าน config → เปิด server → ลงสมุด → เรียก → แปลงผล (คลิกเพื่อเปิดบรรทัดบน GitHub ที่ commit ที่ปักหมุด):</p>
+    <ul>
+      <li><a class="code-ref" data-path="tools/mcp/discovery.py" data-line="619" data-expect="def discover_mcp_tools">tools/mcp/discovery.py:619</a> <code>discover_mcp_tools()</code> · <a class="code-ref" data-path="tools/mcp/config.py" data-line="742" data-expect="def _load_mcp_config">tools/mcp/config.py:742</a> อ่าน <code>mcp_servers:</code> · <a class="code-ref" data-path="gateway/run_bootstrap.py" data-line="800" data-expect="discover_mcp_tools() blocks up to 120s">gateway/run_bootstrap.py:800</a> gateway เรียกตอนเริ่ม</li>
+      <li><a class="code-ref" data-path="tools/mcp/discovery.py" data-line="148" data-expect="async def _connect_server">tools/mcp/discovery.py:148</a> ต่อ server · <a class="code-ref" data-path="tools/mcp/transport.py" data-line="127" data-expect="def _stdio_launch">tools/mcp/transport.py:127</a> เปิด stdio · <a class="code-ref" data-path="tools/mcp/config.py" data-line="199" data-expect="def _build_safe_env">tools/mcp/config.py:199</a> กรอง env</li>
+      <li><a class="code-ref" data-path="tools/mcp/registration.py" data-line="457" data-expect="def _register_server_tools">tools/mcp/registration.py:457</a> ลงสมุด · <a class="code-ref" data-path="tools/mcp/registration.py" data-line="272" data-expect="def _make_tool_filter">tools/mcp/registration.py:272</a> include/exclude · <a class="code-ref" data-path="tools/mcp/schema.py" data-line="176" data-expect="def mcp_prefixed_tool_name">tools/mcp/schema.py:176</a> ชื่อ mcp__ · <a class="code-ref" data-path="tools/mcp/schema.py" data-line="36" data-expect="def _scan_mcp_description">tools/mcp/schema.py:36</a> สแกนคำอธิบาย</li>
+      <li><a class="code-ref" data-path="tools/mcp/handlers.py" data-line="966" data-expect="def _make_tool_handler">tools/mcp/handlers.py:966</a> handler · <a class="code-ref" data-path="tools/mcp/handlers.py" data-line="730" data-expect="server.session.call_tool(">tools/mcp/handlers.py:730</a> tools/call · <a class="code-ref" data-path="tools/mcp/handlers.py" data-line="895" data-expect="def _render_call_tool_result">tools/mcp/handlers.py:895</a> แปลงผล</li>
+      <li><a class="code-ref" data-path="hermes_cli/mcp_config.py" data-line="640" data-expect="def cmd_mcp_add">hermes_cli/mcp_config.py:640</a> <code>hermes mcp add</code> · <a class="code-ref" data-path="hermes_cli/mcp_config.py" data-line="866" data-expect="def cmd_mcp_test">hermes_cli/mcp_config.py:866</a> <code>hermes mcp test</code> · <a class="code-ref" data-path="hermes_cli/tools_config_mcp.py" data-line="248" data-expect="def tools_disable_enable_command">hermes_cli/tools_config_mcp.py:248</a> <code>hermes tools disable</code></li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) หน้าต่างเดียว และ VS Code · กล่อง 1-18 อยู่ที่ <code>D:\hermes-learn\hermes-docker</code> · ไฟล์ที่สร้างเอง: <code>hermes-data\mcp-lab\shop_server.py</code> (v1 → v2) และ <code>lab47\mcp.py</code> · <b>ไม่เรียก Claude</b> · config.yaml ถูกแก้ผ่านคำสั่ง Hermes เท่านั้น · ต้องทำบท 32 (JSON-RPC/message), บท 40-43 (registry, toolset, tool call, <code>handle_function_call()</code>) ก่อน</p>
+    <h3 class="step" id="s1">1. เข้าโฟลเดอร์ hermes-docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กล่อง 2-18 ทำกับ Hermes ตัวจริงที่โฟลเดอร์นี้</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-docker</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ย้ายหน้าต่าง CMD ไปอยู่ในโฟลเดอร์ hermes-docker ที่มี compose.yaml ของ Hermes</p>
+      <div class="explain"><b>อธิบาย:</b> <code>cd /d</code> (บท 01) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-docker&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่มีโฟลเดอร์ (บท 20)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 1"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 1</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b01"></div>
+    </section>
+    <h3 class="step" id="s2">2. ให้ CMD แสดง UTF-8</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ภาษาไทยและเส้นตารางในผลแสดงถูก</p>
+      <pre class="run">chcp 65001</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สลับ CMD ให้อ่านตัวอักษรแบบ UTF-8 ภาษาไทยจะได้ไม่เพี้ยน</p>
+      <div class="explain"><b>อธิบาย:</b> บท 23 · เปลี่ยนอะไร: การแสดงผลของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Active code page: 65001</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: ปิดหน้าต่าง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 2"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 2</b> (1 ขั้นย่อย): CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b02"></div>
+    </section>
+    <h3 class="step" id="s3">3. ให้ Hermes ตัวจริงรันอยู่</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กล่องถัดไป exec เข้า container ที่วิ่งอยู่</p>
+      <pre class="run">docker compose up -d</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิด Hermes ใน Docker ไว้เบื้องหลัง (ถ้าเปิดอยู่แล้วก็ไม่ทำอะไรเพิ่ม)</p>
+      <div class="explain"><b>อธิบาย:</b> บท 11 · เปลี่ยนอะไร: ถ้าหยุดอยู่ container จะเริ่ม</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>Running</code> หรือ <code>Started</code></p><pre><code> Container hermes-learn-hermes-1 Running</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = เปิด Docker Desktop ก่อน (บท 07)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 3"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 3</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b03"></div>
+    </section>
+    <h3 class="step" id="s4">4. สร้างโฟลเดอร์ mcp-lab ใน hermes-data</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่วางไฟล์ MCP server ให้ container มองเห็น (ผ่าน bind mount)</p>
+      <pre class="run">mkdir D:\hermes-learn\hermes-data\mcp-lab</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สร้างโฟลเดอร์ว่างใน hermes-data ไว้วางไฟล์ MCP server ที่ container มองเห็น</p>
+      <div class="explain"><b>อธิบาย:</b> ต่างจากบทก่อน ๆ ที่วางสคริปต์ไว้ใน hermes-docker: ไฟล์ server ต้องอยู่ที่ Hermes <b>เปิดเองได้ทุกเมื่อ</b> (ตอน gateway เริ่ม, ตอน <code>mcp test</code>) ไม่ใช่ส่งผ่าน stdin ครั้งเดียว จึงวางใน hermes-data ซึ่งคือ <code>/opt/data</code> ใน container (บท 13) · เปลี่ยนอะไร: มีโฟลเดอร์ใหม่ <code>D:\hermes-learn\hermes-data\mcp-lab</code> = <code>/opt/data/mcp-lab</code> ใน container</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความถ้าสำเร็จ</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file ... already exists.</code> = มีแล้ว ข้ามได้</li><li>undo: <code>rmdir /s D:\hermes-learn\hermes-data\mcp-lab</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 4"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 4</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-data</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b04"></div>
+    </section>
+    <h3 class="step" id="s5">5. เขียน shop_server.py (MCP server ของเราเอง)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> มี MCP server ตัวเล็กที่อ่านได้ทุกบรรทัด ให้ Hermes ต่อเข้าไปใช้ tool ของมัน</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\mcp-lab\shop_server.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิด VS Code เพื่อสร้างไฟล์ MCP server แล้ววางโค้ดจากบทเรียน</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\mcp-lab\shop_server.py" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>สร้าง MCP server ชื่อ <code>shop</code> ด้วย MCP SDK ที่ติดมากับ image</li><li>ประกาศ tool 2 ตัวด้วย <code>@mcp.tool()</code>: <code>list_items</code> (ไม่มี parameter) และ <code>get_price(item)</code> (ต้องส่งชื่อสินค้า)</li><li>ชื่อฟังก์ชัน = ชื่อ tool · docstring = คำอธิบายที่ Claude จะเห็น · type hint = schema ของ parameter</li><li>ของที่ไม่มีขายโยน <code>ValueError</code> (ขั้นที่ 18 จะเปลี่ยนเป็น <code>ToolError</code> แล้วเทียบ)</li><li><code>mcp.run()</code> = รอข้อความจาก stdin ตอบทาง stdout (stdio) ไม่เปิด port</li></ol></div>
+        <pre class="file-code"># shop_server.py: MCP server ตัวเล็กของบท 47 (คุยกับ Hermes ผ่าน stdin/stdout)
+from mcp.server.mcpserver import MCPServer
+
+mcp = MCPServer(&quot;shop&quot;)
+PRICES = {&quot;tea&quot;: 40, &quot;coffee&quot;: 55, &quot;cocoa&quot;: 60}
+
+
+@mcp.tool()
+def list_items() -&gt; list[str]:
+    &quot;&quot;&quot;List every item the lab shop sells.&quot;&quot;&quot;
+    return sorted(PRICES)
+
+
+@mcp.tool()
+def get_price(item: str) -&gt; int:
+    &quot;&quot;&quot;Return the price in baht of one item from the lab shop.&quot;&quot;&quot;
+    if item not in PRICES:
+        raise ValueError(f&quot;unknown item: {item}&quot;)
+    return PRICES[item]
+
+
+if __name__ == &quot;__main__&quot;:
+    mcp.run()          # ค่าตั้งต้น = stdio: อ่าน JSON-RPC จาก stdin ตอบทาง stdout</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1</td><td><code># shop_server.py: ...</code></td><td>คอมเมนต์</td><td>-</td></tr>
+<tr><td>2</td><td><code>from mcp.server.mcpserver import MCPServer</code></td><td>ใช้ MCP SDK สำหรับ Python ที่ติดมากับ image (รุ่น 2.3.0) · รุ่น 2 เปลี่ยนชื่อจาก <code>FastMCP</code> เป็น <code>MCPServer</code></td><td>package <code>mcp</code> ใน <code>/opt/hermes/.venv</code> (ตัวเดียวกับที่ Hermes ใช้เป็น client)</td></tr>
+<tr><td>4</td><td><code>mcp = MCPServer(&quot;shop&quot;)</code></td><td>สร้าง server ชื่อ shop</td><td>-</td></tr>
+<tr><td>5</td><td><code>PRICES = {...}</code></td><td>ข้อมูลร้านค้า 3 อย่าง</td><td>-</td></tr>
+<tr><td>8-11</td><td><code>@mcp.tool() def list_items() -&gt; list[str]</code></td><td>ประกาศ tool แรก: ชื่อ = ชื่อฟังก์ชัน, คำอธิบาย = docstring, ไม่มี parameter</td><td>กลายเป็น <code>mcp__shop__list_items</code></td></tr>
+<tr><td>14-19</td><td><code>@mcp.tool() def get_price(item: str) -&gt; int</code></td><td>tool ที่สอง: type hint <code>item: str</code> กลายเป็น inputSchema · ของไม่มีขายให้โยน error</td><td>Hermes เห็น <code>{"item": {"type": "string"}}</code> required</td></tr>
+<tr><td>22-23</td><td><code>if __name__ == &quot;__main__&quot;: mcp.run()</code></td><td>เริ่ม server แบบ stdio: อ่าน JSON-RPC จาก stdin ตอบทาง stdout จนกว่า Hermes ปิดท่อ</td><td>Hermes เปิดด้วย <code>command</code> + <code>args</code> (<code>_stdio_launch()</code> <code>tools/mcp/transport.py:127</code>)</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>D:\hermes-learn\hermes-data\mcp-lab\shop_server.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>undo: <code>del D:\hermes-learn\hermes-data\mcp-lab\shop_server.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 5"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 5</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → hermes-data\mcp-lab\shop_server.py ↔ /opt/data/mcp-lab</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b05"></div>
+    </section>
+    <h3 class="step" id="s6">6. ลงทะเบียน server shop ให้ Hermes (hermes mcp add)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ Hermes ลองต่อ server แล้วจดลง config.yaml <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes mcp add shop --command python3 --args /opt/data/mcp-lab/shop_server.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ให้ Hermes ลองเปิด server ที่เราเขียน ถามรายชื่อ tool แล้วจดลง config.yaml</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · <code>hermes mcp add shop</code> = ชื่อ server (ใช้เป็นชื่อในสมุดและในชื่อ tool) · <code>--command python3</code> = โปรแกรมที่ Hermes จะเปิด · <code>--args /opt/data/mcp-lab/shop_server.py</code> = ส่วนต่อท้าย <b>ต้องเป็น path ฝั่ง container</b> ไม่ใช่ <code>D:\...</code> เพราะ python3 รันใน container (<code>--args</code> ต้องอยู่ท้ายสุด) · ระหว่างทาง Hermes ต่อจริงหนึ่งครั้งแล้วถาม <code>Enable all 2 tools? [Y/n/select]:</code> <b>กด Enter</b> (= Y) · โค้ด <code>cmd_mcp_add()</code> <code>hermes_cli/mcp_config.py:640</code> · เปลี่ยนอะไร: <code>hermes-data\config.yaml</code> มีหมวด <code>mcp_servers:</code> เพิ่มท้ายไฟล์ (ขั้นที่ 7)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ตัวเลขเวลาไม่มีในผลนี้ · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> Hermes ต่อ server ได้ เจอ 2 tool และจดลง config.yaml</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>บรรทัด ⚠ = คำเตือนของ image (ไม่เกี่ยวกับบทนี้)</li><li><code>Connected! Found 2 tool(s)</code> = Hermes เปิด server ได้จริงและได้รายชื่อ tool</li><li><code>Enable all 2 tools?</code> = กด Enter</li><li><code>Saved 'shop' to ~/./config.yaml</code> = จดลง hermes-data\config.yaml แล้ว (<code>~</code> = /opt/data)</li></ul></div><pre><code>⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
+
+  Connecting to &#x27;shop&#x27;...
+
+  <mark class="hl-see">✓ Connected! Found 2 tool(s) from &#x27;shop&#x27;:</mark><sup class="hl-see">1</sup>
+
+    list_items                               List every item the lab shop sells.
+    get_price                                Return the price in baht of one item from the lab shop.
+
+  <mark class="hl-see">Enable all 2 tools? [Y/n/select]:</mark><sup class="hl-see">2</sup>
+  <mark class="hl-see">✓ Saved &#x27;shop&#x27; to ~/./config.yaml (2/2 tools enabled)</mark><sup class="hl-see">3</sup>
+  <mark class="hl-see">Start a new session to use these tools, or run /reload mcp</mark><sup class="hl-see">4</sup> to load them into open sessions.</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>✓ Connected! Found 2 tool(s) from &#x27;shop&#x27;:</code></td><td>ต่อได้และได้รายชื่อ tool</td><td>✅ ต้องเหมือน</td><td><code>cmd_mcp_add()</code> <code>hermes_cli/mcp_config.py:640</code></td></tr><tr><td>2</td><td><code>Enable all 2 tools? [Y/n/select]:</code></td><td>ถามว่าจะเปิด tool ไหน</td><td>✅ ต้องเหมือน</td><td><code>:601</code> กด Enter = Y</td></tr><tr><td>3</td><td><code>✓ Saved &#x27;shop&#x27; to ~/./config.yaml (2/2 tools enabled)</code></td><td>บันทึกแล้ว</td><td>✅ ต้องเหมือน</td><td><code>:745</code></td></tr><tr><td>4</td><td><code>Start a new session to use these tools, or run /reload mcp</code></td><td>gateway ที่รันอยู่ยังไม่เห็น</td><td>✅ ต้องเหมือน</td><td>server ถูกเปิดตอนเริ่ม (หัวข้อ 2.3)</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>✗ Failed to connect: Connection closed</code> แล้วถาม <code>Save config anyway?</code> = server พังตอนเริ่ม กด Enter (= N) แล้วดูสาเหตุใน <code>hermes-data\logs\mcp-stderr.log</code> (เช่นพิมพ์โค้ดผิด, ใช้ <code>FastMCP</code> ของรุ่นเก่า, path ผิด)</li><li><code>Server 'shop' already exists</code> = เคย add แล้ว ใช้ต่อได้ หรือลบด้วย <code>docker compose exec hermes hermes mcp remove shop</code> (ถาม <code>[Y/n]</code> กด Enter) แล้ว add ใหม่</li><li>undo: <code>docker compose exec hermes hermes mcp remove shop</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 6"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 6</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes mcp add / list / test → shop_server.py (MCP server, process ลูก) → config.yaml mcp_servers:</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b06"></div>
+    </section>
+    <h3 class="step" id="s7">7. ดูสิ่งที่ถูกจดลง config.yaml</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นรูปแบบข้อมูลของ <code>mcp_servers:</code> ที่ Hermes อ่านทุกครั้งที่เริ่ม <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes config get mcp_servers.shop</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> อ่านค่าของ server shop ที่ Hermes จดไว้ใน config.yaml (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>hermes config get &lt;ชื่อ.ชื่อ&gt;</code> (บท 34) อ่านค่าย่อยใน config.yaml · ค่านี้อยู่ท้ายไฟล์ <code>D:\hermes-learn\hermes-data\config.yaml</code> เปิดดูด้วย VS Code ได้ (ค้นคำว่า <code>mcp_servers</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> mcp_servers.shop มี command, args, enabled</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>4 ค่าที่ Hermes ใช้เปิด server: โปรแกรม, path, เปิดใช้</li></ul></div><pre><code>⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
+<mark class="hl-see">command: python3</mark><sup class="hl-see">1</sup>
+args:
+<mark class="hl-see">  - /opt/data/mcp-lab/shop_server.py</mark><sup class="hl-see">2</sup>
+<mark class="hl-see">enabled: true</mark><sup class="hl-see">3</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>command: python3</code></td><td>โปรแกรมที่ Hermes เปิด</td><td>✅ ต้องเหมือน</td><td></td></tr><tr><td>2</td><td><code>- /opt/data/mcp-lab/shop_server.py</code></td><td>path ฝั่ง container</td><td>✅ ต้องเหมือน</td><td>= <code>hermes-data\mcp-lab\shop_server.py</code></td></tr><tr><td>3</td><td><code>enabled: true</code></td><td>เปิดใช้</td><td>✅ ต้องเหมือน</td><td></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>None</code> หรือว่าง = ขั้นที่ 6 ไม่ได้บันทึก (กด n ไป) ทำขั้นที่ 6 ใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 7"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 7</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → config.yaml mcp_servers:</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b07"></div>
+    </section>
+    <h3 class="step" id="s8">8. ดูรายการ MCP server</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า Hermes รู้จัก server กี่ตัว ใช้ทางไหนคุย และเปิด tool ไหนบ้าง <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes mcp list</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ให้ Hermes แสดงตาราง MCP server ทั้งหมดที่รู้จัก (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> แบบเดียวกับขั้นที่ 7 · <code>Transport</code> = วิธีคุย (stdio = เปิดเป็นโปรแกรมลูก) · <code>Tools all</code> = ไม่ได้กรอง tool · <b>ไม่ได้ต่อ server</b> แค่อ่าน config · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> มี server shop แบบ stdio เปิดใช้อยู่</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>server เดียวชื่อ shop · คุยแบบ stdio ด้วย python3 · รับทุก tool · เปิดใช้</li></ul></div><pre><code>⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
+
+  MCP Servers:
+
+  Name             Transport                      Tools        Status
+  ──────────────── ────────────────────────────── ──────────── ──────────
+  <mark class="hl-see">shop             python3 /opt/data/mcp-lab...   all          ✓ enabled</mark><sup class="hl-see">1</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>shop             python3 /opt/data/mcp-lab...   all          ✓ enabled</code></td><td>ชื่อ / transport / tools / สถานะ</td><td>✅ ต้องเหมือน</td><td>อ่านจาก config ไม่ได้ต่อ server</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ตารางว่าง = ขั้นที่ 6 ไม่ได้บันทึก</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 8"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 8</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → config.yaml mcp_servers:</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b08"></div>
+    </section>
+    <h3 class="step" id="s9">9. ทดสอบการต่อ (hermes mcp test)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า Hermes เปิด server แล้วได้รายชื่อ tool จริง ก่อนให้ Claude ใช้ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes mcp test shop</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ให้ Hermes เปิด server จริงหนึ่งครั้ง ถามรายชื่อ tool แล้วปิด</p>
+      <div class="explain"><b>อธิบาย:</b> ต่างจากขั้นที่ 8: คำสั่งนี้<b>เปิด server จริง</b> คุย initialize + tools/list แล้วปิด · <code>Connected (ms)</code> = เวลาเปิด python + import SDK · โค้ด <code>cmd_mcp_test()</code> <code>hermes_cli/mcp_config.py:866</code> · เปลี่ยนอะไร: มีบรรทัด <code>===== starting MCP server 'shop' =====</code> เพิ่มใน <code>logs\mcp-stderr.log</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ตัวเลข ms ต่างได้ · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> เปิด server จริงได้ และได้ tool 2 ตัว</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>Transport: stdio → python3</code> = เปิดเป็น process ลูก</li><li><code>Connected (2777ms)</code> = ใช้เวลาเปิดราว 3 วินาที (ของคุณต่างได้)</li><li><code>Tools discovered: 2</code> = tool 2 ตัวที่เราเขียน</li></ul></div><pre><code>⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
+
+  Testing &#x27;shop&#x27;...
+  <mark class="hl-see">Transport: stdio → python3</mark><sup class="hl-see">1</sup>
+  Auth: none
+  <mark class="hl-see">✓ Connected (2777ms)</mark><sup class="hl-see">2</sup>
+  <mark class="hl-see">✓ Tools discovered: 2</mark><sup class="hl-see">3</sup>
+
+    list_items                           List every item the lab shop sells.
+    get_price                            Return the price in baht of one item from the lab shop.</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>Transport: stdio → python3</code></td><td>คุยผ่าน stdin/stdout</td><td>✅ ต้องเหมือน</td><td></td></tr><tr><td>2</td><td><code>✓ Connected (2777ms)</code></td><td>เวลาเปิด</td><td>🔀 ต่างได้</td><td>ตัวเลขต่างได้</td></tr><tr><td>3</td><td><code>✓ Tools discovered: 2</code></td><td>จำนวน tool</td><td>✅ ต้องเหมือน</td><td><code>:906</code></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>✗ Connection closed</code> = server พัง ดู <code>hermes-data\logs\mcp-stderr.log</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 9"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 9</b> (5 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes mcp add / list / test → shop_server.py (MCP server, process ลูก) → hermes-data\logs\mcp-stderr.log</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b09"></div>
+    </section>
+    <h3 class="step" id="s10">10. สร้างโฟลเดอร์ lab47</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่เก็บสคริปต์ส่อง MCP client ของบทนี้</p>
+      <pre class="run">mkdir lab47</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สร้างโฟลเดอร์ว่างชื่อ lab47 ไว้เก็บสคริปต์ของบทนี้</p>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: มีโฟลเดอร์ใหม่ <code>hermes-docker\lab47</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความถ้าสำเร็จ</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file lab47 already exists.</code> = มีแล้ว ข้ามได้</li><li>undo: <code>rmdir /s lab47</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 10"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 10</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b10"></div>
+    </section>
+    <h3 class="step" id="s11">11. เขียน mcp.py (ส่อง MCP client ของ Hermes)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำสิ่งที่ gateway ทำตอนเริ่ม (ค้นหา MCP tool) แล้วเรียก tool เองแทน Claude</p>
+      <pre class="run">code lab47\mcp.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิด VS Code เพื่อสร้างไฟล์ mcp.py แล้ววางโค้ดจากบทเรียน</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab47\mcp.py" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>เรียก <code>discover_mcp_tools()</code> = อ่าน <code>mcp_servers:</code> เปิด shop_server.py แล้วลงทะเบียน tool</li><li>ข้อ 1-2: ดูชื่อ tool ที่ได้ และ schema ที่ Claude จะเห็น</li><li>ข้อ 3-5: ส่ง tool call 3 ครั้ง: list_items, get_price ของที่มี, get_price ของที่ไม่มี</li><li>ไม่เรียก Claude · ไม่แก้ config.yaml</li></ol></div>
+        <pre class="file-code"># mcp.py: ส่อง MCP client ของ Hermes โดยไม่ผ่าน Claude (บท 47)
+# รัน: docker compose exec -T -u hermes hermes python3 - &lt; lab47\mcp.py
+import json
+import sys
+
+sys.stdout.reconfigure(line_buffering=True)
+sys.path.insert(0, &quot;/opt/hermes&quot;)
+from hermes_cli.env_loader import load_hermes_dotenv
+
+load_hermes_dotenv()
+from tools.calls import handle_function_call
+from tools.mcp.discovery import discover_mcp_tools
+from tools.registry import registry
+
+names = discover_mcp_tools()                     # อ่าน mcp_servers: ใน config.yaml → เปิด server → ขอรายชื่อ tool
+shop = sorted(n for n in names if n.startswith(&quot;mcp__shop__&quot;))
+print(&quot;1 tool จาก server shop:&quot;, shop)
+e = registry.get_entry(&quot;mcp__shop__get_price&quot;)
+if e:
+    print(&quot;2 toolset:&quot;, e.toolset)
+    print(&quot;    schema:&quot;, json.dumps(e.schema, ensure_ascii=False))
+
+
+def call(n, name, args):
+    raw = handle_function_call(name, args, task_id=&quot;lab47&quot;)
+    print(f&quot;{n} {name} {json.dumps(args)}&quot;)
+    print(&quot;    tool result:&quot;, raw[:160])
+
+
+call(&quot;3&quot;, &quot;mcp__shop__list_items&quot;, {})
+call(&quot;4&quot;, &quot;mcp__shop__get_price&quot;, {&quot;item&quot;: &quot;coffee&quot;})
+call(&quot;5&quot;, &quot;mcp__shop__get_price&quot;, {&quot;item&quot;: &quot;pizza&quot;})</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-2</td><td><code># mcp.py ...</code></td><td>คอมเมนต์: วิธีรัน</td><td>-</td></tr>
+<tr><td>6-10</td><td><code>sys.stdout.reconfigure ... load_hermes_dotenv()</code></td><td>พิมพ์ทันที · ให้ python หาโค้ด Hermes เจอ · โหลด .env + config (บท 43)</td><td>-</td></tr>
+<tr><td>11-13</td><td><code>from tools.calls ... discover_mcp_tools ... registry</code></td><td>ทางเรียก tool เดียวกับ agent loop, ตัวค้นหา MCP และสมุด tool</td><td><code>tools/mcp/discovery.py:619</code></td></tr>
+<tr><td>15</td><td><code>names = discover_mcp_tools()</code></td><td>อ่าน <code>mcp_servers:</code> → เปิด shop_server.py เป็น process ลูก → ขอรายชื่อ tool → ลงสมุด แล้วคืนชื่อ tool ที่ได้</td><td>สิ่งที่ gateway ทำตอนเริ่ม (<code>gateway/run_bootstrap.py:800-807</code>)</td></tr>
+<tr><td>16-17</td><td><code>shop = sorted(... startswith(&quot;mcp__shop__&quot;))</code></td><td>ข้อ 1: เลือกเฉพาะ tool ของ server shop</td><td>ชื่อ <code>mcp__&lt;server&gt;__&lt;tool&gt;</code> <code>tools/mcp/schema.py:176</code></td></tr>
+<tr><td>18-21</td><td><code>e = registry.get_entry(&quot;mcp__shop__get_price&quot;) ...</code></td><td>ข้อ 2: ดู toolset และ schema ที่ Claude จะเห็น (แปลงจาก inputSchema ของ server)</td><td><code>_convert_mcp_schema()</code> <code>:232</code></td></tr>
+<tr><td>24-27</td><td><code>def call(n, name, args): handle_function_call(...)</code></td><td>ส่ง tool call แบบเดียวกับ Claude แล้วพิมพ์ tool result (ตัดที่ 160 ตัวอักษร)</td><td><code>tools/calls.py:295</code> → <code>_make_tool_handler()</code> <code>tools/mcp/handlers.py:966</code></td></tr>
+<tr><td>30-32</td><td><code>call(&quot;3&quot;...) call(&quot;4&quot;...) call(&quot;5&quot;...)</code></td><td>ข้อ 3-5: เรียก <code>list_items</code>, <code>get_price</code> ของที่มี และของที่ไม่มี (pizza)</td><td><code>session.call_tool()</code> <code>handlers.py:730</code></td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>lab47\mcp.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: <code>del lab47\mcp.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 11"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 11</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab47\mcp.py</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b11"></div>
+    </section>
+    <h3 class="step" id="s12">12. รัน mcp.py (ไม่เรียก Claude)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นชื่อ tool, schema และ tool result ของ MCP tool จริง <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab47\mcp.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รัน mcp.py ใน container ให้ Hermes ค้นหา tool จาก server แล้วเรียก tool 3 ครั้งแทน Claude</p>
+      <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> = ส่งไฟล์บน Windows เข้า python ใน container (บท 43) · server ถูกเปิดเป็น process ลูกของสคริปต์นี้ และถูกปิดเมื่อสคริปต์จบ · เปลี่ยนอะไร: <code>logs\mcp-stderr.log</code> มีบรรทัดเพิ่ม (ขั้นที่ 13)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> MCP tool ถูกลงสมุดเป็น mcp__shop__* และเรียกได้เหมือน tool ในตัว แต่ error ของ ValueError ไม่บอกเหตุผล</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>ข้อ <code>1</code> = tool 6 ตัว: 2 ตัวที่เราเขียน + 4 ตัวช่วยที่ Hermes เพิ่ม (resources/prompts)</li><li>ข้อ <code>2</code> = toolset <code>mcp-shop</code> และ schema ที่แปลงจาก type hint <code>item: str</code></li><li>ข้อ <code>3</code>-<code>4</code> = tool result แบบ <code>{"result": ...}</code> (ตัวเลข/รายการเป็นข้อความ)</li><li>ข้อ <code>5</code> = ของไม่มีขาย ได้ <code>{"error": ...}</code> แต่ไม่บอกเหตุผล</li></ul></div><pre><code>1 tool จาก server shop: [<mark class="hl-see">&#x27;mcp__shop__get_price&#x27;, &#x27;mcp__shop__get_prompt&#x27;, &#x27;mcp__shop__list_items&#x27;</mark><sup class="hl-see">1</sup>, &#x27;mcp__shop__list_prompts&#x27;, &#x27;mcp__shop__list_resources&#x27;, &#x27;mcp__shop__read_resource&#x27;]
+<mark class="hl-see">2 toolset: mcp-shop</mark><sup class="hl-see">2</sup>
+    schema: {&quot;name&quot;: &quot;mcp__shop__get_price&quot;, &quot;description&quot;: &quot;Return the price in baht of one item from the lab shop.&quot;, <mark class="hl-see">&quot;parameters&quot;: {&quot;properties&quot;: {&quot;item&quot;: {&quot;title&quot;: &quot;Item&quot;, &quot;type&quot;: &quot;string&quot;}}, &quot;required&quot;: [&quot;item&quot;]</mark><sup class="hl-see">3</sup>, &quot;type&quot;: &quot;object&quot;, &quot;title&quot;: &quot;get_priceArguments&quot;}}
+3 mcp__shop__list_items {}
+    <mark class="hl-see">tool result: {&quot;result&quot;: &quot;[\&quot;cocoa\&quot;, \&quot;coffee\&quot;, \&quot;tea\&quot;]&quot;}</mark><sup class="hl-see">4</sup>
+4 mcp__shop__get_price {&quot;item&quot;: &quot;coffee&quot;}
+    <mark class="hl-see">tool result: {&quot;result&quot;: &quot;55&quot;}</mark><sup class="hl-see">5</sup>
+5 mcp__shop__get_price {&quot;item&quot;: &quot;pizza&quot;}
+    <mark class="hl-see">tool result: {&quot;error&quot;: &quot;Error executing tool get_price&quot;}</mark><sup class="hl-see">6</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>&#x27;mcp__shop__get_price&#x27;, &#x27;mcp__shop__get_prompt&#x27;, &#x27;mcp__shop__list_items&#x27;</code></td><td>ชื่อ tool แบบ mcp__server__tool</td><td>✅ ต้องเหมือน</td><td><code>tools/mcp/schema.py:176</code></td></tr><tr><td>2</td><td><code>2 toolset: mcp-shop</code></td><td>toolset ของ server</td><td>✅ ต้องเหมือน</td><td><code>tools/mcp/registration.py:390</code></td></tr><tr><td>3</td><td><code>&quot;parameters&quot;: {&quot;properties&quot;: {&quot;item&quot;: {&quot;title&quot;: &quot;Item&quot;, &quot;type&quot;: &quot;string&quot;}}, &quot;required&quot;: [&quot;item&quot;]</code></td><td>schema จาก type hint</td><td>✅ ต้องเหมือน</td><td><code>_convert_mcp_schema()</code> <code>:232</code></td></tr><tr><td>4</td><td><code>tool result: {&quot;result&quot;: &quot;[\&quot;cocoa\&quot;, \&quot;coffee\&quot;, \&quot;tea\&quot;]&quot;}</code></td><td>list_items</td><td>✅ ต้องเหมือน</td><td><code>{"result": ...}</code></td></tr><tr><td>5</td><td><code>tool result: {&quot;result&quot;: &quot;55&quot;}</code></td><td>get_price coffee</td><td>✅ ต้องเหมือน</td><td></td></tr><tr><td>6</td><td><code>tool result: {&quot;error&quot;: &quot;Error executing tool get_price&quot;}</code></td><td>ValueError ถูกซ่อนรายละเอียด</td><td>✅ ต้องเหมือน</td><td>ขั้นที่ 13 และ 18</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>1 tool จาก server shop: []</code> = ไม่เจอ server ตรวจขั้นที่ 7 และ 9</li><li><code>ModuleNotFoundError</code> = ลืมบรรทัด <code>sys.path.insert</code></li><li><code>the input device is not a TTY</code> = ลืม <code>-T</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 12"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 12</b> (10 ขั้นย่อย): CMD (cmd.exe) → lab47\mcp.py → docker compose (CLI) → python3 ใน container (user hermes) → discover_mcp_tools() → shop_server.py (MCP server, process ลูก) → tool registry (toolset mcp-shop) → MCP handler (_make_tool_handler)</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b12"></div>
+    </section>
+    <h3 class="step" id="s13">13. ดูรายละเอียด error ที่ Claude ไม่เห็น</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าข้อความ error จริงของ server ไปอยู่ที่ไหน <span class="badge">📋</span></p>
+      <pre class="run">findstr /c:&quot;ValueError&quot; D:\hermes-learn\hermes-data\logs\mcp-stderr.log</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ค้นหาบรรทัด ValueError ในไฟล์ log ของ MCP บน D:</p>
+      <div class="explain"><b>อธิบาย:</b> <code>findstr /c:"ValueError"</code> = หาบรรทัดที่มีคำนี้ (<code>/c:</code> = ทั้งวลี) ในไฟล์ log ของ MCP บน D: · server ของ SDK รุ่น 2 พิมพ์ traceback ทาง stderr และ Hermes เก็บ stderr ของทุก stdio server ไว้ที่ไฟล์นี้ · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ตัวอย่างจาก cloud (เวลาของคุณต่างได้ และเวลาใน log เป็นเวลาไทยตาม <code>HERMES_TIMEZONE</code>) · บรรทัดอาจมีช่องว่างยาวเพราะ log จัดเป็นกรอบ · ถ้ารันขั้นที่ 12 หลายครั้งจะเห็นหลายบรรทัด · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> รายละเอียดอยู่ใน log ของ server</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>เหตุผลจริง <code>ValueError: unknown item: pizza</code> อยู่ใน log ของ server</li></ul></div><pre><code>2026-12-17 13:36:57,331   <mark class="hl-see">ValueError: unknown item: pizza</mark><sup class="hl-see">1</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>ValueError: unknown item: pizza</code></td><td>สาเหตุจริง</td><td>✅ ต้องเหมือน</td><td>SDK log traceback ไว้ทาง stderr</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>FINDSTR: Cannot open</code> = path ผิด หรือยังไม่เคยรัน server เลย</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\logs\mcp-stderr.log</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b13"></div>
+    </section>
+    <h3 class="step" id="s14">14. ปิด tool list_items ของ server shop</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เตรียมลองอีกแบบในขั้นที่ 15: ให้ Hermes ไม่รับ tool บางตัวจาก server <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes tools disable shop:list_items</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> บอก Hermes ให้ไม่รับ tool list_items จาก server shop (จดลง config.yaml)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>hermes tools disable &lt;server&gt;:&lt;tool&gt;</code> = ปิด tool ตัวเดียวของ MCP server (คำอธิบายใน <code>hermes tools --help</code>) โค้ด <code>tools_disable_enable_command()</code> <code>hermes_cli/tools_config_mcp.py:248</code> · เปลี่ยนอะไร: config.yaml ได้ <code>tools: exclude: [list_items]</code> ใต้ <code>mcp_servers.shop</code> (ดูด้วยขั้นที่ 7 ได้) · server ไม่ได้ถูกแก้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ปิด list_items แล้ว</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>Hermes เขียน <code>exclude: [list_items]</code> ลง config.yaml</li></ul></div><pre><code>⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
+<mark class="hl-see">✓ Disabled: shop:list_items</mark><sup class="hl-see">1</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>✓ Disabled: shop:list_items</code></td><td>สำเร็จ</td><td>✅ ต้องเหมือน</td><td></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: ขั้นที่ 16</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes tools disable/enable → config.yaml mcp_servers:</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b14"></div>
+    </section>
+    <h3 class="step" id="s15">15. 🔀 ลองอีกแบบ: รัน mcp.py อีกครั้งหลังปิด list_items</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested data-variant="1">
+      <p class="predict"><b>🤔 ทายก่อนรัน:</b> ถ้าตั้ง exclude list_items แล้ว Hermes ยังเห็น list_items ไหม ถ้าส่ง tool call ไปจะเกิดอะไร (เดาไว้ในใจก่อน แล้วค่อยเปิด "ผลที่ควรเห็น" ดูเฉลยและตารางเทียบ)</p>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบกับขั้นที่ 12 ว่า tool ที่ถูก exclude หายไปจากไหน <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab47\mcp.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รันสคริปต์เดิมโดยไม่แก้อะไร แต่ตอนนี้ config.yaml บอกให้ไม่รับ list_items</p>
+      <div class="explain"><b>อธิบาย:</b> คำสั่งเดียวกับขั้นที่ 12 ทุกตัวอักษร · ต่างแค่ config.yaml ที่ขั้นที่ 14 เขียน · เปลี่ยนอะไร: เหมือนขั้นที่ 12</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> list_items ไม่ถูกลงสมุด Claude จึงไม่เห็นและเรียกไม่ได้ (Unknown tool) ส่วน tool อื่นใช้ได้เหมือนเดิม</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>ข้อ 1 ไม่มี <code>mcp__shop__list_items</code> (เหลือ 5 ตัว)</li><li>ข้อ 3 ได้ <code>Unknown tool</code> = ไม่อยู่ในสมุด</li><li>ข้อ 4-5 เหมือนขั้นที่ 12</li></ul></div><pre><code>1 tool จาก server shop: [<mark class="hl-see">&#x27;mcp__shop__get_price&#x27;, &#x27;mcp__shop__get_prompt&#x27;, &#x27;mcp__shop__list_prompts&#x27;</mark><sup class="hl-see">1</sup>, &#x27;mcp__shop__list_resources&#x27;, &#x27;mcp__shop__read_resource&#x27;]
+2 toolset: mcp-shop
+    schema: {&quot;name&quot;: &quot;mcp__shop__get_price&quot;, &quot;description&quot;: &quot;Return the price in baht of one item from the lab shop.&quot;, &quot;parameters&quot;: {&quot;properties&quot;: {&quot;item&quot;: {&quot;title&quot;: &quot;Item&quot;, &quot;type&quot;: &quot;string&quot;}}, &quot;required&quot;: [&quot;item&quot;], &quot;type&quot;: &quot;object&quot;, &quot;title&quot;: &quot;get_priceArguments&quot;}}
+3 mcp__shop__list_items {}
+    tool result: <mark class="hl-see">{&quot;error&quot;: &quot;Unknown tool: mcp__shop__list_items&quot;}</mark><sup class="hl-see">2</sup>
+4 mcp__shop__get_price {&quot;item&quot;: &quot;coffee&quot;}
+    tool result: {&quot;result&quot;: &quot;55&quot;}
+5 mcp__shop__get_price {&quot;item&quot;: &quot;pizza&quot;}
+    tool result: {&quot;error&quot;: &quot;Error executing tool get_price&quot;}</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>&#x27;mcp__shop__get_price&#x27;, &#x27;mcp__shop__get_prompt&#x27;, &#x27;mcp__shop__list_prompts&#x27;</code></td><td>list_items หายจากรายชื่อ</td><td>✅ ต้องเหมือน</td><td><code>_make_tool_filter()</code> <code>tools/mcp/registration.py:272</code></td></tr><tr><td>2</td><td><code>{&quot;error&quot;: &quot;Unknown tool: mcp__shop__list_items&quot;}</code></td><td>เรียกไม่ได้</td><td>✅ ต้องเหมือน</td><td>server ยังมี tool นี้ แต่ Hermes ไม่ลงสมุด</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><div class="table-wrap"><table class="vs"><caption>เทียบกับขั้นที่ 12 (แบบหลัก)</caption><tr><th>ดูที่</th><th>ขั้นที่ 12 แบบหลัก</th><th>ขั้นนี้ ลองอีกแบบ</th></tr><tr><td><code>mcp_servers.shop.tools</code></td><td>ไม่มี</td><td><code>exclude: [list_items]</code></td></tr><tr><td>ข้อ 1 จำนวน tool</td><td>6 ตัว</td><td>5 ตัว (ไม่มี list_items)</td></tr><tr><td>ข้อ 3 list_items</td><td><code>{"result": "[\"cocoa\", ...]"}</code></td><td><code>{"error": "Unknown tool: mcp__shop__list_items"}</code></td></tr><tr><td>server shop_server.py</td><td>ไม่แก้</td><td>ไม่แก้ (ยังมี list_items)</td></tr></table></div><p class="take"><b>ได้เรียนรู้อะไรจากการเทียบ:</b> การเลือก tool ของ MCP ทำฝั่ง Hermes ตอนลงสมุด ไม่ต้องแก้ server · ใช้ <code>tools.include</code> / <code>tools.exclude</code> เพื่อให้ Claude เห็นเฉพาะ tool ที่ต้องใช้ ลดความเสี่ยงและลดขนาด schema ที่ส่งทุกรอบ</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยังเห็น <code>mcp__shop__list_items</code> ในข้อ 1 = ขั้นที่ 14 ไม่สำเร็จ ดูด้วยขั้นที่ 7</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (10 ขั้นย่อย): CMD (cmd.exe) → lab47\mcp.py → docker compose (CLI) → python3 ใน container (user hermes) → discover_mcp_tools() → shop_server.py (MCP server, process ลูก) → tool registry (toolset mcp-shop) → MCP handler (_make_tool_handler)</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b15"></div>
+    </section>
+    <h3 class="step" id="s16">16. เปิด tool list_items คืน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ย้อนขั้นที่ 14 ให้ server กลับมาครบ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec hermes hermes tools enable shop:list_items</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> บอก Hermes ให้รับ tool list_items คืน</p>
+      <div class="explain"><b>อธิบาย:</b> คู่กับขั้นที่ 14 · เปลี่ยนอะไร: <code>exclude:</code> ใน config.yaml กลายเป็นรายการว่าง <code>[]</code> (ไม่ได้ลบหมวดทิ้ง)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> เปิด list_items คืนแล้ว</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>exclude:</code> กลายเป็นรายการว่าง</li></ul></div><pre><code>⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
+<mark class="hl-see">✓ Enabled: shop:list_items</mark><sup class="hl-see">1</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>✓ Enabled: shop:list_items</code></td><td>สำเร็จ</td><td>✅ ต้องเหมือน</td><td></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: ขั้นที่ 14</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes tools disable/enable → config.yaml mcp_servers:</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b16"></div>
+    </section>
+    <h3 class="step" id="s17">17. แก้ shop_server.py เป็น v2 (ใช้ ToolError)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ Claude ได้ข้อความ error ที่มีประโยชน์ เมื่อขอของที่ไม่มี</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\mcp-lab\shop_server.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ server เดิมใน VS Code แล้ววางโค้ด v2 ทับ</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\mcp-lab\shop_server.py" data-version="v2">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>เหมือน v1 ทุกอย่าง ยกเว้นตอนขอของที่ไม่มี</li><li>บรรทัด 3 เพิ่ม: import <code>ToolError</code> ของ SDK</li><li>บรรทัด 19 เปลี่ยน: โยน <code>ToolError</code> พร้อมบอกของที่มีขาย แทน <code>ValueError</code></li></ol></div>
+        <pre class="file-code"># shop_server.py: MCP server ตัวเล็กของบท 47 (คุยกับ Hermes ผ่าน stdin/stdout)
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+
+mcp = MCPServer(&quot;shop&quot;)
+PRICES = {&quot;tea&quot;: 40, &quot;coffee&quot;: 55, &quot;cocoa&quot;: 60}
+
+
+@mcp.tool()
+def list_items() -&gt; list[str]:
+    &quot;&quot;&quot;List every item the lab shop sells.&quot;&quot;&quot;
+    return sorted(PRICES)
+
+
+@mcp.tool()
+def get_price(item: str) -&gt; int:
+    &quot;&quot;&quot;Return the price in baht of one item from the lab shop.&quot;&quot;&quot;
+    if item not in PRICES:
+        raise ToolError(f&quot;unknown item: {item}. Try one of: {&#x27;, &#x27;.join(sorted(PRICES))}&quot;)
+    return PRICES[item]
+
+
+if __name__ == &quot;__main__&quot;:
+    mcp.run()          # ค่าตั้งต้น = stdio: อ่าน JSON-RPC จาก stdin ตอบทาง stdout</pre>
+      </div>
+      <p><b>ส่วนที่เปลี่ยน (เขียว = เพิ่ม, แดง = ลบ):</b></p>
+      <pre class="diff"><span class="same">  from mcp.server.mcpserver import MCPServer</span>
+<span class="add">+ from mcp.server.mcpserver.exceptions import ToolError</span>
+<span class="same">  ...</span>
+<span class="del">-         raise ValueError(f&quot;unknown item: {item}&quot;)</span>
+<span class="add">+         raise ToolError(f&quot;unknown item: {item}. Try one of: {&#x27;, &#x27;.join(sorted(PRICES))}&quot;)</span></pre>
+      <p><b>ต่างจากเวอร์ชันเก่ายังไง:</b> v1 โยน <code>ValueError</code> = SDK ถือว่า tool <b>พังแบบไม่คาดคิด</b> จึงส่งให้ Hermes แค่ <code>Error executing tool get_price</code> แล้วเก็บรายละเอียดไว้ใน log (ขั้นที่ 13) · v2 โยน <code>ToolError</code> = <b>ความผิดพลาดที่ตั้งใจบอก</b> SDK ส่งข้อความเราไปถึง Hermes และ Claude ครบ (คำอธิบายใน docstring ของ <code>ToolError</code> ใน SDK <code>mcp/server/mcpserver/exceptions.py</code>)</p>
+      <div class="explain"><b>อธิบาย:</b> เปิดไฟล์เดิม Ctrl+A แล้ววางโค้ดตัวเต็มด้านล่าง แล้ว Ctrl+S · ไม่ต้องสั่ง Hermes ใหม่ เพราะ server ถูกเปิดใหม่ทุกครั้งที่มีคนต่อ (gateway ที่รันอยู่ยังใช้ตัวเก่าจนกว่า restart หรือ <code>/reload mcp</code>) · เปลี่ยนอะไร: <code>shop_server.py</code> (2 บรรทัด)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดไฟล์เดิม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: วางโค้ด v1 จากขั้นที่ 5 กลับ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → hermes-data\mcp-lab\shop_server.py ↔ /opt/data/mcp-lab</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b17"></div>
+    </section>
+    <h3 class="step" id="s18">18. 🔀 ลองอีกแบบ: รัน mcp.py อีกครั้งกับ server v2</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested data-variant="1">
+      <p class="predict"><b>🤔 ทายก่อนรัน:</b> ถ้า server โยน ToolError แทน ValueError Claude จะเห็นข้อความอะไรเมื่อขอ pizza (เดาไว้ในใจก่อน แล้วค่อยเปิด "ผลที่ควรเห็น" ดูเฉลยและตารางเทียบ)</p>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบกับขั้นที่ 12 ว่า Claude ได้ข้อความ error ต่างกันยังไง <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab47\mcp.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รันสคริปต์เดิมโดยไม่แก้อะไร แต่ server ที่ถูกเปิดตอนนี้เป็น v2</p>
+      <div class="explain"><b>อธิบาย:</b> คำสั่งเดียวกับขั้นที่ 12 · Hermes เปิด shop_server.py ใหม่ทุกครั้งที่สคริปต์เริ่ม จึงได้ v2 ทันที · เปลี่ยนอะไร: เหมือนขั้นที่ 12</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> v2 ทำให้ tool result ของ pizza มีสาเหตุและของที่มีขาย ส่วนข้อ 1-4 เหมือนเดิม</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>ข้อ 1-4 เหมือนขั้นที่ 12</li><li>ข้อ 5 = <code>Error executing tool get_price: unknown item: pizza. Try one of: cocoa, coffee, tea</code></li></ul></div><pre><code>1 tool จาก server shop: [&#x27;mcp__shop__get_price&#x27;, &#x27;mcp__shop__get_prompt&#x27;, &#x27;mcp__shop__list_items&#x27;, &#x27;mcp__shop__list_prompts&#x27;, &#x27;mcp__shop__list_resources&#x27;, &#x27;mcp__shop__read_resource&#x27;]
+2 toolset: mcp-shop
+    schema: {&quot;name&quot;: &quot;mcp__shop__get_price&quot;, &quot;description&quot;: &quot;Return the price in baht of one item from the lab shop.&quot;, &quot;parameters&quot;: {&quot;properties&quot;: {&quot;item&quot;: {&quot;title&quot;: &quot;Item&quot;, &quot;type&quot;: &quot;string&quot;}}, &quot;required&quot;: [&quot;item&quot;], &quot;type&quot;: &quot;object&quot;, &quot;title&quot;: &quot;get_priceArguments&quot;}}
+3 mcp__shop__list_items {}
+    tool result: {&quot;result&quot;: &quot;[\&quot;cocoa\&quot;, \&quot;coffee\&quot;, \&quot;tea\&quot;]&quot;}
+4 mcp__shop__get_price {&quot;item&quot;: &quot;coffee&quot;}
+    tool result: {&quot;result&quot;: &quot;55&quot;}
+5 mcp__shop__get_price {&quot;item&quot;: &quot;pizza&quot;}
+    tool result: {&quot;error&quot;: &quot;<mark class="hl-see">Error executing tool get_price: unknown item: pizza. Try one of: cocoa, coffee, tea</mark><sup class="hl-see">1</sup>&quot;}</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>Error executing tool get_price: unknown item: pizza. Try one of: cocoa, coffee, tea</code></td><td>ข้อความจาก ToolError ถึง Claude ครบ</td><td>✅ ต้องเหมือน</td><td>SDK เติม <code>Error executing tool &lt;ชื่อ&gt;:</code> ข้างหน้า · Hermes ส่งต่อเป็น <code>{"error": ...}</code> (<code>_render_call_tool_result()</code> <code>tools/mcp/handlers.py:908-909</code>)</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><div class="table-wrap"><table class="vs"><caption>เทียบกับขั้นที่ 12 (แบบหลัก)</caption><tr><th>ดูที่</th><th>ขั้นที่ 12 แบบหลัก</th><th>ขั้นนี้ ลองอีกแบบ</th></tr><tr><td>server</td><td>v1 <code>raise ValueError(...)</code></td><td>v2 <code>raise ToolError(...)</code></td></tr><tr><td>ข้อ 5 tool result</td><td><code>{"error": "Error executing tool get_price"}</code></td><td><code>{"error": "Error executing tool get_price: unknown item: pizza. Try one of: cocoa, coffee, tea"}</code></td></tr><tr><td>รายละเอียดจริง</td><td>อยู่แค่ใน <code>logs\mcp-stderr.log</code></td><td>ถึง Claude</td></tr><tr><td>ข้อ 1-4</td><td>-</td><td>เหมือนเดิม</td></tr></table></div><p class="take"><b>ได้เรียนรู้อะไรจากการเทียบ:</b> ข้อความ error ของ MCP tool คือสิ่งที่ Claude ใช้ตัดสินใจรอบถัดไป ถ้าเขียน server เอง ให้โยน <code>ToolError</code> พร้อมคำแนะนำ (เช่นของที่มี) Claude จะแก้ตัวเองได้ ส่วน error อื่นถูกซ่อนเพื่อไม่ให้รายละเอียดภายในหลุด</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ข้อ 5 ยังเป็น <code>Error executing tool get_price</code> เฉย ๆ = ยังไม่ได้ Save v2</li><li><code>1 tool จาก server shop: []</code> = v2 พิมพ์ผิด ดู <code>logs\mcp-stderr.log</code> ท้ายไฟล์</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (10 ขั้นย่อย): CMD (cmd.exe) → lab47\mcp.py → docker compose (CLI) → python3 ใน container (user hermes) → discover_mcp_tools() → shop_server.py (MCP server, process ลูก) → tool registry (toolset mcp-shop) → MCP handler (_make_tool_handler)</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b18"></div>
+    </section>
+    <h3 class="step" id="s19">19. กลับไปที่ repo บทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นตอน GitHub ท้ายบทต้องรันใน repo <code>hermes-anatomy</code></p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ย้ายหน้าต่าง CMD กลับไปที่ repo บทเรียน เพื่อทำขั้นตอน GitHub</p>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้ · server shop ยังอยู่ใน config.yaml: gateway จะเปิดมันทุกครั้งที่เริ่ม (ไม่เสียเงิน) ถ้าไม่อยากเก็บไว้ ลบด้วย <code>docker compose exec hermes hermes mcp remove shop</code> ที่ hermes-docker</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-anatomy&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b19"></div>
+    </section>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #99 ตามผลจริง · <b>ลำดับ merge:</b> PR ของบท 46 → PR นี้ (บท 47)</p>
+    <h3 class="step" id="s20">20. ดึง branch ของ PR มาดูบนเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้หน้าเว็บและ notes ของบท 47 ที่ยังอยู่ใน PR #99</p>
+      <pre class="run">gh pr checkout 99</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดาวน์โหลด branch ของ PR บทนี้จาก GitHub มาไว้บนเครื่อง แล้วสลับไปใช้ branch นั้น</p>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch <code>claude/project-thread-630pca-47</code> แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 47 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Switched to a new branch &#x27;claude/project-thread-630pca-47&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b20"></div>
+    </section>
+    <h3 class="step" id="s21">21. เปิดเว็บบทเรียนดูบท 47</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าเว็บและ diagram รายขั้นก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดเว็บบทเรียนใน Docker เพื่อดูหน้าบทนี้ในเบราว์เซอร์ก่อน merge</p>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ไม่ใช่ <code>hermes-learn</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/47-mcp.html</code> · เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>port ชน: <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li>undo: <code>docker compose down</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b21"></div>
+    </section>
+    <h3 class="step" id="s22">22. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลัง Claude อัปเดต PR ตามผลที่คุณแปะ</p>
+      <pre class="run">git pull</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดึงการแก้ล่าสุดของ PR จาก GitHub ลงเครื่อง</p>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น · เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>There is no tracking information</code> = รัน <code>gh pr checkout 99</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 22"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 22</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b22"></div>
+    </section>
+    <h3 class="step" id="s23">23. เช็ก build ของ PR</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้าม merge ถ้า check ไม่ผ่าน</p>
+      <pre class="run">gh pr checks 99</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดูว่าการตรวจอัตโนมัติบน GitHub ของ PR นี้ผ่านหรือยัง (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติ (<code>pages / build</code> รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fail</code> = ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><code>pending</code> = รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 23"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 23</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b23"></div>
+    </section>
+    <h3 class="step" id="s24">24. merge บท 47</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมบท 47 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 99 --merge</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รวมบท 47 เข้า main บน GitHub</p>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) · เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 47 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#99 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude</li><li>undo: ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 24"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 24</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b24"></div>
+    </section>
+    <h3 class="step" id="s25">25. กลับ main</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก branch ของ PR</p>
+      <pre class="run">git switch main</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สลับไฟล์ในเครื่องกลับไปเป็น branch main</p>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 47 หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ...</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 25"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 25</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b25"></div>
+    </section>
+    <h3 class="step" id="s26">26. ดึง main ล่าสุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้บท 47 บน main ในเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดึง main ล่าสุด (ที่มีบท 47 แล้ว) จาก GitHub ลงเครื่อง</p>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #99 · เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 26"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 26</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b26"></div>
+    </section>
+    <h3 class="step" id="s27">27. ให้ submodule ตรงหมุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hermes-agent ตรงกับ commit ที่ปักหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ทำให้โค้ด hermes-agent ในเครื่องตรงกับ commit ที่ปักหมุดไว้</p>
+      <div class="explain"><b>อธิบาย:</b> หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: ...</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 27"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 27</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b27"></div>
+    </section>
+    <h3 class="step" id="s28">28. เช็กว่า merge ลงเครื่องแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสถานะก่อนติด tag</p>
+      <pre class="run">git log --oneline -5</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> โชว์ 5 commit ล่าสุด เพื่อเช็กว่าบทนี้อยู่ในเครื่องแล้ว (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #99 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น #99 = ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 28"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 28</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b28"></div>
+    </section>
+    <h3 class="step" id="s29">29. ติด tag lesson-47</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำ snapshot ของบทนี้บน GitHub</p>
+      <pre class="run">gh release create lesson-47 --target main --title &quot;Lesson 47&quot; --generate-notes</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ติดป้าย lesson-47 ให้ main บน GitHub เป็นจุดย้อนกลับมาดูบทนี้ได้</p>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-47</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง · เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-47</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>tag already exists</code> = ติดไปแล้ว ข้ามได้</li><li>undo: <code>gh release delete lesson-47 --cleanup-tag</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 29"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 29</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b29"></div>
+    </section>
+    <h3 class="step" id="s30">30. build เว็บและ /v/47/</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ snapshot <code>/v/47/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สั่ง GitHub สร้างเว็บใหม่และ snapshot /v/47/</p>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag จึงยังไม่มี <code>/v/47/</code> ต้องสั่งอีกรอบ · เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #97</p><pre><code>✓ Created workflow_dispatch event for pages.yml at main</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>HTTP 403</code> = token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 30"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 30</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b30"></div>
+    </section>
+    <h3 class="step" id="s31">31. ปิดเว็บบทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด container ของเว็บเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ปิดเว็บบทเรียนที่เปิดไว้ใน Docker</p>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network · เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 31"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 31</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
+      <div class="flow step-flow" data-src="flows/47-mcp.json" data-key="b31"></div>
+    </section>
+
+    <h2 id="design">8. ใช้ต่อยอดตอนออกแบบระบบยังไง</h2>
+    <p><b>(1) MCP คือปลั๊กกลางของระบบหลาย agent:</b> ถ้าออกแบบห้องที่ Hermes หลายตัวทำงานร่วมกัน ความสามารถร่วม (ค้นเอกสารบริษัท, ระบบ ticket) ควรเป็น MCP server ตัวเดียวที่ทุก agent ต่อ ไม่ต้องเขียน tool ซ้ำในแต่ละ agent · <b>(2) server แบบ HTTP แยกจาก agent ได้:</b> stdio ผูก server กับ process ของ Hermes (หนึ่ง agent หนึ่งสำเนา) ส่วน HTTP ให้หลาย agent ใช้ server เดียว แต่ต้องคิดเรื่อง auth · <b>(3) จำกัด tool ต่อ agent:</b> ใช้ <code>tools.include</code> ให้แต่ละ agent เห็นเฉพาะ tool ตามบทบาท · <b>(4) ออกแบบข้อความ error ให้ agent:</b> ใช้ <code>ToolError</code> บอกเหตุผลและทางแก้ เพราะ agent อ่านข้อความนั้นแล้วตัดสินใจเอง · <b>(5) ความเชื่อใจ:</b> MCP server รันด้วยสิทธิ์ของ Hermes และคำอธิบาย tool ไปถึง model ตรง ๆ ทุก server จึงเป็นส่วนหนึ่งของพื้นที่โจมตี (บท 73 จะต่อเรื่อง A2A)</p>
+
+    <h2 id="checklist">9. Checklist</h2>
+    <ul class="checklist" data-key="lesson-47">
+      <li data-id="c1">อธิบายได้ว่า MCP server ถูกเปิดเมื่อไหร่ (ตอนเริ่ม ไม่ใช่ตอน Claude ขอ) และคุยกันด้วย JSON-RPC ผ่าน stdio</li>
+      <li data-id="c2">อ่าน <code>mcp_servers:</code> ใน config.yaml ได้ และรู้ว่า path ใน <code>args</code> ต้องเป็นฝั่ง container</li>
+      <li data-id="c3">บอกได้ว่า tool ชื่อ <code>mcp__shop__get_price</code> มาจากไหน และอยู่ toolset อะไร</li>
+      <li data-id="c4">เลือก tool ด้วย <code>hermes tools disable/enable server:tool</code> ได้</li>
+      <li data-id="c5">อธิบายความต่างของ <code>ValueError</code> กับ <code>ToolError</code> และหารายละเอียด error ใน <code>logs\mcp-stderr.log</code> ได้</li>
+      <li data-id="c6">ตอบ quiz ครบ</li>
+      <li data-id="c7">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #99, ติด tag <code>lesson-47</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">10. Quiz</h2>
+    <div class="quiz" data-answer="1">
+      <p class="q">MCP server แบบ stdio ถูกเปิดเมื่อไหร่</p>
+      <ol><li>ทุกครั้งที่ Claude เรียก tool</li><li>ตอน Hermes เริ่ม (gateway / session ใหม่ / /reload mcp) แล้วค้างไว้</li><li>ตอนรัน hermes mcp list</li><li>ไม่ถูกเปิด Hermes อ่านไฟล์ Python เอง</li></ol>
+      <p class="why"><code>gateway/run_bootstrap.py:800-807</code> · <code>discover_mcp_tools()</code> <code>tools/mcp/discovery.py:619</code></p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">ทำไม <code>--args</code> ในขั้นที่ 6 ใช้ <code>/opt/data/mcp-lab/shop_server.py</code></p>
+      <ol><li>เพราะ Windows ไม่มีไดรฟ์ D:</li><li>เพราะ MCP บังคับให้ขึ้นต้นด้วย /opt</li><li>เพราะ Hermes copy ไฟล์ไปเอง</li><li>เพราะ python3 ที่เปิด server รันใน container ต้องใช้ path ฝั่ง container</li></ol>
+      <p class="why">บท 13 · <code>_stdio_launch()</code> <code>tools/mcp/transport.py:127</code></p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">Claude เห็น tool <code>get_price</code> ของ server shop ในชื่ออะไร</p>
+      <ol><li>get_price</li><li>shop.get_price</li><li>mcp__shop__get_price</li><li>mcp-shop</li></ol>
+      <p class="why"><code>mcp_prefixed_tool_name()</code> <code>tools/mcp/schema.py:176</code> · ขั้นที่ 12 ข้อ 1</p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">หลัง <code>hermes tools disable shop:list_items</code> เรียก <code>mcp__shop__list_items</code> ได้ผลอะไร</p>
+      <ol><li>Unknown tool เพราะ Hermes ไม่ลงสมุด tool นี้</li><li>server ลบ tool ทิ้ง</li><li>ได้ผลเหมือนเดิม</li><li>Hermes ถามคนก่อน</li></ol>
+      <p class="why">ขั้นที่ 15 · <code>_make_tool_filter()</code> <code>tools/mcp/registration.py:272</code></p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">ทำไม v1 ได้แค่ <code>Error executing tool get_price</code></p>
+      <ol><li>Hermes ตัดข้อความทิ้ง</li><li>SDK ถือว่า ValueError คือ tool พังแบบไม่คาดคิด จึงซ่อนรายละเอียด (อยู่ใน log) ต้องใช้ ToolError ถ้าอยากบอก</li><li>pizza เป็นคำต้องห้าม</li><li>server ไม่ได้รัน</li></ol>
+      <p class="why">ขั้นที่ 13 และ 18 · docstring <code>ToolError</code> ใน SDK</p>
+    </div>
+
+    <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+    <h2 id="glossary">11. คำศัพท์ที่ควรรู้</h2>
+    <p class="meta">คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · ดูคำศัพท์ทุกบทได้ที่ <a href="../glossary.html">หน้ารวมคำศัพท์</a></p>
+    <dl class="glossary">
+      <div class="g-item" id="g-mcp">
+        <dt>MCP (Model Context Protocol)</dt>
+        <dd><p class="g-simple">มาตรฐานเปิดที่ให้โปรแกรมภายนอก (MCP server) บอก agent ว่ามี tool อะไร และรับการเรียก tool ผ่านข้อความ JSON-RPC Hermes เป็นฝั่ง client ต่อได้หลาย server</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนปลั๊กไฟมาตรฐาน เครื่องใช้ยี่ห้อไหนก็เสียบร้านเราได้</p></dd>
+      </div>
+      <div class="g-item" id="g-mcp-server">
+        <dt>MCP server</dt>
+        <dd><p class="g-simple">โปรแกรมที่ให้ tool ผ่าน MCP เช่น <code>shop_server.py</code> ในบทนี้ หรือ server ของ GitHub, Notion รันได้ 2 แบบ: stdio (Hermes เปิดเป็น process ลูก) หรือ HTTP (ต่อไปที่ URL)</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนร้านค้าข้างนอกที่ร้านเราสั่งของได้ตามรายการที่เขาประกาศ</p></dd>
+      </div>
+      <div class="g-item" id="g-stdio-transport">
+        <dt>stdio transport (คุยผ่าน stdin/stdout)</dt>
+        <dd><p class="g-simple">Hermes เปิด MCP server เป็น process ลูก แล้วส่ง JSON-RPC เข้า stdin และอ่านคำตอบจาก stdout ของมัน ข้อความ error ของ server (stderr) ไปอยู่ใน <code>logs\mcp-stderr.log</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนคุยกับพนักงานผ่านช่องส่งของ ส่งใบเข้าช่องหนึ่ง รับของจากอีกช่อง</p></dd>
+      </div>
+      <div class="g-item" id="g-mcp-servers-config">
+        <dt><code>mcp_servers:</code> ใน config.yaml</dt>
+        <dd><p class="g-simple">หมวดที่บอก Hermes ว่าต่อ MCP server ตัวไหน (<code>command</code> + <code>args</code> หรือ <code>url</code>) และเลือก tool ด้วย <code>tools.include</code> / <code>tools.exclude</code> <code>hermes mcp add</code> และ <code>hermes tools disable</code> เขียนหมวดนี้ให้</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนสมุดรายชื่อร้านค้าที่ร้านเราสั่งของได้</p></dd>
+      </div>
+      <div class="g-item" id="g-mcp-tool-name">
+        <dt>ชื่อ tool <code>mcp__&lt;server&gt;__&lt;tool&gt;</code></dt>
+        <dd><p class="g-simple">Hermes ตั้งชื่อ tool จาก MCP เป็น <code>mcp__</code> + ชื่อ server + <code>__</code> + ชื่อ tool เช่น <code>mcp__shop__get_price</code> และใส่ไว้ใน toolset <code>mcp-&lt;server&gt;</code> จะได้ไม่ชนกับ tool ในตัว</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนติดป้ายชื่อร้านค้าไว้หน้าชื่อสินค้า จะได้รู้ว่าสั่งจากร้านไหน</p></dd>
+      </div>
+      <div class="g-item" id="g-mcp-tool-error">
+        <dt><code>ToolError</code> กับข้อความ error ที่ Claude เห็น</dt>
+        <dd><p class="g-simple">ใน MCP SDK 2.x ถ้า tool โยน <code>ToolError</code> ข้อความจะถึง Claude แต่ถ้าโยน error แบบอื่น (เช่น <code>ValueError</code>) Claude เห็นแค่ <code>Error executing tool &lt;ชื่อ&gt;</code> เพื่อไม่ให้รายละเอียดภายในหลุด</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนร้านค้าที่บอกเหตุผลเฉพาะเรื่องที่ตั้งใจบอก ส่วนปัญหาภายในบอกแค่ว่าทำไม่ได้</p></dd>
+      </div>
+    </dl>
+    <p class="g-seealso"><b>คำที่เคยอธิบายแล้วและใช้ในบทนี้:</b> <a href="31-cli-to-loop.html#g-json-rpc">JSON-RPC</a> (บท 31) · <a href="24-read-logs.html#g-tool-call">tool call (tool_use / tool_result)</a> (บท 24) · <a href="40-tool-registry.html#g-tool-schema">tool schema (การ์ดของ tool)</a> (บท 40) · <a href="40-tool-registry.html#g-tool-registry">tool registry / <code>ToolEntry</code> (สมุดรายชื่อ tool)</a> (บท 40) · <a href="41-toolsets.html#g-toolset">toolset (กลุ่มของ tool)</a> (บท 41) · <a href="40-tool-registry.html#g-input-schema"><code>input_schema</code> (รูป tool ของ Anthropic)</a> (บท 40) · <a href="21-first-boot.html#g-config-yaml"><code>config.yaml</code></a> (บท 21)</p>
+    <!-- glossary:end -->
+  </main>
+</body>
+</html>
