@@ -4,15 +4,15 @@
 - issue #97 · PR #99 · หน้าเว็บ `site/lessons/47-mcp.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows ทุกขั้น** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-17) กับ image v0.23.6 · **บทนี้ไม่เรียก Claude**
+> **ผ่านบน Windows แล้วทุกขั้น (ผู้เรียนแจ้ง 2026-12-17)** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-17) กับ image v0.23.6 · **บทนี้ไม่เรียก Claude**
 > **ไฟล์ที่สร้างเอง:** `hermes-data\mcp-lab\shop_server.py` (v1 → v2) และ `hermes-docker\lab47\mcp.py` · **config.yaml ถูกแก้ผ่าน `hermes mcp add` และ `hermes tools disable/enable`**
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
 ## สรุปภาพเดียวจบ
 
-**คำตอบสั้นที่สุด:** MCP คือปลั๊กมาตรฐานที่ให้โปรแกรมภายนอก (MCP server) เสนอ tool ให้ Hermes · คุณจด server ใน `mcp_servers:` → ตอนเริ่ม Hermes **เปิด server เป็นโปรแกรมลูก** (stdio) แล้วถาม `tools/list` ด้วย JSON-RPC → ลงสมุดเป็น **`mcp__shop__get_price`** ใน toolset `mcp-shop` (กรองด้วย include/exclude) → Claude เรียกเหมือน tool ในตัว → handler ส่ง `tools/call` → ได้ `{"result"}` หรือ `{"error"}` · error ที่ไม่ใช่ `ToolError` ถูกซ่อน รายละเอียดอยู่ใน `logs\mcp-stderr.log`
+**คำตอบสั้นที่สุด:** MCP คือปลั๊กมาตรฐานที่ให้โปรแกรมภายนอก (MCP server) เสนอ tool ให้ Hermes · คุณจด server ใน `mcp_servers:` → ตอนเริ่ม Hermes **เปิด server เป็นโปรแกรมลูก** (stdio) แล้วถาม `tools/list` ด้วย JSON-RPC → ลงสมุดเป็น **`mcp__shop__get_price`** ใน toolset `mcp-shop` (กรองด้วย include/exclude) → Claude หาเจอผ่านสะพาน `tool_search` แล้วเรียกผ่าน `tool_call` (บท 41) → handler ส่ง `tools/call` → ได้ `{"result"}` หรือ `{"error"}` · error ที่ไม่ใช่ `ToolError` ถูกซ่อน รายละเอียดอยู่ใน `logs\mcp-stderr.log`
 
-เส้นทางย่อ: mcp_servers: → เปิด server → tools/list → ลงสมุด mcp__ → Claude เห็น → tools/call → tool result
+เส้นทางย่อ: mcp_servers: → เปิด server → tools/list → ลงสมุด mcp__ → Claude หาเจอ → tools/call → tool result
 
 ในเว็บเป็นแผนที่ที่ก้อนข้อมูลวิ่งทีละขั้น (▶ เล่น / ถัดไป ▶) · ภาพเปรียบเทียบเดียวกับบท 27: **🍜 ร้านอาหาร** ร้านเราสั่งของจากร้านค้าข้างนอกได้: สมุดรายชื่อร้านค้า (config) · เปิดร้านแล้วโทรถามว่ามีอะไรขาย (tools/list) · ใส่ในเมนูพร้อมป้ายชื่อร้าน (mcp__shop__) · ลูกค้าสั่ง พนักงานส่งใบสั่งไปที่ช่อง (tools/call) · เรื่องภายในของร้านค้าอยู่ในสมุดบ่น (log)
 
@@ -20,7 +20,7 @@
 2. **สถานี 2 · เปิด server ตอนเริ่ม:** gateway / session ใหม่ / /reload mcp เรียก discover_mcp_tools() แล้วเปิด python3 shop_server.py (env ถูกกรอง key) · *ร้านอาหาร:* เปิดร้านแล้วโทรหาร้านค้า
 3. **สถานี 3 · ถามรายชื่อ tool:** JSON-RPC: initialize → tools/list ได้ชื่อ คำอธิบาย และ inputSchema · *ร้านอาหาร:* ถามว่ามีอะไรขาย
 4. **สถานี 4 · ลงสมุดเป็น mcp__shop__*:** ชื่อใหม่ mcp__<server>__<tool> · toolset mcp-shop · include/exclude · +4 utility tool · *ร้านอาหาร:* ใส่ในเมนูพร้อมป้ายชื่อร้าน
-5. **สถานี 5 · Claude เห็นเหมือน tool ในตัว:** schema อยู่ในรายการ tool ทุกรอบของ agent loop · *ร้านอาหาร:* ลูกค้าเห็นเมนู
+5. **สถานี 5 · Claude หาเจอผ่านสะพาน tool_search:** tool ของ MCP ไม่อยู่ในรายการ tool ตรง ๆ แต่ซ่อนหลังสะพาน tool_search / tool_describe / tool_call (บท 41) · Claude ค้นเจอแล้วเรียกผ่าน tool_call ซึ่ง handle_function_call แกะเป็น tool จริง · *ร้านอาหาร:* ของร้านค้าข้างนอกอยู่ในเล่มเมนูเต็ม ลูกค้าขอดูแล้วสั่ง
 6. **สถานี 6 · tool call เข้า handler:** _make_tool_handler(): trust gate, circuit breaker, หา server ที่ต่ออยู่ · *ร้านอาหาร:* พนักงานรับใบสั่ง
 7. **สถานี 7 · tools/call ไปที่ server:** session.call_tool() ส่ง JSON-RPC · stderr ของ server ไปที่ logs/mcp-stderr.log · *ร้านอาหาร:* ส่งใบสั่งเข้าช่องของร้านค้า
 8. **สถานี 8 · tool result กลับ:** isError → {"error"} · ปกติ → {"result"} · ValueError ถูกซ่อน ToolError ส่งข้อความครบ · *ร้านอาหาร:* ได้ของ หรือได้คำตอบว่าทำไม่ได้
@@ -63,9 +63,9 @@
    ```text
    6 tool (2 + utility 4)
    ```
-5. **Claude เห็น**
-   - โปรแกรมทำอะไร: schema แปลงจาก inputSchema · คำอธิบายถูกสแกนหา injection (แค่เตือน)
-   - 🍜 ในร้านอาหาร: ลูกค้าเห็นเมนู
+5. **Claude หาเจอ**
+   - โปรแกรมทำอะไร: schema แปลงจาก inputSchema · คำอธิบายถูกสแกนหา injection (แค่เตือน) · ซ่อนหลังสะพาน `tool_search` (`tools/deferral.py:453`)
+   - 🍜 ในร้านอาหาร: ของอยู่ในเล่มเมนูเต็ม
    - เห็นได้ที่: ขั้นที่ 12 ข้อ 2 · โค้ด: `tools/mcp/schema.py:232`
    - ของที่ถืออยู่ในมือ:
 
@@ -207,7 +207,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
       ```text
       registry
       ```
-4. **tool registry (toolset mcp-shop) → agent loop (บท 42)** (④ Claude เห็น tool ใน schema ทุกรอบ): เหมือน tool ในตัว (บท 40-42)
+4. **tool registry (toolset mcp-shop) → agent loop (บท 42)** (④ Claude หาเจอผ่านสะพาน tool_search): tool ของ MCP ถูกซ่อนหลังสะพาน tool_search / tool_describe / tool_call (บท 41) · `is_deferrable_tool_name()` `tools/deferral.py:453` · Claude เรียกผ่าน `tool_call` แล้ว `handle_function_call()` แกะเป็น tool จริง (`tools/calls.py:330-333`)
    - ▶ ข้อมูลเข้า:
       ```text
       registry
@@ -280,7 +280,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** กล่อง 2-18 ทำกับ Hermes ตัวจริงที่โฟลเดอร์นี้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -299,7 +299,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 #### ขั้นที่ 2: ให้ CMD แสดง UTF-8
 
 1. **ทำไปเพื่ออะไร:** ให้ภาษาไทยและเส้นตารางในผลแสดงถูก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    chcp 65001
@@ -318,7 +318,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 #### ขั้นที่ 3: ให้ Hermes ตัวจริงรันอยู่
 
 1. **ทำไปเพื่ออะไร:** กล่องถัดไป exec เข้า container ที่วิ่งอยู่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -338,7 +338,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 #### ขั้นที่ 4: สร้างโฟลเดอร์ mcp-lab ใน hermes-data
 
 1. **ทำไปเพื่ออะไร:** ที่วางไฟล์ MCP server ให้ container มองเห็น (ผ่าน bind mount)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir D:\hermes-learn\hermes-data\mcp-lab
@@ -357,7 +357,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 #### ขั้นที่ 5: เขียน shop_server.py (MCP server ของเราเอง)
 
 1. **ทำไปเพื่ออะไร:** มี MCP server ตัวเล็กที่อ่านได้ทุกบรรทัด ให้ Hermes ต่อเข้าไปใช้ tool ของมัน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\mcp-lab\shop_server.py
@@ -423,7 +423,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 #### ขั้นที่ 6: ลงทะเบียน server shop ให้ Hermes (hermes mcp add) 📋
 
 1. **ทำไปเพื่ออะไร:** ให้ Hermes ลองต่อ server แล้วจดลง config.yaml
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes mcp add shop --command python3 --args /opt/data/mcp-lab/shop_server.py
@@ -431,7 +431,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 
    **คำสั่งนี้ทำอะไร:** ให้ Hermes ลองเปิด server ที่เราเขียน ถามรายชื่อ tool แล้วจดลง config.yaml
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `hermes mcp add shop` = ชื่อ server (ใช้เป็นชื่อในสมุดและในชื่อ tool) · `--command python3` = โปรแกรมที่ Hermes จะเปิด · `--args /opt/data/mcp-lab/shop_server.py` = ส่วนต่อท้าย **ต้องเป็น path ฝั่ง container** ไม่ใช่ `D:\...` เพราะ python3 รันใน container (`--args` ต้องอยู่ท้ายสุด) · ระหว่างทาง Hermes ต่อจริงหนึ่งครั้งแล้วถาม `Enable all 2 tools? [Y/n/select]:` **กด Enter** (= Y) · โค้ด `cmd_mcp_add()` `hermes_cli/mcp_config.py:640` · เปลี่ยนอะไร: `hermes-data\config.yaml` มีหมวด `mcp_servers:` เพิ่มท้ายไฟล์ (ขั้นที่ 7)
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ตัวเลขเวลาไม่มีในผลนี้ · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ตัวเลขเวลาไม่มีในผลนี้
    **สรุปผลใน 1 ประโยค:** Hermes ต่อ server ได้ เจอ 2 tool และจดลง config.yaml
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -477,7 +477,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 #### ขั้นที่ 7: ดูสิ่งที่ถูกจดลง config.yaml 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นรูปแบบข้อมูลของ `mcp_servers:` ที่ Hermes อ่านทุกครั้งที่เริ่ม
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes config get mcp_servers.shop
@@ -485,7 +485,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 
    **คำสั่งนี้ทำอะไร:** อ่านค่าของ server shop ที่ Hermes จดไว้ใน config.yaml (อ่านอย่างเดียว)
 4. **อธิบาย:** `hermes config get <ชื่อ.ชื่อ>` (บท 34) อ่านค่าย่อยใน config.yaml · ค่านี้อยู่ท้ายไฟล์ `D:\hermes-learn\hermes-data\config.yaml` เปิดดูด้วย VS Code ได้ (ค้นคำว่า `mcp_servers`) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6)
    **สรุปผลใน 1 ประโยค:** mcp_servers.shop มี command, args, enabled
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -521,7 +521,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 #### ขั้นที่ 8: ดูรายการ MCP server 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า Hermes รู้จัก server กี่ตัว ใช้ทางไหนคุย และเปิด tool ไหนบ้าง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes mcp list
@@ -529,7 +529,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 
    **คำสั่งนี้ทำอะไร:** ให้ Hermes แสดงตาราง MCP server ทั้งหมดที่รู้จัก (อ่านอย่างเดียว)
 4. **อธิบาย:** แบบเดียวกับขั้นที่ 7 · `Transport` = วิธีคุย (stdio = เปิดเป็นโปรแกรมลูก) · `Tools all` = ไม่ได้กรอง tool · **ไม่ได้ต่อ server** แค่อ่าน config · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6)
    **สรุปผลใน 1 ประโยค:** มี server shop แบบ stdio เปิดใช้อยู่
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -565,7 +565,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 #### ขั้นที่ 9: ทดสอบการต่อ (hermes mcp test) 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า Hermes เปิด server แล้วได้รายชื่อ tool จริง ก่อนให้ Claude ใช้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes mcp test shop
@@ -573,7 +573,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 
    **คำสั่งนี้ทำอะไร:** ให้ Hermes เปิด server จริงหนึ่งครั้ง ถามรายชื่อ tool แล้วปิด
 4. **อธิบาย:** ต่างจากขั้นที่ 8: คำสั่งนี้**เปิด server จริง** คุย initialize + tools/list แล้วปิด · `Connected (ms)` = เวลาเปิด python + import SDK · โค้ด `cmd_mcp_test()` `hermes_cli/mcp_config.py:866` · เปลี่ยนอะไร: มีบรรทัด `===== starting MCP server 'shop' =====` เพิ่มใน `logs\mcp-stderr.log`
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ตัวเลข ms ต่างได้ · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ตัวเลข ms ต่างได้
    **สรุปผลใน 1 ประโยค:** เปิด server จริงได้ และได้ tool 2 ตัว
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -615,7 +615,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 #### ขั้นที่ 10: สร้างโฟลเดอร์ lab47
 
 1. **ทำไปเพื่ออะไร:** ที่เก็บสคริปต์ส่อง MCP client ของบทนี้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir lab47
@@ -634,7 +634,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 #### ขั้นที่ 11: เขียน mcp.py (ส่อง MCP client ของ Hermes)
 
 1. **ทำไปเพื่ออะไร:** ทำสิ่งที่ gateway ทำตอนเริ่ม (ค้นหา MCP tool) แล้วเรียก tool เองแทน Claude
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab47\mcp.py
@@ -709,7 +709,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 #### ขั้นที่ 12: รัน mcp.py (ไม่เรียก Claude) 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นชื่อ tool, schema และ tool result ของ MCP tool จริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab47\mcp.py
@@ -717,7 +717,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 
    **คำสั่งนี้ทำอะไร:** รัน mcp.py ใน container ให้ Hermes ค้นหา tool จาก server แล้วเรียก tool 3 ครั้งแทน Claude
 4. **อธิบาย:** `-T` + `python3 -` + `<` = ส่งไฟล์บน Windows เข้า python ใน container (บท 43) · server ถูกเปิดเป็น process ลูกของสคริปต์นี้ และถูกปิดเมื่อสคริปต์จบ · เปลี่ยนอะไร: `logs\mcp-stderr.log` มีบรรทัดเพิ่ม (ขั้นที่ 13)
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude
    **สรุปผลใน 1 ประโยค:** MCP tool ถูกลงสมุดเป็น mcp__shop__* และเรียกได้เหมือน tool ในตัว แต่ error ของ ValueError ไม่บอกเหตุผล
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -767,7 +767,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 #### ขั้นที่ 13: ดูรายละเอียด error ที่ Claude ไม่เห็น 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่าข้อความ error จริงของ server ไปอยู่ที่ไหน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /c:"ValueError" D:\hermes-learn\hermes-data\logs\mcp-stderr.log
@@ -775,7 +775,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 
    **คำสั่งนี้ทำอะไร:** ค้นหาบรรทัด ValueError ในไฟล์ log ของ MCP บน D:
 4. **อธิบาย:** `findstr /c:"ValueError"` = หาบรรทัดที่มีคำนี้ (`/c:` = ทั้งวลี) ในไฟล์ log ของ MCP บน D: · server ของ SDK รุ่น 2 พิมพ์ traceback ทาง stderr และ Hermes เก็บ stderr ของทุก stdio server ไว้ที่ไฟล์นี้ · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ตัวอย่างจาก cloud (เวลาของคุณต่างได้ และเวลาใน log เป็นเวลาไทยตาม `HERMES_TIMEZONE`) · บรรทัดอาจมีช่องว่างยาวเพราะ log จัดเป็นกรอบ · ถ้ารันขั้นที่ 12 หลายครั้งจะเห็นหลายบรรทัด · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** ตัวอย่างจาก cloud (เวลาของคุณต่างได้ และเวลาใน log เป็นเวลาไทยตาม `HERMES_TIMEZONE`) · บรรทัดอาจมีช่องว่างยาวเพราะ log จัดเป็นกรอบ · ถ้ารันขั้นที่ 12 หลายครั้งจะเห็นหลายบรรทัด
    **สรุปผลใน 1 ประโยค:** รายละเอียดอยู่ใน log ของ server
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -801,7 +801,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 #### ขั้นที่ 14: ปิด tool list_items ของ server shop 📋
 
 1. **ทำไปเพื่ออะไร:** เตรียมลองอีกแบบในขั้นที่ 15: ให้ Hermes ไม่รับ tool บางตัวจาก server
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes tools disable shop:list_items
@@ -809,7 +809,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 
    **คำสั่งนี้ทำอะไร:** บอก Hermes ให้ไม่รับ tool list_items จาก server shop (จดลง config.yaml)
 4. **อธิบาย:** `hermes tools disable <server>:<tool>` = ปิด tool ตัวเดียวของ MCP server (คำอธิบายใน `hermes tools --help`) โค้ด `tools_disable_enable_command()` `hermes_cli/tools_config_mcp.py:248` · เปลี่ยนอะไร: config.yaml ได้ `tools: exclude: [list_items]` ใต้ `mcp_servers.shop` (ดูด้วยขั้นที่ 7 ได้) · server ไม่ได้ถูกแก้
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6)
    **สรุปผลใน 1 ประโยค:** ปิด list_items แล้ว
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -840,7 +840,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 > 🤔 **ทายก่อนรัน:** ถ้าตั้ง exclude list_items แล้ว Hermes ยังเห็น list_items ไหม ถ้าส่ง tool call ไปจะเกิดอะไร
 
 1. **ทำไปเพื่ออะไร:** เทียบกับขั้นที่ 12 ว่า tool ที่ถูก exclude หายไปจากไหน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab47\mcp.py
@@ -848,7 +848,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 
    **คำสั่งนี้ทำอะไร:** รันสคริปต์เดิมโดยไม่แก้อะไร แต่ตอนนี้ config.yaml บอกให้ไม่รับ list_items
 4. **อธิบาย:** คำสั่งเดียวกับขั้นที่ 12 ทุกตัวอักษร · ต่างแค่ config.yaml ที่ขั้นที่ 14 เขียน · เปลี่ยนอะไร: เหมือนขั้นที่ 12
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude
    **สรุปผลใน 1 ประโยค:** list_items ไม่ถูกลงสมุด Claude จึงไม่เห็นและเรียกไม่ได้ (Unknown tool) ส่วน tool อื่นใช้ได้เหมือนเดิม
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -904,7 +904,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 #### ขั้นที่ 16: เปิด tool list_items คืน 📋
 
 1. **ทำไปเพื่ออะไร:** ย้อนขั้นที่ 14 ให้ server กลับมาครบ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes tools enable shop:list_items
@@ -912,7 +912,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 
    **คำสั่งนี้ทำอะไร:** บอก Hermes ให้รับ tool list_items คืน
 4. **อธิบาย:** คู่กับขั้นที่ 14 · เปลี่ยนอะไร: `exclude:` ใน config.yaml กลายเป็นรายการว่าง `[]` (ไม่ได้ลบหมวดทิ้ง)
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6)
    **สรุปผลใน 1 ประโยค:** เปิด list_items คืนแล้ว
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -941,7 +941,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 #### ขั้นที่ 17: แก้ shop_server.py เป็น v2 (ใช้ ToolError)
 
 1. **ทำไปเพื่ออะไร:** ให้ Claude ได้ข้อความ error ที่มีประโยชน์ เมื่อขอของที่ไม่มี
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\mcp-lab\shop_server.py
@@ -1009,7 +1009,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 > 🤔 **ทายก่อนรัน:** ถ้า server โยน ToolError แทน ValueError Claude จะเห็นข้อความอะไรเมื่อขอ pizza
 
 1. **ทำไปเพื่ออะไร:** เทียบกับขั้นที่ 12 ว่า Claude ได้ข้อความ error ต่างกันยังไง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab47\mcp.py
@@ -1017,7 +1017,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 
    **คำสั่งนี้ทำอะไร:** รันสคริปต์เดิมโดยไม่แก้อะไร แต่ server ที่ถูกเปิดตอนนี้เป็น v2
 4. **อธิบาย:** คำสั่งเดียวกับขั้นที่ 12 · Hermes เปิด shop_server.py ใหม่ทุกครั้งที่สคริปต์เริ่ม จึงได้ v2 ทันที · เปลี่ยนอะไร: เหมือนขั้นที่ 12
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude
    **สรุปผลใน 1 ประโยค:** v2 ทำให้ tool result ของ pizza มีสาเหตุและของที่มีขาย ส่วนข้อ 1-4 เหมือนเดิม
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -1071,7 +1071,7 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
 #### ขั้นที่ 19: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -1101,10 +1101,10 @@ tool ในตัวของ Hermes (บท 40) เขียนเป็น Pyt
    ```
 
    **คำสั่งนี้ทำอะไร:** ดาวน์โหลด branch ของ PR บทนี้จาก GitHub มาไว้บนเครื่อง แล้วสลับไปใช้ branch นั้น
-4. **อธิบาย:** ดึง branch `claude/project-thread-630pca-47` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 47 · GitHub ไม่เปลี่ยน
+4. **อธิบาย:** ดึง branch `main` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 47 · GitHub ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** (ตัวอย่าง)
    ```text
-   Switched to a new branch 'claude/project-thread-630pca-47'
+   Switched to a new branch 'main'
    ```
 6. **ถ้า error:** `Your local changes ... would be overwritten` = แปะ `git status` · undo: `git switch main`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
@@ -1380,7 +1380,7 @@ Claude เห็น tool `get_price` ของ server shop ในชื่ออ
 
 ## 11. คำถามค้าง
 
-- ทุกกล่องยังไม่ได้ทดสอบบน Windows (รอผล 📋) โดยเฉพาะการกด Enter ที่ prompt ของ `hermes mcp add` ใน CMD และไฟล์ที่ VS Code บันทึกเป็น CRLF ใน hermes-data
+- ผ่านบน Windows ทุกกล่องแล้ว (ผู้เรียนแจ้ง 2026-12-17) รวมถึงการกด Enter ที่ prompt ของ `hermes mcp add` ใน CMD และไฟล์ที่ VS Code บันทึกเป็น CRLF ใน hermes-data
 - การให้ Claude เรียก MCP tool ในแชตจริงต้องเรียก Claude จึงไม่ได้ลองในบทนี้ (ต้อง restart gateway หรือ `/reload mcp` ก่อน)
 - MCP server แบบ HTTP, OAuth และ trust gate (`_trust_gate_check()`) ยังไม่ได้ลอง
 - server shop ยังอยู่ใน config.yaml หลังจบบท (gateway เปิดทุกครั้งที่เริ่ม) ลบได้ด้วย `hermes mcp remove shop`

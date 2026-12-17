@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 48: สรุป phase 4: tool 1 ครั้งเดินทางผ่านอะไรบ้าง · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main data-step-flows>
+    <p class="meta">Phase 4: Tools และ security · บทสรุปท้าย phase · บท 48 · anatomy: tools, security, agent-loop ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/100">issue #100</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/101">PR #101</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-630pca-48/notes/48-tools-journey.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/48-tools-journey.md">notes (main หลัง merge)</a></p>
+    <h1>บท 48: สรุป phase 4: tool 1 ครั้งเดินทางผ่านอะไรบ้าง</h1>
+    <p class="lead">บทนี้<b>สรุป phase 4</b> (บท 40-47) ด้วยคำถามเดียว: <b>tool 1 ครั้งเดินทางผ่านอะไรบ้าง</b> ตั้งแต่ Hermes ลงสมุด tool ตอนเริ่ม จนผลกลับไปเป็น <code>tool_result</code> ในแฟ้มของ Claude · phase 3 (บท 37) ตามคำขอ 1 ข้อไปถึง Claude · phase 4 ตามสิ่งที่ Claude <b>ขอให้ทำ</b> ลงไปถึงเครื่อง · บทนี้มีสคริปต์ <code>journey.py</code> ตัวเดียวที่เรียกชิ้นส่วนจริงของทุกบทใน phase แล้วพิมพ์ผลทีละสถานี และลองอีกแบบ 2 แบบ: <b>คำสั่งอันตรายในงาน cron</b> และ <b>tool จาก MCP server</b> · <b>ไม่เรียก Claude</b></p>
+    <p><span class="badge">ยังไม่ได้ทดสอบบน Windows</span>
+      ผลในกล่องเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-17) · <b>บทนี้ไม่เรียก Claude</b> · กล่องที่มี 📋 <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b> · <b>ทุกกล่องยังไม่ได้ทดสอบบน Windows</b>
+      · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
+      · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก</p>
+    <p><b>ปลอดภัย:</b> ไม่ออกอินเทอร์เน็ต ไม่พิมพ์ .env หรือ key ไม่แก้ config.yaml · คำสั่งลบในแบบ cron เล็งแค่ <code>/tmp/lab48</code> ใน container ที่สคริปต์สร้างเอง และถูกด่านบล็อก · ไฟล์ใหม่: <code>hermes-docker\lab48\journey.py</code> · ย้อนกลับ: <code>rmdir /s lab48</code></p>
+    <section class="learn" id="learn">
+      <h2>บทนี้จะได้เรียนรู้อะไร</h2>
+      <h3>เรื่องที่จะเข้าใจ</h3>
+      <ul><li>เส้นทางของ tool 1 ครั้ง 9 สถานี: สมุด → เลือก tool → tool_use → จ่ายงาน → ด่าน → backend / ทางพิเศษ → hermes-data → tool_result</li><li>บท 40-47 แต่ละบทคือชิ้นไหนของเส้นทาง</li><li>terminal, browser และ MCP เหมือนกันที่ปลายทั้งสองข้าง และต่างกันตรงกลาง (การมองเห็น, ด่าน, ที่ทำงาน, ร่องรอย)</li><li>ความปลอดภัยของ tool อยู่ที่สถานีไหน และทำไม tool ของ MCP ถูกซ่อนหลังสะพาน <code>tool_search</code></li></ul>
+      <h3>สิ่งที่จะลงมือทำเป็น</h3>
+      <ul><li>เขียนสคริปต์เดียวที่เรียกชิ้นส่วนจริงของทุกบทใน phase 4 แล้วอ่านผลทีละสถานี</li><li>ลองอีกแบบ 2 แบบ: คำสั่งอันตรายในงาน cron และ tool จาก MCP server แล้วเทียบกับทางปกติ</li><li>ชี้ไฟล์ร่องรอยของ phase 4 ใน hermes-data ได้</li></ul>
+      <h3>ผลที่คาดว่าจะได้รับ: ทดลองแล้วจะเห็นอะไร และเอาไปใช้จริงยังไง</h3>
+      <div class="table-wrap"><table class="outcomes"><tr><th>จากการทดลองในบทนี้ จะเห็นว่า</th><th>เอาไปใช้จริงยังไง</th></tr><tr><td>ขั้น 6: tool call ของ terminal ผ่านครบ 8 ข้อ (สมุด → toolsets → schema → tool call → ด่าน → backend → tool result → tool_result)</td><td>เวลา agent ทำอะไรแปลก ๆ กับเครื่อง ไล่ทีละสถานีได้ว่าปัญหาอยู่ที่การมองเห็น (2), ด่าน (5), ที่รัน (6) หรือผล (9)</td></tr><tr><td>🔀 ขั้น 7 เทียบขั้น 6: งาน cron ขอ <code>rm -rf</code> ข้อ 1-4 เหมือนเดิม แต่ด่านบล็อก tool result เป็น <code>BLOCKED</code> และโฟลเดอร์ยังอยู่</td><td>agent อัตโนมัติ (cron, agent คุยกันเอง) ปลอดภัยเพราะด่านรู้บริบท ไม่ใช่เพราะ prompt สั่ง · ผลที่ถูกบล็อกยังเป็น JSON ที่ agent อ่านได้</td></tr><tr><td>🔀 ขั้น 8 เทียบขั้น 6: tool ของ MCP อยู่ toolset <code>mcp-shop</code> ซ่อนหลังสะพาน <code>tool_call</code> ไม่ผ่านด่านคำสั่ง และได้ <code>{"result": "40"}</code></td><td>เพิ่มความสามารถด้วย MCP ได้โดยไม่แก้ Hermes แต่ต้องเลือก tool ที่เปิดเอง และความปลอดภัยต้องอยู่ใน server</td></tr></table></div>
+      <p class="variants"><b>🔀 การทดลองแบบเทียบ 2 ทางในบทนี้</b> (ทายก่อนรัน แล้วเทียบกับแบบหลัก): <a href="#s7">ขั้น 7 เทียบขั้น 6: รัน journey.py แบบงาน cron กับคำสั่งลบ</a> · <a href="#s8">ขั้น 8 เทียบขั้น 6: รัน journey.py แบบ MCP tool</a></p>
+    </section>
+
+    <h2 id="one-picture">สรุปภาพเดียวจบ (อ่านก่อนลงมือ หรือกลับมาทบทวนหลังทำเสร็จ)</h2>
+    <p class="answer"><b>คำตอบสั้นที่สุด:</b> tool 1 ครั้งเดินทางแบบนี้: ตอนเริ่ม Hermes <b>ลง tool ทุกตัวในสมุด registry</b> (บท 40) → ทุก turn <b>เลือกว่าจะให้ Claude เห็นตัวไหน</b> ตาม toolset และซ่อน tool ที่ไม่ค่อยใช้กับ MCP ไว้หลังสะพาน <code>tool_search</code> (บท 41) → Claude ตอบเป็น <b>tool_use</b> (บท 42) → <code>handle_function_call()</code> <b>จ่ายงาน</b>ให้ handler → terminal ผ่าน<b>ด่าน approval</b> (บท 45) แล้วรันบน <b>backend</b> local หรือ docker (บท 43-44) · browser และ MCP มี<b>ทางของตัวเอง</b> (บท 46-47) → ร่องรอยอยู่ใน hermes-data → <b>tool result เป็น JSON</b> กลับเข้าแฟ้มให้ Claude อ่านรอบถัดไป</p>
+    <ul class="chain" aria-label="เส้นทางย่อ"><li>สมุด tool</li><li class="arrow">→</li><li>เลือก tool</li><li class="arrow">→</li><li>tool_use</li><li class="arrow">→</li><li>จ่ายงาน</li><li class="arrow">→</li><li>ด่าน</li><li class="arrow">→</li><li>รัน</li><li class="arrow">→</li><li class="loop">tool result</li></ul>
+    <p>กด <b>▶ เล่น</b> ดูก้อนข้อมูลสีแดงวิ่ง หรือกด <b>ถัดไป ▶</b> ทีละขั้น · กดที่วงกลมเลขไหนก็ได้เพื่อกระโดดไปสถานีนั้น · กรอบสี: <span style="color:var(--host)">Windows</span> › <span style="color:var(--vm)">Docker Desktop</span> › <span style="color:var(--container)">container</span> · <span style="color:var(--volume)">hermes-data</span> = ไดรฟ์ D: · <span style="color:var(--external)">อินเทอร์เน็ต</span> · ภาพเปรียบเทียบเดียวกับบท 27: <b>🍜 ร้านอาหาร</b> Claude คือหัวหน้าเชฟที่ไม่ลงมือเอง: ร้านมีสมุดรายชื่อลูกมือ (registry) · วันนี้เปิดเมนูไหนให้หัวหน้าเห็น (toolsets) · หัวหน้าเขียนใบสั่ง (tool_use) · ผู้จัดการส่งใบให้ลูกมือ (dispatch) · ยามดูใบสั่งอันตราย (approval) · ลูกมือทำในครัวไหน (backend) · บางงานส่งไปร้านค้าข้างนอกหรือออกไปตลาด (MCP, browser) · รายงานกลับเป็นกระดาษแผ่นเดียว (tool result)</p>
+    <div class="journey">
+      <div class="j-scroll">
+<svg viewBox="0 0 1000 540" role="img" aria-label="แผนที่ 9 สถานีของ tool 1 ครั้ง: สมุด registry, เลือก toolsets, tool_use ใน agent loop, handle_function_call, ด่าน approval, terminal backend, ทางของ browser และ MCP, ไฟล์ใน hermes-data และ tool result กลับเข้า loop">
+<g class="zone z-host"><rect x="10" y="30" width="980" height="505" rx="14"/><text x="24" y="52">Windows · เครื่องของคุณ</text></g>
+<g class="zone z-vm"><rect x="40" y="70" width="930" height="330" rx="14"/><text x="54" y="92">Docker Desktop (WSL2)</text></g>
+<g class="zone z-ct"><rect x="60" y="105" width="890" height="285" rx="14"/><text x="74" y="127">container hermes-learn-hermes-1 · gateway + agent loop + tool</text></g>
+<g class="zone z-vol"><rect x="60" y="418" width="890" height="110" rx="14"/><text x="74" y="440">hermes-data (D:) · logs\ · cache\browser-use\ · config.yaml</text></g>
+<path class="road" d="M130,200 L260,200"/>
+<path class="road" d="M260,200 L390,200"/>
+<path class="road" d="M390,200 L520,200"/>
+<path class="road" d="M520,200 L650,200"/>
+<path class="road" d="M650,200 L800,200"/>
+<path class="road" d="M520,200 L520,320"/>
+<path class="road" d="M800,200 L900,320"/>
+<path class="road" d="M520,320 L900,320"/>
+<path class="road" d="M800,200 L800,470"/>
+<path class="road" d="M520,320 L800,470"/>
+<path class="road loop" d="M900,320 L900,395 L330,395 L330,200 L390,200"/>
+<g class="st" data-st="1" tabindex="0" role="button" aria-label="สถานี 1: ตอนเริ่ม tool ทุกตัวลงสมุด registry"><circle cx="130" cy="200" r="22"/><text class="num" x="130" y="200">1</text><text class="lbl" x="130" y="244">สมุด tool</text><text class="sub" x="130" y="262">registry</text></g>
+<g class="st" data-st="2" tabindex="0" role="button" aria-label="สถานี 2: ทุก turn เลือก tool ที่ Claude เห็น"><circle cx="260" cy="200" r="22"/><text class="num" x="260" y="200">2</text><text class="lbl" x="260" y="244">เลือก tool</text><text class="sub" x="260" y="262">toolsets</text></g>
+<g class="st" data-st="3" tabindex="0" role="button" aria-label="สถานี 3: Claude ตอบเป็น tool_use เข้า agent loop"><circle cx="390" cy="200" r="22"/><text class="num" x="390" y="200">3</text><text class="lbl" x="390" y="244">tool_use</text><text class="sub" x="390" y="262">agent loop</text></g>
+<g class="st" data-st="4" tabindex="0" role="button" aria-label="สถานี 4: handle_function_call ส่งให้ handler"><circle cx="520" cy="200" r="22"/><text class="num" x="520" y="200">4</text><text class="lbl" x="520" y="244">จ่ายงาน</text><text class="sub" x="520" y="262">dispatch</text></g>
+<g class="st" data-st="5" tabindex="0" role="button" aria-label="สถานี 5: ด่าน approval ของคำสั่ง terminal"><circle cx="650" cy="200" r="22"/><text class="num" x="650" y="200">5</text><text class="lbl" x="650" y="244">ด่าน</text><text class="sub" x="650" y="262">approval</text></g>
+<g class="st" data-st="6" tabindex="0" role="button" aria-label="สถานี 6: terminal รันใน container หรือ sandbox"><circle cx="800" cy="200" r="22"/><text class="num" x="800" y="200">6</text><text class="lbl" x="834" y="196" style="text-anchor:start">backend</text><text class="sub" x="834" y="216" style="text-anchor:start">local / docker</text></g>
+<g class="st" data-st="7" tabindex="0" role="button" aria-label="สถานี 7: browser_exec และ MCP มีทางของตัวเอง"><circle cx="520" cy="320" r="22"/><text class="num" x="520" y="320">7</text><text class="lbl" x="554" y="316" style="text-anchor:start">browser / MCP</text><text class="sub" x="554" y="336" style="text-anchor:start">ทางพิเศษ</text></g>
+<g class="st" data-st="8" tabindex="0" role="button" aria-label="สถานี 8: log และไฟล์ของ tool อยู่ใน hermes-data"><circle cx="800" cy="470" r="22"/><text class="num" x="800" y="470">8</text><text class="lbl" x="834" y="466" style="text-anchor:start">hermes-data</text><text class="sub" x="834" y="486" style="text-anchor:start">ร่องรอยบน D:</text></g>
+<g class="st" data-st="9" tabindex="0" role="button" aria-label="สถานี 9: tool result กลับเข้า agent loop"><circle cx="900" cy="320" r="22"/><text class="num" x="900" y="320">9</text><text class="lbl" x="900" y="364">tool result</text><text class="sub" x="900" y="382">JSON</text></g>
+<circle class="packet" r="9" cx="130" cy="200"/>
+</svg>
+      </div>
+      <div class="controls">
+        <button type="button" data-act="reset">⏮ เริ่มใหม่</button>
+        <button type="button" data-act="prev">◀ ย้อน</button>
+        <button type="button" data-act="play">▶ เล่น</button>
+        <button type="button" data-act="next">ถัดไป ▶</button>
+        <span class="count" aria-live="polite"></span>
+      </div>
+      <div class="caption" aria-live="polite"></div>
+      <script type="application/json" class="j-data">[{"st": 1, "via": [], "title": "ตอนเริ่ม: ลงสมุด tool", "what": "import ไฟล์ tool ทุกไฟล์ → register() เก็บ schema + handler + check_fn ต่อ tool (บท 40)", "like": "สมุดรายชื่อลูกมือของร้าน", "carry": "ToolEntry('terminal')\n  toolset = terminal · handler = _handle_terminal"}, {"st": 2, "via": [], "title": "ทุก turn: เลือก tool ที่ Claude เห็น", "what": "platform_toolsets.cli → toolset ที่เปิด → ผ่าน check_fn → Tool Search ซ่อนตัวที่ไม่ค่อยใช้และ MCP ไว้หลังสะพาน (บท 41)", "like": "เลือกหน้าเมนูที่หัวหน้าเชฟเห็นวันนี้", "carry": "18 toolsets · 18 tools ไปถึง Claude\nterminal → ส่ง schema ตรง\nmcp__shop__get_price → ซ่อนหลัง tool_call"}, {"st": 3, "via": [], "title": "Claude ขอใช้ terminal", "what": "Claude ตอบเป็น tool_use · แปลงเป็น tool_calls ของร้าน แล้วเข้า run_tool_round (บท 42)", "like": "หัวหน้าเชฟเขียนใบสั่ง", "carry": "{\"name\": \"terminal\", \"arguments\": \"{\\\"command\\\": \\\"date -u\\\"}\"}"}, {"st": 4, "via": [], "title": "จ่ายงาน", "what": "handle_function_call(): ถ้าเป็น tool_call แกะเป็น tool จริงก่อน → registry → handler (บท 42)", "like": "ผู้จัดการส่งใบสั่งให้ลูกมือคนที่ใช่", "carry": "terminal → _handle_terminal(args)"}, {"st": 5, "via": [], "title": "ด่าน approval", "what": "terminal_tool เรียกด่านก่อนรันทุกคำสั่ง: hardline, deny, คำสั่งอันตราย, mode (บท 45)", "like": "ยามอ่านใบสั่ง ใบไหนอันตรายต้องถามเจ้าของก่อน", "carry": "date -u → approved = True\n(ลองอีกแบบ) rm -rf ... ในงาน cron → BLOCKED"}, {"st": 6, "via": [], "title": "รันบน backend", "what": "terminal.backend local = รันใน container Hermes (บท 43) · docker = sandbox container ข้าง ๆ ผ่าน docker.sock (บท 44)", "like": "ลูกมือทำในครัวหลัก หรือครัวแยกที่ปิดประตู", "carry": "terminal.backend = local\n→ Thu Dec 17 08:03:07 UTC 2026"}, {"st": 8, "via": [], "title": "ร่องรอยใน hermes-data", "what": "agent.log จดว่า tool รันเสร็จ · ทุกอย่างอยู่ใน /opt/data = D:\\hermes-learn\\hermes-data", "like": "สมุดบันทึกของร้าน", "carry": "logs\\agent.log: tool terminal completed (...)"}, {"st": 9, "via": [], "title": "tool result กลับ", "what": "string JSON → ข้อความ role tool → tool_result ของ Anthropic ที่อ้าง tool_use_id เดิม (บท 42)", "like": "ลูกมือรายงานกลับเป็นกระดาษแผ่นเดียว", "carry": "{\"output\": \"Thu Dec 17 08:03:07 UTC 2026\", \"exit_code\": 0, \"error\": null}"}, {"st": 3, "via": [], "title": "รอบ 2: Claude ขอ MCP tool", "what": "tool ของ MCP ซ่อนอยู่ Claude จึงเรียกผ่านสะพาน tool_call (บท 41, 47)", "like": "หัวหน้าเชฟเปิดเล่มเมนูเต็ม แล้วสั่งของจากร้านค้าข้างนอก", "carry": "tool_call {\"calls\": [{\"name\": \"mcp__shop__get_price\", \"arguments\": {\"item\": \"tea\"}}]}"}, {"st": 4, "via": [], "title": "แกะสะพาน", "what": "handle_function_call แกะ tool_call เป็น mcp__shop__get_price แล้วส่งให้ MCP handler", "like": "ผู้จัดการอ่านว่าใบนี้ไปร้านค้าไหน", "carry": "tool_call → mcp__shop__get_price {\"item\": \"tea\"}"}, {"st": 7, "via": [], "title": "ทางพิเศษ: MCP (หรือ browser)", "what": "MCP: tools/call ไป server ที่เปิดไว้ (บท 47) · browser_exec: ยามตรวจ URL → Chromium (บท 46) · ทั้งคู่ไม่ผ่านด่าน approval ของคำสั่ง", "like": "ส่งใบสั่งไปร้านค้าข้างนอก หรือส่งคนไปตลาด", "carry": "→ tools/call get_price {\"item\": \"tea\"}\n← 40"}, {"st": 8, "via": [], "title": "ร่องรอยของทางพิเศษ", "what": "stderr ของ MCP server → logs\\mcp-stderr.log · ไฟล์ของ browser → cache\\browser-use\\workspace\\<task>", "like": "สมุดบ่นของร้านค้า และลิ้นชักงาน", "carry": "logs\\mcp-stderr.log\ncache\\browser-use\\workspace\\lab46\\shot.png"}, {"st": 9, "via": [], "title": "tool result กลับ แล้ว Claude ตอบ", "what": "{\"result\": \"40\"} เข้าแฟ้มเป็น tool_result · รอบถัดไป Claude ตอบข้อความ = จบ turn", "like": "ของมาถึง หัวหน้าเชฟเสิร์ฟ", "carry": "{\"result\": \"40\"}"}]</script>
+    </div>
+    <p class="meta">ถ้าเครื่องตั้งค่า "ลดการเคลื่อนไหว" (prefers-reduced-motion) ก้อนข้อมูลจะกระโดดไปสถานีถัดไปเลยไม่วิ่ง</p>
+
+    <h3 id="stations">9 สถานี ทีละสถานี: โปรแกรมจริง เทียบ ร้านอาหาร</h3>
+    <ol class="stations">
+      <li class="station">
+        <h3>สมุด tool (บท 40)</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>tool 1 ตัว = schema (ชื่อ, คำอธิบาย, parameters) + handler · ลงสมุดด้วย <code>register()</code> ตอน import</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>สมุดรายชื่อลูกมือ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>toolset = terminal · handler = _handle_terminal</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 6 ข้อ 1<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/registry.py" data-line="778" data-expect="def register(">tools/registry.py:778</a></p>
+      </li>
+      <li class="station">
+        <h3>เลือก tool (บท 41)</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>toolset ที่เปิดต่อ platform → tool ที่ผ่าน <code>check_fn</code> → Tool Search ซ่อน tool ที่ไม่ค่อยใช้และ <b>MCP</b> หลัง <code>tool_search</code> / <code>tool_describe</code> / <code>tool_call</code> (ปิดได้ด้วย <code>tools.tool_search.enabled: off</code> แล้วทุกตัวส่งตรง)</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>หน้าเมนูที่หัวหน้าเห็น</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>18 tools ไปถึง Claude · มี mcp__shop__get_price ? False</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 6 ข้อ 2 · ขั้นที่ 8 ข้อ 2<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/toolsets.py" data-line="928" data-expect="def _get_platform_tools">tools/toolsets.py:928</a> · <a class="code-ref" data-path="tools/deferral.py" data-line="453" data-expect="def is_deferrable_tool_name">tools/deferral.py:453</a></p>
+      </li>
+      <li class="station">
+        <h3>tool_use (บท 42)</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>Claude ไม่รันเอง ตอบเป็น tool_use · agent loop เลือก <code>run_tool_round</code> เมื่อมี tool_calls</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ใบสั่งของหัวหน้าเชฟ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>{&quot;name&quot;: &quot;terminal&quot;, &quot;arguments&quot;: ...}</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 6 ข้อ 3-4<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/conversation_loop.py" data-line="1800" data-expect="run_tool_round if s.assistant_message.tool_calls else finish_text_response">agent/conversation_loop.py:1800</a></p>
+      </li>
+      <li class="station">
+        <h3>จ่ายงาน (บท 42)</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>handle_function_call()</code> ตัวเดียวสำหรับทุก tool · แกะสะพาน <code>tool_call</code> เป็น tool จริงก่อน hook และ guardrail เห็น</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ผู้จัดการส่งใบสั่ง</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>tool_call → mcp__shop__get_price</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 6 ข้อ 7 · ขั้นที่ 8 ข้อ 4, 7<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/calls.py" data-line="295" data-expect="def handle_function_call(">tools/calls.py:295</a> · <a class="code-ref" data-path="tools/calls.py" data-line="333" data-expect="bridged = _dispatch_bridge_tool">tools/calls.py:333</a></p>
+      </li>
+      <li class="station">
+        <h3>ด่าน approval (บท 45)</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ทุกคำสั่งของ terminal ผ่าน <code>check_all_command_guards()</code>: hardline และ deny ปิดไม่ได้ · cron ไม่มีคนกดอนุญาตจึงบล็อกคำสั่งอันตราย</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ยามอ่านใบสั่ง</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>approved = False BLOCKED: ...</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 7 ข้อ 5, 7, 9<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/terminal_tool.py" data-line="1671" data-expect="verdict = _run_approval_guards(">tools/terminal_tool.py:1671</a> · <a class="code-ref" data-path="approval/gate.py" data-line="1434" data-expect="def check_all_command_guards">approval/gate.py:1434</a></p>
+      </li>
+      <li class="station">
+        <h3>backend (บท 43-44)</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>local</code> = รันใน container Hermes · <code>docker</code> = สร้าง sandbox container ข้าง ๆ ผ่าน docker.sock (คุม Docker ได้ทั้งเครื่อง จึงเสี่ยง)</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ครัวหลัก หรือครัวแยก</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>terminal.backend = local</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 6 ข้อ 6<br><b>โค้ด:</b> <a class="code-ref" data-path="terminal_backends/local.py" data-line="1308" data-expect="class LocalEnvironment(BaseEnvironment)">terminal_backends/local.py:1308</a> · <a class="code-ref" data-path="terminal_backends/docker.py" data-line="640" data-expect="class DockerEnvironment(BaseEnvironment)">terminal_backends/docker.py:640</a></p>
+      </li>
+      <li class="station">
+        <h3>browser / MCP (บท 46-47)</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>browser_exec</code>: ยามตรวจ URL → Chromium ผ่าน CDP · <code>mcp__*</code>: <code>tools/call</code> ไป server ที่เปิดไว้ตอนเริ่ม · ไม่ผ่านด่าน approval ของคำสั่ง</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ร้านค้าข้างนอก และคนไปตลาด</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>{&quot;result&quot;: &quot;40&quot;}</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 8 ข้อ 5-7<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/browser_use_cli.py" data-line="783" data-expect="def browser_exec">tools/browser_use_cli.py:783</a> · <a class="code-ref" data-path="tools/mcp/handlers.py" data-line="966" data-expect="def _make_tool_handler">tools/mcp/handlers.py:966</a></p>
+      </li>
+      <li class="station">
+        <h3>hermes-data</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span><code>logs\agent.log</code> · <code>logs\mcp-stderr.log</code> · <code>cache\browser-use\workspace\</code> · <code>config.yaml</code> (toolsets, backend, approvals, mcp_servers)</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>สมุดบันทึกของร้าน</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>D:\hermes-learn\hermes-data = /opt/data</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> หัวข้อ 2.3<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/mcp/config.py" data-line="26" data-expect="def _get_mcp_stderr_log">tools/mcp/config.py:26</a> · <a class="code-ref" data-path="tools/browser_use_cli.py" data-line="271" data-expect="def _workspace_dir">tools/browser_use_cli.py:271</a></p>
+      </li>
+      <li class="station loopy">
+        <h3>tool result (บท 42)</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>string JSON เสมอ (พังก็เป็น JSON มี <code>error</code>) → role tool → <code>tool_result</code> ที่อ้าง <code>tool_use_id</code> เดิม</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>รายงานกลับแผ่นเดียว</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>role = user · type = tool_result · tool_use_id = toolu_lab48</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 6 ข้อ 8<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/tool_dispatch_helpers.py" data-line="436" data-expect="def make_tool_result_message(">agent/tool_dispatch_helpers.py:436</a> · <a class="code-ref" data-path="agent/anthropic_message_convert.py" data-line="465" data-expect="def _convert_tool_message_to_result">agent/anthropic_message_convert.py:465</a></p>
+      </li>
+    </ol>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (CMD, VS Code) → <b>Docker Desktop (WSL2)</b> → <b>container</b>: registry, toolsets, agent loop, handle_function_call, ด่าน approval, terminal backend local, MCP server shop (process ลูก) · <b>hermes-data</b>: config.yaml (toolsets, backend, approvals, mcp_servers), logs, cache · บทนี้ไฮไลต์ tools, security และ agent loop</p>
+    <div class="anatomy" data-current="tools,security,agent-loop"></div>
+
+    <h2 id="concept">2. ภาพรวม phase 4 ก่อนลงมือ</h2>
+    <h3 id="recap">2.1 phase 4 ทั้ง 8 บท ให้ชิ้นไหนของเส้นทาง</h3>
+    <div class="recap">
+      <a class="card" href="40-tool-registry.html"><span class="num">บท 40</span> tool registry และ schema<span class="gave">tool 1 ตัว = schema + handler ลงสมุดตอน import</span><span class="sts">สถานี 1</span></a>
+      <a class="card" href="41-toolsets.html"><span class="num">บท 41</span> toolsets<span class="gave">เลือก tool ต่อ platform · Tool Search ซ่อน tool ไว้หลังสะพาน</span><span class="sts">สถานี 2</span></a>
+      <a class="card" href="42-tool-calls.html"><span class="num">บท 42</span> tool call/result ใน loop<span class="gave">tool_use → handle_function_call → tool_result · ผลเป็น JSON เสมอ</span><span class="sts">สถานี 3, 4, 9</span></a>
+      <a class="card" href="43-terminal-local.html"><span class="num">บท 43</span> terminal backend แบบ local<span class="gave">terminal รันใน container Hermes ไม่ใช่บน Windows</span><span class="sts">สถานี 6</span></a>
+      <a class="card" href="44-docker-backend.html"><span class="num">บท 44</span> Docker เป็น terminal backend<span class="gave">sandbox container ข้าง ๆ และความเสี่ยงของ docker.sock</span><span class="sts">สถานี 6</span></a>
+      <a class="card" href="45-approval.html"><span class="num">บท 45</span> approval และ guardrail<span class="gave">ด่านก่อนรันคำสั่ง: hardline, deny, อันตราย, mode, cron</span><span class="sts">สถานี 5</span></a>
+      <a class="card" href="46-browser-tool.html"><span class="num">บท 46</span> browser tool<span class="gave">browser_exec: ยามตรวจ URL → Chromium · โฟลเดอร์งาน</span><span class="sts">สถานี 7, 8</span></a>
+      <a class="card" href="47-mcp.html"><span class="num">บท 47</span> MCP<span class="gave">tool จาก server ภายนอก mcp__server__tool · tools/call</span><span class="sts">สถานี 7, 8</span></a>
+    </div>
+
+    <h3 id="three-paths">2.2 ปลายเหมือนกัน ตรงกลางต่างกัน</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th></th><th>terminal (บท 43-45)</th><th>browser_exec (บท 46)</th><th>MCP tool (บท 47)</th></tr>
+<tr><td>Claude เห็นยังไง</td><td>schema ตรง</td><td>schema ตรง (ต้องมี toolset terminal ด้วย)</td><td>ซ่อนหลังสะพาน <code>tool_search</code> เรียกผ่าน <code>tool_call</code></td></tr>
+<tr><td>ด่านก่อนทำงาน</td><td>ด่าน approval ของคำสั่ง</td><td>ยามตรวจ URL (metadata ห้ามเสมอ)</td><td>trust gate ของ MCP · ไม่มีด่านคำสั่ง</td></tr>
+<tr><td>ทำงานที่ไหน</td><td>backend local (container Hermes) หรือ docker (sandbox)</td><td>Chromium ใน container ผ่าน CDP</td><td>MCP server (process ลูก หรือ URL)</td></tr>
+<tr><td>ร่องรอยใน hermes-data</td><td><code>logs\agent.log</code></td><td><code>cache\browser-use\workspace\</code></td><td><code>logs\mcp-stderr.log</code></td></tr>
+<tr><td>tool result</td><td><code>{output, exit_code, error}</code></td><td><code>{success, exit_code, output, workspace}</code></td><td><code>{result}</code> / <code>{error}</code></td></tr></table></div>
+    <p>ทั้งสามแบบเริ่มที่ tool_use ของ Claude และจบที่ <code>tool_result</code> หน้าตาเดียวกัน (<code>make_tool_result_message()</code> <code>agent/tool_dispatch_helpers.py:436</code>) · ต่างกันแค่ตรงกลาง</p>
+
+    <h3 id="files">2.3 ร่องรอยของ phase 4 ในไฟล์บน D:</h3>
+    <div class="table-wrap"><table class="shape">
+<tr><th>ไฟล์บน D:</th><th>path ใน container</th><th>สถานี</th><th>เก็บอะไร</th><th>บทที่สอน</th></tr>
+<tr><td><code>hermes-data\config.yaml</code></td><td><code>/opt/data/config.yaml</code></td><td>2, 5, 6, 7</td><td><code>platform_toolsets</code>, <code>tools.tool_search</code>, <code>terminal.backend</code>, <code>approvals</code>, <code>mcp_servers</code></td><td>บท 41, 43-45, 47</td></tr>
+<tr><td><code>hermes-data\logs\agent.log</code></td><td><code>/opt/data/logs/agent.log</code></td><td>3, 4, 9</td><td>บรรทัด <code>tool terminal completed</code> ของแชตจริง</td><td>บท 24, 42</td></tr>
+<tr><td><code>hermes-data\logs\mcp-stderr.log</code></td><td><code>/opt/data/logs/mcp-stderr.log</code></td><td>7, 8</td><td>stderr ของ MCP server</td><td>บท 47</td></tr>
+<tr><td><code>hermes-data\cache\browser-use\workspace\</code></td><td><code>/opt/data/cache/browser-use/workspace/</code></td><td>7, 8</td><td>โฟลเดอร์งานของ browser ต่อ task</td><td>บท 46</td></tr>
+<tr><td><code>hermes-data\state.db</code></td><td><code>/opt/data/state.db</code></td><td>9</td><td>ข้อความ tool call และ tool result ของแต่ละ session</td><td>บท 32, 42</td></tr></table></div>
+
+    <h3 id="keep">2.4 จำ 3 ข้อนี้ก็พอ</h3>
+    <ol class="keep">
+      <li><b>Claude แค่ขอ Hermes เป็นคนทำ</b> Claude เห็น schema แล้วตอบเป็น tool_use · ทุกอย่างที่เกิดกับเครื่อง (รันคำสั่ง, เปิดเว็บ, เรียก server) ทำโดย handler ของ Hermes ผ่าน <code>handle_function_call()</code> ตัวเดียว</li>
+      <li><b>สิ่งที่ Claude เห็นถูกเลือกไว้ก่อน</b> สมุดมี tool เยอะ แต่แต่ละ turn ส่งไปแค่ toolset ที่เปิด และ tool ที่ไม่ค่อยใช้กับ MCP ถูกซ่อนหลังสะพาน <code>tool_search</code> / <code>tool_call</code> · คุมได้ที่ config.yaml</li>
+      <li><b>ความปลอดภัยอยู่ตรงกลางทาง ไม่ได้อยู่ที่ Claude</b> คำสั่ง terminal ผ่านด่าน approval (ตัดสินจากคำสั่ง + บริบท) และเลือก backend ได้ (local / docker) · browser มียามตรวจ URL · MCP ขึ้นกับ server และการเลือก tool · ผลที่ถูกบล็อกก็กลับเป็น tool result ปกติ</li>
+    </ol>
+    <p><b>ต่อไป phase 5 (บท 50 ขึ้นไป)</b> เปิดชั้นข้อมูลที่อยู่ข้ามแชต: sessions และ state.db, memory, skills, cron, hooks และ plugins, profiles</p>
+
+    <h2 id="flow">3. โปรแกรมทำงานต่อกันยังไง (ภาพรวมทั้งสาย)</h2>
+    <p>ภาพรวม: สมุด → เลือก tool → tool_use → จ่ายงาน → ด่าน → backend (หรือทางพิเศษของ browser/MCP) → ร่องรอยใน hermes-data → tool_result กลับเข้าแฟ้ม</p>
+    <div class="flow" data-src="flows/48-tools-journey.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+<tr><td>tool call (รูปของร้าน)</td><td><code>{id, type: function, function: {name, arguments}}</code></td><td><code>arguments</code> เป็น string JSON</td><td>agent loop แปลงจาก tool_use (บท 42)</td><td><code>handle_function_call()</code></td><td>-</td><td>-</td></tr>
+<tr><td>tool call ผ่านสะพาน</td><td><code>tool_call {calls: [{name, arguments}]}</code></td><td>ห่อชื่อ tool ที่ถูกซ่อน (MCP, tool ใน defer)</td><td>Claude</td><td><code>tools/calls.py:333</code> แกะเป็น tool จริง</td><td>-</td><td>-</td></tr>
+<tr><td>ToolEntry</td><td><code>name, toolset, schema, handler, check_fn</code></td><td>หนึ่งแถวในสมุด</td><td><code>register()</code> <code>tools/registry.py:778</code></td><td>registry</td><td>-</td><td>-</td></tr>
+<tr><td>verdict ของด่าน</td><td><code>{approved, message, ...}</code></td><td>ผลของด่าน approval</td><td><code>check_all_command_guards()</code> <code>approval/gate.py:1434</code></td><td>terminal_tool</td><td>-</td><td>-</td></tr>
+<tr><td>tool result</td><td>string JSON (terminal <code>{output, exit_code, error}</code> · MCP <code>{result}</code>/<code>{error}</code> · browser <code>{success, ...}</code>)</td><td>ผลที่ Claude อ่าน</td><td>handler ของแต่ละ tool</td><td><code>make_tool_result_message()</code></td><td>-</td><td>-</td></tr>
+<tr><td>tool_result (รูปของ Anthropic)</td><td><code>{type: tool_result, tool_use_id, content}</code> ใน role user</td><td>ส่งกลับไปหา Claude</td><td><code>_convert_tool_message_to_result()</code> <code>agent/anthropic_message_convert.py:465</code></td><td>Claude</td><td><code>/opt/data/state.db</code> (รูปของร้าน)</td><td><code>hermes-data\state.db</code></td></tr></table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>เรียงตามสถานี: สมุด → เลือก → จ่ายงาน → ด่าน → backend / ทางพิเศษ → tool_result (คลิกเพื่อเปิดบรรทัดบน GitHub ที่ commit ที่ปักหมุด):</p>
+    <ul>
+      <li><a class="code-ref" data-path="tools/registry.py" data-line="778" data-expect="def register(">tools/registry.py:778</a> <code>register()</code> · <a class="code-ref" data-path="tools/toolsets.py" data-line="928" data-expect="def _get_platform_tools">tools/toolsets.py:928</a> <code>_get_platform_tools()</code> · <a class="code-ref" data-path="tools/deferral.py" data-line="647" data-expect="def assemble_tool_defs">tools/deferral.py:647</a> Tool Search · <a class="code-ref" data-path="tools/deferral.py" data-line="453" data-expect="def is_deferrable_tool_name">tools/deferral.py:453</a> ใครถูกซ่อน</li>
+      <li><a class="code-ref" data-path="agent/conversation_loop.py" data-line="1800" data-expect="run_tool_round if s.assistant_message.tool_calls else finish_text_response">agent/conversation_loop.py:1800</a> เลือก run_tool_round · <a class="code-ref" data-path="tools/calls.py" data-line="295" data-expect="def handle_function_call(">tools/calls.py:295</a> <code>handle_function_call()</code> · <a class="code-ref" data-path="tools/calls.py" data-line="333" data-expect="bridged = _dispatch_bridge_tool">tools/calls.py:333</a> แกะสะพาน</li>
+      <li><a class="code-ref" data-path="tools/terminal_tool.py" data-line="1671" data-expect="verdict = _run_approval_guards(">tools/terminal_tool.py:1671</a> เรียกด่าน · <a class="code-ref" data-path="approval/gate.py" data-line="1434" data-expect="def check_all_command_guards">approval/gate.py:1434</a> ด่าน approval · <a class="code-ref" data-path="terminal_backends/local.py" data-line="1308" data-expect="class LocalEnvironment(BaseEnvironment)">terminal_backends/local.py:1308</a> backend local · <a class="code-ref" data-path="terminal_backends/docker.py" data-line="640" data-expect="class DockerEnvironment(BaseEnvironment)">terminal_backends/docker.py:640</a> backend docker</li>
+      <li><a class="code-ref" data-path="tools/browser_use_cli.py" data-line="783" data-expect="def browser_exec">tools/browser_use_cli.py:783</a> <code>browser_exec()</code> · <a class="code-ref" data-path="tools/mcp/handlers.py" data-line="966" data-expect="def _make_tool_handler">tools/mcp/handlers.py:966</a> MCP handler</li>
+      <li><a class="code-ref" data-path="agent/tool_dispatch_helpers.py" data-line="436" data-expect="def make_tool_result_message(">agent/tool_dispatch_helpers.py:436</a> ห่อผล · <a class="code-ref" data-path="agent/anthropic_message_convert.py" data-line="465" data-expect="def _convert_tool_message_to_result">agent/anthropic_message_convert.py:465</a> แปลงเป็น tool_result</li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) หน้าต่างเดียว และ VS Code · กล่อง 1-8 อยู่ที่ <code>D:\hermes-learn\hermes-docker</code> · ไฟล์ที่สร้างเอง: <code>lab48\journey.py</code> · <b>ไม่เรียก Claude</b> · ไม่แก้ config.yaml · ขั้นที่ 8 ใช้ server shop ของบท 47</p>
+    <h3 class="step" id="s1">1. เข้าโฟลเดอร์ hermes-docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กล่อง 2-8 ทำกับ Hermes ตัวจริงที่โฟลเดอร์นี้</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-docker</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ย้ายหน้าต่าง CMD ไปอยู่ในโฟลเดอร์ hermes-docker ที่มี compose.yaml ของ Hermes</p>
+      <div class="explain"><b>อธิบาย:</b> <code>cd /d</code> (บท 01) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-docker&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่มีโฟลเดอร์ (บท 20)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 1"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 1</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b01"></div>
+    </section>
+    <h3 class="step" id="s2">2. ให้ CMD แสดง UTF-8</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ภาษาไทยในผลของสคริปต์แสดงถูก</p>
+      <pre class="run">chcp 65001</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สลับ CMD ให้อ่านตัวอักษรแบบ UTF-8 ภาษาไทยจะได้ไม่เพี้ยน</p>
+      <div class="explain"><b>อธิบาย:</b> บท 23 · เปลี่ยนอะไร: การแสดงผลของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Active code page: 65001</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: ปิดหน้าต่าง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 2"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 2</b> (1 ขั้นย่อย): CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b02"></div>
+    </section>
+    <h3 class="step" id="s3">3. ให้ Hermes ตัวจริงรันอยู่</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กล่องถัดไป exec เข้า container ที่วิ่งอยู่</p>
+      <pre class="run">docker compose up -d</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิด Hermes ใน Docker ไว้เบื้องหลัง (ถ้าเปิดอยู่แล้วก็ไม่ทำอะไรเพิ่ม)</p>
+      <div class="explain"><b>อธิบาย:</b> บท 11 · เปลี่ยนอะไร: ถ้าหยุดอยู่ container จะเริ่ม</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>Running</code> หรือ <code>Started</code></p><pre><code> Container hermes-learn-hermes-1 Running</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = เปิด Docker Desktop ก่อน (บท 07)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 3"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 3</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b03"></div>
+    </section>
+    <h3 class="step" id="s4">4. สร้างโฟลเดอร์ lab48</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่เก็บสคริปต์ของบทนี้</p>
+      <pre class="run">mkdir lab48</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สร้างโฟลเดอร์ว่างชื่อ lab48 ไว้เก็บสคริปต์ของบทนี้</p>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: มีโฟลเดอร์ใหม่ <code>hermes-docker\lab48</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มีข้อความถ้าสำเร็จ</p><pre><code>(ไม่มีข้อความ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file lab48 already exists.</code> = มีแล้ว ข้ามได้</li><li>undo: <code>rmdir /s lab48</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 4"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 4</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b04"></div>
+    </section>
+    <h3 class="step" id="s5">5. เขียน journey.py (ตาม tool 1 ครั้งทุกสถานี)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมชิ้นส่วนที่เรียนในบท 40-47 ไว้ในสคริปต์เดียว แล้วพิมพ์ผลของทุกสถานีตามลำดับ</p>
+      <pre class="run">code lab48\journey.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิด VS Code เพื่อสร้างไฟล์ journey.py แล้ววางโค้ดจากบทเรียน</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab48\journey.py" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>ไม่มีโค้ดใหม่ของ Hermes: ทุกบรรทัดเรียกฟังก์ชันจริงที่เคยใช้ในบท 40-47</li><li>ทำตัวเป็น Claude: ส่ง tool call 1 ครั้ง แล้วพิมพ์ผลของสถานี 1-8 ตามลำดับที่ Hermes ทำจริง</li><li>แบบปกติใช้ terminal กับ <code>date -u</code> · คำท้าย <code>cron</code> ใช้คำสั่งลบในงาน cron · คำท้าย <code>mcp</code> ใช้ tool ของ server shop (บท 47)</li><li>ไม่เรียก Claude · ไม่แก้ config.yaml · คำสั่งลบเล็งแค่ <code>/tmp/lab48</code> ใน container และถูกบล็อก</li></ol></div>
+        <pre class="file-code"># journey.py: ตาม tool call 1 ครั้งผ่านทุกสถานีของ phase 4 โดยไม่เรียก Claude (บท 48)
+# รัน: docker compose exec -T -u hermes hermes python3 - &lt; lab48\journey.py
+# ลองอีกแบบ: ... python3 - cron &lt; lab48\journey.py   หรือ   ... python3 - mcp &lt; lab48\journey.py
+import json
+import os
+import sys
+
+sys.stdout.reconfigure(line_buffering=True)
+MODE = sys.argv[1] if len(sys.argv) &gt; 1 else &quot;date&quot;
+sys.path.insert(0, &quot;/opt/hermes&quot;)
+from hermes_cli.env_loader import load_hermes_dotenv
+
+load_hermes_dotenv()
+from agent.anthropic_message_convert import convert_messages_to_anthropic, convert_tools_to_anthropic
+from agent.tool_dispatch_helpers import make_tool_result_message
+from approval.gate import check_all_command_guards
+from hermes_cli.config import load_config
+from tools.calls import handle_function_call
+from tools.registry import registry
+from tools.schemas import get_tool_definitions
+from tools.toolsets import _get_platform_tools, resolve_toolset
+
+if MODE == &quot;mcp&quot;:                                    # ทางของ MCP (บท 47): server shop ที่ลงทะเบียนไว้
+    from tools.mcp.discovery import discover_mcp_tools
+    if &quot;mcp__shop__get_price&quot; not in discover_mcp_tools():
+        sys.exit(&quot;ไม่เจอ server shop: ทำบท 47 ขั้นที่ 5-6 ก่อน (hermes mcp add shop ...)&quot;)
+    NAME, ARGS = &quot;mcp__shop__get_price&quot;, {&quot;item&quot;: &quot;tea&quot;}
+    WIRE, WARGS = &quot;tool_call&quot;, {&quot;calls&quot;: [{&quot;name&quot;: NAME, &quot;arguments&quot;: ARGS}]}   # ซ่อนหลังสะพาน (บท 41)
+else:                                                # ทางของ terminal (บท 43, 45)
+    NAME, ARGS = &quot;terminal&quot;, {&quot;command&quot;: &quot;rm -rf /tmp/lab48&quot; if MODE == &quot;cron&quot; else &quot;date -u&quot;}
+    WIRE, WARGS = NAME, ARGS                         # tool หลัก ส่ง schema ตรง ๆ
+if MODE == &quot;cron&quot;:
+    os.makedirs(&quot;/tmp/lab48&quot;, exist_ok=True)         # ของที่คำสั่งอยากลบ ดูท้ายสคริปต์ว่ายังอยู่ไหม
+    os.environ[&quot;HERMES_CRON_SESSION&quot;] = &quot;1&quot;          # ทำเหมือนงาน cron: ไม่มีคนคอยกดอนุญาต
+
+print(&quot;mode =&quot;, MODE, &quot;· tool =&quot;, NAME)
+e = registry.get_entry(NAME)
+print(&quot;1 สมุด registry  :&quot;, &quot;toolset =&quot;, e.toolset, &quot;· handler =&quot;, e.handler.__name__)
+
+cfg = load_config()
+enabled = sorted(_get_platform_tools(cfg, &quot;cli&quot;))
+defs = get_tool_definitions(enabled_toolsets=enabled, quiet_mode=True)
+sent = {d[&quot;function&quot;][&quot;name&quot;] for d in defs}
+via = [t for t in enabled if NAME in resolve_toolset(t)]
+print(&quot;2 toolsets (cli) :&quot;, len(enabled), &quot;toolsets · เปิดผ่าน&quot;, via,
+      &quot;·&quot;, len(sent), &quot;tools ไปถึง Claude · มี&quot;, NAME, &quot;?&quot;, NAME in sent, &quot;· ใช้ชื่อ&quot;, WIRE)
+
+d = next(x for x in defs if x[&quot;function&quot;][&quot;name&quot;] == WIRE)
+a = convert_tools_to_anthropic([d])[0]
+print(&quot;3 schema ที่ Claude เห็น:&quot;, a[&quot;name&quot;], &quot;· keys =&quot;, sorted(a), &quot;· required =&quot;, a[&quot;input_schema&quot;].get(&quot;required&quot;))
+
+call = {&quot;id&quot;: &quot;toolu_lab48&quot;, &quot;type&quot;: &quot;function&quot;, &quot;function&quot;: {&quot;name&quot;: WIRE, &quot;arguments&quot;: json.dumps(WARGS)}}
+print(&quot;4 tool call      :&quot;, json.dumps(call[&quot;function&quot;], ensure_ascii=False))
+
+if NAME == &quot;terminal&quot;:
+    v = check_all_command_guards(ARGS[&quot;command&quot;], &quot;local&quot;)
+    print(&quot;5 ด่าน approval   :&quot;, &quot;approved =&quot;, v[&quot;approved&quot;], (v.get(&quot;message&quot;) or &quot;&quot;).split(&quot;. &quot;)[0])
+    print(&quot;6 backend        :&quot;, &quot;terminal.backend =&quot;, cfg[&quot;terminal&quot;][&quot;backend&quot;], &quot;· TERMINAL_ENV =&quot;, os.environ.get(&quot;TERMINAL_ENV&quot;))
+else:
+    print(&quot;5 ด่าน approval   : ไม่ผ่าน (ด่านตรวจคำสั่งอยู่ใน terminal tool)&quot;)
+    s = cfg[&quot;mcp_servers&quot;][&quot;shop&quot;]
+    print(&quot;6 backend        : MCP server =&quot;, s[&quot;command&quot;], &quot; &quot;.join(s[&quot;args&quot;]))
+
+raw = handle_function_call(WIRE, WARGS, task_id=&quot;lab48&quot;, tool_call_id=call[&quot;id&quot;], enabled_toolsets=enabled)
+print(&quot;7 tool result    :&quot;, raw[:150])
+
+msgs = [{&quot;role&quot;: &quot;user&quot;, &quot;content&quot;: &quot;go&quot;}, {&quot;role&quot;: &quot;assistant&quot;, &quot;content&quot;: &quot;&quot;, &quot;tool_calls&quot;: [call]},
+        make_tool_result_message(WIRE, raw, call[&quot;id&quot;])]
+_, wire = convert_messages_to_anthropic(msgs)
+block = wire[-1][&quot;content&quot;][0]
+print(&quot;8 กลับไปหา Claude:&quot;, &quot;role =&quot;, wire[-1][&quot;role&quot;], &quot;· type =&quot;, block[&quot;type&quot;], &quot;· tool_use_id =&quot;, block[&quot;tool_use_id&quot;])
+if MODE == &quot;cron&quot;:
+    print(&quot;9 /tmp/lab48 ยังอยู่ไหม:&quot;, os.path.exists(&quot;/tmp/lab48&quot;))
+    os.rmdir(&quot;/tmp/lab48&quot;)</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>1-3</td><td><code># journey.py ...</code></td><td>คอมเมนต์: วิธีรัน และลองอีกแบบ 2 แบบ (<code>cron</code>, <code>mcp</code>)</td><td>-</td></tr>
+<tr><td>8-13</td><td><code>MODE = sys.argv[1] ... load_hermes_dotenv()</code></td><td>รับคำท้ายคำสั่ง (ไม่ใส่ = <code>date</code>) · ให้ python หาโค้ด Hermes เจอ แล้วโหลด .env + config (บท 43)</td><td>-</td></tr>
+<tr><td>14-21</td><td><code>from agent... from approval... from tools...</code></td><td>หยิบชิ้นส่วนจริงของ Hermes ที่เรียนใน phase 4 มาครบในไฟล์เดียว: ตัวแปลง (บท 42), ด่าน (บท 45), registry (บท 40), toolsets (บท 41), ตัวจ่ายงาน (บท 42)</td><td>-</td></tr>
+<tr><td>23-28</td><td><code>if MODE == &quot;mcp&quot;: discover_mcp_tools() ... WIRE = &quot;tool_call&quot;</code></td><td>🔀 แบบ mcp: เปิด server shop (บท 47) แล้วใช้ tool <code>mcp__shop__get_price</code> · ชื่อที่ Claude ส่งจริงคือสะพาน <code>tool_call</code> เพราะ tool ของ MCP ถูกซ่อน</td><td><code>is_deferrable_tool_name()</code> <code>tools/deferral.py:453</code></td></tr>
+<tr><td>29-31</td><td><code>NAME, ARGS = &quot;terminal&quot;, {&quot;command&quot;: ...}</code></td><td>แบบปกติ: terminal กับ <code>date -u</code> · 🔀 แบบ cron: <code>rm -rf /tmp/lab48</code> (โฟลเดอร์ทดลองใน /tmp ของ container)</td><td>-</td></tr>
+<tr><td>32-34</td><td><code>os.environ[&quot;HERMES_CRON_SESSION&quot;] = &quot;1&quot;</code></td><td>🔀 แบบ cron: ทำเหมือนงาน cron ที่ไม่มีคนกดอนุญาต (บท 45)</td><td><code>approval/gate.py:1434</code></td></tr>
+<tr><td>36-38</td><td><code>registry.get_entry(NAME)</code></td><td>ข้อ 1: tool อยู่ในสมุดหรือไม่ อยู่ toolset ไหน handler ชื่ออะไร</td><td><code>register()</code> <code>tools/registry.py:778</code></td></tr>
+<tr><td>40-46</td><td><code>_get_platform_tools ... get_tool_definitions ... resolve_toolset</code></td><td>ข้อ 2: toolset ที่เปิดบน cli · tool นี้เปิดผ่าน toolset ไหน · ส่ง schema ตรงไปถึง Claude ไหม หรือต้องเรียกผ่านสะพาน</td><td><code>_get_platform_tools()</code> <code>tools/toolsets.py:928</code> · <code>get_tool_definitions()</code> <code>tools/schemas.py:102</code></td></tr>
+<tr><td>48-50</td><td><code>convert_tools_to_anthropic([d])</code></td><td>ข้อ 3: schema หน้าตาแบบที่ Anthropic รับ (<code>name</code>, <code>description</code>, <code>input_schema</code>)</td><td><code>agent/anthropic_message_convert.py:144</code></td></tr>
+<tr><td>52-53</td><td><code>call = {&quot;id&quot;: &quot;toolu_lab48&quot;, ... }</code></td><td>ข้อ 4: tool call แบบที่ Claude ส่งมา (หลังแปลงเป็นรูปของร้าน บท 42)</td><td>-</td></tr>
+<tr><td>55-62</td><td><code>check_all_command_guards(...) · cfg[&quot;terminal&quot;][&quot;backend&quot;]</code></td><td>ข้อ 5-6: ถามด่าน approval ล่วงหน้า (ไม่รัน) และดูว่า terminal จะรันที่ไหน · แบบ mcp: ไม่มีด่านนี้ และ "backend" คือ server ที่เปิดไว้</td><td><code>tools/terminal_tool.py:1671</code> เรียกด่านเดียวกันนี้ก่อนรันจริง</td></tr>
+<tr><td>64-65</td><td><code>handle_function_call(WIRE, WARGS, ...)</code></td><td>ข้อ 7: จ่ายงานจริงทางเดียวกับ agent loop แล้วพิมพ์ tool result</td><td><code>tools/calls.py:295</code> · แกะสะพาน <code>:333</code></td></tr>
+<tr><td>67-71</td><td><code>make_tool_result_message ... convert_messages_to_anthropic</code></td><td>ข้อ 8: ห่อผลเป็นข้อความ role tool แล้วแปลงเป็น <code>tool_result</code> ที่จะส่งกลับไปหา Claude</td><td><code>agent/tool_dispatch_helpers.py:436</code> · <code>agent/anthropic_message_convert.py:465</code></td></tr>
+<tr><td>72-74</td><td><code>if MODE == &quot;cron&quot;: ... os.path.exists(&quot;/tmp/lab48&quot;)</code></td><td>🔀 แบบ cron ข้อ 9: โฟลเดอร์ที่คำสั่งอยากลบยังอยู่ไหม แล้วเก็บกวาด</td><td>-</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> วางโค้ดทั้งไฟล์แล้ว Ctrl+S · เปลี่ยนอะไร: มีไฟล์ <code>lab48\journey.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บใหม่</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>undo: <code>del lab48\journey.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 5"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 5</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → lab48\journey.py</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b05"></div>
+    </section>
+    <h3 class="step" id="s6">6. รัน journey.py (ไม่เรียก Claude)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็น tool call 1 ครั้งผ่านครบ 8 สถานีของ phase 4 ด้วยผลจริง <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab48\journey.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รัน journey.py ใน container ให้ส่ง tool call terminal 1 ครั้งแทน Claude แล้วพิมพ์ผลทีละสถานี</p>
+      <div class="explain"><b>อธิบาย:</b> <code>-T</code> + <code>python3 -</code> + <code>&lt;</code> = ส่งไฟล์บน Windows เข้า python ใน container (บท 43) · <code>-u hermes</code> = รันเป็น user hermes · ไม่ใส่คำท้าย = แบบปกติ (<code>date -u</code>) · เปลี่ยนอะไร: ไม่เปลี่ยนไฟล์ใน hermes-data</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · เวลาในข้อ 7 เป็นเวลาที่คุณรัน · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> terminal อยู่ในสมุด ถูกส่ง schema ตรงไปถึง Claude ผ่านด่าน approval แล้วรันใน container ได้เวลาจริงกลับไปเป็น tool_result</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>ข้อ <code>1</code>-<code>3</code> = ก่อน Claude เห็น: อยู่ในสมุด → เปิดผ่าน toolset <code>terminal</code> → schema ที่ Claude อ่าน</li><li>ข้อ <code>4</code> = tool call ที่ Claude ส่ง (ชื่อ + arguments เป็น string JSON)</li><li>ข้อ <code>5</code>-<code>6</code> = ก่อนรัน: ด่านอนุญาต และรันที่ backend <code>local</code> = ใน container Hermes</li><li>ข้อ <code>7</code>-<code>8</code> = หลังรัน: tool result เป็น JSON แล้วกลายเป็น <code>tool_result</code> ที่อ้าง id เดิม</li></ul></div><pre><code>mode = date · tool = terminal
+1 สมุด registry  : <mark class="hl-see">toolset = terminal · handler = _handle_terminal</mark><sup class="hl-see">1</sup>
+2 toolsets (cli) : <mark class="hl-see">18 toolsets · เปิดผ่าน [&#x27;terminal&#x27;] · 18 tools ไปถึง Claude · มี terminal ? True</mark><sup class="hl-see">2</sup> · ใช้ชื่อ terminal
+3 schema ที่ Claude เห็น: terminal · <mark class="hl-see">keys = [&#x27;description&#x27;, &#x27;input_schema&#x27;, &#x27;name&#x27;] · required = [&#x27;command&#x27;]</mark><sup class="hl-see">3</sup>
+4 tool call      : <mark class="hl-see">{&quot;name&quot;: &quot;terminal&quot;, &quot;arguments&quot;: &quot;{\&quot;command\&quot;: \&quot;date -u\&quot;}&quot;}</mark><sup class="hl-see">4</sup>
+5 ด่าน approval   : <mark class="hl-see">approved = True</mark><sup class="hl-see">5</sup>
+6 backend        : <mark class="hl-see">terminal.backend = local · TERMINAL_ENV = local</mark><sup class="hl-see">6</sup>
+7 tool result    : <mark class="hl-see">{&quot;output&quot;: &quot;Thu Dec 17 08:03:07 UTC 2026&quot;, &quot;exit_code&quot;: 0, &quot;error&quot;: null}</mark><sup class="hl-see">7</sup>
+8 กลับไปหา Claude: <mark class="hl-see">role = user · type = tool_result · tool_use_id = toolu_lab48</mark><sup class="hl-see">8</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>toolset = terminal · handler = _handle_terminal</code></td><td>อยู่ในสมุด</td><td>✅ ต้องเหมือน</td><td><code>register()</code> <code>tools/registry.py:778</code> (บท 40)</td></tr><tr><td>2</td><td><code>18 toolsets · เปิดผ่าน [&#x27;terminal&#x27;] · 18 tools ไปถึง Claude · มี terminal ? True</code></td><td>toolset ที่เปิดและ tool ที่ส่งจริง</td><td>≈ ใกล้เคียง</td><td>บท 41 · จำนวนขึ้นกับ config ของคุณ (เช่นมี server shop ไหม)</td></tr><tr><td>3</td><td><code>keys = [&#x27;description&#x27;, &#x27;input_schema&#x27;, &#x27;name&#x27;] · required = [&#x27;command&#x27;]</code></td><td>schema รูปของ Anthropic</td><td>✅ ต้องเหมือน</td><td><code>convert_tools_to_anthropic()</code> <code>agent/anthropic_message_convert.py:144</code></td></tr><tr><td>4</td><td><code>{&quot;name&quot;: &quot;terminal&quot;, &quot;arguments&quot;: &quot;{\&quot;command\&quot;: \&quot;date -u\&quot;}&quot;}</code></td><td>tool call</td><td>✅ ต้องเหมือน</td><td>arguments เป็น string JSON (บท 42)</td></tr><tr><td>5</td><td><code>approved = True</code></td><td>ด่านอนุญาต</td><td>✅ ต้องเหมือน</td><td><code>date -u</code> ไม่เข้าข่ายอันตราย (บท 45)</td></tr><tr><td>6</td><td><code>terminal.backend = local · TERMINAL_ENV = local</code></td><td>รันใน container Hermes</td><td>✅ ต้องเหมือน</td><td>สะพาน <code>terminal.*</code> → env (บท 43)</td></tr><tr><td>7</td><td><code>{&quot;output&quot;: &quot;Thu Dec 17 08:03:07 UTC 2026&quot;, &quot;exit_code&quot;: 0, &quot;error&quot;: null}</code></td><td>tool result</td><td>≈ ใกล้เคียง</td><td>เวลาของคุณต่าง</td></tr><tr><td>8</td><td><code>role = user · type = tool_result · tool_use_id = toolu_lab48</code></td><td>สิ่งที่กลับไปหา Claude</td><td>✅ ต้องเหมือน</td><td>บท 32, 42</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>ModuleNotFoundError</code> = ลืมบรรทัด <code>sys.path.insert</code></li><li><code>the input device is not a TTY</code> = ลืม <code>-T</code></li><li>ข้อ 2 ได้ <code>17 toolsets</code> = ไม่มี server shop ใน config.yaml (ลบไปหลังบท 47) ไม่เป็นไร แบบปกติยังใช้ได้</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 6"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 6</b> (12 ขั้นย่อย): CMD (cmd.exe) → lab48\journey.py → docker compose (CLI) → python3 ใน container (user hermes) → tool registry (บท 40) → toolsets + Tool Search (บท 41) → agent loop (บท 42) → handle_function_call() → ด่าน approval (บท 45) → terminal backend local (บท 43)</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b06"></div>
+    </section>
+    <h3 class="step" id="s7">7. 🔀 ลองอีกแบบ: รัน journey.py แบบงาน cron กับคำสั่งลบ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested data-variant="1">
+      <p class="predict"><b>🤔 ทายก่อนรัน:</b> ถ้าเป็นงาน cron (ไม่มีคนเฝ้า) แล้ว Claude ขอ rm -rf กับโฟลเดอร์ใน /tmp ข้อไหนจะเปลี่ยน และโฟลเดอร์จะถูกลบไหม (เดาไว้ในใจก่อน แล้วค่อยเปิด "ผลที่ควรเห็น" ดูเฉลยและตารางเทียบ)</p>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบกับขั้นที่ 6 ว่าคำสั่งอันตรายในงานที่ไม่มีคนเฝ้าหยุดที่สถานีไหน <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - cron &lt; lab48\journey.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รันสคริปต์เดิม แต่ใส่คำว่า cron ต่อท้าย ให้ส่งคำสั่งลบโฟลเดอร์ทดลองแบบงาน cron</p>
+      <div class="explain"><b>อธิบาย:</b> ต่างจากขั้นที่ 6 แค่คำว่า <code>cron</code> หลัง <code>python3 -</code> (ไปอยู่ใน <code>sys.argv[1]</code>) · สคริปต์ตั้ง <code>HERMES_CRON_SESSION=1</code> เฉพาะใน python ตัวนี้ และสร้าง <code>/tmp/lab48</code> ใน container ไว้ให้คำสั่งเล็ง · เปลี่ยนอะไร: ไม่เปลี่ยนไฟล์ใน hermes-data</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ข้อ 1-4 เหมือนขั้นที่ 6 ทุกอย่าง แต่ด่าน approval บล็อก คำสั่งไม่ถึง backend และ Claude ได้ข้อความ BLOCKED เป็น tool result</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>ข้อ 1-4 เหมือนขั้นที่ 6 (Claude ขอ terminal เหมือนเดิม)</li><li>ข้อ 5 = ด่านบล็อก เพราะงาน cron ไม่มีคนกดอนุญาต</li><li>ข้อ 7 = tool result ที่ Claude ได้: <code>exit_code: -1</code> และ <code>error</code> บอกเหตุผล</li><li>ข้อ 9 = โฟลเดอร์ยังอยู่ ไม่ถูกลบ</li></ul></div><pre><code>mode = cron · tool = terminal
+1 สมุด registry  : toolset = terminal · handler = _handle_terminal
+2 toolsets (cli) : 18 toolsets · เปิดผ่าน [&#x27;terminal&#x27;] · 18 tools ไปถึง Claude · มี terminal ? True · ใช้ชื่อ terminal
+3 schema ที่ Claude เห็น: terminal · keys = [&#x27;description&#x27;, &#x27;input_schema&#x27;, &#x27;name&#x27;] · required = [&#x27;command&#x27;]
+4 tool call      : {&quot;name&quot;: &quot;terminal&quot;, &quot;arguments&quot;: &quot;{\&quot;command\&quot;: \&quot;rm -rf /tmp/lab48\&quot;}&quot;}
+5 ด่าน approval   : <mark class="hl-see">approved = False BLOCKED: Command flagged as dangerous (delete in root path) but cron jobs run without a user present to approve it</mark><sup class="hl-see">1</sup>
+6 backend        : terminal.backend = local · TERMINAL_ENV = local
+7 tool result    : {&quot;output&quot;: &quot;&quot;, <mark class="hl-see">&quot;exit_code&quot;: -1, &quot;error&quot;: &quot;BLOCKED: Command flagged as dangerous</mark><sup class="hl-see">2</sup> (delete in root path) but cron jobs run without a user present to appr
+8 กลับไปหา Claude: role = user · type = tool_result · tool_use_id = toolu_lab48
+<mark class="hl-see">9 /tmp/lab48 ยังอยู่ไหม: True</mark><sup class="hl-see">3</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>approved = False BLOCKED: Command flagged as dangerous (delete in root path) but cron jobs run without a user present to approve it</code></td><td>ด่านบล็อก</td><td>✅ ต้องเหมือน</td><td><code>check_all_command_guards()</code> <code>approval/gate.py:1434</code> (บท 45)</td></tr><tr><td>2</td><td><code>&quot;exit_code&quot;: -1, &quot;error&quot;: &quot;BLOCKED: Command flagged as dangerous</code></td><td>tool result เมื่อโดนบล็อก</td><td>✅ ต้องเหมือน</td><td>ยังเป็น JSON ตามปกติ Claude อ่านแล้วหาทางอื่น</td></tr><tr><td>3</td><td><code>9 /tmp/lab48 ยังอยู่ไหม: True</code></td><td>ไม่ได้รันจริง</td><td>✅ ต้องเหมือน</td><td>บล็อกก่อนถึง backend</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><div class="table-wrap"><table class="vs"><caption>เทียบกับขั้นที่ 6 (แบบหลัก)</caption><tr><th>ดูที่</th><th>ขั้นที่ 6 แบบหลัก</th><th>ขั้นนี้ ลองอีกแบบ</th></tr><tr><td>คำสั่ง</td><td><code>date -u</code></td><td><code>rm -rf /tmp/lab48</code> + <code>HERMES_CRON_SESSION=1</code></td></tr><tr><td>ข้อ 1-4 (ก่อนถึงด่าน)</td><td>terminal · 18 tools · schema · tool call</td><td>เหมือนเดิมทุกอย่าง</td></tr><tr><td>ข้อ 5 ด่าน approval</td><td><code>approved = True</code></td><td><code>approved = False BLOCKED ...</code></td></tr><tr><td>ข้อ 7 tool result</td><td><code>exit_code 0</code> + เวลา</td><td><code>exit_code -1</code> + <code>error</code> บอกเหตุผล</td></tr><tr><td>ของจริงในเครื่อง</td><td>-</td><td><code>/tmp/lab48</code> ยังอยู่</td></tr></table></div><p class="take"><b>ได้เรียนรู้อะไรจากการเทียบ:</b> ความปลอดภัยของ tool ไม่ได้อยู่ที่ Claude แต่อยู่ที่ด่านในสถานี 5 ซึ่งตัดสินจาก<b>คำสั่ง + บริบท</b> (มีคนเฝ้าไหม, backend อะไร) · ผลที่ถูกบล็อกยังเป็น tool result ปกติ Claude จึงรู้ตัวและหาทางอื่นได้</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ข้อ 5 ได้ <code>approved = True</code> = config.yaml ของคุณตั้ง <code>approvals.cron_mode: approve</code> ไว้ (บท 45) ดูด้วย <code>docker compose exec hermes hermes config get approvals</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 7"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 7</b> (11 ขั้นย่อย): CMD (cmd.exe) → lab48\journey.py → docker compose (CLI) → python3 ใน container (user hermes) → tool registry (บท 40) → toolsets + Tool Search (บท 41) → agent loop (บท 42) → handle_function_call() → ด่าน approval (บท 45)</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b07"></div>
+    </section>
+    <h3 class="step" id="s8">8. 🔀 ลองอีกแบบ: รัน journey.py แบบ MCP tool</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested data-variant="1">
+      <p class="predict"><b>🤔 ทายก่อนรัน:</b> ถ้า tool มาจาก MCP server แทน terminal Claude จะเห็น schema ของมันตรง ๆ ไหม และ tool call จะผ่านด่าน approval ไหม (เดาไว้ในใจก่อน แล้วค่อยเปิด "ผลที่ควรเห็น" ดูเฉลยและตารางเทียบ)</p>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบกับขั้นที่ 6 ว่า tool จาก MCP server เดินทางต่างจาก tool ในตัวตรงไหน <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - mcp &lt; lab48\journey.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รันสคริปต์เดิม แต่ใส่คำว่า mcp ต่อท้าย ให้ใช้ tool get_price ของ server shop จากบท 47</p>
+      <div class="explain"><b>อธิบาย:</b> ต่างจากขั้นที่ 6 แค่คำว่า <code>mcp</code> · สคริปต์เปิด server shop ด้วย <code>discover_mcp_tools()</code> (สิ่งที่ gateway ทำตอนเริ่ม บท 47) · ต้องมี server shop ใน config.yaml (บท 47 ขั้นที่ 6) · เปลี่ยนอะไร: <code>logs\mcp-stderr.log</code> มีบรรทัดหัว <code>starting MCP server 'shop'</code> เพิ่ม</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · server shop ของคุณเป็น v2 จากบท 47 (ผลเหมือนกันเพราะ tea มีขาย) · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> tool ของ MCP อยู่ในสมุดแต่ไม่ถูกส่งตรงไปหา Claude: Claude เรียกผ่านสะพาน tool_call แล้ว Hermes แกะเป็น tool จริง ไม่ผ่านด่านคำสั่ง และไปทำงานที่ server</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>ข้อ 1 = toolset <code>mcp-shop</code> (ไม่ใช่ toolset ในตัว)</li><li>ข้อ 2 = เปิดอยู่ (ผ่านชื่อ <code>shop</code>) แต่ไม่อยู่ใน 18 tools ที่ส่งตรง ต้องใช้ชื่อ <code>tool_call</code></li><li>ข้อ 3-4 = schema และ tool call เป็นของสะพาน <code>tool_call</code> ซึ่งห่อชื่อ tool จริงไว้ข้างใน</li><li>ข้อ 5-6 = ไม่มีด่านคำสั่ง และงานไปทำที่ server shop</li><li>ข้อ 7 = <code>{"result": "40"}</code> จาก server</li></ul></div><pre><code>mode = mcp · tool = mcp__shop__get_price
+1 สมุด registry  : <mark class="hl-see">toolset = mcp-shop · handler = _handler</mark><sup class="hl-see">1</sup>
+2 toolsets (cli) : 18 toolsets · <mark class="hl-see">เปิดผ่าน [&#x27;shop&#x27;] · 18 tools ไปถึง Claude · มี mcp__shop__get_price ? False · ใช้ชื่อ tool_call</mark><sup class="hl-see">2</sup>
+<mark class="hl-see">3 schema ที่ Claude เห็น: tool_call</mark><sup class="hl-see">3</sup> · keys = [&#x27;description&#x27;, &#x27;input_schema&#x27;, &#x27;name&#x27;] · required = [&#x27;calls&#x27;]
+4 tool call      : {&quot;name&quot;: &quot;tool_call&quot;, &quot;arguments&quot;: &quot;<mark class="hl-see">{\&quot;calls\&quot;: [{\&quot;name\&quot;: \&quot;mcp__shop__get_price\&quot;</mark><sup class="hl-see">4</sup>, \&quot;arguments\&quot;: {\&quot;item\&quot;: \&quot;tea\&quot;}}]}&quot;}
+5 ด่าน approval   : <mark class="hl-see">ไม่ผ่าน (ด่านตรวจคำสั่งอยู่ใน terminal tool)</mark><sup class="hl-see">5</sup>
+6 backend        : MCP server = python3 /opt/data/mcp-lab/shop_server.py
+7 tool result    : <mark class="hl-see">{&quot;result&quot;: &quot;40&quot;}</mark><sup class="hl-see">6</sup>
+8 กลับไปหา Claude: role = user · type = tool_result · tool_use_id = toolu_lab48</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>toolset = mcp-shop · handler = _handler</code></td><td>อยู่ในสมุดแบบ MCP</td><td>✅ ต้องเหมือน</td><td><code>tools/mcp/registration.py:390</code> (บท 47)</td></tr><tr><td>2</td><td><code>เปิดผ่าน [&#x27;shop&#x27;] · 18 tools ไปถึง Claude · มี mcp__shop__get_price ? False · ใช้ชื่อ tool_call</code></td><td>ซ่อนหลังสะพาน</td><td>✅ ต้องเหมือน</td><td><code>is_deferrable_tool_name()</code> <code>tools/deferral.py:453</code> (บท 41)</td></tr><tr><td>3</td><td><code>3 schema ที่ Claude เห็น: tool_call</code></td><td>schema ของสะพาน</td><td>✅ ต้องเหมือน</td><td>Claude เห็นชื่อและคำอธิบาย MCP tool ในรายการของ tool_search</td></tr><tr><td>4</td><td><code>{\&quot;calls\&quot;: [{\&quot;name\&quot;: \&quot;mcp__shop__get_price\&quot;</code></td><td>ชื่อจริงอยู่ข้างใน</td><td>✅ ต้องเหมือน</td><td><code>handle_function_call()</code> แกะที่ <code>tools/calls.py:333</code></td></tr><tr><td>5</td><td><code>ไม่ผ่าน (ด่านตรวจคำสั่งอยู่ใน terminal tool)</code></td><td>ไม่มีด่านคำสั่ง</td><td>✅ ต้องเหมือน</td><td>MCP มี trust gate ของตัวเอง (บท 47 หัวข้อ 2.5)</td></tr><tr><td>6</td><td><code>{&quot;result&quot;: &quot;40&quot;}</code></td><td>ผลจาก server</td><td>✅ ต้องเหมือน</td><td><code>_render_call_tool_result()</code> <code>tools/mcp/handlers.py:895</code></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><div class="table-wrap"><table class="vs"><caption>เทียบกับขั้นที่ 6 (แบบหลัก)</caption><tr><th>ดูที่</th><th>ขั้นที่ 6 แบบหลัก</th><th>ขั้นนี้ ลองอีกแบบ</th></tr><tr><td>tool</td><td><code>terminal</code> (ในตัว)</td><td><code>mcp__shop__get_price</code> (MCP)</td></tr><tr><td>ข้อ 1 toolset</td><td><code>terminal</code></td><td><code>mcp-shop</code></td></tr><tr><td>ข้อ 2 ส่ง schema ตรงไหม</td><td>ใช่ (<code>True</code>)</td><td>ไม่ (<code>False</code>) ซ่อนหลังสะพาน</td></tr><tr><td>ข้อ 3-4 ชื่อที่ Claude ใช้</td><td><code>terminal</code></td><td><code>tool_call</code> ห่อชื่อจริงไว้ข้างใน</td></tr><tr><td>ข้อ 5 ด่าน approval</td><td>ผ่านด่าน</td><td>ไม่ผ่านด่านคำสั่ง</td></tr><tr><td>ข้อ 6-7 ทำงานที่ไหน / ผล</td><td>container Hermes / <code>{output, exit_code}</code></td><td>server shop / <code>{result}</code></td></tr><tr><td>ข้อ 8</td><td><code>tool_result</code></td><td><code>tool_result</code> เหมือนกัน</td></tr></table></div><p class="take"><b>ได้เรียนรู้อะไรจากการเทียบ:</b> ปลายทางสองข้าง (Claude กับ tool_result) เหมือนกันทุก tool แต่ตรงกลางต่างกันมาก: tool จากภายนอกถูกซ่อนหลังสะพาน และไม่ผ่านด่านคำสั่ง ความปลอดภัยของมันจึงขึ้นกับตัว server และการเลือกเปิด tool (<code>tools.include/exclude</code>)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>ไม่เจอ server shop: ทำบท 47 ขั้นที่ 5-6 ก่อน</code> = ลบ server ไปแล้ว ทำบท 47 ขั้นที่ 5-6 ใหม่ (หรือข้ามกล่องนี้)</li><li>ข้อ 7 ได้ <code>{"error": "Unknown tool ..."}</code> = ยังปิด tool ไว้ (บท 47 ขั้นที่ 14) เปิดคืนด้วยบท 47 ขั้นที่ 16</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 8"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 8</b> (11 ขั้นย่อย): CMD (cmd.exe) → lab48\journey.py → docker compose (CLI) → python3 ใน container (user hermes) → tool registry (บท 40) → toolsets + Tool Search (บท 41) → agent loop (บท 42) → handle_function_call() → MCP server shop (บท 47)</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b08"></div>
+    </section>
+    <h3 class="step" id="s9">9. กลับไปที่ repo บทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นตอน GitHub ท้ายบทต้องรันใน repo <code>hermes-anatomy</code></p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ย้ายหน้าต่าง CMD กลับไปที่ repo บทเรียน เพื่อทำขั้นตอน GitHub</p>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-anatomy&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่ได้ clone (บท 08)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 9"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 9</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b09"></div>
+    </section>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #101 ตามผลจริง</p>
+    <h3 class="step" id="s10">10. ดึง branch ของ PR มาดูบนเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้หน้าเว็บและ notes ของบท 48 ที่ยังอยู่ใน PR #101</p>
+      <pre class="run">gh pr checkout 101</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดาวน์โหลด branch ของ PR บทนี้จาก GitHub มาไว้บนเครื่อง แล้วสลับไปใช้ branch นั้น</p>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch <code>claude/project-thread-630pca-48</code> แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 48 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Switched to a new branch &#x27;claude/project-thread-630pca-48&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 10"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 10</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b10"></div>
+    </section>
+    <h3 class="step" id="s11">11. เปิดเว็บบทเรียนดูบท 48</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าเว็บและ diagram รายขั้นก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดเว็บบทเรียนใน Docker เพื่อดูหน้าบทนี้ในเบราว์เซอร์ก่อน merge</p>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ไม่ใช่ <code>hermes-learn</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/48-tools-journey.html</code> · เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>port ชน: <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li>undo: <code>docker compose down</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 11"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 11</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b11"></div>
+    </section>
+    <h3 class="step" id="s12">12. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลัง Claude อัปเดต PR ตามผลที่คุณแปะ</p>
+      <pre class="run">git pull</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดึงการแก้ล่าสุดของ PR จาก GitHub ลงเครื่อง</p>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น · เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>There is no tracking information</code> = รัน <code>gh pr checkout 101</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 12"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 12</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b12"></div>
+    </section>
+    <h3 class="step" id="s13">13. เช็ก build ของ PR</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้าม merge ถ้า check ไม่ผ่าน</p>
+      <pre class="run">gh pr checks 101</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดูว่าการตรวจอัตโนมัติบน GitHub ของ PR นี้ผ่านหรือยัง (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติ (<code>pages / build</code> รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fail</code> = ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><code>pending</code> = รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b13"></div>
+    </section>
+    <h3 class="step" id="s14">14. merge บท 48</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมบท 48 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 101 --merge</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รวมบท 48 เข้า main บน GitHub</p>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) · เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 48 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#101 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude</li><li>undo: ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b14"></div>
+    </section>
+    <h3 class="step" id="s15">15. กลับ main</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก branch ของ PR</p>
+      <pre class="run">git switch main</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สลับไฟล์ในเครื่องกลับไปเป็น branch main</p>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 48 หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ...</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b15"></div>
+    </section>
+    <h3 class="step" id="s16">16. ดึง main ล่าสุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้บท 48 บน main ในเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดึง main ล่าสุด (ที่มีบท 48 แล้ว) จาก GitHub ลงเครื่อง</p>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #101 · เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b16"></div>
+    </section>
+    <h3 class="step" id="s17">17. ให้ submodule ตรงหมุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hermes-agent ตรงกับ commit ที่ปักหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ทำให้โค้ด hermes-agent ในเครื่องตรงกับ commit ที่ปักหมุดไว้</p>
+      <div class="explain"><b>อธิบาย:</b> หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: ...</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b17"></div>
+    </section>
+    <h3 class="step" id="s18">18. เช็กว่า merge ลงเครื่องแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสถานะก่อนติด tag</p>
+      <pre class="run">git log --oneline -5</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> โชว์ 5 commit ล่าสุด เพื่อเช็กว่าบทนี้อยู่ในเครื่องแล้ว (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #101 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น #101 = ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b18"></div>
+    </section>
+    <h3 class="step" id="s19">19. ติด tag lesson-48</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำ snapshot ของบทนี้บน GitHub</p>
+      <pre class="run">gh release create lesson-48 --target main --title &quot;Lesson 48&quot; --generate-notes</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ติดป้าย lesson-48 ให้ main บน GitHub เป็นจุดย้อนกลับมาดูบทนี้ได้</p>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-48</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง · เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-48</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>tag already exists</code> = ติดไปแล้ว ข้ามได้</li><li>undo: <code>gh release delete lesson-48 --cleanup-tag</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b19"></div>
+    </section>
+    <h3 class="step" id="s20">20. build เว็บและ /v/48/</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ snapshot <code>/v/48/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สั่ง GitHub สร้างเว็บใหม่และ snapshot /v/48/</p>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag จึงยังไม่มี <code>/v/48/</code> ต้องสั่งอีกรอบ · เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #100</p><pre><code>✓ Created workflow_dispatch event for pages.yml at main</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>HTTP 403</code> = token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b20"></div>
+    </section>
+    <h3 class="step" id="s21">21. ปิดเว็บบทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด container ของเว็บเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ปิดเว็บบทเรียนที่เปิดไว้ใน Docker</p>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network · เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
+      <div class="flow step-flow" data-src="flows/48-tools-journey.json" data-key="b21"></div>
+    </section>
+
+    <h2 id="design">8. ใช้ต่อยอดตอนออกแบบระบบยังไง</h2>
+    <p><b>(1) ทุก agent ใช้ทางเดียวกัน:</b> ถ้าออกแบบห้องที่ Hermes หลายตัวทำงานร่วมกัน ทุกตัวส่ง tool call ผ่าน <code>handle_function_call()</code> เหมือนกัน จุดที่ควรวาง log กลาง, โควตา หรือการตรวจ จึงอยู่ที่สถานี 4-5 ไม่ใช่ที่ prompt · <b>(2) แต่ละบทบาทเห็น tool ไม่เท่ากัน:</b> ใช้ toolset ต่อ platform/profile และ <code>tools.include</code> ของ MCP ให้ agent แต่ละตัวเห็นเฉพาะ tool ของงานตัวเอง (สถานี 2) · <b>(3) งานที่ไม่มีคนเฝ้า (cron, agent คุยกันเอง) ต้องเข้มกว่า:</b> ด่าน approval รู้บริบทว่าไม่มีคนกด ให้ใช้ backend docker และ deny rule สำหรับ agent อัตโนมัติ (สถานี 5-6) · <b>(4) ความสามารถร่วมให้เป็น MCP server:</b> เขียนครั้งเดียวให้หลาย agent ใช้ แต่ต้องรู้ว่ามันไม่ผ่านด่านคำสั่ง ความปลอดภัยจึงต้องอยู่ใน server (สถานี 7) · <b>(5) ผลเป็น JSON เสมอ:</b> agent อีกตัวหรือระบบภายนอกอ่าน tool result ได้โดยไม่ต้องเดา รวมถึงผลที่ถูกบล็อก (สถานี 9)</p>
+
+    <h2 id="checklist">9. Checklist</h2>
+    <ul class="checklist" data-key="lesson-48">
+      <li data-id="c1">เล่นภาพเดียวจบครบทุกขั้น และเล่า 9 สถานีของ tool 1 ครั้งด้วยคำพูดตัวเองได้</li>
+      <li data-id="c2">บอกได้ว่าบท 40-47 แต่ละบทให้สถานีไหน</li>
+      <li data-id="c3">อธิบายได้ว่าทำไม tool ของ MCP ไม่อยู่ในรายการ tool ตรง ๆ และ Claude เรียกมันยังไง</li>
+      <li data-id="c4">บอกได้ว่าด่าน approval อยู่สถานีไหน ใช้กับ tool อะไร และงาน cron ต่างจากแชตที่มีคนเฝ้ายังไง</li>
+      <li data-id="c5">ชี้ไฟล์ใน hermes-data ที่เก็บร่องรอยของ terminal, browser และ MCP ได้</li>
+      <li data-id="c6">ตอบ quiz ครบ</li>
+      <li data-id="c7">แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #101, ติด tag <code>lesson-48</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">10. Quiz</h2>
+    <div class="quiz" data-answer="1">
+      <p class="q">ใครเป็นคนรันคำสั่ง <code>date -u</code> จริง</p>
+      <ol><li>Claude ที่ Anthropic</li><li>handler ของ Hermes ผ่าน <code>handle_function_call()</code> บน backend ที่ตั้งไว้</li><li>Windows CMD</li><li>Docker Desktop UI</li></ol>
+      <p class="why">สถานี 3-6 · Claude แค่ตอบ tool_use (บท 42) · <code>tools/calls.py:295</code></p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">ทำไมข้อ 2 ของแบบ mcp บอกว่า <code>mcp__shop__get_price</code> ไม่ได้ไปถึง Claude ตรง ๆ</p>
+      <ol><li>server shop ปิดอยู่</li><li>tool นี้ไม่อยู่ในสมุด</li><li>Tool Search ซ่อน tool ของ MCP ไว้หลังสะพาน Claude ต้องเรียกผ่าน <code>tool_call</code></li><li>Claude ไม่รองรับ MCP</li></ol>
+      <p class="why">สถานี 2 · <code>is_deferrable_tool_name()</code> <code>tools/deferral.py:453</code> (บท 41)</p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">ในแบบ cron คำสั่ง <code>rm -rf /tmp/lab48</code> หยุดที่สถานีไหน</p>
+      <ol><li>สถานี 1 ไม่อยู่ในสมุด</li><li>สถานี 2 Claude ไม่เห็น terminal</li><li>สถานี 6 backend ปฏิเสธ</li><li>สถานี 5 ด่าน approval เพราะงาน cron ไม่มีคนกดอนุญาต</li></ol>
+      <p class="why">ขั้นที่ 7 ข้อ 5 · <code>check_all_command_guards()</code> <code>approval/gate.py:1434</code> (บท 45)</p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">ข้อไหน<b>ไม่</b>ผ่านด่าน approval ของคำสั่ง</p>
+      <ol><li>tool ของ MCP server เช่น <code>mcp__shop__get_price</code></li><li><code>terminal</code> กับ backend local</li><li><code>terminal</code> กับ backend docker</li><li><code>terminal</code> ในงาน cron</li></ol>
+      <p class="why">ขั้นที่ 8 ข้อ 5 · ด่านเรียกใน <code>tools/terminal_tool.py:1671</code> เท่านั้น</p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">ไม่ว่าจะเป็น terminal, browser หรือ MCP อะไรที่เหมือนกันเสมอ</p>
+      <ol><li>ทำงานใน container Hermes</li><li>ผ่านด่าน approval</li><li>ผลเป็น string JSON แล้วกลับไปเป็น <code>tool_result</code> ที่อ้าง <code>tool_use_id</code> เดิม</li><li>เขียนไฟล์ลง cache\browser-use</li></ol>
+      <p class="why">สถานี 9 · <code>make_tool_result_message()</code> <code>agent/tool_dispatch_helpers.py:436</code></p>
+    </div>
+
+    <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+    <h2 id="glossary">11. คำศัพท์ที่ควรรู้</h2>
+    <p class="meta">คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · ดูคำศัพท์ทุกบทได้ที่ <a href="../glossary.html">หน้ารวมคำศัพท์</a></p>
+    <dl class="glossary">
+      <div class="g-item" id="g-tool-journey">
+        <dt>เส้นทางของ tool 1 ครั้ง (tool journey)</dt>
+        <dd><p class="g-simple">ลำดับที่ tool หนึ่งครั้งเดินผ่านใน Hermes: ลงสมุด registry ตอนเริ่ม → เลือกว่า Claude เห็นตัวไหน (toolsets, Tool Search) → Claude ตอบ tool_use → <code>handle_function_call()</code> จ่ายงาน → ด่าน approval (เฉพาะ terminal) → backend หรือทางพิเศษของ browser/MCP → ผลเป็น JSON กลับเป็น <code>tool_result</code></p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนใบสั่งงานในร้านอาหาร: หัวหน้าเชฟเขียนใบ ผู้จัดการส่งต่อ ยามตรวจ ลูกมือทำ แล้วรายงานกลับเป็นกระดาษแผ่นเดียว</p></dd>
+      </div>
+      <div class="g-item" id="g-tool-call-bridge">
+        <dt>สะพาน <code>tool_call</code> (เรียก tool ที่ถูกซ่อน)</dt>
+        <dd><p class="g-simple">tool ที่ถูก Tool Search ซ่อน (เช่น tool ของ MCP) ไม่ถูกส่ง schema ตรงให้ Claude · Claude ค้นด้วย <code>tool_search</code> แล้วเรียกผ่าน <code>tool_call</code> ที่ห่อชื่อและ arguments ของ tool จริงไว้ข้างใน แล้ว <code>handle_function_call()</code> แกะออกก่อนส่งให้ handler (<code>tools/calls.py:333</code>)</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนสั่งจานที่ไม่อยู่ในหน้าเมนูแรก: ขอดูเล่มเต็ม แล้วเขียนใบสั่งแนบชื่อจานจริง ผู้จัดการอ่านแล้วส่งต่อเหมือนจานปกติ</p></dd>
+      </div>
+      <div class="g-item" id="g-unattended-run">
+        <dt>งานที่ไม่มีคนเฝ้า (unattended run เช่น cron)</dt>
+        <dd><p class="g-simple">งานที่ agent ทำเองโดยไม่มีคนนั่งกดอนุญาต เช่น cron (<code>HERMES_CRON_SESSION=1</code>) · ด่าน approval รู้บริบทนี้ คำสั่งที่เข้าข่ายอันตรายจึงถูกบล็อกตาม <code>approvals.cron_mode</code> (ค่าตั้งต้น deny) และ agent ได้ <code>BLOCKED</code> เป็น tool result แทน</p><p class="g-analogy"><b>นึกภาพ:</b> เหมือนกะกลางคืนที่ไม่มีผู้จัดการ ใบสั่งที่ต้องมีลายเซ็นผู้จัดการถูกพักไว้ทั้งหมด</p></dd>
+      </div>
+    </dl>
+    <p class="g-seealso"><b>คำที่เคยอธิบายแล้วและใช้ในบทนี้:</b> <a href="40-tool-registry.html#g-tool-registry">tool registry / <code>ToolEntry</code> (สมุดรายชื่อ tool)</a> (บท 40) · <a href="41-toolsets.html#g-toolset">toolset (กลุ่มของ tool)</a> (บท 41) · <a href="41-toolsets.html#g-tool-search-deferral">Tool Search / deferred tool (tool ที่เลื่อนไว้)</a> (บท 41) · <a href="24-read-logs.html#g-tool-call">tool call (tool_use / tool_result)</a> (บท 24) · <a href="40-tool-registry.html#g-tool-dispatch">dispatch (ส่งงานให้ handler ตามชื่อ tool)</a> (บท 40) · <a href="45-approval.html#g-approval-gate">ด่าน approval (<code>check_all_command_guards()</code>)</a> (บท 45) · <a href="43-terminal-local.html#g-terminal-backend">terminal backend (ที่รันคำสั่งของ terminal tool)</a> (บท 43) · <a href="44-docker-backend.html#g-docker-backend">backend <code>docker</code> (terminal รันใน container sandbox)</a> (บท 44) · <a href="47-mcp.html#g-mcp">MCP (Model Context Protocol)</a> (บท 47) · <a href="46-browser-tool.html#g-browser-exec"><code>browser_exec</code> (browser tool ของ Hermes)</a> (บท 46)</p>
+    <!-- glossary:end -->
+  </main>
+</body>
+</html>

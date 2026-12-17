@@ -4,7 +4,7 @@
 - issue #96 · PR #98 · หน้าเว็บ `site/lessons/46-browser-tool.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windows ทุกขั้น** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-17) กับ image v0.23.6 · **บทนี้ไม่เรียก Claude และเว็บที่เปิดเป็นเว็บจำลองใน container**
+> **ผ่านบน Windows แล้วทุกขั้น (ผู้เรียนแจ้ง 2026-12-17)** · ผลในทุกขั้นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-17) กับ image v0.23.6 · **บทนี้ไม่เรียก Claude และเว็บที่เปิดเป็นเว็บจำลองใน container**
 > **ไฟล์ที่สร้างเอง:** `hermes-docker\lab46\browser.py` · **ไม่แก้ config.yaml**
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
@@ -288,7 +288,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** กล่อง 2-11 ทำกับ Hermes ตัวจริงที่โฟลเดอร์นี้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -307,7 +307,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 #### ขั้นที่ 2: ให้ CMD แสดง UTF-8
 
 1. **ทำไปเพื่ออะไร:** ให้ภาษาไทยและอีโมจิในผลของสคริปต์แสดงถูก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    chcp 65001
@@ -326,7 +326,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 #### ขั้นที่ 3: ให้ Hermes ตัวจริงรันอยู่
 
 1. **ทำไปเพื่ออะไร:** กล่องถัดไป exec เข้า container ที่วิ่งอยู่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -346,7 +346,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 #### ขั้นที่ 4: ดูว่า toolset browser เปิดอยู่ 📋
 
 1. **ทำไปเพื่ออะไร:** รู้ว่า Claude จะเห็น browser tool ในแชตไหม และทำไมต้องมี terminal คู่กัน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes tools list | findstr /i "browser terminal"
@@ -354,7 +354,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 
    **คำสั่งนี้ทำอะไร:** ถาม Hermes ว่าชุด tool browser และ terminal เปิดอยู่ไหม แล้วกรองให้เหลือแค่ 2 บรรทัดนั้น (อ่านอย่างเดียว)
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `hermes tools list` = รายการ toolset (ชุด tool บท 41) ของ CLI ว่าเปิดหรือปิด · `|` = ส่งผลไปให้โปรแกรมถัดไป · `findstr /i "browser terminal"` = เก็บเฉพาะบรรทัดที่มีคำว่า browser หรือ terminal (`/i` = ไม่สนตัวพิมพ์เล็กใหญ่) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · บรรทัด ⚠ ออกทาง stderr จึงไม่ถูก findstr กรองออก (เห็นมาตั้งแต่บท 18 ไม่เกี่ยวกับบทนี้) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · บรรทัด ⚠ ออกทาง stderr จึงไม่ถูก findstr กรองออก (เห็นมาตั้งแต่บท 18 ไม่เกี่ยวกับบทนี้)
    **สรุปผลใน 1 ประโยค:** browser กับ terminal เปิดอยู่ทั้งคู่ Claude จึงใช้ browser_exec ได้
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -389,7 +389,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 #### ขั้นที่ 5: ดูว่าใช้เบราว์เซอร์ตัวไหน 📋
 
 1. **ทำไปเพื่ออะไร:** รู้ว่า browser tool จะเปิดเบราว์เซอร์ที่ไหน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes config get browser.engine
@@ -397,7 +397,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 
    **คำสั่งนี้ทำอะไร:** ถาม Hermes ว่าจะใช้เบราว์เซอร์ตัวไหน (อ่านอย่างเดียว)
 4. **อธิบาย:** แบบเดียวกับบท 45 ขั้นที่ 4 · `browser.engine` = เบราว์เซอร์ในเครื่อง: `auto` = Chromium ที่ติดมากับ image, `lightpanda` = เบราว์เซอร์เบาที่ไม่มีภาพ · config.yaml ที่ seed ไม่ได้ตั้งไว้ ค่าจึงมาจากโค้ด (`hermes_cli/config_defaults.py:427`) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6)
    **สรุปผลใน 1 ประโยค:** ใช้ Chromium ที่ติดมากับ image
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -428,7 +428,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 #### ขั้นที่ 6: ดูว่าเปิดที่อยู่ภายในได้ไหม 📋
 
 1. **ทำไปเพื่ออะไร:** รู้จักค่าที่คุมว่า browser เปิด 127.0.0.1 / 192.168.x.x ได้ไหม
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes config get browser.allow_private_urls
@@ -436,7 +436,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 
    **คำสั่งนี้ทำอะไร:** ถาม Hermes ว่ายอมให้เบราว์เซอร์เปิดที่อยู่ภายในไหม (อ่านอย่างเดียว)
 4. **อธิบาย:** `browser.allow_private_urls` = ยอมให้เปิดที่อยู่ภายใน (private) แม้ browser จะไปถึงที่ที่ terminal ไปไม่ถึง · `false` ค่าตั้งต้น (`config_defaults.py:423`) · ตอน terminal เป็น local ค่านี้ไม่ถูกใช้ เพราะ Hermes ถือว่า browser กับ terminal อยู่เครื่องเดียวกัน (`is_local_backend()` `browser/session_cloud.py:256`) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6)
    **สรุปผลใน 1 ประโยค:** ค่าตั้งต้นไม่ยอมที่อยู่ภายใน (แต่ terminal local ข้ามข้อนี้)
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -467,7 +467,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 #### ขั้นที่ 7: สร้างโฟลเดอร์ lab46
 
 1. **ทำไปเพื่ออะไร:** ที่เก็บสคริปต์ของบทนี้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir lab46
@@ -486,7 +486,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 #### ขั้นที่ 8: เขียน browser.py (ส่ง tool call browser_exec เอง)
 
 1. **ทำไปเพื่ออะไร:** เรียก browser tool ตัวจริงด้วยมือ แทน Claude จะได้เห็นทุกช่องของ tool call และ tool result โดยไม่เสียค่า model
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code lab46\browser.py
@@ -607,7 +607,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 #### ขั้นที่ 9: รัน browser.py (ไม่เรียก Claude) 📋
 
 1. **ทำไปเพื่ออะไร:** เห็น tool call และ tool result ของ browser tool จริง และเห็นว่าอะไรค้างข้ามรอบ อะไรหาย
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab46\browser.py
@@ -615,7 +615,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 
    **คำสั่งนี้ทำอะไร:** รัน browser.py ใน container ให้ส่ง tool call browser_exec 6 รอบ เปิดเว็บจำลอง อ่าน ถ่ายภาพ และลองที่อยู่ต้องห้าม
 4. **อธิบาย:** `-T` + `python3 -` + `<` = ส่งไฟล์บน Windows เข้า python ใน container (บท 30, 43) · `-u hermes` = รันเป็น user hermes · รอบแรกช้ากว่า (เปิด Chromium) · เปลี่ยนอะไร: มีไฟล์ใหม่ 2 ไฟล์ใน `hermes-data\cache\browser-use\workspace\lab46` (ขั้นที่ 12) · Chromium ถูกปิดเองเมื่อสคริปต์จบ
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · บรรทัด `Blocked request ...` เป็น log เตือนของ Hermes (stderr) อาจขึ้นตำแหน่งต่างได้ · 🐴 หน้าชื่อหน้าเว็บ = เครื่องหมายแท็บที่ harness คุมอยู่ (ใส่โดย package browser_harness ใน image ไม่ใช่โค้ดใน upstream) · ตัวอย่างนี้รันโดยตั้ง model ให้มองเห็นภาพ จึงมีบรรทัด `5 multimodal` · บน Windows ข้อ 2 อาจมี `stderr = [browser-harness] agents: run browser-harness --update -y ...` เพิ่ม = ข้อความแนะนำอัปเดตจาก package browser_harness ไม่ต้องทำตาม (image ปักหมุด v0.23.6) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · บรรทัด `Blocked request ...` เป็น log เตือนของ Hermes (stderr) อาจขึ้นตำแหน่งต่างได้ · 🐴 หน้าชื่อหน้าเว็บ = เครื่องหมายแท็บที่ harness คุมอยู่ (ใส่โดย package browser_harness ใน image ไม่ใช่โค้ดใน upstream) · ตัวอย่างนี้รันโดยตั้ง model ให้มองเห็นภาพ จึงมีบรรทัด `5 multimodal` · บน Windows ข้อ 2 อาจมี `stderr = [browser-harness] agents: run browser-harness --update -y ...` เพิ่ม = ข้อความแนะนำอัปเดตจาก package browser_harness ไม่ต้องทำตาม (image ปักหมุด v0.23.6)
    **สรุปผลใน 1 ประโยค:** browser tool เปิดเว็บใน container ได้จริง หน้าเว็บกับไฟล์ค้างข้ามรอบ ตัวแปรหาย และ metadata ถูกบล็อก
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -696,7 +696,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 > 🤔 **ทายก่อนรัน:** ถ้า terminal เป็น docker (sandbox บท 44) browser จะยังเปิดเว็บที่ 127.0.0.1:8046 ใน container ได้ไหม
 
 1. **ทำไปเพื่ออะไร:** เทียบกับขั้นที่ 9 ว่าถ้า terminal อยู่ใน sandbox (บท 44) browser ยังเปิดเว็บที่อยู่ภายในได้ไหม
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - docker < lab46\browser.py
@@ -704,7 +704,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 
    **คำสั่งนี้ทำอะไร:** รันสคริปต์เดิมทุกบรรทัด แต่ส่งคำว่า `docker` ให้มันบอก Hermes (เฉพาะในโปรแกรมนี้) ว่า terminal เป็น docker
 4. **อธิบาย:** เหมือนขั้นที่ 9 ทุกส่วน ต่างแค่ `docker` หลัง `python3 -` = คำที่ส่งให้สคริปต์ (`sys.argv[1]` บรรทัด 11) แล้วบรรทัด 16-17 ตั้ง `TERMINAL_ENV=docker` **ในโปรแกรมนี้เท่านั้น** ไม่ต้องเปิด docker socket และไม่แก้ config.yaml · เปลี่ยนอะไร: `items.json` ในโฟลเดอร์งานถูกลบ (บรรทัด 31-33) และไม่ถูกเขียนใหม่ รันขั้นที่ 9 อีกรอบเพื่อให้กลับมา
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · บรรทัด `Blocked request ...` เป็น log เตือน (stderr) อาจขึ้นตำแหน่งต่างได้ · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · บรรทัด `Blocked request ...` เป็น log เตือน (stderr) อาจขึ้นตำแหน่งต่างได้
    **สรุปผลใน 1 ประโยค:** แบบ terminal docker ที่อยู่ 127.0.0.1 ถูกบล็อกก่อนเปิด browser แต่ browser ยังใช้งานได้ (ข้อ 3-5) และ metadata ถูกบล็อกเหมือนเดิม
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -784,7 +784,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 > 🤔 **ทายก่อนรัน:** ข้อ 3 ถามว่าอยู่หน้าไหน ถ้าใส่ session ชื่อ lab46b จะยังเห็นหน้าร้านที่ข้อ 2 เปิดไว้ไหม
 
 1. **ทำไปเพื่ออะไร:** เทียบกับขั้นที่ 9 ว่าถ้าข้อ 3 ใช้ parameter `session` ชื่ออื่น จะเห็นหน้าเว็บเดียวกันไหม
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - session < lab46\browser.py
@@ -792,7 +792,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 
    **คำสั่งนี้ทำอะไร:** รันสคริปต์เดิมทุกบรรทัด แต่ส่งคำว่า `session` ให้ข้อ 3 ใส่ `"session": "lab46b"` ใน tool call
 4. **อธิบาย:** เหมือนขั้นที่ 9 ต่างแค่ `session` หลัง `python3 -` · บรรทัด 57 ใส่ `{"session": "lab46b"}` ให้ข้อ 3 เท่านั้น = ขอ browser แยก (daemon ของ harness ชื่อ `BU_NAME=lab46b` `tools/browser_use_cli.py:809-813`) · เปลี่ยนอะไร: เหมือนขั้นที่ 9 (items.json และ shot.png ถูกเขียนใหม่)
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · ไม่เรียก Claude
    **สรุปผลใน 1 ประโยค:** session ชื่ออื่นได้ browser แยก ข้อ 3 จึงอยู่ที่ about:blank และ tool result มีช่อง session เพิ่ม ส่วนข้ออื่นเหมือนขั้นที่ 9
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -864,7 +864,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 #### ขั้นที่ 12: ดูไฟล์ในโฟลเดอร์งานจากฝั่ง Windows 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่าโฟลเดอร์งานของ browser tool คือไฟล์จริงใน hermes-data บน D:
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    dir D:\hermes-learn\hermes-data\cache\browser-use\workspace\lab46
@@ -872,7 +872,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 
    **คำสั่งนี้ทำอะไร:** ดูรายชื่อไฟล์ที่ browser tool เขียนไว้ในโฟลเดอร์ hermes-data บน D:
 4. **อธิบาย:** `dir` = ดูรายการไฟล์ (บท 01) · path นี้คือ `/opt/data/cache/browser-use/workspace/lab46` ใน container ผ่าน bind mount (บท 13) · `lab46` มาจาก `task_id="lab46"` ในสคริปต์ (ตอนแชตจริงเป็นรหัส session) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ตัวอย่างผลจาก cloud แปลงเป็นรูปแบบของ CMD (วันที่ เวลา และชื่อไดรฟ์ของคุณต่างได้) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** ตัวอย่างผลจาก cloud แปลงเป็นรูปแบบของ CMD (วันที่ เวลา และชื่อไดรฟ์ของคุณต่างได้)
    **สรุปผลใน 1 ประโยค:** browser tool เขียนไฟล์ลง hermes-data จริง
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -906,7 +906,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 #### ขั้นที่ 13: เปิด items.json ที่ browser tool เขียน 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นข้อมูลที่ดึงจากเว็บในรูปไฟล์ JSON
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    type D:\hermes-learn\hermes-data\cache\browser-use\workspace\lab46\items.json
@@ -914,7 +914,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 
    **คำสั่งนี้ทำอะไร:** พิมพ์เนื้อไฟล์ items.json ที่ได้จากหน้าเว็บออกมาดู
 4. **อธิบาย:** `type` = พิมพ์เนื้อไฟล์ (บท 01) · ไฟล์นี้เขียนโดยโค้ดในข้อ 2 (`json.dump(...)`) ไม่ใช่โดย Hermes เอง · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** ผ่านบน Windows แล้ว (2026-12-17)
    **สรุปผลใน 1 ประโยค:** ข้อมูลจากหน้าเว็บถูกเก็บเป็นไฟล์
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -940,7 +940,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 #### ขั้นที่ 14: เปิดภาพหน้าจอที่ browser tool ถ่าย
 
 1. **ทำไปเพื่ออะไร:** เห็นว่าเบราว์เซอร์ใน container เห็นหน้าเว็บแบบไหน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    start "" "D:\hermes-learn\hermes-data\cache\browser-use\workspace\lab46\shot.png"
@@ -948,7 +948,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 
    **คำสั่งนี้ทำอะไร:** เปิดภาพหน้าจอที่เบราว์เซอร์ใน container ถ่ายไว้ ด้วยแอปดูภาพของ Windows
 4. **อธิบาย:** `start` = เปิดไฟล์ด้วยโปรแกรมที่ Windows ตั้งไว้ (ภาพ = Photos) · `""` ตัวแรก = ชื่อหน้าต่าง (ว่าง) จำเป็นเพราะ `start` จะเอาข้อความในเครื่องหมายคำพูดตัวแรกเป็นชื่อหน้าต่าง · path ใส่เครื่องหมายคำพูดกันช่องว่าง · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ภาพขนาด 780×380: หัวข้อ `Price list` และรายการ `tea 40`, `coffee 55`, `cocoa 60` บนพื้นขาว · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** ภาพขนาด 780×380: หัวข้อ `Price list` และรายการ `tea 40`, `coffee 55`, `cocoa 60` บนพื้นขาว
    ```text
    (ไม่มีข้อความใน CMD · แอป Photos เปิดภาพ)
    ```
@@ -961,7 +961,7 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
 #### ขั้นที่ 15: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -991,10 +991,10 @@ SSRF (server-side request forgery: หลอกให้เครื่องเ
    ```
 
    **คำสั่งนี้ทำอะไร:** ดาวน์โหลด branch ของ PR บทนี้จาก GitHub มาไว้บนเครื่อง แล้วสลับไปใช้ branch นั้น
-4. **อธิบาย:** ดึง branch `claude/project-thread-630pca` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 46 · GitHub ไม่เปลี่ยน
+4. **อธิบาย:** ดึง branch `main` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 46 · GitHub ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** (ตัวอย่าง)
    ```text
-   Switched to a new branch 'claude/project-thread-630pca'
+   Switched to a new branch 'main'
    ```
 6. **ถ้า error:** `Your local changes ... would be overwritten` = แปะ `git status` · undo: `git switch main`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
@@ -1270,7 +1270,7 @@ Claude ส่งอะไรให้ `browser_exec`
 
 ## 11. คำถามค้าง
 
-- ทุกกล่องยังไม่ได้ทดสอบบน Windows (รอผล 📋) โดยเฉพาะ Chromium ใน Docker Desktop (หน่วยความจำ /dev/shm) และ `start "" "...png"`
+- ผ่านบน Windows ทุกกล่องแล้ว (ผู้เรียนแจ้ง 2026-12-17) รวมถึง Chromium ใน Docker Desktop (หน่วยความจำ /dev/shm) และ `start "" "...png"`
 - การใช้ browser ในแชตจริง (Claude เขียนโค้ดเอง, ภาพแนบกลับให้ model) ต้องเรียก Claude จึงไม่ได้ลองในบทนี้
 - ยังไม่ยืนยันว่ามีด่านใดตรวจโค้ด Python ของ `browser_exec` นอกจาก URL policy (ด่าน approval บท 45 อยู่แค่ใน terminal tool)
 - เครื่องหมาย 🐴 หน้าชื่อหน้าเว็บมาจาก package `browser_harness` ใน image (`daemon.py`) ไม่ใช่โค้ดใน upstream

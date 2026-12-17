@@ -2,10 +2,21 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-48: สรุป phase 4: tool 1 ครั้งเดินทางผ่านอะไรบ้าง (2026-12-17)
+
+issue #100 · PR #101
+
+- หน้า `site/lessons/48-tools-journey.html` และ `notes/48-tools-journey.md` 9 กล่อง lab + 12 กล่อง GitHub: สคริปต์ `journey.py` ตัวเดียวเรียกชิ้นส่วนจริงของบท 40-47 แล้วพิมพ์ผลทีละสถานี (สมุด → toolsets → schema → tool call → ด่าน → backend → tool result → tool_result)
+- สรุปภาพเดียวจบ 9 สถานี (แบบบท 27/37) · การ์ดบท 40-47 ต่อสถานี · ตารางเทียบ terminal / browser / MCP · ไฟล์ร่องรอยใน hermes-data · จำ 3 ข้อ
+- 🔀 ลองอีกแบบ 2 แบบ: คำสั่งลบในงาน cron (ด่าน approval บล็อก, โฟลเดอร์ยังอยู่) และ tool ของ MCP (ซ่อนหลังสะพาน `tool_call`, ไม่ผ่านด่านคำสั่ง)
+- ทดสอบจริงใน cloud กับ image v0.23.6 (ไม่เรียก Claude) · คำศัพท์ 3 คำ · quiz 5 ข้อ · ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-47: MCP (2026-12-17)
 
 issue #97 · PR #99 (ต่อจาก PR #98 ของบท 46 ให้ merge PR #98 ก่อน)
 
+- บท 47 แก้คำอธิบาย: tool ของ MCP ไม่ได้อยู่ในรายการ tool ทุกรอบ แต่ซ่อนหลังสะพาน `tool_search` / `tool_call` (บท 41, `tools/deferral.py:453`) พบตอนทำ lab บท 48
+- บท 47 ผ่านบน Windows แล้วทุกกล่อง (ผู้เรียนแจ้ง 2026-12-17): เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้า, flow และ notes ของบท 47 และชี้ลิงก์ notes ไป main
 - หน้า `site/lessons/47-mcp.html` และ `notes/47-mcp.md` 19 กล่อง lab + 12 กล่อง GitHub: เขียน MCP server เอง `hermes-data\mcp-lab\shop_server.py` (MCP SDK 2.3.0 `MCPServer`, tool `list_items` / `get_price`), `hermes mcp add` / `config get mcp_servers.shop` / `mcp list` / `mcp test`, สคริปต์ `lab47\mcp.py` (`discover_mcp_tools()` → ชื่อ `mcp__shop__*` ใน toolset `mcp-shop` + utility 4 ตัว, schema, tool call 3 ครั้ง), ดู error ที่ถูกซ่อนใน `logs\mcp-stderr.log`
 - 🔀 ลองอีกแบบ 2 แบบ: `hermes tools disable shop:list_items` (exclude → `Unknown tool`) และ server v2 ที่โยน `ToolError` (ข้อความ error ถึง Claude ครบ) เทียบกับขั้นที่ 12
 - anatomy: `mcp_servers:` → `_load_mcp_config()` → `discover_mcp_tools()` (gateway เรียกตอนเริ่ม) → `_connect_server()` → `_stdio_launch()` (env กรองด้วย `_build_safe_env()`) → `_register_server_tools()` (`_make_tool_filter()`, `mcp_prefixed_tool_name()`, `_convert_mcp_schema()`, `_scan_mcp_description()`) → `_make_tool_handler()` → `session.call_tool()` → `_render_call_tool_result()`
@@ -16,6 +27,7 @@ issue #97 · PR #99 (ต่อจาก PR #98 ของบท 46 ให้ merg
 
 issue #96 · PR #98 (รวม branch ที่เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ของบท 44-45 ออกแล้ว)
 
+- บท 46 ผ่านบน Windows แล้วทุกกล่อง (ผู้เรียนแจ้ง 2026-12-17): เอาป้าย "ยังไม่ได้ทดสอบบน Windows" ออกจากหน้า, flow และ notes ของบท 46 และชี้ลิงก์ notes ไป main
 - หน้า `site/lessons/46-browser-tool.html` และ `notes/46-browser-tool.md` 15 กล่อง lab + 12 กล่อง GitHub: `hermes tools list | findstr`, `hermes config get browser.engine` / `browser.allow_private_urls`, สคริปต์ที่ผู้เรียนเขียนเอง `lab46\browser.py` (เปิดเว็บจำลองใน container ที่ 127.0.0.1:8046, ส่ง tool call `browser_exec` 6 รอบ: เปิด+อ่าน+เขียน items.json / หน้าเว็บค้าง / ตัวแปรหาย / ถ่ายภาพ / ที่อยู่ metadata ถูกบล็อก), ดู `items.json` และ `shot.png` ใน `hermes-data\cache\browser-use\workspace\lab46` จาก Windows
 - 🔀 ลองอีกแบบ 2 แบบ: terminal docker (127.0.0.1 ถูกบล็อก `Blocked: URL targets a private or internal address`) และ `session` แยก (`about:blank`) เทียบกับขั้นที่ 9
 - anatomy: tool call → `browser_exec()` → `_code_url_verdict()` / `_url_policy_error()` (metadata บล็อกเสมอ, private บล็อกเมื่อ `is_local_backend()` เป็น False) → `_route_backend()` → `get_session_info()` → `_create_chromium_session()` → `launch_chromium()` → `python -m browser_harness.run` ผ่าน CDP → โฟลเดอร์งาน `_workspace_dir()` → tool result `{success, exit_code, output, workspace, [stderr], [screenshot_path], [session]}` · `browser_exec` ถูกซ่อนเมื่อ session ไม่มี toolset terminal (`_rewrite_browser_exec()`)
