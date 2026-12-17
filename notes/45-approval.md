@@ -134,7 +134,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
 
 - **hardline** (`HARDLINE_PATTERNS` `approval/detection/patterns.py:176`): `rm -rf /`, ลบ `/home` `/etc` ฯลฯ, ลบ home, `mkfs`, `dd` ลง disk, fork bomb, shutdown ฯลฯ · ไม่มีปุ่มอนุญาต
 - **dangerous** (`DANGEROUS_PATTERNS` `:492`): `rm -rf` ใน path ที่ขึ้นต้นด้วย `/`, `curl ... | bash`, `git push --force`, `docker stop/rm` (บท 44) ฯลฯ · ต้องถาม
-- ก่อนเทียบ ตัวตรวจแปลงคำสั่งหลายแบบ (normalized trace) เพื่อกันการหลบ เช่น ใส่เครื่องหมายคำพูดแทรก (`approval/floors.py:25-31`)
+- ก่อนเทียบ ตัวตรวจแปลงคำสั่งหลายแบบ (normalized trace) เพื่อกันการหลบ เช่น ใส่เครื่องหมายคำพูดแทรก (docstring ของ `_match_user_deny_rule()` `approval/floors.py:25-31` บอกไว้)
 
 
 ### 2.4 ใครเป็นคนตอบ
@@ -329,7 +329,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    ```
 
    **คำสั่งนี้ทำอะไร:** ถาม Hermes ว่าตอนนี้ตัดสินคำสั่งอันตรายด้วยโหมดไหน (อ่านอย่างเดียว)
-4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `hermes config get <ชื่อ>` = พิมพ์ค่าที่ใช้จริงหลังรวมค่าตั้งต้นในโค้ดกับ config.yaml (บท 34) · `approvals.mode` = วิธีตัดสินคำสั่งอันตรายตอนมีคนอยู่ · config.yaml ที่ seed ไม่มีหมวด `approvals:` ค่าจึงมาจากโค้ด (`hermes_cli/config_defaults.py:1620`) · เปลี่ยนอะไร: ไม่เปลี่ยน
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `hermes config get <ชื่อ>` = พิมพ์ค่าที่ใช้จริงหลังรวมค่าตั้งต้นในโค้ดกับ config.yaml (บท 34) · `approvals.mode` = วิธีตัดสินคำสั่งอันตรายตอนมีคนอยู่ · config.yaml ที่ seed ไม่มีหมวด `approvals:` ค่าจึงมาจากโค้ด (`hermes_cli/config_defaults.py:1620`) · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6) · บรรทัด ⚠ เป็นคำเตือนของ image ที่เห็นมาตั้งแต่บท 18 ไม่เกี่ยวกับบทนี้ · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** โหมดที่ใช้ตอนแชตจริงคือ smart (ค่าตั้งต้น)
 
@@ -356,7 +356,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): อยู่ที่ `hermes-docker` compose จึงรู้ว่าหมายถึง project `hermes-learn`
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): ไม่สร้าง container ใหม่ (ต่างจาก `run`)
    - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root): exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน
-   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (สลับเป็น user hermes): `s6-setuidgid hermes` (`hermes-exec-shim.sh:71`)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (สลับเป็น user hermes): `s6-setuidgid hermes` (`hermes-exec-shim.sh:87`)
    - ⑤ **hermes (CLI ใน container) → config.yaml approvals:** (อ่านค่า (ไม่มีในไฟล์ → ค่าตั้งต้นในโค้ด)): `hermes_cli/config_defaults.py:1620` `"mode": "smart"`
    - ⑥ **config.yaml approvals: → CMD (cmd.exe)** (ผลกลับมาที่จอ): stdout ของ exec ไหลกลับมาที่ CMD
 
@@ -395,7 +395,7 @@ Claude สั่งรันคำสั่งเองไม่ได้ แต
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): อยู่ที่ `hermes-docker` compose จึงรู้ว่าหมายถึง project `hermes-learn`
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): ไม่สร้าง container ใหม่ (ต่างจาก `run`)
    - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root): exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน
-   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (สลับเป็น user hermes): `s6-setuidgid hermes` (`hermes-exec-shim.sh:71`)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (สลับเป็น user hermes): `s6-setuidgid hermes` (`hermes-exec-shim.sh:87`)
    - ⑤ **hermes (CLI ใน container) → config.yaml approvals:** (อ่านค่า): `config_defaults.py:1623` `"cron_mode": "deny"`
    - ⑥ **config.yaml approvals: → CMD (cmd.exe)** (ผลกลับมาที่จอ): stdout ของ exec ไหลกลับมาที่ CMD
 
