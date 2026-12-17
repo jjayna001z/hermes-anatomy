@@ -6,12 +6,12 @@
 //   แบบ static (section.step-flow-wrap ไม่มี <details>) · บท 18: ทุก node มี role และทุกขั้นย่อยมี simple + analogy
 //   · บท 19 ขึ้นไป: role / simple / analogy ไม่บังคับ (ใส่เฉพาะส่วนที่เข้าใจยากหรือของใหม่) แต่ทุกขั้นย่อยต้องมี label
 //     และคำอธิบายอย่างน้อยหนึ่งแบบ (simple หรือ explain) และถ้าใส่ analogy ต้องมี simple คู่กัน
-// - บท 36 ขึ้นไป: กล่อง 📋 ต้องมีสรุปผลใน 1 ประโยค (.gist) + ตารางอ่านผลทีละส่วน (table.read-out)
+// - บท 36 ขึ้นไป: กล่อง 📋 ต้องมีสรุปผลใน 1 ประโยค (.gist) + ตารางอ่านผลทีละส่วน (table.read-out) · บท 42 ขึ้นไปมี "อ่านผลแบบง่าย" (.out-plain) ด้วย
 // - บท 40 ขึ้นไป: ทุกกล่องคำสั่งมี "คำสั่งนี้ทำอะไร" (.plain) คำอธิบายสั้นภาษาง่ายใต้คำสั่ง
 // - คำศัพท์ที่ควรรู้ (site/data/glossary.json): ทุกคำมี term / simple / analogy, id และชื่อคำไม่ซ้ำข้ามบท,
 //   seeAlso ชี้คำของบทก่อนหน้า · บท 22 ขึ้นไปต้องมีหัวข้อนี้ (อย่างน้อย 3 คำ) ทั้งในหน้าเว็บและ notes
 //   · หน้าเว็บ, notes และ site/glossary.html ต้องตรงกับ glossary.json (สร้างด้วย docker compose run --rm glossary)
-// - กล่องไฟล์ (.file) มี path และเนื้อไฟล์
+// - กล่องไฟล์ (.file) มี path และเนื้อไฟล์ · บท 42 ขึ้นไปมี "โค้ดนี้ทำอะไร (ฉบับย่อ)" (.code-plain)
 // - ลิงก์ภายในเว็บไม่เสีย
 // - ไม่มี secret หลุดในไฟล์ของ repo
 // รัน: docker compose run --rm check
@@ -191,6 +191,8 @@ export function runChecks({ root = process.cwd(), requireUpstream = false } = {}
       if (boxLesson >= 36 && body.includes("📋") && !(body.includes('class="gist"') && body.includes("read-out"))) {
         errors.push(`${at}: กล่อง 📋 ของบท 36 ขึ้นไปต้องมี "สรุปผลใน 1 ประโยค" (.gist) และตาราง "อ่านผลทีละส่วน" (table.read-out) ในผลที่ควรเห็น`);
       }
+      // บท 42 ขึ้นไป: กล่อง 📋 ต้องมี "อ่านผลแบบง่าย (ทีละช่วง)" (.out-plain) ผู้เรียนขอ 2026-12-17
+      if (boxLesson >= 42 && body.includes("📋") && !body.includes('class="out-plain"')) errors.push(`${at}: กล่อง 📋 ของบท 42 ขึ้นไปต้องมี "อ่านผลแบบง่าย" (.out-plain) ในผลที่ควรเห็น`);
       if (a["data-shell"] === "cmd" || a["data-shell"] === "powershell") {
         const run = (body.match(/<pre class="run">([\s\S]*?)<\/pre>/) || [])[1] || "";
         if (/&amp;&amp;|&&/.test(run) && !a["data-allow-chain"]) errors.push(`${at}: ห้ามรวบหลายคำสั่งด้วย && (ถ้าตั้งใจ ให้อธิบายแล้วใส่ data-allow-chain)`);
@@ -261,6 +263,9 @@ export function runChecks({ root = process.cwd(), requireUpstream = false } = {}
       const body = elementAt(html, m.index, "div");
       if (!a["data-path"]) errors.push(`${at}: กล่องไฟล์ต้องมี data-path`);
       if (!body.includes("class=\"file-code\"")) errors.push(`${at}: กล่องไฟล์ต้องมี pre.file-code`);
+      // บท 42 ขึ้นไป: กล่องไฟล์ต้องมีสรุปสั้นภาษาง่ายว่าโค้ดทำอะไร (.code-plain) ผู้เรียนขอ 2026-12-17
+      const fileLesson = Number((path.basename(file).match(/^(\d\d)-/) || [])[1]);
+      if (fileLesson >= 42 && !body.includes('class="code-plain"')) errors.push(`${at}: กล่องไฟล์ของบท 42 ขึ้นไปต้องมี "โค้ดนี้ทำอะไร (ฉบับย่อ)" (.code-plain)`);
     }
 
     // ลิงก์ภายใน

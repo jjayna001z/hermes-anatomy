@@ -19,6 +19,7 @@ issue #88 · PR #90 (รวมการเอาป้าย Windows ของ�
 - anatomy: `_run_conversation_turn()` วนจน `stop_reason` เป็น `end_turn` · `tool_use` → `ToolCall` → `run_tool_round()` จดแถว assistant ลง state.db ก่อนรัน tool (persist before execute) → `handle_function_call()` → `registry.dispatch()` → ข้อความ `role: tool` → ตัวแปลงเปลี่ยนเป็นก้อน `tool_result` ใน `user` · 1 คำถามที่ใช้ tool 1 ครั้ง = 2 คำขอ
 - docs ขัดกับโค้ด: `agent-loop.md:132-134` บอกว่า tool รันพร้อมกันเสมอ แต่โค้ดแบ่งช่วงตาม `_PARALLEL_SAFE_TOOLS` / `_NEVER_PARALLEL` · `max_turns` docs `:184` บอก 500, docstring `cli.py:1738` บอก 60, ค่าตั้งต้นในโค้ดไม่จำกัด แต่ config ที่ seed ตั้ง 500 (บันทึกไว้ในบท ยึดโค้ด)
 - ทดสอบจริงใน cloud กับ image v0.23.6 โดยใช้ mock แทน Claude (ไม่ต่อเน็ต) ยกเว้นคำสั่ง Windows · คำศัพท์ 6 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27 · ผลที่ควรเห็นแบบย่อยง่ายในกล่อง 📋 · ทุกกล่องมีบรรทัด "คำสั่งนี้ทำอะไร"
+- ผู้เรียนขอ (2026-12-17): กล่องไฟล์โค้ดมี "โค้ดนี้ทำอะไร (ฉบับย่อ)" สรุปเป็นข้อสั้น ๆ เหนือโค้ด (`.code-plain`) และกล่อง 📋 มี "อ่านผลแบบง่าย (ทีละช่วง)" ใต้สรุป 1 ประโยค (`.out-plain`) · check.mjs บังคับตั้งแต่บท 42 ขึ้นไป
 
 ## lesson-41: toolsets (2026-12-15)
 
