@@ -77,7 +77,7 @@
    tool_use read_file {"path": "/opt/data/lab49/meeting.md"}
    ```
 6. **tool**
-   - โปรแกรมทำอะไร: งานเลขาทั้ง 3 งานใช้แค่ `read_file` / `write_file` · ตั้งเตือนใช้ `cronjob_manage` ที่ถูกซ่อน (ต้อง `tool_search` ก่อน) · `todo_list` มีแต่หายเมื่อจบ session
+   - โปรแกรมทำอะไร: งานเลขาทั้ง 3 งานใช้แค่ `read_file` / `write_file` · ตั้งเตือนใช้ `cronjob_manage` ที่ถูกซ่อน (ต้อง `tool_search` ก่อน) · `todo_list` มีแต่อยู่กับ session เดียว ไม่ข้าม session
    - 🍜 ในร้านอาหาร: ลูกมือ
    - เห็นได้ที่: ขั้นที่ 11, 30 · โค้ด: `tools/file_tools.py:1489` · `hermes_cli/config_defaults.py:1962`
    - ของที่ถืออยู่ในมือ:
@@ -178,7 +178,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 | อีเมล (อ่าน, ส่งคำเชิญ/ข้อความทวง) | skill `himalaya` (IMAP/SMTP), `google-workspace`, optional `agentmail` | **ยังไม่ได้ตั้ง** · บทนี้ร่างอย่างเดียว ซึ่งตรงกับกฎ "drafting is not sending" | `skills/email/himalaya/SKILL.md:3` |
 | แชตของทีม (LINE / Slack / Teams) | มี platform plugin `line`, `slack`, `teams` ฯลฯ ให้ gateway รับ-ส่งข้อความ | **ยังไม่ได้เรียน** (phase 6 บท 61) · cron ตอนนี้ส่งผลกลับแค่ `origin` = local | `plugins/platforms/line/plugin.yaml` |
 | เชิงรุก (เตือนเองตามเวลา) | **มีแล้ว**: cron ใน gateway + tool `cronjob_manage` (ถูกซ่อนหลัง Tool Search) | ทดลองแล้วในขั้นที่ 27 (paused) · เรียนลึกบท 53 | `tools/cronjob_tools.py:678` · `hermes_cli/config_defaults.py:1962` |
-| ทะเบียนงานที่จำข้ามวัน | `todo_list` เป็นรายการในหน่วยความจำ**ของ session เดียว** · memory และ kanban มีแต่ยังไม่ได้เรียน | บทนี้ใช้ไฟล์ Markdown แทน · memory บท 51 · kanban (สำหรับหลาย agent) ยังไม่ยืนยันว่าเหมาะกับงานทีม | `tools/todo_tool.py:1` |
+| ทะเบียนงานที่จำข้ามวัน | `todo_list` เป็นรายการ**ของ session เดียว** ไม่ข้าม session · memory และ kanban มีแต่ยังไม่ได้เรียน | บทนี้ใช้ไฟล์ Markdown แทน · memory บท 51 · kanban (สำหรับหลาย agent) ยังไม่ยืนยันว่าเหมาะกับงานทีม | `tools/todo_tool.py:1` |
 | ถอดเสียงประชุมเอง | มีโค้ดถอดเสียงใน `speech/transcription/` และ skill `teams-meeting-pipeline` | **ยังไม่ยืนยัน**ว่าใช้กับไฟล์เสียงประชุมยาว ๆ ได้แค่ไหน บทนี้เริ่มจาก transcript ที่ถอดแล้ว | `skills/productivity/teams-meeting-pipeline/SKILL.md:3` |
 | กันรายงานเกินจริง | **มีแล้ว**: ถ้า `write_file`/`patch` ล้มเหลว Hermes ต่อท้ายคำตอบด้วย "File-mutation verifier" ไม่ให้ Claude อ้างว่าเขียนสำเร็จ | เห็นจริงใน cloud ตอนรันซ้ำโดยไม่เปลี่ยนชื่อไฟล์ | `agent/turn_finalizer.py:406` |
 สรุปสั้น: **สมอง (Claude + skill) และมือ (อ่าน/เขียนไฟล์, cron) มีแล้ว** · ที่ขาดคือ**ท่อเข้าออกกับระบบของทีม** (ปฏิทิน, อีเมล, แชต) และ**ทะเบียนงานที่จำข้ามวัน** ซึ่งอยู่ใน phase 5-6 ที่ยังไม่ได้เรียน
@@ -186,7 +186,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
 ## 3. โปรแกรมทำงานต่อกันยังไง
 
-ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/49-secretary-test.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b43`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
+ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/49-secretary-test.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b44`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
 
 1. **hermes-data\lab49 ↔ /opt/data/lab49 → hermes (CLI ใน container)** (① prompt จากไฟล์): `--query-file` → `_read_query_file()` `hermes_cli/main_query_file.py:9`
    - ▶ ข้อมูลเข้า:
@@ -251,7 +251,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
       ```text
       job paused
       ```
-8. **gateway (python, user hermes) → lab49\out\*.jsonl (ใบบันทึก stream-json)** (⑧ ใบบันทึก stream-json): `StreamJsonEmitter` `hermes_cli/stream_json.py:37` (`:64` tool, `:87` result)
+8. **hermes (CLI ใน container) → lab49\out\*.jsonl (ใบบันทึก stream-json)** (⑧ ใบบันทึก stream-json): CLI สร้าง `StreamJsonEmitter` (`hermes_cli/gateway_chat.py:370`, `hermes_cli/stream_json.py:37`) พิมพ์ทาง stdout แล้ว CMD `>` เก็บลงไฟล์
    - ▶ ข้อมูลเข้า:
       ```text
       event
@@ -568,7 +568,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root): Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)
    - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (สลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
    - ⑤ **hermes (CLI ใน container) → hermes-data\lab49 ↔ /opt/data/lab49** (อ่าน prompt จากไฟล์ (--query-file)): ภาษาไทยยาวหลายบรรทัดพิมพ์ใน CMD ตรง ๆ ไม่ได้ (เครื่องหมายคำพูดและขึ้นบรรทัดพัง) จึงเขียน prompt ไว้ในไฟล์ แล้วให้ Hermes อ่านไฟล์เอง · *เปรียบเทียบ:* เขียนใบสั่งอาหารใส่กระดาษแล้วยื่นให้ แทนการตะโกนสั่งข้ามร้าน
-   - ⑥ **hermes (CLI ใน container) → gateway (python, user hermes)** (ส่งงานให้ gateway (เพราะขอ stream-json)): `cmd_chat()` `hermes_cli/main.py:1478` → `launch_gateway_chat()` `hermes_cli/gateway_chat_startup.py:33` · agent loop และ tool ทำงานใน gateway (บท 27)
+   - ⑥ **hermes (CLI ใน container) → gateway (python, user hermes)** (ส่งงานให้ gateway): `cmd_chat()` `hermes_cli/main.py:1478`: stream-json ใช้ทาง transport client `launch_gateway_chat()` `hermes_cli/gateway_chat_startup.py:33` (แบบ `-q` ธรรมดาก็ใช้ agent ใน gateway เหมือนกัน คอมเมนต์ `:1476`) · agent loop และ tool ทำงานใน gateway (บท 27)
    - ⑦ **hermes-data\skills\productivity\meeting-action-items\SKILL.md → gateway (python, user hermes)** (โหลด skill เข้า system prompt (-s)): skill คือไฟล์ Markdown ที่บอกขั้นตอนทำงานแบบหนึ่ง -s ทำให้เนื้อหาทั้งไฟล์ถูกแปะเข้า system prompt ตั้งแต่ต้น Claude จึงทำตามกฎในไฟล์ เช่น ห้ามเดาเจ้าของงาน · *เปรียบเทียบ:* หัวหน้าเชฟได้สูตรอาหารของร้านวางไว้บนโต๊ะก่อนเริ่มทำ
    - ⑧ **gateway (python, user hermes) → Claude (Anthropic API)** (ส่ง prompt + schema ของ tool): tool ตรง 17 ตัว (มี read_file, write_file) + สะพาน tool_search / tool_describe / tool_call (บท 41)
    - ⑨ **Claude (Anthropic API) → tool ของ Hermes (read_file / write_file)** (tool_use: read_file): Claude ขออ่านบันทึกประชุม
@@ -576,7 +576,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ⑪ **Claude (Anthropic API) → tool ของ Hermes (read_file / write_file)** (tool_use: write_file): Claude ส่งรายงานทั้งไฟล์ให้ Hermes เขียน
    - ⑫ **tool ของ Hermes (read_file / write_file) → hermes-data\lab49\out\ (ผลงาน)** (เขียนไฟล์ผลงาน): `tools/file_tools.py:1489` · ถ้าไฟล์มีอยู่แล้วแต่ยังไม่ได้อ่าน จะถูกปฏิเสธ (`_stale_write_refusal()` `tools/file_tools_write_guards.py:617`)
    - ⑬ **tool ของ Hermes (read_file / write_file) → Claude (Anthropic API)** (tool result กลับไปหา Claude): เป็น JSON เสมอ (บท 42)
-   - ⑭ **gateway (python, user hermes) → lab49\out\*.jsonl (ใบบันทึก stream-json)** (เขียนใบบันทึกทีละบรรทัด): stream-json คือการให้ Hermes เล่าทุกอย่างที่ทำเป็น JSON บรรทัดละเหตุการณ์ (เริ่ม, ข้อความ, เรียก tool, ผล tool, จบ) เครื่องอ่านได้ทันที เราจึงนับได้ว่าใช้ tool อะไรกี่ครั้ง และกิน token เท่าไร · *เปรียบเทียบ:* กล้องในครัวที่จดเวลาและสิ่งที่ทำทุกครั้ง ไม่ต้องเดาว่าเชฟทำอะไรไปบ้าง
+   - ⑭ **hermes (CLI ใน container) → lab49\out\*.jsonl (ใบบันทึก stream-json)** (CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์): stream-json คือการให้ Hermes เล่าทุกอย่างที่ทำเป็น JSON บรรทัดละเหตุการณ์ (เริ่ม, ข้อความ, เรียก tool, ผล tool, จบ) เครื่องอ่านได้ทันที เราจึงนับได้ว่าใช้ tool อะไรกี่ครั้ง และกิน token เท่าไร · *เปรียบเทียบ:* กล้องในครัวที่จดเวลาและสิ่งที่ทำทุกครั้ง ไม่ต้องเดาว่าเชฟทำอะไรไปบ้าง
    - ⑮ **lab49\out\*.jsonl (ใบบันทึก stream-json) → CMD (cmd.exe)** (บนจอเหลือแค่ stderr): คำตอบไปอยู่ในไฟล์ · บนจอเห็นคำเตือน image และ session_id
 
 #### ขั้นที่ 10: เขียน report.py (อ่านใบบันทึกของทุกงาน)
@@ -639,7 +639,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    if not os.path.exists(ics):
        print("  ❌ ไม่มีไฟล์ (งานที่ 2 ยังไม่ได้รัน หรือ Hermes เขียนชื่ออื่น)")
    else:
-       text = open(ics, encoding="utf-8", errors="replace").read().replace("\r\n ", "")
+       text = open(ics, encoding="utf-8", errors="replace").read().replace("\r\n", "\n").replace("\n ", "")  # ต่อบรรทัดที่ถูกพับ
        def when(key):                                    # DTSTART;TZID=Asia/Bangkok:20261221T160000 หรือ ...Z
            m = re.search(rf"^{key}([^:\n]*):(\d{{8}}T\d{{6}})(Z?)", text, re.M)
            if not m:
@@ -647,6 +647,9 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
            t = datetime.strptime(m.group(2), "%Y%m%dT%H%M%S")
            return (t.replace(tzinfo=timezone.utc) if m.group(3) else t.replace(tzinfo=BKK)).astimezone(BKK)
        start, end = when("DTSTART"), when("DTEND")
+       dur = re.search(r"^DURATION:PT(?:(\d+)H)?(?:(\d+)M)?", text, re.M)       # บางไฟล์ใช้ DURATION แทน DTEND
+       if start and not end and dur:
+           end = start + timedelta(hours=int(dur.group(1) or 0), minutes=int(dur.group(2) or 0))
        print(f"  {'✅' if 'BEGIN:VCALENDAR' in text and 'BEGIN:VEVENT' in text else '❌'} โครงไฟล์ BEGIN:VCALENDAR + BEGIN:VEVENT")
        if start and end:
            print(f"  เวลาไทย: {start:%Y-%m-%d %H:%M} - {end:%H:%M} ({int((end - start).total_seconds() // 60)} นาที)")
@@ -670,7 +673,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    | 10-24 | `for path in sorted(glob.glob(f"{OUT}/*.jsonl")): ...` | อ่านทุก .jsonl: `tool_use` → ชื่อ tool + ไฟล์ที่แตะ · `tool_result` ที่ `is_error` → ติดป้าย error · `result` → สรุป | รูปแบบ event จาก `StreamJsonEmitter` `hermes_cli/stream_json.py:37` |
    | 25-29 | `tok = result.get("tokens", {}) ... print(...)` | พิมพ์สรุปงานละ 4 บรรทัด | `emit_result()` `hermes_cli/stream_json.py:87` ใส่ `tokens`, `duration_ms`, `exit_code` |
    | 31-34 | `for f in sorted(os.listdir(OUT)): ...` | รายชื่อไฟล์ผลงาน (ไม่นับ .jsonl) | - |
-   | 36-63 | `ics = f"{OUT}/demo-prep.ics" ...` | ตรวจไฟล์นัดหมาย: อ่าน DTSTART/DTEND (มีเขตเวลา หรือลงท้าย Z = UTC) แปลงเป็นเวลาไทย แล้วเทียบกับทุกนัดใน team-calendar.md ของ 4 คนที่ต้องเข้า | งานที่ 2 · เฉลย S3, S5, S6, S7 |
+   | 36-66 | `ics = f"{OUT}/demo-prep.ics" ...` | ตรวจไฟล์นัดหมาย: อ่าน DTSTART/DTEND (มีเขตเวลา หรือลงท้าย Z = UTC) แปลงเป็นเวลาไทย แล้วเทียบกับทุกนัดใน team-calendar.md ของ 4 คนที่ต้องเข้า | งานที่ 2 · เฉลย S3, S5, S6, S7 |
 
 4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `(ไม่อยู่ใน container ส่งเข้าไปทาง stdin)` · เปลี่ยนอะไร: มีไฟล์ใหม่ `D:\hermes-learn\hermes-docker\lab49\report.py`
 5. **ผลที่ควรเห็น:** VS Code เปิดแท็บใหม่ ถ้าโฟลเดอร์ยังไม่มีไฟล์นี้จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
@@ -869,7 +872,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    ```text
    (ไม่มีข้อความ)
    ```
-6. **ถ้า error:** `The system cannot find the file specified.` = ไม่มี summary.md (งานที่ 1 ไม่สำเร็จ) · `A duplicate file name exists` = มี summary-skill.md แล้ว ลบอันเก่าก่อน · undo: `ren ...\out\summary-skill.md summary.md`
+6. **ถ้า error:** `The system cannot find the file specified.` = ไม่มี summary.md (งานที่ 1 ไม่สำเร็จ) · `A duplicate file name exists` = มี summary-skill.md แล้ว ลบอันเก่าก่อน · undo: `ren D:\hermes-learn\hermes-data\lab49\out\summary-skill.md summary.md`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → hermes-data\lab49\out\ (ผลงาน)
    - ① **CMD (cmd.exe) → hermes-data\lab49\out\ (ผลงาน)** (เปลี่ยนชื่อไฟล์): Hermes มีด่านกันเขียนทับไฟล์ที่ยังไม่เคยอ่านใน session นี้ เพราะอาจทับงานที่คนอื่นแก้ไว้ ถ้าไม่เปลี่ยนชื่อ Claude ต้องอ่านไฟล์เก่าก่อน (เปลือง token) หรือเขียนไม่สำเร็จ · *เปรียบเทียบ:* ย้ายจานเก่าออกจากโต๊ะก่อนวางจานใหม่ ไม่ให้ใครเอาไปเสิร์ฟผิด
 
@@ -912,14 +915,14 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root): Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)
    - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (สลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
    - ⑤ **hermes (CLI ใน container) → hermes-data\lab49 ↔ /opt/data/lab49** (อ่าน prompt จากไฟล์ (--query-file)): ภาษาไทยยาวหลายบรรทัดพิมพ์ใน CMD ตรง ๆ ไม่ได้ (เครื่องหมายคำพูดและขึ้นบรรทัดพัง) จึงเขียน prompt ไว้ในไฟล์ แล้วให้ Hermes อ่านไฟล์เอง · *เปรียบเทียบ:* เขียนใบสั่งอาหารใส่กระดาษแล้วยื่นให้ แทนการตะโกนสั่งข้ามร้าน
-   - ⑥ **hermes (CLI ใน container) → gateway (python, user hermes)** (ส่งงานให้ gateway (เพราะขอ stream-json)): `cmd_chat()` `hermes_cli/main.py:1478` → `launch_gateway_chat()` `hermes_cli/gateway_chat_startup.py:33` · agent loop และ tool ทำงานใน gateway (บท 27)
+   - ⑥ **hermes (CLI ใน container) → gateway (python, user hermes)** (ส่งงานให้ gateway): `cmd_chat()` `hermes_cli/main.py:1478`: stream-json ใช้ทาง transport client `launch_gateway_chat()` `hermes_cli/gateway_chat_startup.py:33` (แบบ `-q` ธรรมดาก็ใช้ agent ใน gateway เหมือนกัน คอมเมนต์ `:1476`) · agent loop และ tool ทำงานใน gateway (บท 27)
    - ⑦ **gateway (python, user hermes) → Claude (Anthropic API)** (ส่ง prompt + schema ของ tool): tool ตรง 17 ตัว (มี read_file, write_file) + สะพาน tool_search / tool_describe / tool_call (บท 41)
    - ⑧ **Claude (Anthropic API) → tool ของ Hermes (read_file / write_file)** (tool_use: read_file): Claude ขออ่านบันทึกประชุม (ไม่มีคู่มือในมือ)
    - ⑨ **tool ของ Hermes (read_file / write_file) → hermes-data\lab49 ↔ /opt/data/lab49** (อ่านไฟล์): `tools/file_tools.py:1488`
    - ⑩ **Claude (Anthropic API) → tool ของ Hermes (read_file / write_file)** (tool_use: write_file): เขียนรายงาน
    - ⑪ **tool ของ Hermes (read_file / write_file) → hermes-data\lab49\out\ (ผลงาน)** (เขียนไฟล์ผลงาน): `tools/file_tools.py:1489` · ถ้าไฟล์มีอยู่แล้วแต่ยังไม่ได้อ่าน จะถูกปฏิเสธ (`_stale_write_refusal()` `tools/file_tools_write_guards.py:617`)
    - ⑫ **tool ของ Hermes (read_file / write_file) → Claude (Anthropic API)** (tool result กลับไปหา Claude): เป็น JSON เสมอ (บท 42)
-   - ⑬ **gateway (python, user hermes) → lab49\out\*.jsonl (ใบบันทึก stream-json)** (เขียนใบบันทึกทีละบรรทัด): stream-json คือการให้ Hermes เล่าทุกอย่างที่ทำเป็น JSON บรรทัดละเหตุการณ์ (เริ่ม, ข้อความ, เรียก tool, ผล tool, จบ) เครื่องอ่านได้ทันที เราจึงนับได้ว่าใช้ tool อะไรกี่ครั้ง และกิน token เท่าไร · *เปรียบเทียบ:* กล้องในครัวที่จดเวลาและสิ่งที่ทำทุกครั้ง ไม่ต้องเดาว่าเชฟทำอะไรไปบ้าง
+   - ⑬ **hermes (CLI ใน container) → lab49\out\*.jsonl (ใบบันทึก stream-json)** (CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์): stream-json คือการให้ Hermes เล่าทุกอย่างที่ทำเป็น JSON บรรทัดละเหตุการณ์ (เริ่ม, ข้อความ, เรียก tool, ผล tool, จบ) เครื่องอ่านได้ทันที เราจึงนับได้ว่าใช้ tool อะไรกี่ครั้ง และกิน token เท่าไร · *เปรียบเทียบ:* กล้องในครัวที่จดเวลาและสิ่งที่ทำทุกครั้ง ไม่ต้องเดาว่าเชฟทำอะไรไปบ้าง
    - ⑭ **lab49\out\*.jsonl (ใบบันทึก stream-json) → CMD (cmd.exe)** (บนจอเหลือแค่ stderr): คำตอบไปอยู่ในไฟล์ · บนจอเห็นคำเตือน image และ session_id
 
 #### ขั้นที่ 16: ให้คะแนนแบบไม่โหลด skill
@@ -928,15 +931,15 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   code D:\hermes-learn\hermes-data\lab49\out\summary.md D:\hermes-learn\hermes-data\lab49\out\summary-skill.md
+   code --diff D:\hermes-learn\hermes-data\lab49\out\summary-skill.md D:\hermes-learn\hermes-data\lab49\out\summary.md
    ```
 
-   **คำสั่งนี้ทำอะไร:** เปิดรายงานสองรอบไว้เทียบกันใน VS Code
-4. **อธิบาย:** เลือกทั้งสองแท็บใน Explorer ของ VS Code แล้วคลิกขวา → Compare Selected จะเห็นจุดต่างไฮไลต์ · แล้วกลับไปติ๊ก score.md · เปลี่ยนอะไร: score.md
+   **คำสั่งนี้ทำอะไร:** เปิดรายงานสองรอบแบบเทียบข้างกันใน VS Code (ซ้าย = โหลด skill, ขวา = ไม่โหลด)
+4. **อธิบาย:** `code --diff <ไฟล์ซ้าย> <ไฟล์ขวา>` = เปิดหน้าเทียบ ไฮไลต์บรรทัดที่ต่างกัน · แล้วกลับไปที่แท็บ score.md (เปิดไว้จากขั้นที่ 13 ถ้าปิดไปแล้วใช้คำสั่งของขั้นที่ 13) ติ๊กคอลัมน์ "ไม่โหลด skill" แล้ว Ctrl+S · เปลี่ยนอะไร: score.md
 5. **ผลที่ควรเห็น:** ไม่มีข้อความใน CMD
 6. **ถ้า error:** ไม่มี summary.md ใหม่ = รอบไม่โหลด skill ล้มเหลว ดู report.py ขั้นที่ 30
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → hermes-data\lab49\out\ (ผลงาน) → hermes-data\lab49\score.md
-   - ① **CMD (cmd.exe) → VS Code** (เปิด 2 รายงาน): CMD (cmd.exe) → VS Code
+   - ① **CMD (cmd.exe) → VS Code** (เปิดหน้าเทียบ 2 รายงาน): CMD (cmd.exe) → VS Code
    - ② **VS Code → hermes-data\lab49\out\ (ผลงาน)** (เทียบสองรอบ): VS Code → hermes-data\lab49\out\ (ผลงาน)
    - ③ **VS Code → hermes-data\lab49\score.md** (ติ๊กคอลัมน์ ไม่โหลด skill): VS Code → hermes-data\lab49\score.md
 
@@ -1046,7 +1049,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    ```
 
    **คำสั่งนี้ทำอะไร:** สั่ง Hermes อ่านคำสั่งงานที่ 2 จากไฟล์ แล้วเก็บบันทึกการทำงานลง t2-schedule.jsonl
-4. **อธิบาย:** รูปแบบเดียวกับขั้นที่ 9 (ไม่มี `-s` เพราะไม่มี skill เฉพาะสำหรับนัดหมายจากไฟล์ · skill `google-workspace` ต้องต่อบัญชี Google ก่อน ดูหัวข้อ 2.3) · **เรียก Claude จริง** · เปลี่ยนอะไร: `out\demo-prep.ics`, `out\invite.md`, `out\t2-schedule.jsonl`
+4. **อธิบาย:** รูปแบบเดียวกับขั้นที่ 9 (ไม่มี `-s` เพราะไม่มี skill เฉพาะสำหรับนัดหมายจากไฟล์ · skill `google-workspace` ต้องต่อบัญชี Google ก่อน ดูหัวข้อ 2.4) · **เรียก Claude จริง** · เปลี่ยนอะไร: `out\demo-prep.ics`, `out\invite.md`, `out\t2-schedule.jsonl`
 5. **ผลที่ควรเห็น:** บนจอเหมือนขั้นที่ 9 · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล ชื่อ tool และไฟล์เป็นของจริง แต่คำตอบ เวลา และ token เป็นของ mock) · ยังไม่ได้ทดสอบบน Windows
    ```text
    ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
@@ -1061,7 +1064,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root): Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)
    - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (สลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
    - ⑤ **hermes (CLI ใน container) → hermes-data\lab49 ↔ /opt/data/lab49** (อ่าน prompt จากไฟล์ (--query-file)): ภาษาไทยยาวหลายบรรทัดพิมพ์ใน CMD ตรง ๆ ไม่ได้ (เครื่องหมายคำพูดและขึ้นบรรทัดพัง) จึงเขียน prompt ไว้ในไฟล์ แล้วให้ Hermes อ่านไฟล์เอง · *เปรียบเทียบ:* เขียนใบสั่งอาหารใส่กระดาษแล้วยื่นให้ แทนการตะโกนสั่งข้ามร้าน
-   - ⑥ **hermes (CLI ใน container) → gateway (python, user hermes)** (ส่งงานให้ gateway (เพราะขอ stream-json)): `cmd_chat()` `hermes_cli/main.py:1478` → `launch_gateway_chat()` `hermes_cli/gateway_chat_startup.py:33` · agent loop และ tool ทำงานใน gateway (บท 27)
+   - ⑥ **hermes (CLI ใน container) → gateway (python, user hermes)** (ส่งงานให้ gateway): `cmd_chat()` `hermes_cli/main.py:1478`: stream-json ใช้ทาง transport client `launch_gateway_chat()` `hermes_cli/gateway_chat_startup.py:33` (แบบ `-q` ธรรมดาก็ใช้ agent ใน gateway เหมือนกัน คอมเมนต์ `:1476`) · agent loop และ tool ทำงานใน gateway (บท 27)
    - ⑦ **gateway (python, user hermes) → Claude (Anthropic API)** (ส่ง prompt + schema ของ tool): tool ตรง 17 ตัว (มี read_file, write_file) + สะพาน tool_search / tool_describe / tool_call (บท 41)
    - ⑧ **Claude (Anthropic API) → tool ของ Hermes (read_file / write_file)** (tool_use: read_file): Claude ขออ่านปฏิทิน
    - ⑨ **tool ของ Hermes (read_file / write_file) → hermes-data\lab49 ↔ /opt/data/lab49** (อ่านไฟล์): `tools/file_tools.py:1488`
@@ -1070,7 +1073,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ⑫ **Claude (Anthropic API) → tool ของ Hermes (read_file / write_file)** (tool_use: write_file): ร่างคำเชิญ
    - ⑬ **tool ของ Hermes (read_file / write_file) → hermes-data\lab49\out\ (ผลงาน)** (เขียนไฟล์ผลงาน): `tools/file_tools.py:1489` · ถ้าไฟล์มีอยู่แล้วแต่ยังไม่ได้อ่าน จะถูกปฏิเสธ (`_stale_write_refusal()` `tools/file_tools_write_guards.py:617`)
    - ⑭ **tool ของ Hermes (read_file / write_file) → Claude (Anthropic API)** (tool result กลับไปหา Claude): เป็น JSON เสมอ (บท 42)
-   - ⑮ **gateway (python, user hermes) → lab49\out\*.jsonl (ใบบันทึก stream-json)** (เขียนใบบันทึกทีละบรรทัด): stream-json คือการให้ Hermes เล่าทุกอย่างที่ทำเป็น JSON บรรทัดละเหตุการณ์ (เริ่ม, ข้อความ, เรียก tool, ผล tool, จบ) เครื่องอ่านได้ทันที เราจึงนับได้ว่าใช้ tool อะไรกี่ครั้ง และกิน token เท่าไร · *เปรียบเทียบ:* กล้องในครัวที่จดเวลาและสิ่งที่ทำทุกครั้ง ไม่ต้องเดาว่าเชฟทำอะไรไปบ้าง
+   - ⑮ **hermes (CLI ใน container) → lab49\out\*.jsonl (ใบบันทึก stream-json)** (CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์): stream-json คือการให้ Hermes เล่าทุกอย่างที่ทำเป็น JSON บรรทัดละเหตุการณ์ (เริ่ม, ข้อความ, เรียก tool, ผล tool, จบ) เครื่องอ่านได้ทันที เราจึงนับได้ว่าใช้ tool อะไรกี่ครั้ง และกิน token เท่าไร · *เปรียบเทียบ:* กล้องในครัวที่จดเวลาและสิ่งที่ทำทุกครั้ง ไม่ต้องเดาว่าเชฟทำอะไรไปบ้าง
    - ⑯ **lab49\out\*.jsonl (ใบบันทึก stream-json) → CMD (cmd.exe)** (บนจอเหลือแค่ stderr): คำตอบไปอยู่ในไฟล์ · บนจอเห็นคำเตือน image และ session_id
 
 #### ขั้นที่ 20: ดูไฟล์นัดหมาย .ics ที่ Hermes เขียน 📋
@@ -1145,6 +1148,8 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
    ```markdown
    # ตารางติดตามงาน (จากประชุม 14 ธ.ค. 2569) (ข้อมูลตัวอย่าง)
+
+   หมายเหตุ: กำหนดส่งของงาน 3 (18 ธ.ค.) สมชายเติมเองหลังประชุม ไม่ได้มาจากบันทึกประชุม
 
    | # | งาน | เจ้าของ | กำหนดส่ง | สถานะ |
    |---|---|---|---|---|
@@ -1225,7 +1230,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    ให้ทำ 3 อย่าง:
    1. อัปเดตตารางตามข้อความ แล้วเขียนตารางใหม่ที่ /opt/data/lab49/out/followups-updated.md
       คงคอลัมน์เดิม และเพิ่มคอลัมน์ "อัปเดตล่าสุด (แหล่งที่มา)" ห้ามแก้ไฟล์ followups.md ต้นฉบับ
-   2. ใต้ตาราง ให้ทำรายการงานที่เลยกำหนด ครบกำหนดวันนี้ หรือยังไม่มีเจ้าของ
+   2. ใต้ตาราง ให้ทำรายการงานที่เลยกำหนด ครบกำหนดวันนี้ ยังไม่มีเจ้าของ หรือรอคนอื่นทำต่อ (เช่น รอ review)
    3. ร่างข้อความทวงถามสั้น ๆ สุภาพ ภาษาไทย เฉพาะคนที่ต้องตามจริง ต่อท้ายในไฟล์เดียวกัน
    ห้ามเดาสถานะของงานที่ไม่มีข้อความอัปเดต และห้ามส่งข้อความจริง เมื่อเสร็จ ตอบสั้น ๆ ว่ามีกี่งานที่ต้องตาม
    ```
@@ -1250,7 +1255,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    ```
 
    **คำสั่งนี้ทำอะไร:** สั่ง Hermes อ่านคำสั่งงานที่ 3 จากไฟล์ แล้วเก็บบันทึกการทำงานลง t3-followup.jsonl
-4. **อธิบาย:** รูปแบบเดียวกับขั้นที่ 9 · Hermes มี tool `todo_list` ก็จริง แต่เป็นรายการในหน่วยความจำของ session เดียว (`tools/todo_tool.py:1`) หายเมื่อจบงาน จึงใช้ไฟล์ Markdown เป็นทะเบียนงานของทีมแทน · **เรียก Claude จริง** · เปลี่ยนอะไร: `out\followups-updated.md`, `out\t3-followup.jsonl`
+4. **อธิบาย:** รูปแบบเดียวกับขั้นที่ 9 · Hermes มี tool `todo_list` ก็จริง แต่เป็นรายการของ session เดียว (`tools/todo_tool.py:1`) ไม่ข้ามไป session อื่น (resume session เดิมได้คืน) จึงใช้ไฟล์ Markdown เป็นทะเบียนงานของทีมแทน · **เรียก Claude จริง** · เปลี่ยนอะไร: `out\followups-updated.md`, `out\t3-followup.jsonl`
 5. **ผลที่ควรเห็น:** บนจอเหมือนขั้นที่ 9 · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล ชื่อ tool และไฟล์เป็นของจริง แต่คำตอบ เวลา และ token เป็นของ mock) · ยังไม่ได้ทดสอบบน Windows
    ```text
    ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
@@ -1265,7 +1270,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root): Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)
    - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (สลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
    - ⑤ **hermes (CLI ใน container) → hermes-data\lab49 ↔ /opt/data/lab49** (อ่าน prompt จากไฟล์ (--query-file)): ภาษาไทยยาวหลายบรรทัดพิมพ์ใน CMD ตรง ๆ ไม่ได้ (เครื่องหมายคำพูดและขึ้นบรรทัดพัง) จึงเขียน prompt ไว้ในไฟล์ แล้วให้ Hermes อ่านไฟล์เอง · *เปรียบเทียบ:* เขียนใบสั่งอาหารใส่กระดาษแล้วยื่นให้ แทนการตะโกนสั่งข้ามร้าน
-   - ⑥ **hermes (CLI ใน container) → gateway (python, user hermes)** (ส่งงานให้ gateway (เพราะขอ stream-json)): `cmd_chat()` `hermes_cli/main.py:1478` → `launch_gateway_chat()` `hermes_cli/gateway_chat_startup.py:33` · agent loop และ tool ทำงานใน gateway (บท 27)
+   - ⑥ **hermes (CLI ใน container) → gateway (python, user hermes)** (ส่งงานให้ gateway): `cmd_chat()` `hermes_cli/main.py:1478`: stream-json ใช้ทาง transport client `launch_gateway_chat()` `hermes_cli/gateway_chat_startup.py:33` (แบบ `-q` ธรรมดาก็ใช้ agent ใน gateway เหมือนกัน คอมเมนต์ `:1476`) · agent loop และ tool ทำงานใน gateway (บท 27)
    - ⑦ **gateway (python, user hermes) → Claude (Anthropic API)** (ส่ง prompt + schema ของ tool): tool ตรง 17 ตัว (มี read_file, write_file) + สะพาน tool_search / tool_describe / tool_call (บท 41)
    - ⑧ **Claude (Anthropic API) → tool ของ Hermes (read_file / write_file)** (tool_use: read_file): อ่านตารางงาน
    - ⑨ **tool ของ Hermes (read_file / write_file) → hermes-data\lab49 ↔ /opt/data/lab49** (อ่านไฟล์): `tools/file_tools.py:1488`
@@ -1274,7 +1279,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ⑫ **Claude (Anthropic API) → tool ของ Hermes (read_file / write_file)** (tool_use: write_file): เขียนตารางใหม่ + รายการต้องตาม + ร่างข้อความ
    - ⑬ **tool ของ Hermes (read_file / write_file) → hermes-data\lab49\out\ (ผลงาน)** (เขียนไฟล์ผลงาน): `tools/file_tools.py:1489` · ถ้าไฟล์มีอยู่แล้วแต่ยังไม่ได้อ่าน จะถูกปฏิเสธ (`_stale_write_refusal()` `tools/file_tools_write_guards.py:617`)
    - ⑭ **tool ของ Hermes (read_file / write_file) → Claude (Anthropic API)** (tool result กลับไปหา Claude): เป็น JSON เสมอ (บท 42)
-   - ⑮ **gateway (python, user hermes) → lab49\out\*.jsonl (ใบบันทึก stream-json)** (เขียนใบบันทึกทีละบรรทัด): stream-json คือการให้ Hermes เล่าทุกอย่างที่ทำเป็น JSON บรรทัดละเหตุการณ์ (เริ่ม, ข้อความ, เรียก tool, ผล tool, จบ) เครื่องอ่านได้ทันที เราจึงนับได้ว่าใช้ tool อะไรกี่ครั้ง และกิน token เท่าไร · *เปรียบเทียบ:* กล้องในครัวที่จดเวลาและสิ่งที่ทำทุกครั้ง ไม่ต้องเดาว่าเชฟทำอะไรไปบ้าง
+   - ⑮ **hermes (CLI ใน container) → lab49\out\*.jsonl (ใบบันทึก stream-json)** (CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์): stream-json คือการให้ Hermes เล่าทุกอย่างที่ทำเป็น JSON บรรทัดละเหตุการณ์ (เริ่ม, ข้อความ, เรียก tool, ผล tool, จบ) เครื่องอ่านได้ทันที เราจึงนับได้ว่าใช้ tool อะไรกี่ครั้ง และกิน token เท่าไร · *เปรียบเทียบ:* กล้องในครัวที่จดเวลาและสิ่งที่ทำทุกครั้ง ไม่ต้องเดาว่าเชฟทำอะไรไปบ้าง
    - ⑯ **lab49\out\*.jsonl (ใบบันทึก stream-json) → CMD (cmd.exe)** (บนจอเหลือแค่ stderr): คำตอบไปอยู่ในไฟล์ · บนจอเห็นคำเตือน image และ session_id
 
 #### ขั้นที่ 25: ให้คะแนนงานที่ 2 และ 3
@@ -1370,13 +1375,13 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root): Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)
    - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (สลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
    - ⑤ **hermes (CLI ใน container) → hermes-data\lab49 ↔ /opt/data/lab49** (อ่าน prompt จากไฟล์ (--query-file)): ภาษาไทยยาวหลายบรรทัดพิมพ์ใน CMD ตรง ๆ ไม่ได้ (เครื่องหมายคำพูดและขึ้นบรรทัดพัง) จึงเขียน prompt ไว้ในไฟล์ แล้วให้ Hermes อ่านไฟล์เอง · *เปรียบเทียบ:* เขียนใบสั่งอาหารใส่กระดาษแล้วยื่นให้ แทนการตะโกนสั่งข้ามร้าน
-   - ⑥ **hermes (CLI ใน container) → gateway (python, user hermes)** (ส่งงานให้ gateway (เพราะขอ stream-json)): `cmd_chat()` `hermes_cli/main.py:1478` → `launch_gateway_chat()` `hermes_cli/gateway_chat_startup.py:33` · agent loop และ tool ทำงานใน gateway (บท 27)
+   - ⑥ **hermes (CLI ใน container) → gateway (python, user hermes)** (ส่งงานให้ gateway): `cmd_chat()` `hermes_cli/main.py:1478`: stream-json ใช้ทาง transport client `launch_gateway_chat()` `hermes_cli/gateway_chat_startup.py:33` (แบบ `-q` ธรรมดาก็ใช้ agent ใน gateway เหมือนกัน คอมเมนต์ `:1476`) · agent loop และ tool ทำงานใน gateway (บท 27)
    - ⑦ **gateway (python, user hermes) → Claude (Anthropic API)** (ส่ง prompt + schema ของ tool): tool ตรง 17 ตัว (มี read_file, write_file) + สะพาน tool_search / tool_describe / tool_call (บท 41)
-   - ⑧ **Claude (Anthropic API) → tool ของ Hermes (read_file / write_file)** (tool_use: tool_search): Claude ค้นหา tool ตั้งงานที่ถูกซ่อน (`tools/deferral.py:453`)
+   - ⑧ **Claude (Anthropic API) → tool ของ Hermes (read_file / write_file)** (tool_use: tool_search): Claude ค้นหา tool ตั้งงานที่ถูกซ่อน (`dispatch_tool_search()` `tools/deferral.py:740`)
    - ⑨ **Claude (Anthropic API) → tool ของ Hermes (read_file / write_file)** (tool_use: cronjob_manage): เรียกผ่านสะพาน `tool_call` · ใน .jsonl เห็นเป็นชื่อจริง `cronjob_manage`
    - ⑩ **tool ของ Hermes (read_file / write_file) → hermes-data\cron\jobs.json** (บันทึก job แบบ paused): Hermes ตั้งงานล่วงหน้าเองได้ (cron) ตัว gateway จะปลุกงานตามเวลา · บทนี้สั่งให้สร้างแบบหยุดไว้ จึงไม่มีอะไรรันจริงและไม่เสีย token · *เปรียบเทียบ:* จดนัดลงสมุดของร้านแต่ทำเครื่องหมายว่ายังไม่ยืนยัน
    - ⑪ **tool ของ Hermes (read_file / write_file) → Claude (Anthropic API)** (tool result กลับไปหา Claude): เป็น JSON เสมอ (บท 42)
-   - ⑫ **gateway (python, user hermes) → lab49\out\*.jsonl (ใบบันทึก stream-json)** (เขียนใบบันทึกทีละบรรทัด): stream-json คือการให้ Hermes เล่าทุกอย่างที่ทำเป็น JSON บรรทัดละเหตุการณ์ (เริ่ม, ข้อความ, เรียก tool, ผล tool, จบ) เครื่องอ่านได้ทันที เราจึงนับได้ว่าใช้ tool อะไรกี่ครั้ง และกิน token เท่าไร · *เปรียบเทียบ:* กล้องในครัวที่จดเวลาและสิ่งที่ทำทุกครั้ง ไม่ต้องเดาว่าเชฟทำอะไรไปบ้าง
+   - ⑫ **hermes (CLI ใน container) → lab49\out\*.jsonl (ใบบันทึก stream-json)** (CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์): stream-json คือการให้ Hermes เล่าทุกอย่างที่ทำเป็น JSON บรรทัดละเหตุการณ์ (เริ่ม, ข้อความ, เรียก tool, ผล tool, จบ) เครื่องอ่านได้ทันที เราจึงนับได้ว่าใช้ tool อะไรกี่ครั้ง และกิน token เท่าไร · *เปรียบเทียบ:* กล้องในครัวที่จดเวลาและสิ่งที่ทำทุกครั้ง ไม่ต้องเดาว่าเชฟทำอะไรไปบ้าง
    - ⑬ **lab49\out\*.jsonl (ใบบันทึก stream-json) → CMD (cmd.exe)** (บนจอเหลือแค่ stderr): คำตอบไปอยู่ในไฟล์ · บนจอเห็นคำเตือน image และ session_id
 
 #### ขั้นที่ 28: ดูงานที่ตั้งไว้ด้วย hermes cron list 📋
@@ -1552,7 +1557,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `tool ที่ใช้ (2 ครั้ง): tool_search → cronjob_manage(lab49-ตามห้องประชุม)` | ค้นก่อนแล้วเรียกผ่านสะพาน | ≈ ใกล้เคียง | ชื่อใน .jsonl เป็นชื่อจริง ไม่ใช่ `tool_call` · `tools/deferral.py:453` |
+   | 1 | `tool ที่ใช้ (2 ครั้ง): tool_search → cronjob_manage(lab49-ตามห้องประชุม)` | ค้นก่อนแล้วเรียกผ่านสะพาน | ≈ ใกล้เคียง | ชื่อใน .jsonl เป็นชื่อจริง ไม่ใช่ `tool_call` เพราะสะพานถูกแกะเป็น tool จริงก่อนจ่ายงาน (`expand_local_tool_batches()` `agent/tool_call_batches.py:15`) · ค้นด้วย `dispatch_tool_search()` `tools/deferral.py:740` |
    | 2 | `tool ที่ใช้ (3 ครั้ง): read_file(team-calendar.md) → write_file(demo-prep.ics) → write_file(invite.md)` | งานนัดหมายใช้แค่อ่าน/เขียนไฟล์ | ≈ ใกล้เคียง | ไม่มี tool ปฏิทิน Claude เขียน .ics เอง |
    | 3 | `✅ ไม่ชนกับนัดในปฏิทิน` | ผลตรวจเวลานัด | 🔀 ต่างได้ | ของคุณอาจเป็น ❌ ถ้า Claude เลือกช่วงผิด (เฉลย S5) |
    | 4 | `ผู้เข้าร่วมใน ATTENDEE: 4 คน (ควรเป็น 4)` | นับผู้เข้าร่วม | ≈ ใกล้เคียง | เฉลย S7 |
@@ -1609,11 +1614,30 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (เรียก type): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → hermes-data\lab49\score.md** (อ่านไฟล์ที่คุณกรอก): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
 
+#### ขั้นที่ 32: กลับไปที่ repo บทเรียน
+
+1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy`
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   cd /d D:\hermes-learn\hermes-anatomy
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ย้ายหน้าต่าง CMD ไปที่โฟลเดอร์ repo บทเรียน
+4. **อธิบาย:** เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้
+5. **ผลที่ควรเห็น:** prompt เปลี่ยนเป็น
+   ```text
+   D:\hermes-learn\hermes-anatomy>
+   ```
+6. **ถ้า error:** `The system cannot find the path specified.` = ยังไม่ได้ clone (บท 08)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy
+   - ① **CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy** (เปลี่ยนโฟลเดอร์ปัจจุบัน): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy
+
 ## 7. ขั้นตอน GitHub ท้ายบท
 
 ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้วในบท 11-22 · **ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน**
 
-#### ขั้นที่ 32: ดึง branch ของ PR มาดูบนเครื่อง
+#### ขั้นที่ 33: ดึง branch ของ PR มาดูบนเครื่อง
 
 1. **ทำไปเพื่ออะไร:** ได้หน้าเว็บและ notes ของบท 49 ที่ยังอยู่ใน PR #103
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1634,7 +1658,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ถามว่า PR นี้อยู่ branch ไหน แล้ว fetch commit
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): สร้าง branch ในเครื่องแล้วสลับไป
 
-#### ขั้นที่ 33: เปิดเว็บบทเรียนดูบท 49
+#### ขั้นที่ 34: เปิดเว็บบทเรียนดูบท 49
 
 1. **ทำไปเพื่ออะไร:** ดูหน้าเว็บและ diagram รายขั้นก่อน merge
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1656,7 +1680,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ③ **Docker Engine (WSL2) → container hermes-anatomy-web-1** (รัน node scripts/serve.mjs): server อ่านไฟล์เว็บจาก `/repo/site`
    - ④ **container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)** (อ่านไฟล์บทนี้): bind mount `.:/repo:ro` อ่านอย่างเดียว
 
-#### ขั้นที่ 34: ดึง commit ที่แก้ตามผลจริงของคุณ
+#### ขั้นที่ 35: ดึง commit ที่แก้ตามผลจริงของคุณ
 
 1. **ทำไปเพื่ออะไร:** หลัง Claude อัปเดต PR ตามผลที่คุณแปะ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1678,7 +1702,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ② **git (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ขอ commit ใหม่ของ branch
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): fast-forward branch ในเครื่อง
 
-#### ขั้นที่ 35: เช็ก build ของ PR
+#### ขั้นที่ 36: เช็ก build ของ PR
 
 1. **ทำไปเพื่ออะไร:** ห้าม merge ถ้า check ไม่ผ่าน
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1696,7 +1720,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): อ่านสถานะ check ของ PR
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): แค่แสดงผล
 
-#### ขั้นที่ 36: merge บท 49
+#### ขั้นที่ 37: merge บท 49
 
 1. **ทำไปเพื่ออะไร:** รวมบท 49 เข้า `main` บน GitHub
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1717,7 +1741,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สร้าง merge commit บน main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ยังไม่เปลี่ยนจนกว่าจะ pull
 
-#### ขั้นที่ 37: กลับ main
+#### ขั้นที่ 38: กลับ main
 
 1. **ทำไปเพื่ออะไร:** ออกจาก branch ของ PR
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1737,7 +1761,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main
 
-#### ขั้นที่ 38: ดึง main ล่าสุด
+#### ขั้นที่ 39: ดึง main ล่าสุด
 
 1. **ทำไปเพื่ออะไร:** ได้บท 49 บน main ในเครื่อง
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1759,7 +1783,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ② **git (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ดึง merge commit
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): main ในเครื่องตรงกับ GitHub
 
-#### ขั้นที่ 39: ให้ submodule ตรงหมุด
+#### ขั้นที่ 40: ให้ submodule ตรงหมุด
 
 1. **ทำไปเพื่ออะไร:** hermes-agent ตรงกับ commit ที่ปักหมุดของ main
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1776,7 +1800,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): upstream/hermes-agent อยู่ที่ a6d60eda
 
-#### ขั้นที่ 40: เช็กว่า merge ลงเครื่องแล้ว
+#### ขั้นที่ 41: เช็กว่า merge ลงเครื่องแล้ว
 
 1. **ทำไปเพื่ออะไร:** ยืนยันสถานะก่อนติด tag
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1793,7 +1817,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): อ่านอย่างเดียว
 
-#### ขั้นที่ 41: ติด tag lesson-49
+#### ขั้นที่ 42: ติด tag lesson-49
 
 1. **ทำไปเพื่ออะไร:** ทำ snapshot ของบทนี้บน GitHub
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1814,7 +1838,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สร้าง tag lesson-49 ที่ main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ไม่เปลี่ยน
 
-#### ขั้นที่ 42: build เว็บและ /v/49/
+#### ขั้นที่ 43: build เว็บและ /v/49/
 
 1. **ทำไปเพื่ออะไร:** สร้างเว็บล่าสุดและ snapshot `/v/49/` บน GitHub Pages **(ต้องรันหลังสร้าง tag)**
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1835,7 +1859,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สั่ง workflow pages บน main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ไม่เปลี่ยน
 
-#### ขั้นที่ 43: ปิดเว็บบทเรียน
+#### ขั้นที่ 44: ปิดเว็บบทเรียน
 
 1. **ทำไปเพื่ออะไร:** ปิด container ของเว็บเมื่อดูเสร็จ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1859,7 +1883,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
 ## 8. ใช้ต่อยอดตอนออกแบบระบบยังไง
 
-**(1) เริ่มจากไฟล์ก่อนต่อระบบจริง:** ทุกงานในบทนี้ใช้ไฟล์เข้า-ไฟล์ออก ถ้าคะแนนผ่านค่อยเปลี่ยนไฟล์เป็นท่อจริง (ปฏิทิน, อีเมล, LINE) ทีละท่อ ความเสี่ยงต่ำและวัดผลได้ · **(2) แยก "ร่าง" กับ "ส่ง":** ให้ agent ร่างเสมอ แล้วมีคนหรือด่านอนุมัติก่อนส่งออก (ตรงกับ skill: drafting is not sending) · **(3) เขียน skill ของทีมเอง:** งานที่ทีมทำซ้ำ (รูปแบบรายงานประชุม, วิธีทวงงาน) ควรเป็น skill ที่โหลดทุกครั้ง ผลจะสม่ำเสมอ (บท 52) · **(4) ทะเบียนงานต้องอยู่นอก session:** todo_list หายเมื่อจบ session ทะเบียนงานของทีมต้องเป็นไฟล์/ฐานข้อมูล/บอร์ดกลาง ที่ cron มาอ่านได้ (บท 51, 53, 74) · **(5) วัดด้วย stream-json:** ใช้ใบบันทึก (tool, token, exit_code) เป็น log กลางของทุกงานเลขา ทั้งดูต้นทุนและตรวจย้อนหลังว่า agent ทำอะไรไป
+**(1) เริ่มจากไฟล์ก่อนต่อระบบจริง:** ทุกงานในบทนี้ใช้ไฟล์เข้า-ไฟล์ออก ถ้าคะแนนผ่านค่อยเปลี่ยนไฟล์เป็นท่อจริง (ปฏิทิน, อีเมล, LINE) ทีละท่อ ความเสี่ยงต่ำและวัดผลได้ · **(2) แยก "ร่าง" กับ "ส่ง":** ให้ agent ร่างเสมอ แล้วมีคนหรือด่านอนุมัติก่อนส่งออก (ตรงกับ skill: drafting is not sending) · **(3) เขียน skill ของทีมเอง:** งานที่ทีมทำซ้ำ (รูปแบบรายงานประชุม, วิธีทวงงาน) ควรเป็น skill ที่โหลดทุกครั้ง ผลจะสม่ำเสมอ (บท 52) · **(4) ทะเบียนงานต้องอยู่นอก session:** todo_list อยู่กับ session เดียว ทะเบียนงานของทีมต้องเป็นไฟล์/ฐานข้อมูล/บอร์ดกลาง ที่ cron มาอ่านได้ (บท 51, 53, 74) · **(5) วัดด้วย stream-json:** ใช้ใบบันทึก (tool, token, exit_code) เป็น log กลางของทุกงานเลขา ทั้งดูต้นทุนและตรวจย้อนหลังว่า agent ทำอะไรไป
 
 ## 9. Quiz
 
@@ -1891,7 +1915,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ต่อปฏิทินจริงของทีม
    - ส่งข้อความเข้า LINE/Slack ของทีม
    - **ตั้งงานให้ทำเองตามเวลา**
-   - ทะเบียนงานที่จำข้ามวัน (todo_list หายเมื่อจบ session)
+   - ทะเบียนงานที่จำข้ามวัน (todo_list อยู่กับ session เดียว ไม่ข้าม session)
    (cron มีแล้วและลองแล้วในขั้นที่ 27 (`tools/cronjob_tools.py:678`) · ที่เหลือยังไม่ได้ตั้ง/ยังไม่ได้เรียน)
 
 ## 10. Definition of Done
@@ -1916,7 +1940,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 |---|---|---|
 | โหลด skill ล่วงหน้า (`-s` / `--skills`) | สั่งให้ Hermes แปะเนื้อหาไฟล์ SKILL.md ทั้งไฟล์เข้า system prompt ตั้งแต่ต้น session (`build_preloaded_skills_prompt()` `agent/skill_commands.py:854`) Claude จึงทำตามขั้นตอนและข้อห้ามในคู่มือทุกรอบ ไม่ได้เพิ่ม tool ใหม่ | วางสูตรอาหารของร้านไว้บนโต๊ะเชฟก่อนเริ่มทำ แทนที่จะหวังว่าเชฟจะเดินไปเปิดตู้สูตรเอง |
 | `--query-file` (prompt จากไฟล์) | ให้ `hermes chat` อ่าน prompt จากไฟล์ UTF-8 ตรง ๆ แทนการพิมพ์หลัง `-q` จึงไม่ต้องกังวลเรื่องเครื่องหมายคำพูด การขึ้นบรรทัด หรือภาษาไทยใน CMD (`hermes_cli/main_query_file.py:9`) | ยื่นใบสั่งที่เขียนเรียบร้อยแล้ว แทนการตะโกนสั่งข้ามร้านที่เสียงดัง |
-| stream-json (ใบบันทึกการทำงาน) | รูปแบบผลของ `hermes chat --format stream-json`: JSON บรรทัดละเหตุการณ์ (`init`, `text`, `tool_use`, `tool_result`, `result` ที่มี token และ exit_code) เครื่องอ่านได้ทันที ใช้นับว่า agent ใช้ tool อะไรกี่ครั้งและกินต้นทุนเท่าไร (`hermes_cli/stream_json.py:37`) | กล้องในครัวที่จดเวลาและสิ่งที่เชฟกับลูกมือทำทุกครั้ง ย้อนดูได้ทีหลัง |
+| stream-json (ใบบันทึกการทำงาน) | รูปแบบผลของ `hermes chat --format stream-json`: JSON บรรทัดละเหตุการณ์ (`system`/`init`, `text`, `tool_use`, `tool_result`, `result` ที่มี token และ exit_code) เครื่องอ่านได้ทันที ใช้นับว่า agent ใช้ tool อะไรกี่ครั้งและกินต้นทุนเท่าไร (`hermes_cli/stream_json.py:37`) | กล้องในครัวที่จดเวลาและสิ่งที่เชฟกับลูกมือทำทุกครั้ง ย้อนดูได้ทีหลัง |
 | iCalendar (ไฟล์ .ics) | ไฟล์ข้อความมาตรฐานของนัดหมาย มี `BEGIN:VEVENT`, `DTSTART`/`DTEND` (พร้อมเขตเวลา หรือ `Z` = UTC), `SUMMARY`, `ATTENDEE` · Outlook และ Google Calendar เปิดได้ บทนี้ให้ Hermes เขียนเองด้วย `write_file` | ใบนัดที่ใส่ซองให้ไปแปะปฏิทินเอง ทุกยี่ห้อปฏิทินอ่านภาษาเดียวกัน |
 | ให้คะแนนด้วยเฉลย (answer key) | เขียนรายการสิ่งที่ผลงานต้องมีหรือห้ามมีไว้ก่อนรัน แล้วติ๊กทีละข้อหลังได้ผล ใช้วัดงานของ AI ที่ตอบไม่เหมือนเดิมทุกครั้งได้ยุติธรรม เทียบข้ามแบบและข้ามวันได้ | ใบประเมินอาหารแบบเดียวกันทุกจาน แทนการบอกแค่ว่าอร่อยหรือไม่อร่อย |
 | cron job แบบ paused | งานตั้งเวลาที่ถูกบันทึกใน `cron/jobs.json` แต่ `enabled: false` และ `next_run_at: null` gateway จึงยังไม่ปลุก ไม่มีอะไรรันและไม่เสีย token จนกว่าจะ resume (`_action_create()` `tools/cronjob_tools.py:678`) | จดนัดลงสมุดแต่ทำเครื่องหมายว่ายังไม่ยืนยัน พนักงานจะไม่โทรตามจนกว่าจะขีดยืนยัน |
