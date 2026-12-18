@@ -97,18 +97,19 @@
    cron\jobs.json "state": "paused"
    ```
 8. **ใบบันทึก**
-   - โปรแกรมทำอะไร: stream-json = JSON บรรทัดละเหตุการณ์ (`tool_use`, `tool_result`, `result` พร้อม token) · report.py อ่านแล้วสรุปและตรวจ .ics อัตโนมัติ
-   - 🍜 ในร้านอาหาร: กล้องในครัว
-   - เห็นได้ที่: ขั้นที่ 11, 30 · โค้ด: `hermes_cli/stream_json.py:37` · `hermes_cli/stream_json.py:87`
+   - โปรแกรมทำอะไร: stream-json = JSON บรรทัดละเหตุการณ์ (`tool_use`, `tool_result`, `result` พร้อม token) · report.py อ่านแล้วสรุปและตรวจ .ics อัตโนมัติ · ตรวจซ้ำจากฝั่ง Hermes ด้วย log ที่จดเองเสมอ: `gateway.log` (รับ/ตอบงาน), `agent.log` (tool ทุกครั้ง), `errors.log` (คำเตือน)
+   - 🍜 ในร้านอาหาร: กล้องในครัว + สมุด log ของร้าน
+   - เห็นได้ที่: ขั้นที่ 11, 30, 31-33 · โค้ด: `hermes_cli/stream_json.py:87` · `agent/tool_executor.py:1134` · `gateway/run_turn.py:172`
    - ของที่ถืออยู่ในมือ:
 
    ```text
    tool ที่ใช้ (3 ครั้ง): read_file(team-calendar.md) → write_file(demo-prep.ics) → write_file(invite.md)
+   agent.log: tool write_file completed (0.01s, 243 chars)
    ```
 9. **คะแนน**
    - โปรแกรมทำอะไร: เฉลย 26 ข้อ + ความครบ + นาทีที่แก้เอง · ตอบ 3 คำถาม: งานไหนแทนได้ งานไหนต้องตรวจ ยังขาดอะไร (ปฏิทิน อีเมล แชตทีม ทะเบียนงาน)
    - 🍜 ในร้านอาหาร: ใบประเมินของลูกค้า
-   - เห็นได้ที่: ขั้นที่ 31 · โค้ด: score.md ของคุณ
+   - เห็นได้ที่: ขั้นที่ 34 · โค้ด: score.md ของคุณ
    - ของที่ถืออยู่ในมือ:
 
    ```text
@@ -186,7 +187,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
 ## 3. โปรแกรมทำงานต่อกันยังไง
 
-ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/49-secretary-test.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b44`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
+ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/49-secretary-test.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b47`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
 
 1. **hermes-data\lab49 ↔ /opt/data/lab49 → hermes (CLI ใน container)** (① prompt จากไฟล์): `--query-file` → `_read_query_file()` `hermes_cli/main_query_file.py:9`
    - ▶ ข้อมูลเข้า:
@@ -280,6 +281,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 | SKILL.md | Markdown + frontmatter (`name`, `description`, ...) | คู่มือของงาน | image (`skills_sync.py` บท 21) | `build_preloaded_skills_prompt()` | `/opt/data/skills/productivity/meeting-action-items/SKILL.md` | `hermes-data\skills\productivity\meeting-action-items\SKILL.md` |
 | ไฟล์นัดหมาย .ics | iCalendar: `VCALENDAR` › `VEVENT` (`DTSTART;TZID=...`, `DTEND`, `SUMMARY`, `ATTENDEE`) | นัดหมายที่แอปปฏิทินเปิดได้ | Claude ผ่าน `write_file` | report.py, Outlook/Calendar | `/opt/data/lab49/out/demo-prep.ics` | `hermes-data\lab49\out\demo-prep.ics` |
 | cron job | `{id, name, prompt, schedule{kind, run_at}, enabled, state, next_run_at, deliver, origin, ...}` | งานตั้งเวลา (บทนี้ paused) | `_action_create()` `tools/cronjob_tools.py:678` | gateway (ตัวปลุก), `hermes cron list` | `/opt/data/cron/jobs.json` | `hermes-data\cron\jobs.json` |
+| บรรทัด log | `เวลา ระดับ [session] logger: ข้อความ` (`_LOG_FORMAT` `hermes_logging.py:107`) | Hermes จดเองเสมอ: รับ/ตอบงาน, tool เสร็จ, คำเตือน (ผ่าน RedactingFormatter ปิดบัง secret) | `gateway/run_turn.py:172`, `gateway/run_turn_persistence.py:164`, `agent/tool_executor.py:1134` | คุณ (`findstr`, `type`) | `/opt/data/logs/gateway.log`, `agent.log`, `errors.log` | `hermes-data\logs\` |
 | score.md | Markdown checklist + ตาราง | ผลประเมินของคุณ | คุณ (VS Code) | คุณ, พี่เลี้ยง | `/opt/data/lab49/score.md` | `hermes-data\lab49\score.md` |
 
 ## 5. ไฟล์ที่ต้องอ่าน (upstream a6d60eda)
@@ -287,6 +289,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 - `hermes_cli/_parser.py:243`, `:262`, `:277` · `hermes_cli/main_query_file.py:9` · `hermes_cli/main.py:1478` · `hermes_cli/gateway_chat_startup.py:33`
 - `hermes_cli/stream_json.py:37`, `:64`, `:87` · `gateway/session_policy.py:795` · `agent/skill_commands.py:854`
 - `skills/productivity/meeting-action-items/SKILL.md:54`, `:67`, `:79` · `tools/file_tools.py:1488-1489` · `tools/file_tools_write_guards.py:617` · `agent/turn_finalizer.py:406`
+- `hermes_logging.py:3`, `:104`, `:428` · `gateway/run_turn.py:172` · `gateway/run_turn_persistence.py:164` · `agent/tool_executor.py:1134` · `gateway/platforms/base.py:2948` · `tools/connectors/gateway/bridge.py:81`
 - `hermes_cli/config_defaults.py:1962`, `:1972` · `tools/cronjob_tools.py:678` · `cron/jobs.py:99` · `tools/todo_tool.py:1` · `skills/productivity/google-workspace/SKILL.md:3` · `skills/email/himalaya/SKILL.md:3`
 
 ## 6. ขั้นตอนบนเครื่องผู้เรียน
@@ -1574,7 +1577,161 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ⑥ **python3 ใน container (user hermes) → hermes-data\lab49 ↔ /opt/data/lab49** (③ ตรวจ .ics เทียบปฏิทิน): แปลง DTSTART/DTEND เป็นเวลาไทย แล้วเทียบกับนัดใน team-calendar.md
    - ⑦ **python3 ใน container (user hermes) → CMD (cmd.exe)** (ผลขึ้นจอ): python3 ใน container (user hermes) → CMD (cmd.exe)
 
-#### ขั้นที่ 31: ดูแบบให้คะแนนที่กรอกครบแล้ว 📋
+#### ขั้นที่ 31: ตรวจ log ①: gateway รับงานและตอบกลับครบทุกงานไหม 📋
+
+1. **ทำไปเพื่ออะไร:** ยืนยันจากฝั่ง Hermes เองว่า 5 งานเข้าถึง gateway และจบครบ พร้อมดูเวลาและจำนวนรอบที่คุยกับ Claude ของแต่ละงาน
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   findstr /c:"inbound message" /c:"response ready" D:\hermes-learn\hermes-data\logs\gateway.log
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ค้นเฉพาะบรรทัด "รับงาน" กับ "ตอบเสร็จ" ในสมุด log ของ gateway
+4. **อธิบาย:** `findstr` = คำสั่งค้นข้อความในไฟล์ของ Windows (คล้าย grep) · `/c:"..."` = ค้นทั้งวลีตามตัว (มีช่องว่างได้) ใส่หลายตัวได้ บรรทัดไหนตรงตัวใดตัวหนึ่งก็แสดง · `D:\hermes-learn\hermes-data\logs\gateway.log` = log ของ gateway บน D: ซึ่งคือ `/opt/data/logs/gateway.log` ใน container (bind mount บท 13) · Hermes เขียน log เองโดยไม่ต้องเปิดอะไรเพิ่ม: `gateway.log` เก็บเฉพาะ logger ของ gateway ระดับ INFO ขึ้นไป (`hermes_logging.py:3`, `:428`) · บรรทัด `inbound message` มาจาก `gateway/run_turn.py:172` ตอนรับงาน และ `response ready` มาจาก `gateway/run_turn_persistence.py:164` ตอนคำตอบพร้อม · ไม่ใช้ `docker compose logs` เพราะไฟล์อยู่บน D: แล้ว อ่านตรงได้ทันทีแม้ container หยุด · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud ของ 5 งาน (ตัดเลข session ยาวให้สั้นด้วย …) · ของคุณจะมีบรรทัดเก่าจากบทก่อน ๆ อยู่ด้านบน ให้ดู 10 บรรทัดท้าย · เวลาใน log เป็นเวลาของ container: ใน cloud เป็น UTC (ช้ากว่าเวลาไทย 7 ชั่วโมง) `HERMES_TIMEZONE` ไม่ได้เปลี่ยนเวลาใน log · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล ชื่อ tool และไฟล์เป็นของจริง แต่คำตอบ เวลา และ token เป็นของ mock) · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ทุกงานมีคู่ "รับ" กับ "ตอบ" ครบ 5 คู่ = gateway ทำงานครบทุกงาน · time และ api_calls บอกว่าแต่ละงานคุยกับ Claude กี่รอบ ใช้เวลากี่วินาที
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - 1 งาน = 2 บรรทัด: `inbound message` (รับงาน) แล้วตามด้วย `response ready` (ตอบเสร็จ)
+   - นับคู่ให้ได้ 5 คู่ ตามลำดับขั้นที่ 9, 15, 19, 24, 27
+   - `time=` = วินาทีตั้งแต่รับจนตอบ · `api_calls=` = จำนวนรอบที่ส่งไปหา Claude (1 รอบต่อการตัดสินใจ 1 ครั้ง)
+   - `session=...local-xxxx` = เลข session เดียวกับ `session_id` ที่ขึ้นบนจอตอนรันงาน ใช้จับคู่กับ .jsonl ได้
+
+   ```text
+   2026-12-18 07:25:36,330 INFO gateway.run: inbound message: platform=local user=h:01701d50ba chat=h:1015915741 msg_len=513 reply_to_id=None
+   2026-12-18 07:25:37,014 INFO gateway.run: response ready: platform=local chat=local-ec5219bc836e… session=agent:main:local:dm:local-ec5219bc836e… time=0.7s api_calls=3 response=54 chars
+   2026-12-18 07:25:40,329 INFO gateway.run: inbound message: platform=local user=h:01701d50ba chat=h:35bb520eac msg_len=513 reply_to_id=None
+   2026-12-18 07:25:40,650 INFO gateway.run: response ready: platform=local chat=local-e0005d442edb… session=agent:main:local:dm:local-e0005d442edb… time=0.3s api_calls=3 response=54 chars
+   2026-12-18 07:25:43,852 INFO gateway.run: inbound message: platform=local user=h:01701d50ba chat=h:144936507b msg_len=661 reply_to_id=None
+   2026-12-18 07:25:44,229 INFO gateway.run: response ready: platform=local chat=local-1f5abd45d2b4… session=agent:main:local:dm:local-1f5abd45d2b4… time=0.4s api_calls=4 response=77 chars
+   2026-12-18 07:25:47,391 INFO gateway.run: inbound message: platform=local user=h:01701d50ba chat=h:3206c143cc msg_len=650 reply_to_id=None
+   2026-12-18 07:25:47,719 INFO gateway.run: response ready: platform=local chat=local-bce969af67a4… session=agent:main:local:dm:local-bce969af67a4… time=0.3s api_calls=3 response=26 chars
+   2026-12-18 07:25:50,861 INFO gateway.run: inbound message: platform=local user=h:01701d50ba chat=h:11c0c7125d msg_len=376 reply_to_id=None
+   2026-12-18 07:25:51,178 INFO gateway.run: response ready: platform=local chat=local-4b36fe413b5c… session=agent:main:local:dm:local-4b36fe413b5c… time=0.3s api_calls=3 response=38 chars
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `inbound message: platform=local user=h:01701d50ba chat=h:1015915741 msg_len=513` | gateway รับงาน 1 ชิ้น ความยาว prompt 513 ตัวอักษร | ≈ ใกล้เคียง | `platform=local` = มาจาก `hermes chat` ในเครื่อง ไม่ใช่ LINE/Slack · msg_len ของงาน 1 สองครั้ง (513) เท่ากันเพราะใช้ prompt ไฟล์เดียวกัน (`gateway/run_turn.py:172`) |
+   | 2 | `chat=h:35bb520eac` | ห้องแชตของงานถัดไป แบบ hash | 🔀 ต่างได้ | Hermes ไม่เขียนชื่อจริงลง log (`user=h:...` เป็น hash เหมือนกันทุกงาน) แต่ `chat=` ใหม่ทุกครั้ง เพราะ `hermes chat` เปิด session ใหม่ทุกครั้ง |
+   | 3 | `time=0.7s api_calls=3 response=54 chars` | ตอบเสร็จ: ใช้ 0.7 วินาที คุยกับ Claude 3 รอบ คำตอบยาว 54 ตัวอักษร | 🔀 ต่างได้ | mock ตอบเร็วมาก ของจริงจะหลายวินาทีถึงหลักสิบวินาที · 3 รอบ = อ่านไฟล์ → เขียนไฟล์ → สรุป (`gateway/run_turn_persistence.py:164`) |
+   | 4 | `session=agent:main:local:dm:local-ec5219bc836e…` | กุญแจ session ของงานนี้ | 🔀 ต่างได้ | ท่อน `local-ec5219…` ตรงกับ `session_id` ที่ขึ้นบนจอในขั้นที่ 9 |
+   | 5 | `api_calls=4` | งานนัดหมายคุยมากกว่า 1 รอบ | ≈ ใกล้เคียง | เพราะเขียน 2 ไฟล์ (.ics และ invite.md) ตรงกับ report.py ขั้นที่ 30 |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 แปะผลนี้
+6. **ถ้า error:** `FINDSTR: Cannot open ...gateway.log` = path ผิด หรือยังไม่เคยรัน gateway ลอง `dir D:\hermes-learn\hermes-data\logs` ดูชื่อไฟล์จริง · ไม่มีบรรทัดออกมาเลย = ใช้ `findstr` แบบไม่มี `/c:` (มันจะแยกคำ) หรือพิมพ์เครื่องหมายคำพูดไม่ครบ ลอง copy คำสั่งจากปุ่ม copy · มี `inbound message` แต่ไม่มี `response ready` ตามมา = งานนั้นค้างหรือล้ม ดู `errors.log` ในขั้นที่ 33 · undo: ไม่ต้อง (อ่านอย่างเดียว)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** gateway (python, user hermes) → hermes-data\logs\gateway.log → CMD (cmd.exe) → Windows (dir / type / findstr)
+   - ① **gateway (python, user hermes) → hermes-data\logs\gateway.log** (① รับงาน → เขียนบรรทัด inbound message): log คือสมุดที่โปรแกรมจดเองทุกครั้งที่เกิดเหตุการณ์สำคัญ พร้อมเวลา เราจึงย้อนดูได้ว่าเกิดอะไรขึ้นโดยไม่ต้องเฝ้าหน้าจอ · *เปรียบเทียบ:* สมุดรับ-ส่งงานที่เคาน์เตอร์หน้าร้าน
+   - ② **gateway (python, user hermes) → hermes-data\logs\gateway.log** (② ตอบเสร็จ → เขียนบรรทัด response ready): `gateway/run_turn_persistence.py:164`
+   - ③ **CMD (cmd.exe) → Windows (dir / type / findstr)** (findstr ค้น 2 วลี): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ④ **Windows (dir / type / findstr) → hermes-data\logs\gateway.log** (อ่านไฟล์บน D: ตรง ๆ): ไฟล์เดียวกับ `/opt/data/logs/gateway.log` ใน container
+   - ⑤ **Windows (dir / type / findstr) → CMD (cmd.exe)** (แสดงเฉพาะบรรทัดที่ตรง): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 32: ตรวจ log ②: tool ที่ Hermes เรียกจริง เทียบกับ report.py 📋
+
+1. **ทำไปเพื่ออะไร:** ยืนยันจากฝั่งตัวจ่ายงาน tool ว่าแต่ละงานเรียก tool อะไร ใช้เวลาเท่าไร และตรงกับที่ report.py นับจาก .jsonl
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   findstr /c:"agent.tool_executor" D:\hermes-learn\hermes-data\logs\agent.log
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ค้นเฉพาะบรรทัดที่ตัวจ่ายงาน tool เขียนไว้ในสมุด log หลัก
+4. **อธิบาย:** `agent.log` = log หลักของ Hermes เก็บทุกส่วนระดับ INFO ขึ้นไป (`hermes_logging.py:3`, `:428`; ระดับตั้งได้ที่ `logging.level` ค่าเริ่มต้น `INFO` `:415`) · `agent.tool_executor` = ชื่อ logger ของไฟล์ `agent/tool_executor.py` ที่จ่ายงาน tool: ทำเสร็จเขียน `tool ... completed` (`:1134`) ถ้า tool ตอบ error เขียน `Tool ... returned error` เป็น WARNING (`:1132`) · `[local-xxxx]` หน้าชื่อ logger = เลข session ที่ใส่ให้ทุกบรรทัดอัตโนมัติ (`_session_record_factory()` `hermes_logging.py:274`) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud ของ 5 งาน (ตัดเลข session ให้สั้น) · ของคุณมีบรรทัดจากบทก่อนอยู่ด้านบน · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล ชื่อ tool และไฟล์เป็นของจริง แต่คำตอบ เวลา และ token เป็นของ mock) · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** log บอกเหมือน report.py: 5 งานใช้แค่ read_file, write_file, tool_search, cronjob_manage · ข้อดีของ log คือมีเวลาที่ tool ใช้และขนาดผล และมีอยู่เสมอแม้ไม่ได้สั่ง stream-json
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - 1 บรรทัด = tool ทำเสร็จ 1 ครั้ง: ชื่อ tool, เวลาที่ใช้ (วินาที), ขนาดผลที่ส่งกลับให้ Claude (ตัวอักษร)
+   - จัดกลุ่มตามเลข `[local-xxxx]` = 1 งาน แล้วเทียบกับบรรทัด `tool ที่ใช้` ของ report.py ขั้นที่ 30
+   - งาน 3 มี `read_file` 2 บรรทัดที่<b>ไม่มี</b>เลข session: Claude ขออ่าน 2 ไฟล์พร้อมกัน Hermes จึงรันคู่ขนานในอีก thread และเลข session ไม่ตามไปด้วย ดูเวลาที่ติดกัน (07:25:47) แทน
+   - ถ้าเจอคำว่า `WARNING` หรือ `returned error` = tool ทำไม่สำเร็จ ให้ดูขั้นที่ 33
+
+   ```text
+   2026-12-18 07:25:36,547 INFO [local-ec5219bc836e…] agent.tool_executor: tool read_file completed (0.05s, 1744 chars)
+   2026-12-18 07:25:36,603 INFO [local-ec5219bc836e…] agent.tool_executor: tool write_file completed (0.01s, 236 chars)
+   2026-12-18 07:25:40,526 INFO [local-e0005d442edb…] agent.tool_executor: tool read_file completed (0.04s, 1744 chars)
+   2026-12-18 07:25:40,586 INFO [local-e0005d442edb…] agent.tool_executor: tool write_file completed (0.01s, 236 chars)
+   2026-12-18 07:25:44,062 INFO [local-1f5abd45d2b4…] agent.tool_executor: tool read_file completed (0.05s, 982 chars)
+   2026-12-18 07:25:44,117 INFO [local-1f5abd45d2b4…] agent.tool_executor: tool write_file completed (0.01s, 243 chars)
+   2026-12-18 07:25:44,171 INFO [local-1f5abd45d2b4…] agent.tool_executor: tool write_file completed (0.01s, 233 chars)
+   2026-12-18 07:25:47,595 INFO agent.tool_executor: tool read_file completed (0.05s, 624 chars)
+   2026-12-18 07:25:47,597 INFO agent.tool_executor: tool read_file completed (0.05s, 505 chars)
+   2026-12-18 07:25:47,665 INFO [local-bce969af67a4…] agent.tool_executor: tool write_file completed (0.01s, 255 chars)
+   2026-12-18 07:25:51,028 INFO [local-4b36fe413b5c…] agent.tool_executor: tool tool_search completed (0.02s, 1064 chars)
+   2026-12-18 07:25:51,105 INFO [local-4b36fe413b5c…] agent.tool_executor: tool cronjob_manage completed (0.02s, 1543 chars)
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `[local-ec5219bc836e…] agent.tool_executor: tool read_file completed (0.05s, 1744 chars)` | งาน 1 อ่าน meeting.md: ใช้ 0.05 วินาที ผลยาว 1744 ตัวอักษร | ≈ ใกล้เคียง | เลข session ตรงกับ `session_id` ขั้นที่ 9 และ `session=` ในขั้นที่ 31 · บรรทัดนี้มาจาก `agent/tool_executor.py:1134` |
+   | 2 | `tool write_file completed (0.01s, 236 chars)` | เขียน summary.md เสร็จ | 🔀 ต่างได้ | 236 คือขนาดผลของ tool (JSON ยืนยันการเขียน) ไม่ใช่ขนาดไฟล์ที่เขียน |
+   | 3 | `INFO agent.tool_executor: tool read_file completed (0.05s, 624 chars)` | งาน 3 อ่านไฟล์แบบคู่ขนาน ไม่มีเลข session | ✅ ต้องเหมือน | เลข session เก็บแบบ `threading.local()` (`hermes_logging.py:104`) งานที่รันในอีก thread จึงไม่มี |
+   | 4 | `tool cronjob_manage completed (0.02s, 1543 chars)` | งานตั้งเตือนค้นหา tool ก่อนแล้วตั้งงาน | ✅ ต้องเหมือน | ชื่อเป็น `cronjob_manage` ไม่ใช่ `tool_call` เหมือนใน .jsonl เพราะสะพานถูกแกะก่อนจ่ายงาน (`agent/tool_call_batches.py:15`) |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 แปะผลนี้
+6. **ถ้า error:** `FINDSTR: Cannot open` = path ผิด ดู `dir D:\hermes-learn\hermes-data\logs` · ขึ้นเยอะจนล้นจอ = ต่อท้ายด้วย ` | more` แล้วกด Space ทีละหน้า (กด Q เพื่อออก) หรือเปิดไฟล์ด้วย `code D:\hermes-learn\hermes-data\logs\agent.log` แล้ว Ctrl+End ไปท้ายไฟล์ · มีบรรทัด `WARNING ... Tool write_file returned error ... Refusing to overwrite` = เคยรันงาน 1 ซ้ำโดยไม่ทำขั้นที่ 14 (ด่านกันเขียนทับ `tools/file_tools_write_guards.py:617`) ไม่ใช่ปัญหาของ log · undo: ไม่ต้อง (อ่านอย่างเดียว)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** Claude (Anthropic API) → ตัวจ่ายงาน tool (agent/tool_executor.py) → tool ของ Hermes (read_file / write_file) → hermes-data\logs\agent.log → CMD (cmd.exe) → Windows (dir / type / findstr)
+   - ① **Claude (Anthropic API) → ตัวจ่ายงาน tool (agent/tool_executor.py)** (tool_use มาถึงตัวจ่ายงาน): `agent/tool_executor.py` · ถ้าขอหลายตัวพร้อมกันจะรันคู่ขนาน (บท 42)
+   - ② **ตัวจ่ายงาน tool (agent/tool_executor.py) → tool ของ Hermes (read_file / write_file)** (เรียก tool จริง): `tools/file_tools.py:1488`
+   - ③ **ตัวจ่ายงาน tool (agent/tool_executor.py) → hermes-data\logs\agent.log** (จดว่า tool เสร็จ ใช้เวลาเท่าไร): นอกจาก .jsonl ที่เราสั่งเก็บเอง Hermes ยังจดทุกการเรียก tool ลง agent.log เสมอ ใช้ตรวจย้อนหลังได้แม้ลืมสั่ง stream-json · *เปรียบเทียบ:* สลิปที่ครัวพิมพ์ทุกครั้งที่ทำจานเสร็จ ติดไว้ที่ราง
+   - ④ **CMD (cmd.exe) → Windows (dir / type / findstr)** (findstr ค้นชื่อ logger): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ⑤ **Windows (dir / type / findstr) → hermes-data\logs\agent.log** (อ่านไฟล์บน D:): Windows (dir / type / findstr) อ่านไฟล์ผ่าน bind mount (ไฟล์เดียวกับใน `/opt/data`)
+   - ⑥ **Windows (dir / type / findstr) → CMD (cmd.exe)** (แสดงบรรทัดที่ตรง): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 33: ตรวจ log ③: คำเตือนใน errors.log บอกอะไรเรื่อง AI เลขา 📋
+
+1. **ทำไปเพื่ออะไร:** หาเหตุการณ์ผิดปกติที่ไม่ขึ้นบนจอ และใช้เป็นหลักฐานว่าขาดอะไรถ้าจะใช้เป็น AI เลขาของทีม
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   type D:\hermes-learn\hermes-data\logs\errors.log
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดง log เฉพาะระดับ WARNING ขึ้นไป (คำเตือนและ error) ทั้งไฟล์
+4. **อธิบาย:** `type` = แสดงเนื้อไฟล์ (บท 01) · `errors.log` = Hermes คัดเฉพาะบรรทัดระดับ WARNING และ ERROR จากทุกส่วนมาไว้ไฟล์นี้ (`hermes_logging.py:428`) จึงสั้นและอ่านก่อนได้ · ไฟล์นี้ผ่าน `RedactingFormatter` ที่ปิดบัง secret ก่อนลงดิสก์ (`hermes_logging.py:6`) แต่ก่อนแปะให้ใคร ให้กวาดตาดูอีกรอบว่าไม่มี key · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud ช่วงที่รัน 5 งาน · ของคุณจะมีบรรทัดจากบทก่อน ๆ และบรรทัด `Shutdown context: signal=SIGTERM` ทุกครั้งที่ container หยุด (ปกติ) · บรรทัด `vision_analyze dropped` อาจไม่มีในเครื่องคุณ · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ไม่มี error ที่ทำให้งานล้ม มีแต่คำเตือนที่บอกช่องว่าง: ส่งไฟล์แนบไม่ได้ในโหมด local และยังไม่ได้ต่อ connector (ปฏิทิน/อีเมล) ตรงกับตาราง "ยังขาดอะไร" ในหัวข้อ 2.4
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - อ่านทีละบรรทัด: เวลา · ระดับ (`WARNING`/`ERROR`) · ชื่อส่วนที่เขียน (เช่น `gateway.platforms.base`) · ข้อความ
+   - `WARNING` = เตือน งานยังไปต่อได้ · `ERROR` = มีอะไรล้มจริง ต้องดู
+   - จับคู่เวลาของคำเตือนกับเวลาในขั้นที่ 31 ว่าเกิดในงานไหน
+   - ใช้บรรทัด `Connector search failed` และ `send_document fallback` เป็นหลักฐานในข้อ "ยังขาดอะไร" ท้าย score.md
+
+   ```text
+   2026-12-18 07:22:57,856 WARNING gateway.run: Shutdown context: signal=SIGTERM under_systemd=no supervisor=none parent_pid=194 parent_name=s6-supervise loadavg_1m=1.40
+   2026-12-18 07:25:36,150 WARNING tools.registry: check_fn check_vision_requirements returned False; previously available core tool(s) vision_analyze dropped (non-deferrable, so not searchable either); dependent tools will be unavailable this turn
+   2026-12-18 07:25:37,044 WARNING gateway.platforms.base: [Local] send_document fallback: native file send unavailable for /opt/data/lab49/out/summary.md
+   2026-12-18 07:25:40,680 WARNING gateway.platforms.base: [Local] send_document fallback: native file send unavailable for /opt/data/lab49/out/summary.md
+   2026-12-18 07:25:51,023 WARNING tools.connectors.gateway.bridge: Connector search failed (D32): Hosted connectors are not set up for this user yet. Call manage_connections to connect the app first; that sets them up.
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `[Local] send_document fallback: native file send unavailable for /opt/data/lab49/out/summary.md` | คำตอบมีไฟล์ แต่ช่องทาง local ส่งไฟล์แนบไม่ได้ จึงส่งเป็นข้อความเตือนแทน | ✅ ต้องเหมือน | `_send_media_fallback_notice()` `gateway/platforms/base.py:2948` · บน LINE/Slack จะส่งไฟล์แนบได้ (phase 6) · ไม่กระทบไฟล์บน D: |
+   | 2 | `Connector search failed (D32): Hosted connectors are not set up for this user yet.` | ตอนค้น tool (งานตั้งเตือน) Hermes ลองค้น connector ภายนอกด้วย แต่ยังไม่ได้ต่อ | ✅ ต้องเหมือน | `connector_search_hits()` `tools/connectors/gateway/bridge.py:81` · หลักฐานว่าปฏิทิน/อีเมลผ่าน connector ยังไม่พร้อม |
+   | 3 | `check_fn check_vision_requirements returned False` | tool ดูภาพถูกถอดออกในรอบนั้น | 🔀 ต่างได้ | `tools/registry.py:480` · เกิดใน cloud ที่ไม่มี key จริง ของคุณอาจไม่มี · งานบทนี้ไม่ใช้ภาพ |
+   | 4 | `WARNING gateway.run: Shutdown context: signal=SIGTERM` | container ถูกสั่งหยุด (เช่น `docker compose down`) | ≈ ใกล้เคียง | ปกติ ไม่ใช่ error · `gateway/run_bootstrap.py:261` |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 แปะผลนี้
+6. **ถ้า error:** ไฟล์ยาวมาก = ใช้ `findstr /c:"2026-12-" D:\hermes-learn\hermes-data\logs\errors.log` เปลี่ยนเป็นวันที่ของวันนี้ ให้เหลือเฉพาะวันนี้ · `The system cannot find the file specified.` = ยังไม่เคยมีคำเตือนเลย (ดีแล้ว) หรือ path ผิด ดู `dir D:\hermes-learn\hermes-data\logs` · เจอ `ERROR` หรือ `401` / `authentication` = API key มีปัญหา ดู `.env` (บท 20) ห้ามแปะ key มาในแชต · undo: ไม่ต้อง (อ่านอย่างเดียว)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** gateway (python, user hermes) → hermes-data\logs\errors.log → CMD (cmd.exe) → Windows (dir / type / findstr)
+   - ① **gateway (python, user hermes) → hermes-data\logs\errors.log** (เขียนคำเตือนระหว่างทำงาน): errors.log เหมือนกล่องรวมเรื่องผิดปกติ ไม่ต้องไล่อ่าน log ยาว ๆ ทั้งหมด เปิดไฟล์นี้ก่อนทุกครั้งที่สงสัยว่ามีอะไรพัง · *เปรียบเทียบ:* สมุดแจ้งปัญหาของร้าน แยกจากสมุดรับ-ส่งงาน
+   - ② **CMD (cmd.exe) → Windows (dir / type / findstr)** (type แสดงทั้งไฟล์): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ③ **Windows (dir / type / findstr) → hermes-data\logs\errors.log** (อ่านไฟล์บน D:): Windows (dir / type / findstr) อ่านไฟล์ผ่าน bind mount (ไฟล์เดียวกับใน `/opt/data`)
+   - ④ **Windows (dir / type / findstr) → CMD (cmd.exe)** (ขึ้นจอ): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 34: ดูแบบให้คะแนนที่กรอกครบแล้ว 📋
 
 1. **ทำไปเพื่ออะไร:** ส่งผลประเมินทั้งหมดกลับมาให้ Claude ปรับบทเรียน และเก็บไว้เทียบเมื่ออัปเดต Hermes หรือเปลี่ยน model
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1584,7 +1741,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    ```
 
    **คำสั่งนี้ทำอะไร:** แสดงแบบให้คะแนนที่คุณกรอกแล้วบนจอ
-4. **อธิบาย:** กรอกตารางสรุปท้ายไฟล์ด้วยตัวเลขจากขั้นที่ 30 (tool, token) และคำตอบ 3 ข้อท้ายไฟล์ก่อน · `type` = แสดงเนื้อไฟล์ · เปลี่ยนอะไร: ไม่เปลี่ยน · **ไฟล์นี้ไม่มีข้อมูลลับ แปะได้**
+4. **อธิบาย:** กรอกตารางสรุปท้ายไฟล์ด้วยตัวเลขจากขั้นที่ 30 (tool, token) และคำตอบ 3 ข้อท้ายไฟล์ก่อน (ใช้คำเตือนจาก log ขั้นที่ 33 เป็นหลักฐานในข้อ "ยังขาดอะไร") · `type` = แสดงเนื้อไฟล์ · เปลี่ยนอะไร: ไม่เปลี่ยน · **ไฟล์นี้ไม่มีข้อมูลลับ แปะได้**
 5. **ผลที่ควรเห็น:** เนื้อหาเป็นของคุณเอง (ไม่มีผลตัวอย่างที่ถูกต้องตายตัว) ตัวอย่างบรรทัดท้ายไฟล์ด้านล่าง · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** score.md คือผลการทดลองของคุณเอง ใช้รายงานพี่เลี้ยงได้เลย
 
@@ -1614,7 +1771,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (เรียก type): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → hermes-data\lab49\score.md** (อ่านไฟล์ที่คุณกรอก): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
 
-#### ขั้นที่ 32: กลับไปที่ repo บทเรียน
+#### ขั้นที่ 35: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy`
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1637,7 +1794,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
 ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้วในบท 11-22 · **ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน**
 
-#### ขั้นที่ 33: ดึง branch ของ PR มาดูบนเครื่อง
+#### ขั้นที่ 36: ดึง branch ของ PR มาดูบนเครื่อง
 
 1. **ทำไปเพื่ออะไร:** ได้หน้าเว็บและ notes ของบท 49 ที่ยังอยู่ใน PR #103
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1658,7 +1815,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ถามว่า PR นี้อยู่ branch ไหน แล้ว fetch commit
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): สร้าง branch ในเครื่องแล้วสลับไป
 
-#### ขั้นที่ 34: เปิดเว็บบทเรียนดูบท 49
+#### ขั้นที่ 37: เปิดเว็บบทเรียนดูบท 49
 
 1. **ทำไปเพื่ออะไร:** ดูหน้าเว็บและ diagram รายขั้นก่อน merge
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1680,7 +1837,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ③ **Docker Engine (WSL2) → container hermes-anatomy-web-1** (รัน node scripts/serve.mjs): server อ่านไฟล์เว็บจาก `/repo/site`
    - ④ **container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)** (อ่านไฟล์บทนี้): bind mount `.:/repo:ro` อ่านอย่างเดียว
 
-#### ขั้นที่ 35: ดึง commit ที่แก้ตามผลจริงของคุณ
+#### ขั้นที่ 38: ดึง commit ที่แก้ตามผลจริงของคุณ
 
 1. **ทำไปเพื่ออะไร:** หลัง Claude อัปเดต PR ตามผลที่คุณแปะ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1702,7 +1859,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ② **git (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ขอ commit ใหม่ของ branch
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): fast-forward branch ในเครื่อง
 
-#### ขั้นที่ 36: เช็ก build ของ PR
+#### ขั้นที่ 39: เช็ก build ของ PR
 
 1. **ทำไปเพื่ออะไร:** ห้าม merge ถ้า check ไม่ผ่าน
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1720,7 +1877,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): อ่านสถานะ check ของ PR
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): แค่แสดงผล
 
-#### ขั้นที่ 37: merge บท 49
+#### ขั้นที่ 40: merge บท 49
 
 1. **ทำไปเพื่ออะไร:** รวมบท 49 เข้า `main` บน GitHub
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1741,7 +1898,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สร้าง merge commit บน main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ยังไม่เปลี่ยนจนกว่าจะ pull
 
-#### ขั้นที่ 38: กลับ main
+#### ขั้นที่ 41: กลับ main
 
 1. **ทำไปเพื่ออะไร:** ออกจาก branch ของ PR
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1761,7 +1918,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main
 
-#### ขั้นที่ 39: ดึง main ล่าสุด
+#### ขั้นที่ 42: ดึง main ล่าสุด
 
 1. **ทำไปเพื่ออะไร:** ได้บท 49 บน main ในเครื่อง
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1783,7 +1940,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ② **git (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ดึง merge commit
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): main ในเครื่องตรงกับ GitHub
 
-#### ขั้นที่ 40: ให้ submodule ตรงหมุด
+#### ขั้นที่ 43: ให้ submodule ตรงหมุด
 
 1. **ทำไปเพื่ออะไร:** hermes-agent ตรงกับ commit ที่ปักหมุดของ main
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1800,7 +1957,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): upstream/hermes-agent อยู่ที่ a6d60eda
 
-#### ขั้นที่ 41: เช็กว่า merge ลงเครื่องแล้ว
+#### ขั้นที่ 44: เช็กว่า merge ลงเครื่องแล้ว
 
 1. **ทำไปเพื่ออะไร:** ยืนยันสถานะก่อนติด tag
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1817,7 +1974,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): อ่านอย่างเดียว
 
-#### ขั้นที่ 42: ติด tag lesson-49
+#### ขั้นที่ 45: ติด tag lesson-49
 
 1. **ทำไปเพื่ออะไร:** ทำ snapshot ของบทนี้บน GitHub
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1838,7 +1995,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สร้าง tag lesson-49 ที่ main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ไม่เปลี่ยน
 
-#### ขั้นที่ 43: build เว็บและ /v/49/
+#### ขั้นที่ 46: build เว็บและ /v/49/
 
 1. **ทำไปเพื่ออะไร:** สร้างเว็บล่าสุดและ snapshot `/v/49/` บน GitHub Pages **(ต้องรันหลังสร้าง tag)**
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1859,7 +2016,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สั่ง workflow pages บน main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ไม่เปลี่ยน
 
-#### ขั้นที่ 44: ปิดเว็บบทเรียน
+#### ขั้นที่ 47: ปิดเว็บบทเรียน
 
 1. **ทำไปเพื่ออะไร:** ปิด container ของเว็บเมื่อดูเสร็จ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1883,7 +2040,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
 ## 8. ใช้ต่อยอดตอนออกแบบระบบยังไง
 
-**(1) เริ่มจากไฟล์ก่อนต่อระบบจริง:** ทุกงานในบทนี้ใช้ไฟล์เข้า-ไฟล์ออก ถ้าคะแนนผ่านค่อยเปลี่ยนไฟล์เป็นท่อจริง (ปฏิทิน, อีเมล, LINE) ทีละท่อ ความเสี่ยงต่ำและวัดผลได้ · **(2) แยก "ร่าง" กับ "ส่ง":** ให้ agent ร่างเสมอ แล้วมีคนหรือด่านอนุมัติก่อนส่งออก (ตรงกับ skill: drafting is not sending) · **(3) เขียน skill ของทีมเอง:** งานที่ทีมทำซ้ำ (รูปแบบรายงานประชุม, วิธีทวงงาน) ควรเป็น skill ที่โหลดทุกครั้ง ผลจะสม่ำเสมอ (บท 52) · **(4) ทะเบียนงานต้องอยู่นอก session:** todo_list อยู่กับ session เดียว ทะเบียนงานของทีมต้องเป็นไฟล์/ฐานข้อมูล/บอร์ดกลาง ที่ cron มาอ่านได้ (บท 51, 53, 74) · **(5) วัดด้วย stream-json:** ใช้ใบบันทึก (tool, token, exit_code) เป็น log กลางของทุกงานเลขา ทั้งดูต้นทุนและตรวจย้อนหลังว่า agent ทำอะไรไป
+**(1) เริ่มจากไฟล์ก่อนต่อระบบจริง:** ทุกงานในบทนี้ใช้ไฟล์เข้า-ไฟล์ออก ถ้าคะแนนผ่านค่อยเปลี่ยนไฟล์เป็นท่อจริง (ปฏิทิน, อีเมล, LINE) ทีละท่อ ความเสี่ยงต่ำและวัดผลได้ · **(2) แยก "ร่าง" กับ "ส่ง":** ให้ agent ร่างเสมอ แล้วมีคนหรือด่านอนุมัติก่อนส่งออก (ตรงกับ skill: drafting is not sending) · **(3) เขียน skill ของทีมเอง:** งานที่ทีมทำซ้ำ (รูปแบบรายงานประชุม, วิธีทวงงาน) ควรเป็น skill ที่โหลดทุกครั้ง ผลจะสม่ำเสมอ (บท 52) · **(4) ทะเบียนงานต้องอยู่นอก session:** todo_list อยู่กับ session เดียว ทะเบียนงานของทีมต้องเป็นไฟล์/ฐานข้อมูล/บอร์ดกลาง ที่ cron มาอ่านได้ (บท 51, 53, 74) · **(5) วัดด้วย stream-json + log:** ใช้ใบบันทึก (tool, token, exit_code) วัดต้นทุนของแต่ละงาน และใช้ log ของ Hermes (มีเลข session ทุกบรรทัด) ตรวจย้อนหลังว่า agent ทำอะไรไป ระบบจริงควรส่ง log ไปเก็บที่กลางและตั้งเตือนเมื่อมี WARNING/ERROR
 
 ## 9. Quiz
 
