@@ -2,6 +2,17 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-49: บทพิเศษ ทดสอบ Hermes กับงานเลขาจริง (2026-12-18)
+
+issue #102 · PR #103
+
+- บทพิเศษตามคำแนะนำพี่เลี้ยงฝึกงาน (บันทึก 10 ธ.ค. 2569: ลองงานเลขาจริงแล้วจดว่าทำได้ดีแค่ไหน) · ใช้เลข 49 ที่ว่างอยู่ท้าย phase 4 ไม่ต้องเลื่อนเลขบทอื่น
+- หน้า `site/lessons/49-secretary-test.html` และ `notes/49-secretary-test.md` 31 กล่อง lab + 12 กล่อง GitHub: ข้อมูลตัวอย่างที่มีกับดัก (`meeting.md`, `team-calendar.md`, `followups.md`, `updates.md`), prompt ภาษาไทย 4 ไฟล์, ให้ Hermes ตัวจริงทำ 3 งานด้วย `hermes chat --query-file ... --format stream-json > ...jsonl` (สรุปประชุม + skill `meeting-action-items`, หาเวลานัดและเขียน `.ics`, อัปเดตงานค้างและร่างข้อความทวง), สคริปต์ `lab49\report.py` (นับ tool, token, exit_code จากใบบันทึก และตรวจ `.ics` เทียบปฏิทิน), แบบให้คะแนน `score.md` เฉลย 26 ข้อ (ความถูก / ความครบ / นาทีที่แก้เอง)
+- 🔀 ลองอีกแบบ 2 แบบ: สรุปประชุมแบบไม่โหลด skill และตั้งเตือนอัตโนมัติด้วย cron แบบ paused (`tool_search` → `cronjob_manage`, `cron\jobs.json`) แล้ว `hermes cron list` / `remove`
+- ตาราง "AI เลขาของทีมต้องมี vs Hermes มี": ปฏิทิน/อีเมล (skill `google-workspace`, `himalaya`, connector ผ่าน Nous Portal ยังไม่ได้ตั้ง), แชตทีม (platform `line`/`slack` phase 6), เชิงรุก (cron มีแล้ว), ทะเบียนงาน (`todo_list` อยู่ใน session เดียว), กันรายงานเกินจริง (`File-mutation verifier`)
+- พบระหว่างทดสอบ: รันงานที่เขียนไฟล์ชื่อเดิมซ้ำ `write_file` ปฏิเสธการเขียนทับไฟล์ที่ session ใหม่ยังไม่ได้อ่าน (`tools/file_tools_write_guards.py:617`) บทจึงให้ `ren` ไฟล์ก่อนรอบเทียบ
+- ทดสอบคำสั่งทั้งชุดใน cloud กับ image v0.23.6 + mock server แทน Claude (ไม่มี API key) · คะแนนจริงรอผลจาก Windows · คำศัพท์ 6 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27 · ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-48: สรุป phase 4: tool 1 ครั้งเดินทางผ่านอะไรบ้าง (2026-12-17)
 
 issue #100 · PR #101
