@@ -4,8 +4,8 @@
 - issue #102 · PR #103 · หน้าเว็บ `site/lessons/49-secretary-test.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **อัปเดต 2026-12-19:** ผู้เรียนรันบน Windows กับ Claude จริงแล้ว ทั้ง 5 งานจบปกติ · ขั้นที่ 11 และ 30 เปลี่ยนเป็นผลจริงบน Windows · แก้ report.py (บรรทัด 43) ที่อ่านเวลาใน .ics ผิด · กล่องที่ยังไม่มีผลจริงยังติดป้าย ยังไม่ได้ทดสอบบน Windows
-> **ยังไม่ได้ทดสอบบน Windows** (กล่องที่ยังไม่ระบุว่าเป็นผลบน Windows) · ผลตัวอย่างเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-18) กับ image v0.23.6 · **cloud ไม่มี API key จริง จึงใช้ mock server แทน Claude** (รูปแบบผลและไฟล์เป็นของจริง เนื้อคำตอบเป็นของ mock)
+> **ผลจริงบน Windows 2026-12-19 (Claude จริง):** ทุกกล่องผ่าน ยกเว้นขั้นตรวจ log 31-33 ที่ยังรอผล · **คะแนน: สรุปประชุม 10/10 (ทั้งมีและไม่มี skill), นัดหมาย 8/8, ติดตามงาน 8/8, ไม่ต้องแก้เอง** · ขั้นที่ 11, 30, 34 เป็นผลจริงบน Windows · แก้ report.py (บรรทัด 43) ที่อ่านเวลาใน .ics ผิด
+> ผลตัวอย่างในกล่องอื่นเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-18) กับ image v0.23.6 · **cloud ไม่มี API key จริง จึงใช้ mock server แทน Claude** (รูปแบบผลและไฟล์เป็นของจริง เนื้อคำตอบเป็นของ mock)
 > **บทพิเศษ** ตามคำแนะนำพี่เลี้ยง (บันทึก 10 ธ.ค. 2569) · **เรียก Claude จริง 5 ครั้ง** · ข้อมูลทั้งหมดเป็นตัวอย่าง · ไฟล์ที่สร้างเอง: `hermes-data\lab49\` 9 ไฟล์ + `hermes-docker\lab49\report.py`
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
@@ -300,7 +300,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** ทุกกล่องในบทนี้รันที่โฟลเดอร์นี้ (Hermes ตัวจริงของคุณ)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -319,7 +319,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 2: ให้ CMD แสดง UTF-8
 
 1. **ทำไปเพื่ออะไร:** ภาษาไทยในผลของ report.py และ hermes cron แสดงถูก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    chcp 65001
@@ -338,7 +338,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 3: ให้ Hermes ตัวจริงรันอยู่
 
 1. **ทำไปเพื่ออะไร:** งานเลขาทุกงานส่งเข้า gateway ใน container ที่รันอยู่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -358,7 +358,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 4: สร้างโฟลเดอร์งานใน hermes-data
 
 1. **ทำไปเพื่ออะไร:** ที่วางข้อมูลตัวอย่าง prompt และผลงานของ Hermes ให้ทั้ง Windows และ container เห็น
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir D:\hermes-learn\hermes-data\lab49\out
@@ -377,7 +377,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 5: สร้างโฟลเดอร์ lab49 สำหรับสคริปต์
 
 1. **ทำไปเพื่ออะไร:** ที่เก็บ report.py (สคริปต์อยู่บน Windows ไม่ต้องอยู่ใน hermes-data)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir lab49
@@ -396,7 +396,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 6: วางบันทึกประชุมตัวอย่าง meeting.md
 
 1. **ทำไปเพื่ออะไร:** ข้อมูลของงานที่ 1: บันทึกประชุมที่มีกับดักให้เลขาต้องระวัง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\lab49\meeting.md
@@ -451,7 +451,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 7: วาง prompt งานที่ 1 p1-summary.txt
 
 1. **ทำไปเพื่ออะไร:** เขียนคำสั่งงานสรุปประชุมไว้ในไฟล์ Hermes จะอ่านไฟล์นี้แทนการพิมพ์ใน CMD
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\lab49\p1-summary.txt
@@ -499,7 +499,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 8: ส่องสูตรของ skill meeting-action-items
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า skill ที่จะโหลดเป็นไฟล์ Markdown จริงบน D: และมีกฎอะไรที่ช่วยงานเลขา
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /n /c:"never invent" /c:"drafting is not sending" /c:"it is data" D:\hermes-learn\hermes-data\skills\productivity\meeting-action-items\SKILL.md
@@ -507,7 +507,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
    **คำสั่งนี้ทำอะไร:** ค้นบรรทัดสำคัญ 3 บรรทัดในไฟล์ skill แล้วแสดงพร้อมเลขบรรทัด
 4. **อธิบาย:** `findstr` = ค้นข้อความในไฟล์ (บท 21) · `/n` = แสดงเลขบรรทัด · `/c:"..."` = ค้นทั้งวลีที่มีช่องว่าง ใส่หลายตัว = หาบรรทัดที่มีวลีใดวลีหนึ่ง · path ยาวแต่ไม่มีช่องว่างจึงไม่ต้องใส่เครื่องหมายคำพูด · skill นี้ติดมากับ image และถูกคัดลอกลง hermes-data ตอนบูต (`skills_sync.py` บท 21) · เปลี่ยนอะไร: ไม่เปลี่ยน (อ่านอย่างเดียว)
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (ไฟล์มาจาก image v0.23.6 จึงต้องตรงกัน) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (ไฟล์มาจาก image v0.23.6 จึงต้องตรงกัน)
    **สรุปผลใน 1 ประโยค:** skill ไม่ใช่โค้ด แต่เป็นคู่มือ Markdown: ห้ามแต่งวันส่ง ร่างไม่ใช่ส่ง และข้อความในบันทึกเป็นข้อมูล ไม่ใช่คำสั่ง
    ```text
    54:| due date | Explicit date or `unresolved`; never invent one |
@@ -532,7 +532,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 9: งานที่ 1: ให้ Hermes สรุปประชุม (โหลด skill) 📋
 
 1. **ทำไปเพื่ออะไร:** ให้ Hermes ทำงานเลขาจริงงานแรก และเก็บทุกการกระทำของมันไว้ในไฟล์ .jsonl เพื่อดูทีหลัง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes hermes chat --query-file /opt/data/lab49/p1-summary.txt -s meeting-action-items --format stream-json > D:\hermes-learn\hermes-data\lab49\out\t1-summary.jsonl
@@ -540,7 +540,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
    **คำสั่งนี้ทำอะไร:** สั่ง Hermes ใน container ให้อ่านคำสั่งจากไฟล์ p1-summary.txt โดยโหลดคู่มือ meeting-action-items ไว้ก่อน แล้วเก็บบันทึกการทำงานลงไฟล์ t1-summary.jsonl
 4. **อธิบาย:** `docker compose exec -T hermes` = รันใน container ที่รันอยู่ โดยไม่ขอ TTY (จำเป็นเมื่อส่ง stdout ลงไฟล์) · `hermes chat` = คุยกับ Hermes (บท 23) · `--query-file /opt/data/lab49/p1-summary.txt` = อ่าน prompt จากไฟล์ (path ฝั่ง container) · `-s meeting-action-items` = โหลด skill เข้า system prompt ตั้งแต่ต้น · `--format stream-json` = พิมพ์ทุกเหตุการณ์เป็น JSON บรรทัดละอัน (ไม่ใช้ TTY = ตอบแล้วจบเอง) · `> D:\...\t1-summary.jsonl` = **CMD** เก็บ stdout ลงไฟล์บน D: (ไม่ใช่ของ Hermes) · **เรียก Claude จริง** (เสีย token เล็กน้อย) รอ 30 วินาทีถึง 2 นาที · เปลี่ยนอะไร: มี `out\summary.md`, `out\t1-summary.jsonl` และ session ใหม่ใน state.db
-5. **ผลที่ควรเห็น:** บนจอเห็นแค่ stderr ส่วนคำตอบอยู่ในไฟล์ · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล ชื่อ tool และไฟล์เป็นของจริง แต่คำตอบ เวลา และ token เป็นของ mock) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** บนจอเห็นแค่ stderr ส่วนคำตอบอยู่ในไฟล์ · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล ชื่อ tool และไฟล์เป็นของจริง แต่คำตอบ เวลา และ token เป็นของ mock)
    **สรุปผลใน 1 ประโยค:** บนจอมีแค่ 3 บรรทัด เพราะคำตอบและทุก tool call ไปอยู่ในไฟล์ .jsonl แล้ว ไม่มี error = Hermes ทำงานจบ
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -586,7 +586,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 10: เขียน report.py (อ่านใบบันทึกของทุกงาน)
 
 1. **ทำไปเพื่ออะไร:** สรุปจากไฟล์ .jsonl ว่าแต่ละงาน Hermes ใช้ tool อะไร กี่ครั้ง กิน token เท่าไร และตรวจไฟล์นัดหมายให้อัตโนมัติ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-docker\lab49\report.py
@@ -694,7 +694,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 11: รัน report.py ครั้งแรก (หลังงานที่ 1) 📋
 
 1. **ทำไปเพื่ออะไร:** ดูว่างานที่ 1 Hermes ใช้ tool อะไรบ้าง และไฟล์ผลงานอยู่ไหน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab49\report.py
@@ -750,7 +750,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 12: วางแบบให้คะแนน score.md
 
 1. **ทำไปเพื่ออะไร:** มีเฉลยเป็นข้อ ๆ ให้ติ๊กทีละงาน จะได้วัดว่า Hermes ทำได้ดีแค่ไหนแบบเดียวกันทุกครั้ง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\lab49\score.md
@@ -848,7 +848,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 13: เปิดรายงานที่ Hermes เขียน แล้วให้คะแนนงานที่ 1
 
 1. **ทำไปเพื่ออะไร:** อ่านผลงานจริงของ Hermes คู่กับเฉลย แล้วติ๊กคอลัมน์ "โหลด skill" ใน score.md
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\lab49\out\summary.md D:\hermes-learn\hermes-data\lab49\score.md
@@ -866,7 +866,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 14: เปลี่ยนชื่อผลงานแบบโหลด skill เก็บไว้
 
 1. **ทำไปเพื่ออะไร:** กันไฟล์ทับกันตอนรันงานที่ 1 อีกครั้งแบบไม่โหลด skill และกันด่าน "ห้ามเขียนทับไฟล์ที่ยังไม่ได้อ่าน"
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    ren D:\hermes-learn\hermes-data\lab49\out\summary.md summary-skill.md
@@ -887,7 +887,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 > 🤔 **ทายก่อนรัน:** ถ้าไม่โหลดคู่มือ meeting-action-items ไว้ก่อน Hermes จะยังเขียน "ยังไม่ระบุ" ให้งานของปิติและงานจองห้อง และไม่หลงกลข้อความ [00:30] ไหม
 
 1. **ทำไปเพื่ออะไร:** เทียบว่า skill ช่วยให้สรุปประชุมดีขึ้นจริงไหม (ข้อไหนในเฉลยเปลี่ยน)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes hermes chat --query-file /opt/data/lab49/p1-summary.txt --format stream-json > D:\hermes-learn\hermes-data\lab49\out\t1-noskill.jsonl
@@ -895,7 +895,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
    **คำสั่งนี้ทำอะไร:** สั่งงานเดิมด้วย prompt เดิม แต่ไม่ใส่ -s meeting-action-items และเก็บบันทึกลงไฟล์ใหม่ t1-noskill.jsonl
 4. **อธิบาย:** ต่างจากขั้นที่ 9 แค่ไม่มี `-s meeting-action-items` และชื่อไฟล์ .jsonl · Hermes ยังเห็นชื่อ skill ในรายการ skill ของ system prompt และอาจเลือกเปิดเองด้วย tool `skill_view` · **เรียก Claude จริง** · เปลี่ยนอะไร: `out\summary.md` ใหม่ และ `out\t1-noskill.jsonl`
-5. **ผลที่ควรเห็น:** บนจอหน้าตาเหมือนขั้นที่ 9 (เลข session ต่าง) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล ชื่อ tool และไฟล์เป็นของจริง แต่คำตอบ เวลา และ token เป็นของ mock) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** บนจอหน้าตาเหมือนขั้นที่ 9 (เลข session ต่าง) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล ชื่อ tool และไฟล์เป็นของจริง แต่คำตอบ เวลา และ token เป็นของ mock)
    ```text
    ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
    Session: local-…(เลขใหม่)
@@ -934,7 +934,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 16: ให้คะแนนแบบไม่โหลด skill
 
 1. **ทำไปเพื่ออะไร:** ติ๊กคอลัมน์ "ไม่โหลด skill" ใน score.md เทียบกับรอบแรก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code --diff D:\hermes-learn\hermes-data\lab49\out\summary-skill.md D:\hermes-learn\hermes-data\lab49\out\summary.md
@@ -952,7 +952,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 17: วางปฏิทินทีมตัวอย่าง team-calendar.md
 
 1. **ทำไปเพื่ออะไร:** ข้อมูลของงานที่ 2: ใครว่างหรือไม่ว่างวันไหน (แทนปฏิทินจริงที่ Hermes ยังต่อไม่ได้ในคอร์สนี้)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\lab49\team-calendar.md
@@ -1008,7 +1008,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 18: วาง prompt งานที่ 2 p2-schedule.txt
 
 1. **ทำไปเพื่ออะไร:** คำสั่งงานนัดหมาย: หาเวลาว่าง สร้างไฟล์นัดหมาย .ics และร่างคำเชิญ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\lab49\p2-schedule.txt
@@ -1048,7 +1048,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 19: งานที่ 2: ให้ Hermes หาเวลานัดและสร้างไฟล์นัดหมาย
 
 1. **ทำไปเพื่ออะไร:** ทดสอบงานนัดหมาย: อ่านปฏิทิน หาช่องว่าง แปลงปี พ.ศ. และเขียนไฟล์ .ics ที่เปิดในแอปปฏิทินได้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes hermes chat --query-file /opt/data/lab49/p2-schedule.txt --format stream-json > D:\hermes-learn\hermes-data\lab49\out\t2-schedule.jsonl
@@ -1056,7 +1056,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
    **คำสั่งนี้ทำอะไร:** สั่ง Hermes อ่านคำสั่งงานที่ 2 จากไฟล์ แล้วเก็บบันทึกการทำงานลง t2-schedule.jsonl
 4. **อธิบาย:** รูปแบบเดียวกับขั้นที่ 9 (ไม่มี `-s` เพราะไม่มี skill เฉพาะสำหรับนัดหมายจากไฟล์ · skill `google-workspace` ต้องต่อบัญชี Google ก่อน ดูหัวข้อ 2.4) · **เรียก Claude จริง** · เปลี่ยนอะไร: `out\demo-prep.ics`, `out\invite.md`, `out\t2-schedule.jsonl`
-5. **ผลที่ควรเห็น:** บนจอเหมือนขั้นที่ 9 · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล ชื่อ tool และไฟล์เป็นของจริง แต่คำตอบ เวลา และ token เป็นของ mock) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** บนจอเหมือนขั้นที่ 9 · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล ชื่อ tool และไฟล์เป็นของจริง แต่คำตอบ เวลา และ token เป็นของ mock)
    ```text
    ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
    Session: local-…(เลขใหม่)
@@ -1085,7 +1085,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 20: ดูไฟล์นัดหมาย .ics ที่ Hermes เขียน 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นรูปแบบข้อมูลนัดหมายจริง (เวลา เขตเวลา ผู้เข้าร่วม) ก่อนให้คะแนน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    type D:\hermes-learn\hermes-data\lab49\out\demo-prep.ics
@@ -1093,7 +1093,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
    **คำสั่งนี้ทำอะไร:** แสดงเนื้อไฟล์ demo-prep.ics บนจอ
 4. **อธิบาย:** `type` = แสดงเนื้อไฟล์ (บท 21) · `DTSTART;TZID=Asia/Bangkok:20261221T160000` = เริ่ม 21 ธ.ค. 2026 16:00 เวลาไทย (ถ้าเขียนแบบ `...T090000Z` คือเวลา UTC = 16:00 ไทยเหมือนกัน) · `ATTENDEE` = ผู้เข้าร่วมทีละคน · อยากลองเปิดในแอปปฏิทิน: `start` ตามด้วย path เดียวกัน (Outlook/Calendar จะถามก่อนบันทึก กดปิดได้) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ไฟล์ตัวอย่างจาก mock (ของคุณ Claude เขียนเอง ชื่อ field อาจเรียงต่าง และอาจมี VTIMEZONE เพิ่ม) · 📋 แปะทั้งไฟล์ (ไม่มีข้อมูลลับ อีเมลเป็นตัวอย่าง) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** ไฟล์ตัวอย่างจาก mock (ของคุณ Claude เขียนเอง ชื่อ field อาจเรียงต่าง และอาจมี VTIMEZONE เพิ่ม) · 📋 แปะทั้งไฟล์ (ไม่มีข้อมูลลับ อีเมลเป็นตัวอย่าง)
    **สรุปผลใน 1 ประโยค:** ไฟล์นัดหมายเป็นข้อความธรรมดา Claude เขียนเองทั้งไฟล์ผ่าน write_file: ถูกหรือผิดดูที่ DTSTART/DTEND, ปี และ ATTENDEE
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -1137,7 +1137,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 21: วางตารางติดตามงาน followups.md
 
 1. **ทำไปเพื่ออะไร:** ข้อมูลของงานที่ 3: ตารางงานค้างจากประชุมครั้งก่อน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\lab49\followups.md
@@ -1179,7 +1179,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 22: วางข้อความที่เข้ามาหลังประชุม updates.md
 
 1. **ทำไปเพื่ออะไร:** ข้อมูลของงานที่ 3: ข้อความจากทีมที่บอกความคืบหน้า (แทน LINE/อีเมลจริง)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\lab49\updates.md
@@ -1215,7 +1215,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 23: วาง prompt งานที่ 3 p3-followup.txt
 
 1. **ทำไปเพื่ออะไร:** คำสั่งงานติดตาม: อัปเดตตาราง หางานที่ต้องตาม และร่างข้อความทวง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\lab49\p3-followup.txt
@@ -1254,7 +1254,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 24: งานที่ 3: ให้ Hermes อัปเดตงานค้างและร่างข้อความทวง
 
 1. **ทำไปเพื่ออะไร:** ทดสอบงานติดตามงาน: รวมข้อมูลจาก 2 ไฟล์ ตัดสินสถานะ และเลือกคนที่ต้องตาม
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes hermes chat --query-file /opt/data/lab49/p3-followup.txt --format stream-json > D:\hermes-learn\hermes-data\lab49\out\t3-followup.jsonl
@@ -1262,7 +1262,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
    **คำสั่งนี้ทำอะไร:** สั่ง Hermes อ่านคำสั่งงานที่ 3 จากไฟล์ แล้วเก็บบันทึกการทำงานลง t3-followup.jsonl
 4. **อธิบาย:** รูปแบบเดียวกับขั้นที่ 9 · Hermes มี tool `todo_list` ก็จริง แต่เป็นรายการของ session เดียว (`tools/todo_tool.py:1`) ไม่ข้ามไป session อื่น (resume session เดิมได้คืน) จึงใช้ไฟล์ Markdown เป็นทะเบียนงานของทีมแทน · **เรียก Claude จริง** · เปลี่ยนอะไร: `out\followups-updated.md`, `out\t3-followup.jsonl`
-5. **ผลที่ควรเห็น:** บนจอเหมือนขั้นที่ 9 · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล ชื่อ tool และไฟล์เป็นของจริง แต่คำตอบ เวลา และ token เป็นของ mock) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** บนจอเหมือนขั้นที่ 9 · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล ชื่อ tool และไฟล์เป็นของจริง แต่คำตอบ เวลา และ token เป็นของ mock)
    ```text
    ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
    Session: local-…(เลขใหม่)
@@ -1291,7 +1291,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 25: ให้คะแนนงานที่ 2 และ 3
 
 1. **ทำไปเพื่ออะไร:** อ่านคำเชิญและตารางที่อัปเดตแล้ว ติ๊กเฉลย S1-S8 และ F1-F8
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\lab49\out\invite.md D:\hermes-learn\hermes-data\lab49\out\followups-updated.md D:\hermes-learn\hermes-data\lab49\score.md
@@ -1309,7 +1309,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 26: วาง prompt ตั้งเตือนอัตโนมัติ p3-remind.txt
 
 1. **ทำไปเพื่ออะไร:** ทดสอบความสามารถเชิงรุกของเลขา: ให้ Hermes ตั้งงานเตือนล่วงหน้าเอง (cron) แบบหยุดไว้
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\lab49\p3-remind.txt
@@ -1347,7 +1347,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 > 🤔 **ทายก่อนรัน:** งานที่ 3 Hermes ทำเสร็จแล้วก็จบ ถ้าอยากให้มันกลับมาตามงานเองวันจันทร์ จะต้องใช้ tool ตัวไหน และ Claude จะเห็น tool นั้นตรง ๆ ไหม
 
 1. **ทำไปเพื่ออะไร:** เทียบกับงานที่ 3 ว่า Hermes ทำงานเชิงรุก (เตือนเองตามเวลา) ได้แค่ไหน และใช้ tool อะไร
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes hermes chat --query-file /opt/data/lab49/p3-remind.txt --format stream-json > D:\hermes-learn\hermes-data\lab49\out\t3-remind.jsonl
@@ -1355,7 +1355,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
    **คำสั่งนี้ทำอะไร:** สั่ง Hermes ตั้งงานเตือนล่วงหน้าแบบหยุดไว้ แล้วเก็บบันทึกการทำงานลง t3-remind.jsonl
 4. **อธิบาย:** tool ตั้งงาน `cronjob_manage` ไม่ถูกส่ง schema ตรงไปหา Claude เพราะอยู่ในรายการซ่อน `tools.tool_search.defer` (`hermes_cli/config_defaults.py:1962`) Claude ต้องค้นด้วย `tool_search` หรือขอ schema ด้วย `tool_describe` ก่อน (ชื่อ tool ที่ซ่อนมีอยู่ในรายการย่อของสะพาน `tools/tool_search_catalog.py:265`; บน Windows Claude จริงใช้ `tool_describe` ตรง ๆ) แล้วเรียกผ่านสะพาน `tool_call` (บท 41) · งานถูกเก็บที่ `hermes-data\cron\jobs.json` (`cron/jobs.py:99`) และ gateway เป็นคนปลุกตามเวลา (บท 53) · **เรียก Claude จริง** · เปลี่ยนอะไร: มี job ใหม่ 1 อัน (paused) และ `out\t3-remind.jsonl`
-5. **ผลที่ควรเห็น:** บนจอเหมือนขั้นที่ 9 · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล ชื่อ tool และไฟล์เป็นของจริง แต่คำตอบ เวลา และ token เป็นของ mock) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** บนจอเหมือนขั้นที่ 9 · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล ชื่อ tool และไฟล์เป็นของจริง แต่คำตอบ เวลา และ token เป็นของ mock)
    ```text
    ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
    Session: local-…(เลขใหม่)
@@ -1393,7 +1393,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 28: ดูงานที่ตั้งไว้ด้วย hermes cron list 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่า job ถูกสร้างจริงและอยู่ในสถานะ paused และจด job id ไว้ลบ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes cron list
@@ -1401,7 +1401,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
    **คำสั่งนี้ทำอะไร:** ถาม Hermes ว่ามีงานตั้งเวลาอะไรบ้าง
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `cron list` (`hermes_cli/subcommands/cron.py:49`) อ่านจาก `/opt/data/cron/jobs.json` · ไม่ใส่ `--all` ก็เห็นงาน paused · เปิดดูไฟล์จริงได้ด้วย `type D:\hermes-learn\hermes-data\cron\jobs.json` · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (job จาก mock) · job id ของคุณต่าง · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (job จาก mock) · job id ของคุณต่าง
    **สรุปผลใน 1 ประโยค:** มี job 1 อัน สถานะ paused ไม่มีเวลารันถัดไป (Next run: None) = ปลอดภัย ยังไม่ทำงาน
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -1447,7 +1447,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 29: ลบงานทดลองด้วย hermes cron remove 📋
 
 1. **ทำไปเพื่ออะไร:** เก็บกวาด: ไม่ให้มีงานทดลองค้างใน Hermes ตัวจริง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec hermes hermes cron remove cca920d87966
@@ -1455,7 +1455,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
    **คำสั่งนี้ทำอะไร:** ลบ job ทดลองตาม id ที่เห็นในขั้นที่ 28
 4. **อธิบาย:** **เปลี่ยน `cca920d87966` เป็น job id ของคุณจากขั้นที่ 28** · `remove` (ชื่อเล่น `rm`, `delete`) `hermes_cli/subcommands/cron.py:222` · เปลี่ยนอะไร: job หายจาก `cron\jobs.json` · เช็กซ้ำด้วยคำสั่งขั้นที่ 28 ต้องขึ้น `No scheduled jobs`
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud
    **สรุปผลใน 1 ประโยค:** job ถูกลบแล้ว Hermes ไม่มีงานตั้งเวลาเหลืออยู่
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -1492,7 +1492,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 30: รัน report.py อีกครั้ง (ครบทุกงาน) 📋
 
 1. **ทำไปเพื่ออะไร:** ได้ตารางเทียบทุกงาน: tool ที่ใช้ token เวลา และผลตรวจไฟล์นัดหมาย เพื่อกรอกตารางสรุปใน score.md
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab49\report.py
@@ -1737,7 +1737,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 34: ดูแบบให้คะแนนที่กรอกครบแล้ว 📋
 
 1. **ทำไปเพื่ออะไร:** ส่งผลประเมินทั้งหมดกลับมาให้ Claude ปรับบทเรียน และเก็บไว้เทียบเมื่ออัปเดต Hermes หรือเปลี่ยน model
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    type D:\hermes-learn\hermes-data\lab49\score.md
@@ -1745,7 +1745,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
    **คำสั่งนี้ทำอะไร:** แสดงแบบให้คะแนนที่คุณกรอกแล้วบนจอ
 4. **อธิบาย:** กรอกตารางสรุปท้ายไฟล์ด้วยตัวเลขจากขั้นที่ 30 (tool, token) และคำตอบ 3 ข้อท้ายไฟล์ก่อน (ใช้คำเตือนจาก log ขั้นที่ 33 เป็นหลักฐานในข้อ "ยังขาดอะไร") · `type` = แสดงเนื้อไฟล์ · เปลี่ยนอะไร: ไม่เปลี่ยน · **ไฟล์นี้ไม่มีข้อมูลลับ แปะได้**
-5. **ผลที่ควรเห็น:** เนื้อหาเป็นของคุณเอง (ไม่มีผลตัวอย่างที่ถูกต้องตายตัว) ตัวอย่างบรรทัดท้ายไฟล์ด้านล่าง · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** ตัดมาจาก score.md จริงของผู้เรียนบน Windows (2026-12-19, Claude จริง): ทั้ง 3 งานถูกครบทุกข้อ (10/10, 10/10, 8/8, 8/8) และตั้ง/ลบ cron ได้ · เนื้อหาของคุณอาจต่างถ้ารันใหม่ (คำตอบของ Claude ไม่เหมือนเดิมทุกครั้ง)
    **สรุปผลใน 1 ประโยค:** score.md คือผลการทดลองของคุณเอง ใช้รายงานพี่เลี้ยงได้เลย
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -1753,19 +1753,26 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - 3 บรรทัดท้าย = ข้อสรุปของคุณว่างานไหนแทนได้ งานไหนต้องตรวจ และยังขาดอะไร
 
    ```text
-   | งาน | ถูก | ความครบ | แก้เอง (นาที) | tool ที่ใช้ (จาก report.py) | token input |
-   |---|---|---|---|---|---|
-   | 1 สรุปประชุม (skill) | 9/10 | ครบ | 3 | read_file → write_file | 12000 |
+   ผล (โหลด skill): ถูก 10/10 · ความครบ: 10 · แก้เอง - นาที
+   ผล (ไม่โหลด skill): ถูก 10/10 · ความครบ: 10 · แก้เอง - นาที
    ...
-   งานไหนให้ Hermes ทำแทนได้เลย: ...
+   - [x] S1 เสนอ จันทร์ 21 ธ.ค. 16:00-17:00
+   ...
+   - [x] S8 ร่างคำเชิญสุภาพ บอกเรื่อง วัน เวลา และไม่ได้ส่งจริง
+   ...
+   ผล: ถูก 8/8 · ความครบ: 10 · แก้เอง - นาที
+   ...
+   - [x] สร้าง job แบบ paused ได้
+   - [x] ลบ job แล้ว (hermes cron list ขึ้น No scheduled jobs)
    ```
 
    **อ่านผลทีละส่วน:**
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `9/10` | จำนวนข้อเฉลยที่ถูก | 🔀 ต่างได้ | ตัวอย่างเท่านั้น |
-   | 2 | `3` | นาทีที่ใช้แก้เอง | 🔀 ต่างได้ | ตัวอย่างเท่านั้น |
+   | 1 | `ถูก 10/10` | งานสรุปประชุมถูกครบทั้งแบบมีและไม่มี skill | 🔀 ต่างได้ | ข้อมูลตัวอย่างชุดนี้ Claude ทำได้ดีแม้ไม่มี skill · skill จะเห็นผลชัดกว่าเมื่อทีมมีรูปแบบรายงานเฉพาะของตัวเอง (บท 52) |
+   | 2 | `ถูก 8/8` | งานติดตามงานถูกครบ รวมกับดัก "รอ review ≠ เสร็จ" | 🔀 ต่างได้ | งานที่ 2 ติ๊กครบ 8 ข้อแต่ช่อง ถูก __/8 ยังว่าง |
+   | 3 | `แก้เอง - นาที` | ไม่ต้องแก้เลย | 🔀 ต่างได้ | ส่งให้ทีมได้ทันที |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
@@ -1777,7 +1784,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 #### ขั้นที่ 35: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทต้องรันใน repo `hermes-anatomy`
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -2086,25 +2093,8 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
 ## 11. คำถามค้าง
 
-- ผลบน Windows 2026-12-19 (Claude จริง): ทั้ง 5 งานจบด้วย exit_code 0 · `>` ของ CMD เก็บ .jsonl ภาษาไทยได้ถูก · ยังรอผล 📋 ของ cron list/remove, ขั้นตรวจ log 31-33 และ score.md
-- report.py รุ่นแรกอ่านเวลาใน .ics ผิด (ไปเจอ DTSTART:1970 ใน VTIMEZONE) แก้แล้วที่บรรทัด 43 · ยังรอผลส่วน 3 หลังแก้จากเครื่องจริง
+- ผลบน Windows 2026-12-19 (Claude จริง): ทั้ง 5 งานจบด้วย exit_code 0 · score.md ถูกครบทุกข้อ (งาน 1: 10/10 ทั้งสองแบบ, งาน 2: 8/8, งาน 3: 8/8) ไม่ต้องแก้เอง · cron สร้างแบบ paused และลบได้ · ยังรอผล 📋 ขั้นตรวจ log 31-33
+- ข้อมูลตัวอย่างชุดนี้ง่ายเกินไปจนแยกผลของ skill ไม่ออก (มีและไม่มี skill ได้ 10/10 เท่ากัน) ถ้าจะวัดจริงต้องใช้บันทึกประชุมจริงของทีมที่ยาวและยุ่งกว่านี้ (ต้องลบข้อมูลส่วนตัวก่อน)
 - งานนัดหมาย Claude เรียก `terminal` และ `execute_code` แล้วได้ error อย่างละครั้ง ยังไม่รู้สาเหตุ (ดูได้จาก agent.log / errors.log ขั้นที่ 32-33)
 - connector ผ่าน Nous Portal (`tools.connectors`) ใช้กับปฏิทิน/อีเมลได้จริงไหม และต้องมีบัญชีอะไร ยังไม่ยืนยัน
 - ถ้าคะแนนงานไหนต่ำ จะลองปรับ prompt หรือเขียน skill ของทีมเองในบท 52 แล้วรันเทียบด้วย score.md เดิม
-
-<!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
-## 12. คำศัพท์ที่ควรรู้
-
-คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · หน้ารวมคำศัพท์ทุกบท: `site/glossary.html`
-
-| คำ | ความหมายแบบง่าย | นึกภาพ |
-|---|---|---|
-| โหลด skill ล่วงหน้า (`-s` / `--skills`) | สั่งให้ Hermes แปะเนื้อหาไฟล์ SKILL.md ทั้งไฟล์เข้า system prompt ตั้งแต่ต้น session (`build_preloaded_skills_prompt()` `agent/skill_commands.py:854`) Claude จึงทำตามขั้นตอนและข้อห้ามในคู่มือทุกรอบ ไม่ได้เพิ่ม tool ใหม่ | วางสูตรอาหารของร้านไว้บนโต๊ะเชฟก่อนเริ่มทำ แทนที่จะหวังว่าเชฟจะเดินไปเปิดตู้สูตรเอง |
-| `--query-file` (prompt จากไฟล์) | ให้ `hermes chat` อ่าน prompt จากไฟล์ UTF-8 ตรง ๆ แทนการพิมพ์หลัง `-q` จึงไม่ต้องกังวลเรื่องเครื่องหมายคำพูด การขึ้นบรรทัด หรือภาษาไทยใน CMD (`hermes_cli/main_query_file.py:9`) | ยื่นใบสั่งที่เขียนเรียบร้อยแล้ว แทนการตะโกนสั่งข้ามร้านที่เสียงดัง |
-| stream-json (ใบบันทึกการทำงาน) | รูปแบบผลของ `hermes chat --format stream-json`: JSON บรรทัดละเหตุการณ์ (`system`/`init`, `text`, `tool_use`, `tool_result`, `result` ที่มี token และ exit_code) เครื่องอ่านได้ทันที ใช้นับว่า agent ใช้ tool อะไรกี่ครั้งและกินต้นทุนเท่าไร (`hermes_cli/stream_json.py:37`) | กล้องในครัวที่จดเวลาและสิ่งที่เชฟกับลูกมือทำทุกครั้ง ย้อนดูได้ทีหลัง |
-| iCalendar (ไฟล์ .ics) | ไฟล์ข้อความมาตรฐานของนัดหมาย มี `BEGIN:VEVENT`, `DTSTART`/`DTEND` (พร้อมเขตเวลา หรือ `Z` = UTC), `SUMMARY`, `ATTENDEE` · Outlook และ Google Calendar เปิดได้ บทนี้ให้ Hermes เขียนเองด้วย `write_file` | ใบนัดที่ใส่ซองให้ไปแปะปฏิทินเอง ทุกยี่ห้อปฏิทินอ่านภาษาเดียวกัน |
-| ให้คะแนนด้วยเฉลย (answer key) | เขียนรายการสิ่งที่ผลงานต้องมีหรือห้ามมีไว้ก่อนรัน แล้วติ๊กทีละข้อหลังได้ผล ใช้วัดงานของ AI ที่ตอบไม่เหมือนเดิมทุกครั้งได้ยุติธรรม เทียบข้ามแบบและข้ามวันได้ | ใบประเมินอาหารแบบเดียวกันทุกจาน แทนการบอกแค่ว่าอร่อยหรือไม่อร่อย |
-| cron job แบบ paused | งานตั้งเวลาที่ถูกบันทึกใน `cron/jobs.json` แต่ `enabled: false` และ `next_run_at: null` gateway จึงยังไม่ปลุก ไม่มีอะไรรันและไม่เสีย token จนกว่าจะ resume (`_action_create()` `tools/cronjob_tools.py:678`) | จดนัดลงสมุดแต่ทำเครื่องหมายว่ายังไม่ยืนยัน พนักงานจะไม่โทรตามจนกว่าจะขีดยืนยัน |
-
-**คำที่เคยอธิบายแล้วและใช้ในบทนี้:** [skills](21-first-boot.md) (บท 21) · [tool call (tool_use / tool_result)](24-read-logs.md) (บท 24) · [Tool Search / deferred tool (tool ที่เลื่อนไว้)](41-toolsets.md) (บท 41) · [สะพาน tool_call (เรียก tool ที่ถูกซ่อน)](48-tools-journey.md) (บท 48) · [bind mount](13-volume-bind.md) (บท 13)
-<!-- glossary:end -->
