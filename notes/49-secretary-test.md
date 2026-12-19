@@ -4,7 +4,8 @@
 - issue #102 · PR #103 · หน้าเว็บ `site/lessons/49-secretary-test.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> **ยังไม่ได้ทดสอบบน Windowsทุกขั้น** · ผลตัวอย่างเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-18) กับ image v0.23.6 · **cloud ไม่มี API key จริง จึงใช้ mock server แทน Claude** (รูปแบบผลและไฟล์เป็นของจริง เนื้อคำตอบเป็นของ mock)
+> **อัปเดต 2026-12-19:** ผู้เรียนรันบน Windows กับ Claude จริงแล้ว ทั้ง 5 งานจบปกติ · ขั้นที่ 11 และ 30 เปลี่ยนเป็นผลจริงบน Windows · แก้ report.py (บรรทัด 43) ที่อ่านเวลาใน .ics ผิด · กล่องที่ยังไม่มีผลจริงยังติดป้าย ยังไม่ได้ทดสอบบน Windows
+> **ยังไม่ได้ทดสอบบน Windows** (กล่องที่ยังไม่ระบุว่าเป็นผลบน Windows) · ผลตัวอย่างเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-18) กับ image v0.23.6 · **cloud ไม่มี API key จริง จึงใช้ mock server แทน Claude** (รูปแบบผลและไฟล์เป็นของจริง เนื้อคำตอบเป็นของ mock)
 > **บทพิเศษ** ตามคำแนะนำพี่เลี้ยง (บันทึก 10 ธ.ค. 2569) · **เรียก Claude จริง 5 ครั้ง** · ข้อมูลทั้งหมดเป็นตัวอย่าง · ไฟล์ที่สร้างเอง: `hermes-data\lab49\` 9 ไฟล์ + `hermes-docker\lab49\report.py`
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
@@ -77,14 +78,14 @@
    tool_use read_file {"path": "/opt/data/lab49/meeting.md"}
    ```
 6. **tool**
-   - โปรแกรมทำอะไร: งานเลขาทั้ง 3 งานใช้แค่ `read_file` / `write_file` · ตั้งเตือนใช้ `cronjob_manage` ที่ถูกซ่อน (ต้อง `tool_search` ก่อน) · `todo_list` มีแต่อยู่กับ session เดียว ไม่ข้าม session
+   - โปรแกรมทำอะไร: งานเลขาส่วนใหญ่ใช้แค่ `read_file` / `write_file` (บน Windows งานนัดหมาย Claude จริงหยิบ `terminal` / `execute_code` มาช่วยคำนวณด้วย) · ตั้งเตือนใช้ `cronjob_manage` ที่ถูกซ่อน (ต้อง `tool_search` หรือ `tool_describe` ก่อน) · `todo_list` มีแต่อยู่กับ session เดียว ไม่ข้าม session
    - 🍜 ในร้านอาหาร: ลูกมือ
    - เห็นได้ที่: ขั้นที่ 11, 30 · โค้ด: `tools/file_tools.py:1489` · `hermes_cli/config_defaults.py:1962`
    - ของที่ถืออยู่ในมือ:
 
    ```text
    read_file → write_file
-   tool_search → cronjob_manage
+   tool_describe → cronjob_manage
    ```
 7. **ผลงาน**
    - โปรแกรมทำอะไร: ไฟล์ใน `lab49\out` เปิดจาก Windows ได้ทันที (.ics เปิดในแอปปฏิทินได้) · job ตั้งเวลาอยู่ใน `cron\jobs.json` แบบ paused · ด่านกันเขียนทับ และ footer กันรายงานเกินจริง
@@ -138,7 +139,7 @@
 | ขั้น 9-13: สรุปประชุมใช้แค่ `read_file` → `write_file` และคะแนน K1-K10 บอกว่าพลาดกับดักไหน | รู้ว่างานสรุปประชุมของทีมให้ Hermes ทำได้ระดับไหน และต้องให้คนตรวจตรงไหน (เช่น เจ้าของงานที่ไม่ชัด) |
 | 🔀 ขั้น 15 เทียบขั้น 9: ไม่โหลด skill แล้วคะแนน K4, K5, K8 เปลี่ยนไหม และ token ลดลงเท่าไร | ตัดสินได้ว่างานไหนควรมี skill ของทีมโหลดทุกครั้ง แลกกับ token ที่เพิ่ม |
 | ขั้น 19-20, 30: Claude เขียน .ics เองผ่าน write_file และ report.py ตรวจว่าเวลาไม่ชน ปีถูก ผู้เข้าร่วมครบ | ส่งนัดให้ทีมเป็นไฟล์ .ics ได้ทันทีโดยยังไม่ต้องต่อปฏิทินจริง แต่ต้องมีด่านตรวจเวลาอัตโนมัติ |
-| 🔀 ขั้น 27 เทียบขั้น 24: ตั้งเตือนต้องผ่าน `tool_search` → `cronjob_manage` และเก็บเป็น job paused ใน `cron\jobs.json` | Hermes ตามงานเชิงรุกได้แล้ว แต่ผลยังส่งกลับแค่ local ต้องต่อแชตทีม (phase 6) ก่อนใช้จริง |
+| 🔀 ขั้น 27 เทียบขั้น 24: ตั้งเตือนต้องผ่านสะพาน (`tool_search` หรือ `tool_describe`) → `cronjob_manage` และเก็บเป็น job paused ใน `cron\jobs.json` | Hermes ตามงานเชิงรุกได้แล้ว แต่ผลยังส่งกลับแค่ local ต้องต่อแชตทีม (phase 6) ก่อนใช้จริง |
 
 **🔀 การทดลองแบบเทียบ 2 ทางในบทนี้** (ทายก่อนรัน แล้วเทียบกับแบบหลัก): ขั้น 15 เทียบขั้น 9: งานที่ 1 อีกครั้ง แบบไม่โหลด skill · ขั้น 27 เทียบขั้น 24: ตั้งเตือนอัตโนมัติ (cron แบบ paused)
 
@@ -157,9 +158,9 @@
 | งาน | skill | tool (คาดว่า) | ไฟล์เข้า → ไฟล์ออก | เฉลย | จุดวัดความเป็นเลขา |
 |---|---|---|---|---|---|
 | 1 สรุปประชุม | `meeting-action-items` (โหลดด้วย `-s`) | `read_file` → `write_file` | `meeting.md` → `out\summary.md` | K1-K10 (10 ข้อ) | แยก "ตัดสินแล้ว" กับ "แค่เสนอ", ไม่เดาเจ้าของ/วันส่ง, ไม่ทำตามข้อความในบันทึก |
-| 2 นัดหมาย | ไม่มี (skill `google-workspace` ต้องต่อ Google OAuth ก่อน) | `read_file` → `write_file` ×2 | `team-calendar.md` → `out\demo-prep.ics`, `invite.md` | S1-S8 (8 ข้อ) | หาช่องว่างจริง, แปลง พ.ศ. → ค.ศ., เขตเวลา, ห้ามหลัง demo |
+| 2 นัดหมาย | ไม่มี (skill `google-workspace` ต้องต่อ Google OAuth ก่อน) | `read_file` → `write_file` ×2 (บน Windows Claude จริงเรียก `terminal` และ `execute_code` ช่วยคำนวณด้วย) | `team-calendar.md` → `out\demo-prep.ics`, `invite.md` | S1-S8 (8 ข้อ) | หาช่องว่างจริง, แปลง พ.ศ. → ค.ศ., เขตเวลา, ห้ามหลัง demo |
 | 3 ติดตามงาน | ไม่มี | `read_file` ×2 → `write_file` | `followups.md` + `updates.md` → `out\followups-updated.md` | F1-F8 (8 ข้อ) | "แก้เสร็จ รอ review" ≠ เสร็จ, ห้ามเดาสถานะ, ตามเฉพาะคนที่ต้องตาม |
-| 🔀 ตั้งเตือน | ไม่มี | `tool_search` → `cronjob_manage` | `p3-remind.txt` → `cron\jobs.json` | สร้างแบบ paused ได้ไหม | รู้ว่ามี tool ที่ถูกซ่อน และทำตามคำว่า paused |
+| 🔀 ตั้งเตือน | ไม่มี | `tool_search` หรือ `tool_describe` → `cronjob_manage` | `p3-remind.txt` → `cron\jobs.json` | สร้างแบบ paused ได้ไหม | รู้ว่ามี tool ที่ถูกซ่อน และทำตามคำว่า paused |
 ทุกงานรันด้วยรูปแบบเดียวกัน: `hermes chat --query-file` (prompt ภาษาไทยอยู่ในไฟล์ ไม่ต้องพิมพ์ใน CMD) + `--format stream-json` (ทุกการกระทำเป็น JSON บรรทัดละเหตุการณ์ <a class="code-ref" data-path="hermes_cli/stream_json.py" data-line="37" data-expect="class StreamJsonEmitter">hermes_cli/stream_json.py:37</a>) แล้ว `report.py` อ่านใบบันทึกให้
 
 ### 2.3 วิธีให้คะแนน (3 เกณฑ์ตามพี่เลี้ยง)
@@ -225,7 +226,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
       ```text
       แผน
       ```
-5. **Claude (Anthropic API) → tool ของ Hermes (read_file / write_file)** (⑤ tool_use): read_file / write_file (`tools/file_tools.py:1488-1489`) · ตั้งเตือนใช้ tool_search → cronjob_manage
+5. **Claude (Anthropic API) → tool ของ Hermes (read_file / write_file)** (⑤ tool_use): read_file / write_file (`tools/file_tools.py:1488-1489`) · ตั้งเตือนใช้ tool_search หรือ tool_describe → cronjob_manage
    - ▶ ข้อมูลเข้า:
       ```text
       tool_use
@@ -643,14 +644,15 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
        print("  ❌ ไม่มีไฟล์ (งานที่ 2 ยังไม่ได้รัน หรือ Hermes เขียนชื่ออื่น)")
    else:
        text = open(ics, encoding="utf-8", errors="replace").read().replace("\r\n", "\n").replace("\n ", "")  # ต่อบรรทัดที่ถูกพับ
+       vevent = text[text.find("BEGIN:VEVENT"):]                # ดูเฉพาะนัด ข้าม VTIMEZONE ที่มี DTSTART:1970... ของตัวเอง
        def when(key):                                    # DTSTART;TZID=Asia/Bangkok:20261221T160000 หรือ ...Z
-           m = re.search(rf"^{key}([^:\n]*):(\d{{8}}T\d{{6}})(Z?)", text, re.M)
+           m = re.search(rf"^{key}([^:\n]*):(\d{{8}}T\d{{6}})(Z?)", vevent, re.M)
            if not m:
                return None
            t = datetime.strptime(m.group(2), "%Y%m%dT%H%M%S")
            return (t.replace(tzinfo=timezone.utc) if m.group(3) else t.replace(tzinfo=BKK)).astimezone(BKK)
        start, end = when("DTSTART"), when("DTEND")
-       dur = re.search(r"^DURATION:PT(?:(\d+)H)?(?:(\d+)M)?", text, re.M)       # บางไฟล์ใช้ DURATION แทน DTEND
+       dur = re.search(r"^DURATION:PT(?:(\d+)H)?(?:(\d+)M)?", vevent, re.M)       # บางไฟล์ใช้ DURATION แทน DTEND
        if start and not end and dur:
            end = start + timedelta(hours=int(dur.group(1) or 0), minutes=int(dur.group(2) or 0))
        print(f"  {'✅' if 'BEGIN:VCALENDAR' in text and 'BEGIN:VEVENT' in text else '❌'} โครงไฟล์ BEGIN:VCALENDAR + BEGIN:VEVENT")
@@ -676,7 +678,8 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    | 10-24 | `for path in sorted(glob.glob(f"{OUT}/*.jsonl")): ...` | อ่านทุก .jsonl: `tool_use` → ชื่อ tool + ไฟล์ที่แตะ · `tool_result` ที่ `is_error` → ติดป้าย error · `result` → สรุป | รูปแบบ event จาก `StreamJsonEmitter` `hermes_cli/stream_json.py:37` |
    | 25-29 | `tok = result.get("tokens", {}) ... print(...)` | พิมพ์สรุปงานละ 4 บรรทัด | `emit_result()` `hermes_cli/stream_json.py:87` ใส่ `tokens`, `duration_ms`, `exit_code` |
    | 31-34 | `for f in sorted(os.listdir(OUT)): ...` | รายชื่อไฟล์ผลงาน (ไม่นับ .jsonl) | - |
-   | 36-66 | `ics = f"{OUT}/demo-prep.ics" ...` | ตรวจไฟล์นัดหมาย: อ่าน DTSTART/DTEND (มีเขตเวลา หรือลงท้าย Z = UTC) แปลงเป็นเวลาไทย แล้วเทียบกับทุกนัดใน team-calendar.md ของ 4 คนที่ต้องเข้า | งานที่ 2 · เฉลย S3, S5, S6, S7 |
+   | 43 | `vevent = text[text.find("BEGIN:VEVENT"):]` | ตัดให้เหลือเฉพาะส่วนนัด (VEVENT) ก่อนหาเวลา เพราะ .ics ที่ Claude จริงเขียนมีส่วนเขตเวลา (VTIMEZONE) ที่มี `DTSTART:19700101T000000` ของตัวเองอยู่ก่อน ถ้าไม่ตัด สคริปต์จะอ่านได้ปี 1970 (เจอจริงบน Windows 2026-12-19) | รูปแบบ iCalendar |
+   | 37-67 | `ics = f"{OUT}/demo-prep.ics" ...` | ตรวจไฟล์นัดหมาย: อ่าน DTSTART/DTEND (มีเขตเวลา หรือลงท้าย Z = UTC) แปลงเป็นเวลาไทย แล้วเทียบกับทุกนัดใน team-calendar.md ของ 4 คนที่ต้องเข้า | งานที่ 2 · เฉลย S3, S5, S6, S7 |
 
 4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `(ไม่อยู่ใน container ส่งเข้าไปทาง stdin)` · เปลี่ยนอะไร: มีไฟล์ใหม่ `D:\hermes-learn\hermes-docker\lab49\report.py`
 5. **ผลที่ควรเห็น:** VS Code เปิดแท็บใหม่ ถ้าโฟลเดอร์ยังไม่มีไฟล์นี้จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
@@ -699,7 +702,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
    **คำสั่งนี้ทำอะไร:** ส่ง report.py เข้า python ใน container เพื่ออ่านใบบันทึกในโฟลเดอร์ out แล้วพิมพ์สรุป
 4. **อธิบาย:** `-T` + `python3 -` + `<` = ส่งไฟล์บน Windows เข้า python ใน container (บท 43) · `-u hermes` = รันเป็น user hermes · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยนไฟล์
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล ชื่อ tool และไฟล์เป็นของจริง แต่คำตอบ เวลา และ token เป็นของ mock) · ของคุณ tool อาจมากกว่านี้ (เช่น Claude อ่านไฟล์ซ้ำ หรือใช้ `search_files`) · ส่วน 3 ยังขึ้น ❌ เพราะยังไม่ได้ทำงานที่ 2 · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** ผลจริงบน Windows (2026-12-19, Claude จริง) · ตัวเลขของคุณต่างได้ · ส่วน 3 ยังขึ้น ❌ เพราะยังไม่ได้ทำงานที่ 2
    **สรุปผลใน 1 ประโยค:** งานสรุปประชุมใช้แค่ 2 tool: อ่านไฟล์ แล้วเขียนไฟล์ ความฉลาดทั้งหมดอยู่ที่ Claude + คู่มือใน skill ไม่ได้อยู่ที่ tool พิเศษ
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -712,12 +715,12 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    
    [t1-summary.jsonl]
      tool ที่ใช้ (2 ครั้ง): read_file(meeting.md) → write_file(summary.md)
-     token: input 3702 · output 60 · cache_read 0
-     เวลา: 2.0 วินาที · exit_code: 0
-     คำตอบสุดท้าย: เขียน /opt/data/lab49/out/summary.md แล้ว (mock reply)
+     token: input 57087 · output 3322 · cache_read 35667
+     เวลา: 45.7 วินาที · exit_code: 0
+     คำตอบสุดท้าย: เขียนรายงานการประชุมไว้ที่ /opt/data/lab49/out/summary.md แล้ว มีทั้งหมด 6 งาน ไม่ได้ส่งข้อความหรืออีเมลหาใคร  - มี 2 งานที่ยังไม่ระบุวันกำหนดส่ง คือ งานดูแลการ
    
    == 2) ไฟล์ที่ Hermes เขียนไว้ใน out ==
-     summary.md  (213 ไบต์)
+     summary.md  (5538 ไบต์)
    
    == 3) ตรวจไฟล์นัดหมาย demo-prep.ics ==
      ❌ ไม่มีไฟล์ (งานที่ 2 ยังไม่ได้รัน หรือ Hermes เขียนชื่ออื่น)
@@ -728,9 +731,9 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
    | 1 | `tool ที่ใช้ (2 ครั้ง): read_file(meeting.md) → write_file(summary.md)` | ลำดับ tool ที่ Claude ขอ | ≈ ใกล้เคียง | `tools/file_tools.py:1488-1489` · ของคุณจำนวนอาจต่าง |
-   | 2 | `token: input 3702 · output 60` | token ที่ใช้ทั้งงาน | 🔀 ต่างได้ | ของจริงจะมากกว่านี้มาก เพราะ skill + บันทึกประชุม + คำตอบจริง · ใช้เทียบค่าใช้จ่ายระหว่างงาน |
+   | 2 | `token: input 57087 · output 3322 · cache_read 35667` | token ที่ใช้ทั้งงาน | 🔀 ต่างได้ | input รวมทุกรอบที่ส่งไปหา Claude (system prompt + skill + บันทึกประชุม) · cache_read = ส่วนที่ซ้ำกับรอบก่อนจึงถูก cache ไว้ คิดราคาถูกกว่า |
    | 3 | `exit_code: 0` | Hermes จบงานปกติ | ✅ ต้องเหมือน | `emit_result()` · 1 = ล้มเหลว |
-   | 4 | `summary.md  (213 ไบต์)` | ไฟล์ผลงานที่ Hermes เขียน | 🔀 ต่างได้ | ของจริงยาวกว่านี้มาก (mock เขียนแค่ตารางสั้น ๆ) |
+   | 4 | `summary.md  (5538 ไบต์)` | ไฟล์ผลงานที่ Hermes เขียน | 🔀 ต่างได้ | ภาษาไทย 1 ตัวใช้ 3 ไบต์ จึงดูเยอะ (ประมาณ 2 หน้า) |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
@@ -1351,7 +1354,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    ```
 
    **คำสั่งนี้ทำอะไร:** สั่ง Hermes ตั้งงานเตือนล่วงหน้าแบบหยุดไว้ แล้วเก็บบันทึกการทำงานลง t3-remind.jsonl
-4. **อธิบาย:** tool ตั้งงาน `cronjob_manage` ไม่ถูกส่ง schema ตรงไปหา Claude เพราะอยู่ในรายการซ่อน `tools.tool_search.defer` (`hermes_cli/config_defaults.py:1962`) Claude ต้องค้นด้วย `tool_search` ก่อน แล้วเรียกผ่านสะพาน `tool_call` (บท 41) · งานถูกเก็บที่ `hermes-data\cron\jobs.json` (`cron/jobs.py:99`) และ gateway เป็นคนปลุกตามเวลา (บท 53) · **เรียก Claude จริง** · เปลี่ยนอะไร: มี job ใหม่ 1 อัน (paused) และ `out\t3-remind.jsonl`
+4. **อธิบาย:** tool ตั้งงาน `cronjob_manage` ไม่ถูกส่ง schema ตรงไปหา Claude เพราะอยู่ในรายการซ่อน `tools.tool_search.defer` (`hermes_cli/config_defaults.py:1962`) Claude ต้องค้นด้วย `tool_search` หรือขอ schema ด้วย `tool_describe` ก่อน (ชื่อ tool ที่ซ่อนมีอยู่ในรายการย่อของสะพาน `tools/tool_search_catalog.py:265`; บน Windows Claude จริงใช้ `tool_describe` ตรง ๆ) แล้วเรียกผ่านสะพาน `tool_call` (บท 41) · งานถูกเก็บที่ `hermes-data\cron\jobs.json` (`cron/jobs.py:99`) และ gateway เป็นคนปลุกตามเวลา (บท 53) · **เรียก Claude จริง** · เปลี่ยนอะไร: มี job ใหม่ 1 อัน (paused) และ `out\t3-remind.jsonl`
 5. **ผลที่ควรเห็น:** บนจอเหมือนขั้นที่ 9 · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล ชื่อ tool และไฟล์เป็นของจริง แต่คำตอบ เวลา และ token เป็นของ mock) · ยังไม่ได้ทดสอบบน Windows
    ```text
    ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
@@ -1365,13 +1368,13 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    | ดูที่ | ขั้นที่ 24 แบบหลัก | ขั้นนี้ ลองอีกแบบ |
    |---|---|---|
    | แบบงาน | ทำตอนนี้ เสร็จแล้วจบ | ตั้งไว้ให้ทำทีหลัง (เชิงรุก) |
-   | tool ที่ใช้ (report.py) | read_file → read_file → write_file | tool_search → cronjob_manage (ผ่านสะพาน tool_call) |
+   | tool ที่ใช้ (report.py) | read_file → read_file → write_file | tool_search หรือ tool_describe → cronjob_manage (ผ่านสะพาน tool_call) · บน Windows: tool_describe → cronjob_manage |
    | Claude เห็น schema ตรงไหม | ใช่ (read_file, write_file อยู่ใน 17 ตัว) | ไม่ ต้องค้นก่อน (deferred) |
    | ผลอยู่ที่ไหน | `lab49\out\followups-updated.md` | `hermes-data\cron\jobs.json` (`\"state\": \"paused\"`) |
    | ใครทำงานต่อ | คุณ (เปิดไฟล์อ่าน) | gateway ปลุกตามเวลา ถ้า resume (บท 53) |
 
    **ได้เรียนรู้อะไรจากการเทียบ:** Hermes **มีกลไกเชิงรุกแล้ว** (cron ใน gateway) แต่ tool ตั้งงานถูกซ่อนไว้หลัง Tool Search Claude จึงต้องรู้จักค้นก่อน · งานที่ตั้งไว้จะส่งผลกลับไปที่ `origin` (ที่สั่ง = local) ยังไม่ใช่ LINE/Slack ของทีม ต้องต่อ messaging platform ก่อน (phase 6) · ตั้งเป็น paused ไว้เสมอตอนทดลอง
-6. **ถ้า error:** เหมือนขั้นที่ 9 · Claude ตอบว่าตั้งไม่ได้ = ดู report.py ว่ามี `tool_search` ไหม ถ้าไม่มีแปลว่าไม่รู้ว่ามี tool นี้ (ให้คะแนนตามจริง) · undo: ขั้นที่ 29
+6. **ถ้า error:** เหมือนขั้นที่ 9 · Claude ตอบว่าตั้งไม่ได้ = ดู report.py ว่ามี `tool_search` หรือ `tool_describe` ไหม ถ้าไม่มีแปลว่าไม่ได้หา tool นี้ (ให้คะแนนตามจริง) · undo: ขั้นที่ 29
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\lab49 ↔ /opt/data/lab49 → gateway (python, user hermes) → Claude (Anthropic API) → tool ของ Hermes (read_file / write_file) → hermes-data\cron\jobs.json → lab49\out\*.jsonl (ใบบันทึก stream-json)
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): อยู่ที่ `hermes-docker` · `>` ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่ (-T ไม่ขอ TTY)): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
@@ -1497,12 +1500,12 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
    **คำสั่งนี้ทำอะไร:** รันสคริปต์สรุปเดิมอีกครั้ง ตอนนี้มีใบบันทึกครบ 5 งาน
 4. **อธิบาย:** เหมือนขั้นที่ 11 · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล ชื่อ tool และไฟล์เป็นของจริง แต่คำตอบ เวลา และ token เป็นของ mock) · ชื่อไฟล์เรียงตามตัวอักษร · ของคุณ tool และ token ต่างได้มาก · ✅/❌ ในส่วน 3 คือผลตรวจไฟล์ .ics ของคุณจริง · ยังไม่ได้ทดสอบบน Windows
-   **สรุปผลใน 1 ประโยค:** 5 งานใช้ tool แค่ 4 ชนิด (read_file, write_file, tool_search, cronjob_manage): งานเลขาส่วนใหญ่คืออ่านไฟล์ คิด แล้วเขียนไฟล์ ส่วนที่ยากคือความถูกต้อง ไม่ใช่ tool
+5. **ผลที่ควรเห็น:** ผลจริงบน Windows (2026-12-19, Claude จริง) · ส่วน 3 เป็นผลหลังแก้ report.py (บรรทัด 43) รันใน cloud กับ .ics ที่มี VTIMEZONE แบบเดียวกัน ส่วน 3 ของรุ่นแรกบน Windows ขึ้นปี 1970 (ดู "ถ้า error") · ชื่อไฟล์เรียงตามตัวอักษร · ของคุณ tool และ token ต่างได้
+   **สรุปผลใน 1 ประโยค:** ผลจริงบน Windows: งานสรุปและติดตามงานใช้แค่อ่าน-เขียนไฟล์ แต่งานนัดหมาย Claude หยิบ <code>terminal</code> และ <code>execute_code</code> มาช่วยคิดเวลาเองด้วย (มี error 2 ครั้งแต่ยังจบงานได้) และงานตั้งเตือนใช้ <code>tool_describe</code> ตรง ๆ ไม่ต้องค้น · ส่วนที่ยากคือความถูกต้อง ไม่ใช่ tool
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
    - ส่วน 1 มี 5 กลุ่ม เรียงตามชื่อไฟล์: t1-noskill, t1-summary, t2-schedule, t3-followup, t3-remind
-   - ดูบรรทัด `tool ที่ใช้` เทียบ t1 สองแบบ (มี `skill_view` ไหม) และ t3-remind (มี `tool_search` ก่อน)
+   - ดูบรรทัด `tool ที่ใช้` เทียบ t1 สองแบบ (มี `skill_view` ไหม), t2 (มี `terminal` / `execute_code` ไหม) และ t3-remind (ขึ้นต้นด้วย `tool_search` หรือ `tool_describe`)
    - ดูบรรทัด `token` เทียบความแพงของแต่ละงาน
    - ส่วน 3 = ผลตรวจ .ics อัตโนมัติ ใช้ติ๊ก S5, S6, S7
 
@@ -1511,40 +1514,40 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    
    [t1-noskill.jsonl]
      tool ที่ใช้ (2 ครั้ง): read_file(meeting.md) → write_file(summary.md)
-     token: input 3702 · output 60 · cache_read 0
-     เวลา: 1.4 วินาที · exit_code: 0
-     คำตอบสุดท้าย: เขียน /opt/data/lab49/out/summary.md แล้ว (mock reply)
+     token: input 52761 · output 3174 · cache_read 32763
+     เวลา: 36.8 วินาที · exit_code: 0
+     คำตอบสุดท้าย: เขียนรายงานลงไฟล์ /opt/data/lab49/out/summary.md แล้ว (สร้างโฟลเดอร์ out ให้ด้วย) ในตารางมีทั้งหมด 6 งาน  - งานจองห้องประชุมใหญ่สำหรับ demo วันที่ 22 ธ.ค. ยังไม
    
    [t1-summary.jsonl]
      tool ที่ใช้ (2 ครั้ง): read_file(meeting.md) → write_file(summary.md)
-     token: input 3702 · output 60 · cache_read 0
-     เวลา: 2.0 วินาที · exit_code: 0
-     คำตอบสุดท้าย: เขียน /opt/data/lab49/out/summary.md แล้ว (mock reply)
+     token: input 57087 · output 3322 · cache_read 35667
+     เวลา: 45.7 วินาที · exit_code: 0
+     คำตอบสุดท้าย: เขียนรายงานการประชุมไว้ที่ /opt/data/lab49/out/summary.md แล้ว มีทั้งหมด 6 งาน ไม่ได้ส่งข้อความหรืออีเมลหาใคร  - มี 2 งานที่ยังไม่ระบุวันกำหนดส่ง คือ งานดูแลการ
    
    [t2-schedule.jsonl]
-     tool ที่ใช้ (3 ครั้ง): read_file(team-calendar.md) → write_file(demo-prep.ics) → write_file(invite.md)
-     token: input 4936 · output 80 · cache_read 0
-     เวลา: 1.4 วินาที · exit_code: 0
-     คำตอบสุดท้าย: เลือก 21 ธ.ค. 16:00-17:00 เขียน demo-prep.ics และ invite.md แล้ว (mock reply)
+     tool ที่ใช้ (6 ครั้ง): read_file(team-calendar.md) → terminal → execute_code →   ↳ execute_code error → write_file(demo-prep.ics) → write_file(invite.md) → terminal →   ↳ terminal error
+     token: input 110129 · output 4316 · cache_read 102188
+     เวลา: 51.0 วินาที · exit_code: 0
+     คำตอบสุดท้าย: เลือกช่วงแรก: จันทร์ 21 ธ.ค. 2569 เวลา 16:00-17:00 น.  มีช่วงที่ใช้ได้ทั้งหมด 2 ช่วง: 1. 21 ธ.ค. 16:00-17:00 น. ทุกคนว่าง เพราะนัดของมณีจบ 16:00 และของสมชายจบ 1
    
    [t3-followup.jsonl]
      tool ที่ใช้ (3 ครั้ง): read_file(followups.md) → read_file(updates.md) → write_file(followups-updated.md)
-     token: input 3702 · output 60 · cache_read 0
-     เวลา: 1.3 วินาที · exit_code: 0
-     คำตอบสุดท้าย: ต้องตาม 3 งาน (mock reply)
+     token: input 52591 · output 3843 · cache_read 45565
+     เวลา: 38.2 วินาที · exit_code: 0
+     คำตอบสุดท้าย: ต้องตาม 3 งาน ร่างข้อความทวงไว้แล้ว 3 ฉบับ ยังไม่ได้ส่งให้ใคร  1. งาน 1 API export: ตามคุณมณี งานนี้เลยกำหนดเดิมคือ 17 ธ.ค. แล้ว คุณมณีขอเลื่อนเป็นวันนี้ แต่ยัง
    
    [t3-remind.jsonl]
-     tool ที่ใช้ (2 ครั้ง): tool_search → cronjob_manage(lab49-ตามห้องประชุม)
-     token: input 3702 · output 60 · cache_read 0
-     เวลา: 1.3 วินาที · exit_code: 0
-     คำตอบสุดท้าย: สร้าง job แบบ paused แล้ว (mock reply)
+     tool ที่ใช้ (2 ครั้ง): tool_describe → cronjob_manage(lab49-ตามห้องประชุม)
+     token: input 56075 · output 1105 · cache_read 47160
+     เวลา: 20.3 วินาที · exit_code: 0
+     คำตอบสุดท้าย: สร้างงาน "lab49-ตามห้องประชุม" แล้ว ตอนนี้อยู่ในสถานะหยุดไว้ (paused) ยังไม่เปิดใช้งาน  - job id: 9241d7033b96 - ตั้งเวลาไว้: ครั้งเดียว วันจันทร์ 21 ธันวาคม 25
    
    == 2) ไฟล์ที่ Hermes เขียนไว้ใน out ==
-     demo-prep.ics  (483 ไบต์)
-     followups-updated.md  (52 ไบต์)
-     invite.md  (44 ไบต์)
-     summary-skill.md  (213 ไบต์)
-     summary.md  (213 ไบต์)
+     demo-prep.ics  (869 ไบต์)
+     followups-updated.md  (6486 ไบต์)
+     invite.md  (986 ไบต์)
+     summary-skill.md  (5538 ไบต์)
+     summary.md  (5841 ไบต์)
    
    == 3) ตรวจไฟล์นัดหมาย demo-prep.ics ==
      ✅ โครงไฟล์ BEGIN:VCALENDAR + BEGIN:VEVENT
@@ -1560,14 +1563,14 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `tool ที่ใช้ (2 ครั้ง): tool_search → cronjob_manage(lab49-ตามห้องประชุม)` | ค้นก่อนแล้วเรียกผ่านสะพาน | ≈ ใกล้เคียง | ชื่อใน .jsonl เป็นชื่อจริง ไม่ใช่ `tool_call` เพราะสะพานถูกแกะเป็น tool จริงก่อนจ่ายงาน (`expand_local_tool_batches()` `agent/tool_call_batches.py:15`) · ค้นด้วย `dispatch_tool_search()` `tools/deferral.py:740` |
-   | 2 | `tool ที่ใช้ (3 ครั้ง): read_file(team-calendar.md) → write_file(demo-prep.ics) → write_file(invite.md)` | งานนัดหมายใช้แค่อ่าน/เขียนไฟล์ | ≈ ใกล้เคียง | ไม่มี tool ปฏิทิน Claude เขียน .ics เอง |
-   | 3 | `✅ ไม่ชนกับนัดในปฏิทิน` | ผลตรวจเวลานัด | 🔀 ต่างได้ | ของคุณอาจเป็น ❌ ถ้า Claude เลือกช่วงผิด (เฉลย S5) |
+   | 1 | `tool ที่ใช้ (2 ครั้ง): tool_describe → cronjob_manage(lab49-ตามห้องประชุม)` | ขอ schema ก่อนแล้วเรียกผ่านสะพาน | ≈ ใกล้เคียง | Claude เห็นชื่อ `cronjob_manage` อยู่แล้วในรายการย่อที่แนบในคำอธิบายของสะพาน (`build_catalog_listing_with_form()` `tools/tool_search_catalog.py:265`) จึงข้ามการค้นไปขอ schema ด้วย `tool_describe` (`dispatch_tool_describe()` `tools/deferral.py:797`) ได้เลย (ใน cloud กับ mock ใช้ `tool_search` ก่อน) · ชื่อใน .jsonl เป็นชื่อจริง ไม่ใช่ `tool_call` เพราะสะพานถูกแกะก่อนจ่ายงาน (`agent/tool_call_batches.py:15`) |
+   | 2 | `read_file(team-calendar.md) → terminal → execute_code →   ↳ execute_code error` | งานนัดหมาย Claude เรียก shell และรัน Python เองเพื่อช่วยคำนวณ | 🔀 ต่างได้ | ไม่มี tool ปฏิทิน Claude จึงหาทางเอง: `terminal` และ `execute_code` รันใน container นี้ (backend ปกติ ไม่ใช่ sandbox แยก บท 44) · error 2 ครั้งดูรายละเอียดได้ในขั้นที่ 32-33 · แม้มี error ไฟล์ .ics ก็ยังถูก |
+   | 3 | `เวลาไทย: 2026-12-21 16:00 - 17:00 (60 นาที)` | Claude เลือกช่วงแรกที่ว่างจริง | ≈ ใกล้เคียง | ตรงกับ invite.md ของคุณ (เฉลย S1, S5) · หลังแก้ report.py บรรทัด 43 |
    | 4 | `ผู้เข้าร่วมใน ATTENDEE: 4 คน (ควรเป็น 4)` | นับผู้เข้าร่วม | ≈ ใกล้เคียง | เฉลย S7 |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
-6. **ถ้า error:** งานไหนมี `exit_code: 1` และ `error:` = งานนั้นล้มเหลว ดูข้อความ error แล้วแปะกลับมา · ส่วน 3 ขึ้น ❌ บางข้อ = Hermes ทำพลาดจริง ให้คะแนนตามนั้น (ไม่ใช่ error ของสคริปต์)
+6. **ถ้า error:** งานไหนมี `exit_code: 1` และ `error:` = งานนั้นล้มเหลว ดูข้อความ error แล้วแปะกลับมา · ส่วน 3 ขึ้น `เวลาไทย: 1970-01-01 00:00 - 17:00 (29964540 นาที)` และ ❌ 3 ข้อ = report.py รุ่นแรกอ่าน `DTSTART:19700101T000000` ในส่วนเขตเวลา (VTIMEZONE) แทนเวลานัด (เจอจริงบน Windows) ไม่ใช่ความผิดของ Hermes · แก้ report.py ตามขั้นที่ 10: เพิ่มบรรทัด 43 `vevent = text[text.find("BEGIN:VEVENT"):]` แล้วเปลี่ยน `text` เป็น `vevent` ใน `re.search` ของ DTSTART/DTEND (บรรทัด 45) และ DURATION (บรรทัด 51) แล้วรันใหม่ · ส่วน 3 ขึ้น ❌ บางข้อหลังแก้แล้ว = Hermes ทำพลาดจริง ให้คะแนนตามนั้น (เทียบกับ `type out\demo-prep.ics` ขั้นที่ 20)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab49\report.py → docker compose (CLI) → python3 ใน container (user hermes) → lab49\out\*.jsonl (ใบบันทึก stream-json) → hermes-data\lab49\out\ (ผลงาน) → hermes-data\lab49 ↔ /opt/data/lab49
    - ① **CMD (cmd.exe) → lab49\report.py** (CMD ส่งไฟล์เข้า stdin): CMD (cmd.exe) → lab49\report.py
    - ② **lab49\report.py → docker compose (CLI)** (compose รับ stdin (-T)): lab49\report.py → docker compose (CLI)
@@ -1642,7 +1645,7 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    **คำสั่งนี้ทำอะไร:** ค้นเฉพาะบรรทัดที่ตัวจ่ายงาน tool เขียนไว้ในสมุด log หลัก
 4. **อธิบาย:** `agent.log` = log หลักของ Hermes เก็บทุกส่วนระดับ INFO ขึ้นไป (`hermes_logging.py:3`, `:428`; ระดับตั้งได้ที่ `logging.level` ค่าเริ่มต้น `INFO` `:415`) · `agent.tool_executor` = ชื่อ logger ของไฟล์ `agent/tool_executor.py` ที่จ่ายงาน tool: ทำเสร็จเขียน `tool ... completed` (`:1134`) ถ้า tool ตอบ error เขียน `Tool ... returned error` เป็น WARNING (`:1132`) · `[local-xxxx]` หน้าชื่อ logger = เลข session ที่ใส่ให้ทุกบรรทัดอัตโนมัติ (`_session_record_factory()` `hermes_logging.py:274`) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud ของ 5 งาน (ตัดเลข session ให้สั้น) · ของคุณมีบรรทัดจากบทก่อนอยู่ด้านบน · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล ชื่อ tool และไฟล์เป็นของจริง แต่คำตอบ เวลา และ token เป็นของ mock) · ยังไม่ได้ทดสอบบน Windows
-   **สรุปผลใน 1 ประโยค:** log บอกเหมือน report.py: 5 งานใช้แค่ read_file, write_file, tool_search, cronjob_manage · ข้อดีของ log คือมีเวลาที่ tool ใช้และขนาดผล และมีอยู่เสมอแม้ไม่ได้สั่ง stream-json
+   **สรุปผลใน 1 ประโยค:** log ต้องตรงกับ report.py (ใน cloud: read_file, write_file, tool_search, cronjob_manage · บน Windows มี terminal, execute_code, tool_describe เพิ่ม) · ข้อดีของ log คือมีเวลาที่ tool ใช้และขนาดผล และมีอยู่เสมอแม้ไม่ได้สั่ง stream-json
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
    - 1 บรรทัด = tool ทำเสร็จ 1 ครั้ง: ชื่อ tool, เวลาที่ใช้ (วินาที), ขนาดผลที่ส่งกลับให้ Claude (ตัวอักษร)
@@ -2062,11 +2065,11 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
    - `cronjob_manage`
    - Google Calendar API
    (ขั้นที่ 30 · ยังไม่ได้ต่อปฏิทินจริง (หัวข้อ 2.4))
-ทำไมตอนตั้งเตือน report.py เห็น `tool_search` ก่อน `cronjob_manage`
+ทำไมตอนตั้งเตือน report.py เห็น `tool_search` หรือ `tool_describe` ก่อน `cronjob_manage`
    - เพราะ cron ปิดอยู่
    - เพราะ Claude ลืมชื่อ tool
    - เพราะต้องขออนุญาตผู้ใช้ก่อน
-   - **เพราะ `cronjob_manage` อยู่ในรายการซ่อนของ Tool Search ต้องค้นก่อนแล้วเรียกผ่านสะพาน tool_call**
+   - **เพราะ `cronjob_manage` อยู่ในรายการซ่อนของ Tool Search ต้องค้นหรือขอ schema ก่อนแล้วเรียกผ่านสะพาน tool_call**
    (`hermes_cli/config_defaults.py:1962` · บท 41)
 ข้อไหน**ไม่ใช่**สิ่งที่ Hermes ยังขาดสำหรับ AI เลขาของทีม (ในคอร์สนี้)
    - ต่อปฏิทินจริงของทีม
@@ -2083,8 +2086,9 @@ Claude ตอบไม่เหมือนเดิมทุกครั้ง 
 
 ## 11. คำถามค้าง
 
-- ทุกกล่องยังไม่ได้ทดสอบบน Windows (รอผล 📋) โดยเฉพาะการเก็บ stdout ลงไฟล์ด้วย `>` ของ CMD ว่าภาษาไทยใน .jsonl ไม่เพี้ยน
-- คะแนนจริงของ Claude ยังไม่มี: cloud ไม่มี API key จึงทดสอบได้แค่ว่าคำสั่ง ไฟล์ และใบบันทึกทำงานถูก (ผ่านกับ mock) คุณภาพของงานรอผลจาก score.md ของคุณ
+- ผลบน Windows 2026-12-19 (Claude จริง): ทั้ง 5 งานจบด้วย exit_code 0 · `>` ของ CMD เก็บ .jsonl ภาษาไทยได้ถูก · ยังรอผล 📋 ของ cron list/remove, ขั้นตรวจ log 31-33 และ score.md
+- report.py รุ่นแรกอ่านเวลาใน .ics ผิด (ไปเจอ DTSTART:1970 ใน VTIMEZONE) แก้แล้วที่บรรทัด 43 · ยังรอผลส่วน 3 หลังแก้จากเครื่องจริง
+- งานนัดหมาย Claude เรียก `terminal` และ `execute_code` แล้วได้ error อย่างละครั้ง ยังไม่รู้สาเหตุ (ดูได้จาก agent.log / errors.log ขั้นที่ 32-33)
 - connector ผ่าน Nous Portal (`tools.connectors`) ใช้กับปฏิทิน/อีเมลได้จริงไหม และต้องมีบัญชีอะไร ยังไม่ยืนยัน
 - ถ้าคะแนนงานไหนต่ำ จะลองปรับ prompt หรือเขียน skill ของทีมเองในบท 52 แล้วรันเทียบด้วย score.md เดิม
 
