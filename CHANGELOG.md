@@ -2,6 +2,17 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-52: skills (2026-12-21)
+
+issue #108 · PR #109 (ต่อจาก PR #107 ของบท 51 ให้ merge PR #106 และ #107 ก่อน)
+
+- หน้า `site/lessons/52-skills.html` และ `notes/52-skills.md` 38 กล่อง lab + 12 กล่อง GitHub: ดูโฟลเดอร์ `hermes-data\skills` (`get_skills_dir()` `hermes_constants.py:1407`, skill ที่มากับ image sync ลงมาพร้อม `.bundled_manifest` `tools/skills_sync.py:398`), `hermes skills list`, `hermes prompt-size` ก่อน/หลังเพิ่ม skill (ดัชนี 3,174 B → 3,340 B)
+- เขียน skill เองด้วย VS Code: `skills\team-daily-report\SKILL.md` (frontmatter name/description + กติกาการสรุปรายงาน + ห้ามใส่รหัสผ่าน) แล้วดูว่า system prompt มีแค่ดัชนีสั้น `<available_skills>` (`build_skills_system_prompt()` `agent/prompt_builder.py:1242`, `_render_skills_index()` `:1305`) และ Claude โหลดเนื้อเต็มด้วย tool `skill_view` (`tools/skills_tool.py:634`)
+- สคริปต์ `lab52\skillshow.py`: พิมพ์ manifest, SKILL.md ของเรา, `.usage.json` (`bump_view` / `bump_use` `tools/skill_usage.py:502`, `:506`) และ 3 บรรทัดท้ายของ `.curator_ledger.jsonl` (`append_entry()` `tools/skill_ledger.py:298`)
+- เทียบ r1 มี skill กับ r2 ปิด skill ด้วย `skills.disabled` (`get_disabled_skill_names()` `agent/skill_utils.py:281`) บน `today.md` ที่มีกับดักรหัสผ่าน wifi · ให้ Hermes สร้าง skill `thai-date` เองด้วย `skill_manage` (`_create_skill()` `tools/skill_manager_tool.py:471`, created_by "learn" + 1 บรรทัดใน ledger) แล้วใช้ skill ใหม่ใน turn ถัดไป · `hermes curator status`
+- ท้ายการทดลองแบบบท 50: ตาราง token ต่อ turn ด้วย `lab50\tokens.py` (turn ที่ใช้ skill มีรอบ `skill_view` เพิ่ม 1 รอบ), ตรวจ log 3 ขั้น (`gateway.log`, `agent.log` `tool skill_view completed` `agent/tool_executor.py:1134`, `errors.log`), เก็บ log + สำเนา skill ไว้ใน `lab52\results`, score.md เฉลย 15 ข้อ, 6.2 ปัญหาและอุปสรรคที่เจอ, 6.3 การทดลองเพิ่ม
+- ทดสอบคำสั่งทั้งชุดใน cloud กับ image v0.23.6 + mock server แทน Claude (ไม่มี API key จึงเป็นคำตอบและตัวเลข token ของ mock) · คำศัพท์ 4 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27 · ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-51: memory (2026-12-21)
 
 issue #105 · PR #107 (ต่อจาก PR #106 ของบท 50 ให้ merge PR #106 ก่อน)
