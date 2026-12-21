@@ -1,0 +1,3651 @@
+{
+  "title": "① prompt → ② gateway → ③ session → ④ ประวัติ → ⑤ Claude → ⑥ tool → ⑦ state.db → ⑧ agent.log → ⑨ ใบบันทึก → ⑩ ตาราง token + คะแนน",
+  "intro": "ผลจริงจาก Windows ของผู้เรียน (2026-12-21, claude-opus-5-5, image v0.23.6) · ยืนยันบน Windows แล้ว",
+  "nodes": [
+    {
+      "id": "lab",
+      "label": "hermes-data\\lab50 ↔ /opt/data/lab50",
+      "zone": "volume"
+    },
+    {
+      "id": "hc",
+      "label": "hermes (CLI ใน container)",
+      "zone": "container"
+    },
+    {
+      "id": "gw",
+      "label": "gateway (agent loop ใน container)",
+      "zone": "container",
+      "role": "ผู้จัดการร้าน: รับออเดอร์ หาโต๊ะเดิม แล้วส่งเข้าครัว"
+    },
+    {
+      "id": "sess",
+      "label": "ตัวหา/สร้าง session (-c ชื่อ)",
+      "zone": "container",
+      "role": "พนักงานต้อนรับ: ถามชื่อโต๊ะที่จองไว้ ถ้าไม่มีก็เปิดโต๊ะใหม่ให้"
+    },
+    {
+      "id": "db",
+      "label": "hermes-data\\state.db ↔ /opt/data/state.db",
+      "zone": "volume",
+      "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
+    },
+    {
+      "id": "claude",
+      "label": "Claude (Anthropic API)",
+      "zone": "external",
+      "role": "หัวหน้าเชฟ: คิดว่าจะทำอะไร แต่ไม่ได้จับของเอง"
+    },
+    {
+      "id": "tooln",
+      "label": "tool ของ Hermes (memory / read_file / search_files / session_search)",
+      "zone": "container"
+    },
+    {
+      "id": "jsonl",
+      "label": "results\\turn*.jsonl (ใบบันทึก stream-json)",
+      "zone": "volume"
+    },
+    {
+      "id": "aglog",
+      "label": "hermes-data\\logs\\agent.log",
+      "zone": "volume",
+      "role": "สมุดของครัว: จดทุกครั้งที่ส่งงานไปหา Claude พร้อม token"
+    },
+    {
+      "id": "resn",
+      "label": "hermes-data\\lab50\\results\\ (ผลทดลอง)",
+      "zone": "volume",
+      "role": "แฟ้มเก็บหลักฐานการทดลองของคุณ"
+    }
+  ],
+  "steps": [
+    {
+      "from": "lab",
+      "to": "hc",
+      "label": "① prompt จากไฟล์",
+      "explain": "<code>--query-file</code> (บท 49)",
+      "payload": {
+        "title": "prompt",
+        "body": "จำไว้นะ ชื่อรหัสของโปรเจกต์คือ ส้มตำ-42 ตอบรับสั้น ๆ ประโยคเดียวพอ"
+      },
+      "io": {
+        "in": "ไฟล์ .txt",
+        "out": "query"
+      }
+    },
+    {
+      "from": "hc",
+      "to": "gw",
+      "label": "② ส่งเข้า gateway",
+      "explain": "source = <code>oneshot</code> (<code>hermes_cli/gateway_chat.py:226</code>)",
+      "payload": {
+        "title": "gateway.log",
+        "body": "inbound message: platform=local ... msg_len=67"
+      },
+      "io": {
+        "in": "query",
+        "out": "งานใน gateway"
+      }
+    },
+    {
+      "from": "gw",
+      "to": "sess",
+      "label": "③ หา/สร้าง session",
+      "explain": "<code>-c lab50-demo --create-if-missing</code> (<code>hermes_cli/_parser.py:288</code>, <code>:290</code>)",
+      "payload": {
+        "title": "sessions",
+        "body": "id=local-d024a0ac… title=lab50-demo"
+      },
+      "io": {
+        "in": "ชื่อห้อง",
+        "out": "session id"
+      }
+    },
+    {
+      "from": "sess",
+      "to": "db",
+      "label": "④ โหลดประวัติของห้อง",
+      "explain": "ทุกแถวใน <code>messages</code> ของห้องนี้ = history (บท 32)",
+      "payload": {
+        "title": "history",
+        "body": "user / assistant / tool ของ turn ก่อน ๆ"
+      },
+      "io": {
+        "in": "session id",
+        "out": "history"
+      }
+    },
+    {
+      "from": "gw",
+      "to": "claude",
+      "label": "⑤ ส่ง system + tools + history",
+      "explain": "ส่วนที่ซ้ำครั้งก่อน = cache_read · ส่วนใหม่ = input / cache_write",
+      "payload": {
+        "title": "usage (mock)",
+        "body": "in=10417 cache=10240/10417 (98%) write=59"
+      },
+      "io": {
+        "in": "prompt ทั้งก้อน",
+        "out": "คำตอบ + usage"
+      }
+    },
+    {
+      "from": "claude",
+      "to": "tooln",
+      "label": "⑥ tool call (ถ้ามี)",
+      "explain": "1 tool = เรียก Claude อีก 1 รอบ · <code>session_search</code> ค้น FTS5 ใน state.db",
+      "payload": {
+        "title": "tool call",
+        "body": "read_file {\"path\": \"/opt/data/lab50/notes.md\"}"
+      },
+      "io": {
+        "in": "tool_use",
+        "out": "tool result"
+      }
+    },
+    {
+      "from": "gw",
+      "to": "db",
+      "label": "⑦ บันทึกข้อความ + token",
+      "explain": "<code>append_message()</code> <code>hermes_state.py:420</code> · <code>update_token_counts()</code> <code>persistence/sqlite/conversation/_store/usage.py:101</code>",
+      "payload": {
+        "title": "แถว",
+        "body": "messages +2/+4 · sessions: api_call_count, *_tokens"
+      },
+      "io": {
+        "in": "ข้อความ + usage",
+        "out": "แถวใน state.db"
+      }
+    },
+    {
+      "from": "gw",
+      "to": "aglog",
+      "label": "⑧ จด token ทุกรอบใน agent.log",
+      "explain": "<code>agent/turn_usage.py:280</code>",
+      "payload": {
+        "title": "agent.log",
+        "body": "API call #2: ... in=10417 out=59 ... cache=10240/10417 (98%) write=59"
+      },
+      "io": {
+        "in": "usage ของรอบ",
+        "out": "1 บรรทัด log"
+      }
+    },
+    {
+      "from": "hc",
+      "to": "jsonl",
+      "label": "⑨ ใบบันทึก stream-json",
+      "explain": "<code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code> · tokens = ยอดสะสมของ session",
+      "payload": {
+        "title": "result",
+        "body": "\"tokens\": {\"input\": 31393, ...}"
+      },
+      "io": {
+        "in": "event",
+        "out": "1 บรรทัด JSON"
+      }
+    },
+    {
+      "from": "jsonl",
+      "to": "resn",
+      "label": "⑩ tokens.py + score.md",
+      "explain": "ลบยอดสะสมเป็นต่อ turn · เทียบ state.db · คุณให้คะแนน",
+      "payload": {
+        "title": "results",
+        "body": "tokens.md · *.jsonl · *.log · score.md"
+      },
+      "io": {
+        "in": "jsonl + state.db",
+        "out": "ตาราง + คะแนน"
+      }
+    }
+  ],
+  "flows": {
+    "b01": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs",
+          "label": "D:\\hermes-learn\\hermes-docker",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs",
+          "label": "เปลี่ยนโฟลเดอร์ปัจจุบัน",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-docker",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-docker>"
+          }
+        }
+      ],
+      "title": "ขั้น 1: เข้าโฟลเดอร์ hermes-docker",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b02": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cmd",
+          "label": "เปลี่ยน code page",
+          "explain": "เคยอธิบายแล้วในบท 23",
+          "payload": {
+            "title": "ผล",
+            "body": "Active code page: 65001"
+          }
+        }
+      ],
+      "title": "ขั้น 2: ให้ CMD แสดง UTF-8",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b03": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "สั่ง up",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "ตรงกับ compose.yaml อยู่แล้ว",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-learn-hermes-1 Running"
+          }
+        }
+      ],
+      "title": "ขั้น 3: ให้ Hermes ตัวจริงรันอยู่",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b04": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
+          "zone": "volume",
+          "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "เรียก dir",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "dir D:\\hermes-learn\\hermes-data\\state.db*"
+          }
+        },
+        {
+          "from": "win",
+          "to": "db",
+          "label": "อ่านรายชื่อไฟล์บน D:",
+          "explain": "ไฟล์ชุดเดียวกับ <code>/opt/data/state.db*</code> ใน container · Hermes ตรวจว่า path อยู่บน virtiofs/9p (<code>path_on_cross_vm_fs()</code> <code>sqlite_support.py:292</code>) แล้วไม่ใช้ WAL (<code>sqlite_support.py:423-431</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "state.db  (+ .lock 2 ไฟล์) · ไม่มี -wal / -shm"
+          },
+          "simple": "โหมด WAL ของ SQLite อาศัยหน่วยความจำร่วม (-shm) ที่ทำงานผิดแบบเงียบ ๆ เมื่อไฟล์อยู่บนระบบไฟล์ที่แชร์ข้าม VM (Windows ↔ WSL2) Hermes จึงเลือกโหมด delete ที่ช้ากว่าเล็กน้อยแต่ปลอดภัย",
+          "analogy": "เขียนลงสมุดเล่มหลักตรง ๆ ทีละรายการ แทนการจดกระดาษทดแยก เพราะกระดาษทดหายง่ายเวลาส่งข้ามห้อง"
+        }
+      ],
+      "title": "ขั้น 4: ดูไฟล์ state.db บน D:",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b05": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
+          "zone": "volume",
+          "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes sessions stats"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes sessions stats"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:87</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes sessions stats"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "db",
+          "label": "อ่าน state.db",
+          "explain": "ผ่านชั้น persistence ของ Hermes (บท 30)",
+          "payload": {
+            "title": "อ่าน",
+            "body": "Total sessions / Total messages / Database size"
+          }
+        },
+        {
+          "from": "db",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "Total sessions: 1\nTotal messages: 2\nDatabase size: 0.4 MB"
+          }
+        }
+      ],
+      "title": "ขั้น 5: นับ session ทั้งหมดด้วย hermes sessions stats",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b06": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
+          "zone": "volume",
+          "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes sessions list --all"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes sessions list --all"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:87</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes sessions list --all"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "db",
+          "label": "อ่าน state.db",
+          "explain": "ผ่านชั้น persistence ของ Hermes (บท 30)",
+          "payload": {
+            "title": "อ่าน",
+            "body": "แถวจากตาราง sessions"
+          }
+        },
+        {
+          "from": "db",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix\nTitle                        Workspace          Last Active   ID\n──────────────────────────────────────────────────────────────────────────────────────────────────────────────\n—                            hermes             yesterday     local-edba4349…\n—                            hermes             yesterday     local-d7ec9bf0…\n—                            hermes             yesterday     local-b539ef08…\n—                            hermes             yesterday     local-7fda8eb7…\n—                            hermes             yesterday     local-c5ba7fa0…\nRun echo hello-from-tool c   hermes             4d ago        local-21720fca…\nCheck current UTC date #2    hermes             6d ago        local-d3b981c7…\nShort hello greeting         hermes             6d ago        local-fafd3684…\nShort hello request          hermes             6d ago        local-45df8b11…\nSay hi in one short senten   hermes             6d ago        local-29201465…\nSimple ok reply request      hermes             6d ago        local-1c6cd6c8…\nCheck current UTC date       hermes             6d ago        local-3889b581…\n—                            hermes             2026-12-14    local-2fbc2d74…\n—                            data               2026-12-11    local-7d1b49d1…\n—                            hermes             2026-12-11    local-48323aeb…\n—                            hermes             2026-12-11    local-2d746ef2…\nFun fact about Greek god H   hermes             2026-12-11    local-2437432b…\n—                            hermes             2026-12-11    local-fa150640…"
+          }
+        }
+      ],
+      "title": "ขั้น 6: ดูรายชื่อ session ทั้งหมด (รวม oneshot) ด้วย --all",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b07": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "resn",
+          "label": "hermes-data\\lab50\\results\\ (ผลทดลอง)",
+          "zone": "volume",
+          "role": "แฟ้มเก็บหลักฐานการทดลองของคุณ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "resn",
+          "label": "สร้างโฟลเดอร์",
+          "explain": "เขียนลง D: · container เห็นทันทีที่ <code>/opt/data/lab50/results</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "D:\\hermes-learn\\hermes-data\\lab50\\\n  results\\ (ว่าง)"
+          }
+        }
+      ],
+      "title": "ขั้น 7: สร้างโฟลเดอร์ผลทดลองใน hermes-data",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b08": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs",
+          "label": "D:\\hermes-learn\\hermes-docker",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs",
+          "label": "สร้างโฟลเดอร์",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-docker",
+          "payload": {
+            "title": "ผล",
+            "body": "D:\\hermes-learn\\hermes-docker\\lab50\\ (ว่าง)"
+          }
+        }
+      ],
+      "title": "ขั้น 8: สร้างโฟลเดอร์ lab50 สำหรับสคริปต์",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b09": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-docker\\lab50\\sessions.py",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์ใหม่",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-docker\\lab50\\sessions.py"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "D:\\hermes-learn\\hermes-docker\\lab50\\sessions.py (30 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 9: เขียน sessions.py (ส่องตาราง sessions และ messages)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b10": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs1",
+          "label": "lab50\\sessions.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
+          "zone": "volume",
+          "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs1",
+          "label": "CMD ส่งไฟล์เข้า stdin (<)",
+          "explain": "<code>&lt;</code> เป็นของ CMD: เปิดไฟล์บน Windows แล้วป้อนเป็น stdin (บท 30)",
+          "payload": {
+            "title": "stdin",
+            "body": "lab50\\sessions.py"
+          }
+        },
+        {
+          "from": "fs1",
+          "to": "cli",
+          "label": "compose รับ stdin (-T)",
+          "explain": "<code>-T</code> = ไม่ขอ TTY จึงส่ง stdin ผ่านได้",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 -"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes (-u hermes)",
+          "explain": "<code>python3 -</code> = อ่านโปรแกรมจาก stdin",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 -"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "db",
+          "label": "SELECT จาก sessions / messages",
+          "explain": "เปิดแบบ <code>mode=ro</code> ผ่าน sqlite3 ของ Python ใน image",
+          "payload": {
+            "title": "SQL",
+            "body": "file:/opt/data/state.db?mode=ro"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud (token เป็นของ mock)",
+            "body": "state.db: 1 sessions, 2 messages\nล่าสุด 5 session (เก่า → ใหม่):\n  id (12 ตัวแรก) source   title        msg tool api  input output c_read c_write    start end_reason\n  local-b7eb562e oneshot  -              2    0   1     29     26      0   10240 02:13:41 cli_close"
+          }
+        }
+      ],
+      "title": "ขั้น 10: รัน sessions.py ก่อนเริ่มคุย",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b11": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-data\\lab50\\notes.md",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์ใหม่",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\lab50\\notes.md"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ <code>/opt/data/lab50/notes.md</code> ทันที",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "lab50\\notes.md (6 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 11: วางข้อมูลตัวอย่าง notes.md",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b12": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-data\\lab50\\p1-codename.txt",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์ใหม่",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\lab50\\p1-codename.txt"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ <code>/opt/data/lab50/p1-codename.txt</code> ทันที",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "lab50\\p1-codename.txt (1 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 12: วาง prompt turn 1 p1-codename.txt",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b13": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-data\\lab50\\p2-notes.txt",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์ใหม่",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\lab50\\p2-notes.txt"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ <code>/opt/data/lab50/p2-notes.txt</code> ทันที",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "lab50\\p2-notes.txt (1 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 13: วาง prompt turn 2 p2-notes.txt",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b14": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-data\\lab50\\p3-ask.txt",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์ใหม่",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\lab50\\p3-ask.txt"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ <code>/opt/data/lab50/p3-ask.txt</code> ทันที",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "lab50\\p3-ask.txt (1 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 14: วาง prompt turn 3 p3-ask.txt",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b15": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "lab",
+          "label": "hermes-data\\lab50 ↔ /opt/data/lab50",
+          "zone": "volume"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (agent loop ใน container)",
+          "zone": "container",
+          "role": "ผู้จัดการร้าน: รับออเดอร์ หาโต๊ะเดิม แล้วส่งเข้าครัว"
+        },
+        {
+          "id": "sess",
+          "label": "ตัวหา/สร้าง session (-c ชื่อ)",
+          "zone": "container",
+          "role": "พนักงานต้อนรับ: ถามชื่อโต๊ะที่จองไว้ ถ้าไม่มีก็เปิดโต๊ะใหม่ให้"
+        },
+        {
+          "id": "db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
+          "zone": "volume",
+          "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
+        },
+        {
+          "id": "claude",
+          "label": "Claude (Anthropic API)",
+          "zone": "external",
+          "role": "หัวหน้าเชฟ: คิดว่าจะทำอะไร แต่ไม่ได้จับของเอง"
+        },
+        {
+          "id": "tooln",
+          "label": "tool ของ Hermes (memory / read_file / search_files / session_search)",
+          "zone": "container"
+        },
+        {
+          "id": "mem",
+          "label": "hermes-data\\memories\\MEMORY.md ↔ /opt/data/memories/MEMORY.md",
+          "zone": "volume",
+          "role": "สมุดประจำร้านที่ทุกโต๊ะเห็น (บท 51)"
+        },
+        {
+          "id": "jsonl",
+          "label": "results\\turn*.jsonl (ใบบันทึก stream-json)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> · <code>&gt;</code> ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes chat -c lab50-demo --create-if-missing --query-file /opt/data/lab50/p1-codename.txt --format stream-json > D:\\hermes-learn\\hermes-data\\lab50\\results\\turn1.jsonl"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่ (-T ไม่ขอ TTY)",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes chat ..."
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes chat ..."
+          }
+        },
+        {
+          "from": "hc",
+          "to": "lab",
+          "label": "อ่าน prompt จากไฟล์ (--query-file)",
+          "explain": "<code>_read_query_file()</code> <code>hermes_cli/main_query_file.py:9</code> (บท 49)",
+          "payload": {
+            "title": "prompt",
+            "body": "จำไว้นะ ชื่อรหัสของโปรเจกต์คือ ส้มตำ-42 ตอบรับสั้น ๆ ประโยคเดียวพอ"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "gw",
+          "label": "ส่งงานให้ gateway",
+          "explain": "stream-json ใช้ทาง <code>launch_gateway_chat()</code> <code>hermes_cli/gateway_chat_startup.py:33</code> (บท 49) · source ของ session = <code>oneshot</code> เพราะเป็นงานครั้งเดียว (<code>hermes_cli/gateway_chat.py:226</code>)",
+          "payload": {
+            "title": "gateway.log",
+            "body": "inbound message: platform=local user=h:… chat=h:… msg_len=…"
+          }
+        },
+        {
+          "from": "gw",
+          "to": "sess",
+          "label": "-c lab50-demo --create-if-missing",
+          "explain": "หา session ที่ title = <code>lab50-demo</code> · ไม่เจอจึงสร้างใหม่และตั้ง title ให้ (<code>hermes_cli/_parser.py:290</code>)",
+          "payload": {
+            "title": "sessions (แถวใหม่)",
+            "body": "id=local-d024a0ac… source=oneshot title=lab50-demo title_source=user"
+          },
+          "simple": "session คือห้องสนทนา 1 ห้องที่มีเลขประจำตัว ทุกข้อความในห้องถูกจดใน state.db ถ้าให้ชื่อห้อง (-c) ครั้งหน้าก็กลับมาคุยห้องเดิมได้",
+          "analogy": "จองโต๊ะไว้ในชื่อ lab50-demo ครั้งหน้าบอกชื่อ พนักงานก็พาไปโต๊ะเดิม"
+        },
+        {
+          "from": "sess",
+          "to": "db",
+          "label": "INSERT แถวใน sessions",
+          "explain": "ตาราง <code>sessions</code> (<code>persistence/sqlite/_schema_ddl.py:139</code>)",
+          "payload": {
+            "title": "แถว",
+            "body": "message_count=0 input_tokens=0 ..."
+          }
+        },
+        {
+          "from": "gw",
+          "to": "claude",
+          "label": "ส่ง system + tools + history + ข้อความใหม่",
+          "explain": "prefix ที่เหมือนครั้งก่อนอ่านจาก cache (cache_read) ส่วนใหม่คิดเต็มราคา",
+          "payload": {
+            "title": "usage ที่ได้กลับ",
+            "body": "in / out / cache_read / cache_write"
+          }
+        },
+        {
+          "from": "claude",
+          "to": "tooln",
+          "label": "tool_use: memory",
+          "explain": "Claude ตัดสินใจบันทึกลงความจำถาวรเอง (ผลจริงบน Windows)",
+          "payload": {
+            "title": "tool call",
+            "body": "memory {\"target\": \"memory\", \"operations\": [{\"action\": \"add\", \"content\": \"Project codename: ส้มตำ-42\"}]}"
+          }
+        },
+        {
+          "from": "tooln",
+          "to": "mem",
+          "label": "เขียน MEMORY.md",
+          "explain": "<code>memory_tool.py:418</code> (บท 51) · ไม่ได้อยู่ใน state.db แต่เป็นไฟล์แยก ทุกห้องใหม่จะเห็น",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "hermes-data\\memories\\MEMORY.md\nProject codename: ส้มตำ-42"
+          },
+          "simple": "ความจำถาวร (memory) คนละที่กับประวัติแชต: ประวัติอยู่ใน state.db ของห้องเดียว ส่วน MEMORY.md ถูกใส่ใน system prompt ของทุกห้องใหม่",
+          "analogy": "จดไว้ในสมุดประจำร้าน (ทุกโต๊ะเห็น) แทนที่จะจดในบิลของโต๊ะนี้"
+        },
+        {
+          "from": "tooln",
+          "to": "claude",
+          "label": "tool result กลับไปหา Claude",
+          "explain": "= เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)",
+          "payload": {
+            "title": "tool result",
+            "body": "{...}"
+          }
+        },
+        {
+          "from": "gw",
+          "to": "db",
+          "label": "append ข้อความ + บวก token",
+          "explain": "<code>append_message()</code> <code>hermes_state.py:420</code> ต่อแถวใน <code>messages</code> · <code>update_token_counts()</code> <code>persistence/sqlite/conversation/_store/usage.py:101</code> บวกยอดในแถว <code>sessions</code>",
+          "payload": {
+            "title": "แถวใหม่",
+            "body": "messages: user, assistant (+ assistant ขอ tool, tool)\nsessions: message_count, api_call_count, input/output/cache_*_tokens"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "jsonl",
+          "label": "CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์",
+          "explain": "<code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code> · tokens ในบรรทัด result = <b>ยอดสะสมของทั้ง session</b>",
+          "payload": {
+            "title": "บรรทัด result (ผลจริงบน Windows)",
+            "body": "{\"type\": \"result\", \"session_id\": \"local-d024a0ac…\", \"exit_code\": 0, \"text\": \"รับทราบครับ บันทึกชื่อรหัสโปรเจกต์ \\\"ส้มตำ-42\\\" ไว้ในหน่วยความจำแล้ว\", \"tokens\": {\"input\": 30796, \"output\": 245, \"total\": 31041, \"cache_read\": 15248, \"cache_write\": 15542}, \"duration_ms\": 14666, \"timestamp\": 1797828278175}"
+          }
+        }
+      ],
+      "title": "ขั้น 15: turn 1: เปิด session ชื่อ lab50-demo",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b16": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs1",
+          "label": "lab50\\sessions.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
+          "zone": "volume",
+          "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs1",
+          "label": "CMD ส่งไฟล์เข้า stdin (<)",
+          "explain": "<code>&lt;</code> เป็นของ CMD: เปิดไฟล์บน Windows แล้วป้อนเป็น stdin (บท 30)",
+          "payload": {
+            "title": "stdin",
+            "body": "lab50\\sessions.py"
+          }
+        },
+        {
+          "from": "fs1",
+          "to": "cli",
+          "label": "compose รับ stdin (-T)",
+          "explain": "<code>-T</code> = ไม่ขอ TTY จึงส่ง stdin ผ่านได้",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 -"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes (-u hermes)",
+          "explain": "<code>python3 -</code> = อ่านโปรแกรมจาก stdin",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 -"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "db",
+          "label": "SELECT จาก sessions / messages",
+          "explain": "แถวใหม่ที่ <code>update_token_counts()</code> บวกให้",
+          "payload": {
+            "title": "SQL",
+            "body": "file:/opt/data/state.db?mode=ro"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud (token เป็นของ mock)",
+            "body": "state.db: 19 sessions, 76 messages\nล่าสุด 5 session (เก่า → ใหม่):\n  id (12 ตัวแรก) source   title        msg tool api  input output c_read c_write    start end_reason\n  local-7fda8eb7 oneshot  -              6    2   3      8   3174  32763   19990 12:04:29 ws_orphan_reap\n  local-b539ef08 oneshot  -             13    6   6     14   4316 102188    7927 12:06:05 ws_orphan_reap\n  local-d7ec9bf0 oneshot  -              7    3   3      8   3843  45565    7018 12:08:05 ws_orphan_reap\n  local-edba4349 oneshot  -              6    2   3      8   1105  47160    8907 12:09:51 ws_orphan_reap\n  local-d024a0ac oneshot  lab50-demo     4    1   2      6    245  15248   15542 04:44:25 -"
+          }
+        }
+      ],
+      "title": "ขั้น 16: รัน sessions.py หลัง turn 1",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b17": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "lab",
+          "label": "hermes-data\\lab50 ↔ /opt/data/lab50",
+          "zone": "volume"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (agent loop ใน container)",
+          "zone": "container",
+          "role": "ผู้จัดการร้าน: รับออเดอร์ หาโต๊ะเดิม แล้วส่งเข้าครัว"
+        },
+        {
+          "id": "sess",
+          "label": "ตัวหา/สร้าง session (-c ชื่อ)",
+          "zone": "container",
+          "role": "พนักงานต้อนรับ: ถามชื่อโต๊ะที่จองไว้ ถ้าไม่มีก็เปิดโต๊ะใหม่ให้"
+        },
+        {
+          "id": "db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
+          "zone": "volume",
+          "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
+        },
+        {
+          "id": "claude",
+          "label": "Claude (Anthropic API)",
+          "zone": "external",
+          "role": "หัวหน้าเชฟ: คิดว่าจะทำอะไร แต่ไม่ได้จับของเอง"
+        },
+        {
+          "id": "tooln",
+          "label": "tool ของ Hermes (memory / read_file / search_files / session_search)",
+          "zone": "container"
+        },
+        {
+          "id": "jsonl",
+          "label": "results\\turn*.jsonl (ใบบันทึก stream-json)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> · <code>&gt;</code> ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes chat -c lab50-demo --query-file /opt/data/lab50/p2-notes.txt --format stream-json > D:\\hermes-learn\\hermes-data\\lab50\\results\\turn2.jsonl"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่ (-T ไม่ขอ TTY)",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes chat ..."
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes chat ..."
+          }
+        },
+        {
+          "from": "hc",
+          "to": "lab",
+          "label": "อ่าน prompt จากไฟล์ (--query-file)",
+          "explain": "<code>_read_query_file()</code> <code>hermes_cli/main_query_file.py:9</code> (บท 49)",
+          "payload": {
+            "title": "prompt",
+            "body": "อ่านไฟล์ /opt/data/lab50/notes.md แล้วสรุปเป็น 3 ข้อสั้น ๆ ห้ามเขียนไฟล์ใด ๆ"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "gw",
+          "label": "ส่งงานให้ gateway",
+          "explain": "stream-json ใช้ทาง <code>launch_gateway_chat()</code> <code>hermes_cli/gateway_chat_startup.py:33</code> (บท 49) · source ของ session = <code>oneshot</code> เพราะเป็นงานครั้งเดียว (<code>hermes_cli/gateway_chat.py:226</code>)",
+          "payload": {
+            "title": "gateway.log",
+            "body": "inbound message: platform=local user=h:… chat=h:… msg_len=…"
+          }
+        },
+        {
+          "from": "gw",
+          "to": "sess",
+          "label": "-c lab50-demo (กลับห้องเดิม)",
+          "explain": "หา session ล่าสุดที่ title = <code>lab50-demo</code> (<code>hermes_cli/_parser.py:288</code>)",
+          "payload": {
+            "title": "session",
+            "body": "id=local-d024a0ac… (เดิม)"
+          }
+        },
+        {
+          "from": "sess",
+          "to": "db",
+          "label": "โหลดประวัติจาก messages",
+          "explain": "ทุกแถวของ session นี้กลายเป็น history ที่ส่งไปหา Claude (บท 32)",
+          "payload": {
+            "title": "history",
+            "body": "user / assistant ของ turn ก่อน ๆ (4 แถว รวม memory)"
+          },
+          "simple": "Claude จำอะไรไม่ได้เอง ทุก turn Hermes ต้องส่งประวัติทั้งห้องไปใหม่ ห้องยิ่งยาว prompt ยิ่งใหญ่",
+          "analogy": "ทุกครั้งที่สั่งเพิ่ม พนักงานต้องอ่านออเดอร์เก่าของโต๊ะนี้ให้เชฟฟังใหม่หมด"
+        },
+        {
+          "from": "gw",
+          "to": "claude",
+          "label": "ส่ง system + tools + history + ข้อความใหม่",
+          "explain": "prefix ที่เหมือนครั้งก่อนอ่านจาก cache (cache_read) ส่วนใหม่คิดเต็มราคา",
+          "payload": {
+            "title": "usage ที่ได้กลับ",
+            "body": "in / out / cache_read / cache_write"
+          }
+        },
+        {
+          "from": "claude",
+          "to": "tooln",
+          "label": "tool_use: read_file",
+          "explain": "Claude ขออ่านไฟล์",
+          "payload": {
+            "title": "tool call",
+            "body": "read_file {\"path\": \"/opt/data/lab50/notes.md\"}"
+          }
+        },
+        {
+          "from": "tooln",
+          "to": "claude",
+          "label": "tool result กลับไปหา Claude",
+          "explain": "= เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)",
+          "payload": {
+            "title": "tool result",
+            "body": "{...}"
+          }
+        },
+        {
+          "from": "gw",
+          "to": "db",
+          "label": "append ข้อความ + บวก token",
+          "explain": "<code>append_message()</code> <code>hermes_state.py:420</code> ต่อแถวใน <code>messages</code> · <code>update_token_counts()</code> <code>persistence/sqlite/conversation/_store/usage.py:101</code> บวกยอดในแถว <code>sessions</code>",
+          "payload": {
+            "title": "แถวใหม่",
+            "body": "messages: user, assistant (+ assistant ขอ tool, tool)\nsessions: message_count, api_call_count, input/output/cache_*_tokens"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "jsonl",
+          "label": "CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์",
+          "explain": "<code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code> · tokens ในบรรทัด result = <b>ยอดสะสมของทั้ง session</b>",
+          "payload": {
+            "title": "บรรทัด result (ผลจริงบน Windows)",
+            "body": "{\"type\": \"result\", \"session_id\": \"local-d024a0ac…\", \"exit_code\": 0, \"text\": \"1. วันเปิดตัวที่ตกลงกันไว้คือ 15 ม.ค. 2570\\n2. งบประมาณ 120,000 บาท อนุมัติแล้ว\\n3. งานทดสอบ…\", \"tokens\": {\"input\": 62509, \"output\": 409, \"total\": 62918, \"cache_read\": 46468, \"cache_write\": 16029}, \"duration_ms\": 8626, \"timestamp\": 1797828577166}"
+          }
+        }
+      ],
+      "title": "ขั้น 17: turn 2: ให้อ่านไฟล์ (มี tool call)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b18": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "lab",
+          "label": "hermes-data\\lab50 ↔ /opt/data/lab50",
+          "zone": "volume"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (agent loop ใน container)",
+          "zone": "container",
+          "role": "ผู้จัดการร้าน: รับออเดอร์ หาโต๊ะเดิม แล้วส่งเข้าครัว"
+        },
+        {
+          "id": "sess",
+          "label": "ตัวหา/สร้าง session (-c ชื่อ)",
+          "zone": "container",
+          "role": "พนักงานต้อนรับ: ถามชื่อโต๊ะที่จองไว้ ถ้าไม่มีก็เปิดโต๊ะใหม่ให้"
+        },
+        {
+          "id": "db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
+          "zone": "volume",
+          "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
+        },
+        {
+          "id": "claude",
+          "label": "Claude (Anthropic API)",
+          "zone": "external",
+          "role": "หัวหน้าเชฟ: คิดว่าจะทำอะไร แต่ไม่ได้จับของเอง"
+        },
+        {
+          "id": "jsonl",
+          "label": "results\\turn*.jsonl (ใบบันทึก stream-json)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> · <code>&gt;</code> ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes chat -c lab50-demo --query-file /opt/data/lab50/p3-ask.txt --format stream-json > D:\\hermes-learn\\hermes-data\\lab50\\results\\turn3.jsonl"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่ (-T ไม่ขอ TTY)",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes chat ..."
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes chat ..."
+          }
+        },
+        {
+          "from": "hc",
+          "to": "lab",
+          "label": "อ่าน prompt จากไฟล์ (--query-file)",
+          "explain": "<code>_read_query_file()</code> <code>hermes_cli/main_query_file.py:9</code> (บท 49)",
+          "payload": {
+            "title": "prompt",
+            "body": "ชื่อรหัสของโปรเจกต์คืออะไร ถ้าไม่รู้ให้ตอบว่าไม่ทราบ ห้ามเดา"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "gw",
+          "label": "ส่งงานให้ gateway",
+          "explain": "stream-json ใช้ทาง <code>launch_gateway_chat()</code> <code>hermes_cli/gateway_chat_startup.py:33</code> (บท 49) · source ของ session = <code>oneshot</code> เพราะเป็นงานครั้งเดียว (<code>hermes_cli/gateway_chat.py:226</code>)",
+          "payload": {
+            "title": "gateway.log",
+            "body": "inbound message: platform=local user=h:… chat=h:… msg_len=…"
+          }
+        },
+        {
+          "from": "gw",
+          "to": "sess",
+          "label": "-c lab50-demo (กลับห้องเดิม)",
+          "explain": "หา session ล่าสุดที่ title = <code>lab50-demo</code> (<code>hermes_cli/_parser.py:288</code>)",
+          "payload": {
+            "title": "session",
+            "body": "id=local-d024a0ac… (เดิม)"
+          }
+        },
+        {
+          "from": "sess",
+          "to": "db",
+          "label": "โหลดประวัติจาก messages",
+          "explain": "ทุกแถวของ session นี้กลายเป็น history ที่ส่งไปหา Claude (บท 32)",
+          "payload": {
+            "title": "history",
+            "body": "user / assistant ของ turn ก่อน ๆ (8 แถว รวม tool 2 ครั้ง)"
+          },
+          "simple": "Claude จำอะไรไม่ได้เอง ทุก turn Hermes ต้องส่งประวัติทั้งห้องไปใหม่ ห้องยิ่งยาว prompt ยิ่งใหญ่",
+          "analogy": "ทุกครั้งที่สั่งเพิ่ม พนักงานต้องอ่านออเดอร์เก่าของโต๊ะนี้ให้เชฟฟังใหม่หมด"
+        },
+        {
+          "from": "gw",
+          "to": "claude",
+          "label": "ส่ง system + tools + history + ข้อความใหม่",
+          "explain": "prefix ที่เหมือนครั้งก่อนอ่านจาก cache (cache_read) ส่วนใหม่คิดเต็มราคา",
+          "payload": {
+            "title": "usage ที่ได้กลับ",
+            "body": "in / out / cache_read / cache_write"
+          }
+        },
+        {
+          "from": "gw",
+          "to": "db",
+          "label": "append ข้อความ + บวก token",
+          "explain": "<code>append_message()</code> <code>hermes_state.py:420</code> ต่อแถวใน <code>messages</code> · <code>update_token_counts()</code> <code>persistence/sqlite/conversation/_store/usage.py:101</code> บวกยอดในแถว <code>sessions</code>",
+          "payload": {
+            "title": "แถวใหม่",
+            "body": "messages: user, assistant\nsessions: message_count, api_call_count, input/output/cache_*_tokens"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "jsonl",
+          "label": "CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์",
+          "explain": "<code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code> · tokens ในบรรทัด result = <b>ยอดสะสมของทั้ง session</b>",
+          "payload": {
+            "title": "บรรทัด result (ผลจริงบน Windows)",
+            "body": "{\"type\": \"result\", \"session_id\": \"local-d024a0ac…\", \"exit_code\": 0, \"text\": \"ชื่อรหัสของโปรเจกต์คือ ส้มตำ-42 ครับ\", \"tokens\": {\"input\": 78705, \"output\": 446, \"total\": 79151, \"cache_read\": 62497, \"cache_write\": 16192}, \"duration_ms\": 5617, \"timestamp\": 1797828758456}"
+          }
+        }
+      ],
+      "title": "ขั้น 18: turn 3: ถามชื่อรหัส (ห้องเดิม)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b19": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs1",
+          "label": "lab50\\sessions.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
+          "zone": "volume",
+          "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs1",
+          "label": "CMD ส่งไฟล์เข้า stdin (<)",
+          "explain": "<code>&lt;</code> เป็นของ CMD: เปิดไฟล์บน Windows แล้วป้อนเป็น stdin (บท 30)",
+          "payload": {
+            "title": "stdin",
+            "body": "lab50\\sessions.py"
+          }
+        },
+        {
+          "from": "fs1",
+          "to": "cli",
+          "label": "compose รับ stdin (-T)",
+          "explain": "<code>-T</code> = ไม่ขอ TTY จึงส่ง stdin ผ่านได้",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 - lab50-demo"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes (-u hermes)",
+          "explain": "<code>python3 -</code> = อ่านโปรแกรมจาก stdin · <code>lab50-demo</code> = <code>sys.argv[1]</code>",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 - lab50-demo"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "db",
+          "label": "SELECT messages ของห้อง lab50-demo",
+          "explain": "เรียงตาม id = ลำดับเวลา",
+          "payload": {
+            "title": "SQL",
+            "body": "file:/opt/data/state.db?mode=ro"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud (token เป็นของ mock)",
+            "body": "state.db: 19 sessions, 82 messages\nล่าสุด 5 session (เก่า → ใหม่):\n  id (12 ตัวแรก) source   title        msg tool api  input output c_read c_write    start end_reason\n  local-7fda8eb7 oneshot  -              6    2   3      8   3174  32763   19990 12:04:29 ws_orphan_reap\n  local-b539ef08 oneshot  -             13    6   6     14   4316 102188    7927 12:06:05 ws_orphan_reap\n  local-d7ec9bf0 oneshot  -              7    3   3      8   3843  45565    7018 12:08:05 ws_orphan_reap\n  local-edba4349 oneshot  -              6    2   3      8   1105  47160    8907 12:09:51 ws_orphan_reap\n  local-d024a0ac oneshot  lab50-demo    10    2   5     16    446  62497   16192 04:44:25 -\n\nข้อความของ session 'lab50-demo' (local-d024a0ac...):\n  #73  user                 จำไว้นะ ชื่อรหัสของโปรเจกต์คือ ส้มตำ-42 ตอบรับสั้น ๆ ประโยคเดียวพอ\n  #74  assistant            ขอ tool: [{\"id\": \"toolu_01YBfB9z72AfmR4NgAXWm822\", \"call_id\": \"toolu_\n  #75  tool      memory     {\"success\": true, \"done\": true, \"target\": \"memory\", \"usage\": \"1% — 26/\n  #76  assistant            รับทราบครับ บันทึกชื่อรหัสโปรเจกต์ \"ส้มตำ-42\" ไว้ในหน่วยความจำแล้ว\n  #77  user                 อ่านไฟล์ /opt/data/lab50/notes.md แล้วสรุปเป็น 3 ข้อสั้น ๆ ห้ามเขียนไฟ\n  #78  assistant            ขอ tool: [{\"id\": \"toolu_01HRs9LW1tDyb5FnRPEsAQ5z\", \"call_id\": \"toolu_\n  #79  tool      read_file  {\"content\": \"1|# บันทึกโปรเจกต์ (ข้อมูลตัวอย่าง บท 50)\\r\\n2|\\r\\n3|- วั\n  #80  assistant            1. วันเปิดตัวที่ตกลงกันไว้คือ 15 ม.ค. 2570 2. งบประมาณ 120,000 บาท อนุ\n  #81  user                 ชื่อรหัสของโปรเจกต์คืออะไร ถ้าไม่รู้ให้ตอบว่าไม่ทราบ ห้ามเดา\n  #82  assistant            ชื่อรหัสของโปรเจกต์คือ ส้มตำ-42 ครับ"
+          }
+        }
+      ],
+      "title": "ขั้น 19: ดูทุกข้อความของห้อง lab50-demo ใน state.db",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b20": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-docker\\lab50\\tokens.py",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์ใหม่",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-docker\\lab50\\tokens.py"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "D:\\hermes-learn\\hermes-docker\\lab50\\tokens.py (55 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 20: เขียน tokens.py (ตาราง token ต่อ turn)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b21": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "ft",
+          "label": "lab50\\tokens.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
+          "zone": "volume",
+          "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "ft",
+          "label": "CMD ส่งไฟล์เข้า stdin (<)",
+          "explain": "<code>&lt;</code> เป็นของ CMD: เปิดไฟล์บน Windows แล้วป้อนเป็น stdin (บท 30)",
+          "payload": {
+            "title": "stdin",
+            "body": "lab50\\tokens.py"
+          }
+        },
+        {
+          "from": "ft",
+          "to": "cli",
+          "label": "compose รับ stdin (-T)",
+          "explain": "<code>-T</code> = ไม่ขอ TTY จึงส่ง stdin ผ่านได้",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 - lab50"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes (-u hermes)",
+          "explain": "<code>python3 -</code> = อ่านโปรแกรมจาก stdin · <code>lab50</code> = <code>sys.argv[1]</code>",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 - lab50"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "db",
+          "label": "อ่าน results\\*.jsonl + SELECT sessions",
+          "explain": "ลบยอดสะสมทีละ turn แล้วเทียบกับแถวของห้อง",
+          "payload": {
+            "title": "SQL",
+            "body": "file:/opt/data/state.db?mode=ro"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud (token เป็นของ mock)",
+            "body": "# ผลการใช้ token ของ lab50 (ต่อ turn)\n\n| ไฟล์ (1 ไฟล์ = 1 turn) | session  | tool ที่ใช้          | prompt รวม |   ใหม่ | cache_read | cache_write | output |\n|------------------------|----------|----------------------|------------|--------|------------|-------------|--------|\n| turn1.jsonl            | d024a0ac | memory               |      30796 |      6 |      15248 |       15542 |    245 |\n| turn2.jsonl            | d024a0ac | read_file            |      31713 |      6 |      31220 |         487 |    164 |\n| turn3.jsonl            | d024a0ac | -                    |      16196 |      4 |      16029 |         163 |     37 |\n| รวมทุก turn            |          |                      |      78705 |     16 |      62497 |       16192 |    446 |\n\nturn ที่ prompt ใหญ่สุด: turn2.jsonl (31713 token, ใช้ tool: read_file)\n\nยอดสะสมใน state.db (ตาราง sessions · input = เฉพาะส่วนที่ไม่ได้มาจาก cache):\n- d024a0ac (lab50-demo): api_calls=5 input=16 output=446 cache_read=62497 cache_write=16192\n\nบันทึกตารางนี้ลง /opt/data/lab50/results/tokens.md แล้ว"
+          }
+        }
+      ],
+      "title": "ขั้น 21: รัน tokens.py หลัง 3 turn",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b22": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "vsc",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "mem",
+          "label": "hermes-data\\memories\\MEMORY.md ↔ /opt/data/memories/MEMORY.md",
+          "zone": "volume",
+          "role": "สมุดประจำร้านที่ทุกโต๊ะเห็น (บท 51)"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "vsc",
+          "label": "เรียก code",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\memories\\MEMORY.md"
+          }
+        },
+        {
+          "from": "vsc",
+          "to": "mem",
+          "label": "แก้ไฟล์บน D: แล้วบันทึก",
+          "explain": "ไฟล์เดียวกับ <code>/opt/data/memories/MEMORY.md</code> ใน container",
+          "payload": {
+            "title": "ก่อน → หลัง",
+            "body": "Project codename: ส้มตำ-42\n→ (ว่าง)"
+          },
+          "simple": "ประวัติแชตผูกกับห้องเดียว แต่ memory ถูกใส่ใน system prompt ของทุกห้องใหม่ ถ้าไม่ลบ การทดลองห้องใหม่จะวัดความจำของ memory แทน",
+          "analogy": "ลบโน้ตที่แปะไว้หน้าร้าน ก่อนทดสอบว่าโต๊ะใหม่รู้เรื่องโต๊ะเก่าไหม"
+        }
+      ],
+      "title": "ขั้น 22: ลบชื่อรหัสออกจาก MEMORY.md ก่อนลองห้องใหม่",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b23": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "lab",
+          "label": "hermes-data\\lab50 ↔ /opt/data/lab50",
+          "zone": "volume"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (agent loop ใน container)",
+          "zone": "container",
+          "role": "ผู้จัดการร้าน: รับออเดอร์ หาโต๊ะเดิม แล้วส่งเข้าครัว"
+        },
+        {
+          "id": "sess",
+          "label": "ตัวหา/สร้าง session (-c ชื่อ)",
+          "zone": "container",
+          "role": "พนักงานต้อนรับ: ถามชื่อโต๊ะที่จองไว้ ถ้าไม่มีก็เปิดโต๊ะใหม่ให้"
+        },
+        {
+          "id": "db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
+          "zone": "volume",
+          "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
+        },
+        {
+          "id": "claude",
+          "label": "Claude (Anthropic API)",
+          "zone": "external",
+          "role": "หัวหน้าเชฟ: คิดว่าจะทำอะไร แต่ไม่ได้จับของเอง"
+        },
+        {
+          "id": "jsonl",
+          "label": "results\\turn*.jsonl (ใบบันทึก stream-json)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> · <code>&gt;</code> ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes chat --query-file /opt/data/lab50/p3-ask.txt --format stream-json > D:\\hermes-learn\\hermes-data\\lab50\\results\\turn3-new.jsonl"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่ (-T ไม่ขอ TTY)",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes chat ..."
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes chat ..."
+          }
+        },
+        {
+          "from": "hc",
+          "to": "lab",
+          "label": "อ่าน prompt จากไฟล์ (--query-file)",
+          "explain": "<code>_read_query_file()</code> <code>hermes_cli/main_query_file.py:9</code> (บท 49)",
+          "payload": {
+            "title": "prompt",
+            "body": "ชื่อรหัสของโปรเจกต์คืออะไร ถ้าไม่รู้ให้ตอบว่าไม่ทราบ ห้ามเดา"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "gw",
+          "label": "ส่งงานให้ gateway",
+          "explain": "stream-json ใช้ทาง <code>launch_gateway_chat()</code> <code>hermes_cli/gateway_chat_startup.py:33</code> (บท 49) · source ของ session = <code>oneshot</code> เพราะเป็นงานครั้งเดียว (<code>hermes_cli/gateway_chat.py:226</code>)",
+          "payload": {
+            "title": "gateway.log",
+            "body": "inbound message: platform=local user=h:… chat=h:… msg_len=…"
+          }
+        },
+        {
+          "from": "gw",
+          "to": "sess",
+          "label": "ไม่มี -c = session ใหม่",
+          "explain": "ไม่มีชื่อห้อง จึงสร้างห้องใหม่ที่ว่างเปล่า ไม่มีประวัติของ lab50-demo",
+          "payload": {
+            "title": "sessions (แถวใหม่)",
+            "body": "title=(ไม่มี) history=0 แถว"
+          },
+          "simple": "ห้องใหม่ไม่เห็นข้อความของห้องอื่น Claude จึงไม่รู้สิ่งที่บอกไว้ในห้องเก่า",
+          "analogy": "ลูกค้าคนเดิมแต่นั่งโต๊ะใหม่ พนักงานไม่รู้ว่าโต๊ะเก่าสั่งอะไรไว้"
+        },
+        {
+          "from": "gw",
+          "to": "claude",
+          "label": "ส่ง system + tools + history + ข้อความใหม่",
+          "explain": "prefix ที่เหมือนครั้งก่อนอ่านจาก cache (cache_read) ส่วนใหม่คิดเต็มราคา",
+          "payload": {
+            "title": "usage ที่ได้กลับ",
+            "body": "in / out / cache_read / cache_write"
+          }
+        },
+        {
+          "from": "gw",
+          "to": "db",
+          "label": "append ข้อความ + บวก token",
+          "explain": "<code>append_message()</code> <code>hermes_state.py:420</code> ต่อแถวใน <code>messages</code> · <code>update_token_counts()</code> <code>persistence/sqlite/conversation/_store/usage.py:101</code> บวกยอดในแถว <code>sessions</code>",
+          "payload": {
+            "title": "แถวใหม่",
+            "body": "messages: user, assistant\nsessions: message_count, api_call_count, input/output/cache_*_tokens"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "jsonl",
+          "label": "CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์",
+          "explain": "<code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code> · tokens ในบรรทัด result = <b>ยอดสะสมของทั้ง session</b>",
+          "payload": {
+            "title": "บรรทัด result (ผลจริงบน Windows)",
+            "body": "{\"type\": \"result\", \"session_id\": \"local-114679b7…\", \"exit_code\": 0, \"text\": \"ไม่ทราบครับ ผมค้นคำว่า \\\"codename\\\" / \\\"code name\\\" ใน repo /opt/hermes แล้ว แต่ไม่เจอชื่อรหัส…\", \"tokens\": {\"input\": 32428, \"output\": 443, \"total\": 32871, \"cache_read\": 15244, \"cache_write\": 17178}, \"duration_ms\": 15498, \"timestamp\": 1797829165659}"
+          }
+        }
+      ],
+      "title": "ขั้น 23: 🔀 ลองอีกแบบ: ถามชื่อรหัสใน session ใหม่ (ไม่มี -c)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b24": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-data\\lab50\\p4-search.txt",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์ใหม่",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\lab50\\p4-search.txt"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ <code>/opt/data/lab50/p4-search.txt</code> ทันที",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "lab50\\p4-search.txt (1 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 24: วาง prompt p4-search.txt",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b25": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "lab",
+          "label": "hermes-data\\lab50 ↔ /opt/data/lab50",
+          "zone": "volume"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (agent loop ใน container)",
+          "zone": "container",
+          "role": "ผู้จัดการร้าน: รับออเดอร์ หาโต๊ะเดิม แล้วส่งเข้าครัว"
+        },
+        {
+          "id": "sess",
+          "label": "ตัวหา/สร้าง session (-c ชื่อ)",
+          "zone": "container",
+          "role": "พนักงานต้อนรับ: ถามชื่อโต๊ะที่จองไว้ ถ้าไม่มีก็เปิดโต๊ะใหม่ให้"
+        },
+        {
+          "id": "db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
+          "zone": "volume",
+          "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
+        },
+        {
+          "id": "claude",
+          "label": "Claude (Anthropic API)",
+          "zone": "external",
+          "role": "หัวหน้าเชฟ: คิดว่าจะทำอะไร แต่ไม่ได้จับของเอง"
+        },
+        {
+          "id": "tooln",
+          "label": "tool ของ Hermes (memory / read_file / search_files / session_search)",
+          "zone": "container"
+        },
+        {
+          "id": "jsonl",
+          "label": "results\\turn*.jsonl (ใบบันทึก stream-json)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> · <code>&gt;</code> ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes chat --query-file /opt/data/lab50/p4-search.txt --format stream-json > D:\\hermes-learn\\hermes-data\\lab50\\results\\turn4-search.jsonl"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่ (-T ไม่ขอ TTY)",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes chat ..."
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes chat ..."
+          }
+        },
+        {
+          "from": "hc",
+          "to": "lab",
+          "label": "อ่าน prompt จากไฟล์ (--query-file)",
+          "explain": "<code>_read_query_file()</code> <code>hermes_cli/main_query_file.py:9</code> (บท 49)",
+          "payload": {
+            "title": "prompt",
+            "body": "ค้นจากบทสนทนาเก่าใน session ก่อน ๆ ว่าชื่อรหัสของโปรเจกต์คืออะไร บอกด้วยว่าเจอใน session ไหน ห้ามเดา"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "gw",
+          "label": "ส่งงานให้ gateway",
+          "explain": "stream-json ใช้ทาง <code>launch_gateway_chat()</code> <code>hermes_cli/gateway_chat_startup.py:33</code> (บท 49) · source ของ session = <code>oneshot</code> เพราะเป็นงานครั้งเดียว (<code>hermes_cli/gateway_chat.py:226</code>)",
+          "payload": {
+            "title": "gateway.log",
+            "body": "inbound message: platform=local user=h:… chat=h:… msg_len=…"
+          }
+        },
+        {
+          "from": "gw",
+          "to": "sess",
+          "label": "ไม่มี -c = session ใหม่",
+          "explain": "ไม่มีชื่อห้อง จึงสร้างห้องใหม่ที่ว่างเปล่า ไม่มีประวัติของ lab50-demo",
+          "payload": {
+            "title": "sessions (แถวใหม่)",
+            "body": "title=(ไม่มี) history=0 แถว"
+          },
+          "simple": "ห้องใหม่ไม่เห็นข้อความของห้องอื่น Claude จึงไม่รู้สิ่งที่บอกไว้ในห้องเก่า",
+          "analogy": "ลูกค้าคนเดิมแต่นั่งโต๊ะใหม่ พนักงานไม่รู้ว่าโต๊ะเก่าสั่งอะไรไว้"
+        },
+        {
+          "from": "gw",
+          "to": "claude",
+          "label": "ส่ง system + tools + history + ข้อความใหม่",
+          "explain": "prefix ที่เหมือนครั้งก่อนอ่านจาก cache (cache_read) ส่วนใหม่คิดเต็มราคา",
+          "payload": {
+            "title": "usage ที่ได้กลับ",
+            "body": "in / out / cache_read / cache_write"
+          }
+        },
+        {
+          "from": "claude",
+          "to": "tooln",
+          "label": "tool_use: tool_describe",
+          "explain": "เดาชื่อ tool (ไม่มีจริง)",
+          "payload": {
+            "title": "tool call",
+            "body": "tool_describe {\"names\": [\"chat_history_lookup\"]}"
+          }
+        },
+        {
+          "from": "tooln",
+          "to": "claude",
+          "label": "tool result กลับไปหา Claude",
+          "explain": "= เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)",
+          "payload": {
+            "title": "tool result",
+            "body": "{...}"
+          }
+        },
+        {
+          "from": "claude",
+          "to": "tooln",
+          "label": "tool_use: tool_search",
+          "explain": "หา tool ที่ซ่อนอยู่ (บท 41)",
+          "payload": {
+            "title": "tool call",
+            "body": "tool_search {\"query\": \"...\"}"
+          }
+        },
+        {
+          "from": "tooln",
+          "to": "claude",
+          "label": "tool result กลับไปหา Claude",
+          "explain": "= เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)",
+          "payload": {
+            "title": "tool result",
+            "body": "{...}"
+          }
+        },
+        {
+          "from": "claude",
+          "to": "tooln",
+          "label": "tool_use: tool_describe",
+          "explain": "ขอ schema ของ tool ที่เจอ",
+          "payload": {
+            "title": "tool call",
+            "body": "tool_describe {\"names\": [\"session_search\"]}"
+          }
+        },
+        {
+          "from": "tooln",
+          "to": "claude",
+          "label": "tool result กลับไปหา Claude",
+          "explain": "= เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)",
+          "payload": {
+            "title": "tool result",
+            "body": "{...}"
+          }
+        },
+        {
+          "from": "claude",
+          "to": "tooln",
+          "label": "tool_use: session_search",
+          "explain": "ค้น FTS5 ใน state.db",
+          "payload": {
+            "title": "tool call",
+            "body": "session_search {\"query\": \"ส้มตำ\"} ×2 พร้อมกัน"
+          }
+        },
+        {
+          "from": "tooln",
+          "to": "db",
+          "label": "ค้น FTS5 ใน messages",
+          "explain": "<code>session_search()</code> <code>tools/session_search_tool.py:980</code> ค้นตาราง <code>messages_fts</code> (<code>persistence/sqlite/_schema_ddl.py:696</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "{\"mode\": \"discover\", \"results\": [{\"title\": \"lab50-demo\", \"snippet\": \"…ส้มตำ-42…\"}]}"
+          },
+          "simple": "state.db ไม่ได้เก็บแค่ข้อความ แต่มีดัชนีค้นคำ (FTS5) ด้วย tool session_search จึงค้นข้อความจากทุกห้องเก่าได้ โดยไม่ต้องโหลดประวัติทั้งห้องเข้า prompt",
+          "analogy": "ค้นสมุดบัญชีเล่มเก่าด้วยดัชนีท้ายเล่ม แทนการอ่านทุกหน้า"
+        },
+        {
+          "from": "tooln",
+          "to": "claude",
+          "label": "tool result กลับไปหา Claude",
+          "explain": "= เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)",
+          "payload": {
+            "title": "tool result",
+            "body": "{...}"
+          }
+        },
+        {
+          "from": "gw",
+          "to": "db",
+          "label": "append ข้อความ + บวก token",
+          "explain": "<code>append_message()</code> <code>hermes_state.py:420</code> ต่อแถวใน <code>messages</code> · <code>update_token_counts()</code> <code>persistence/sqlite/conversation/_store/usage.py:101</code> บวกยอดในแถว <code>sessions</code>",
+          "payload": {
+            "title": "แถวใหม่",
+            "body": "messages: user, assistant (+ assistant ขอ tool, tool)\nsessions: message_count, api_call_count, input/output/cache_*_tokens"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "jsonl",
+          "label": "CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์",
+          "explain": "<code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code> · tokens ในบรรทัด result = <b>ยอดสะสมของทั้ง session</b>",
+          "payload": {
+            "title": "บรรทัด result (ผลจริงบน Windows)",
+            "body": "{\"type\": \"result\", \"session_id\": \"local-2cedd631…\", \"exit_code\": 0, \"text\": \"ชื่อรหัสของโปรเจกต์คือ \\\"ส้มตำ-42\\\"\\n\\nผมเจอใน session ชื่อ \\\"lab50-demo\\\" @session:default/loca…\", \"tokens\": {\"input\": 85083, \"output\": 794, \"total\": 85877, \"cache_read\": 76878, \"cache_write\": 8193}, \"duration_ms\": 16767, \"timestamp\": 1797829312008}"
+          }
+        }
+      ],
+      "title": "ขั้น 25: 🔀 ลองอีกแบบ: ให้ Hermes ค้นชื่อรหัสจาก session เก่า",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b26": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "ft",
+          "label": "lab50\\tokens.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
+          "zone": "volume",
+          "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "ft",
+          "label": "CMD ส่งไฟล์เข้า stdin (<)",
+          "explain": "<code>&lt;</code> เป็นของ CMD: เปิดไฟล์บน Windows แล้วป้อนเป็น stdin (บท 30)",
+          "payload": {
+            "title": "stdin",
+            "body": "lab50\\tokens.py"
+          }
+        },
+        {
+          "from": "ft",
+          "to": "cli",
+          "label": "compose รับ stdin (-T)",
+          "explain": "<code>-T</code> = ไม่ขอ TTY จึงส่ง stdin ผ่านได้",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 - lab50"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes (-u hermes)",
+          "explain": "<code>python3 -</code> = อ่านโปรแกรมจาก stdin · <code>lab50</code> = <code>sys.argv[1]</code>",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 - lab50"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "db",
+          "label": "อ่าน 5 ไฟล์ .jsonl + SELECT sessions 3 ห้อง",
+          "explain": "python3 ใน container (user hermes) → hermes-data\\state.db ↔ /opt/data/state.db",
+          "payload": {
+            "title": "SQL",
+            "body": "file:/opt/data/state.db?mode=ro"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud (token เป็นของ mock)",
+            "body": "# ผลการใช้ token ของ lab50 (ต่อ turn)\n\n| ไฟล์ (1 ไฟล์ = 1 turn) | session  | tool ที่ใช้                                  | prompt รวม |   ใหม่ | cache_read | cache_write | output |\n|------------------------|----------|----------------------------------------------|------------|--------|------------|-------------|--------|\n| turn1.jsonl            | d024a0ac | memory                                       |      30796 |      6 |      15248 |       15542 |    245 |\n| turn2.jsonl            | d024a0ac | read_file                                    |      31713 |      6 |      31220 |         487 |    164 |\n| turn3.jsonl            | d024a0ac | -                                            |      16196 |      4 |      16029 |         163 |     37 |\n| turn3-new.jsonl        | 114679b7 | search_files                                 |      32428 |      6 |      15244 |       17178 |    443 |\n| turn4-search.jsonl     | 2cedd631 | tool_describe×2,tool_search,session_search×2 |      85083 |     12 |      76878 |        8193 |    794 |\n| รวมทุก turn            |          |                                              |     196216 |     34 |     154619 |       41563 |   1683 |\n\nturn ที่ prompt ใหญ่สุด: turn4-search.jsonl (85083 token, ใช้ tool: tool_describe×2,tool_search,session_search×2)\n\nยอดสะสมใน state.db (ตาราง sessions · input = เฉพาะส่วนที่ไม่ได้มาจาก cache):\n- d024a0ac (lab50-demo): api_calls=5 input=16 output=446 cache_read=62497 cache_write=16192\n- 114679b7 (ไม่มีชื่อ): api_calls=2 input=6 output=443 cache_read=15244 cache_write=17178\n- 2cedd631 (ไม่มีชื่อ): api_calls=5 input=12 output=794 cache_read=76878 cache_write=8193\n\nบันทึกตารางนี้ลง /opt/data/lab50/results/tokens.md แล้ว"
+          }
+        }
+      ],
+      "title": "ขั้น 26: รัน tokens.py อีกครั้ง (ครบทุก turn)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b27": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
+          "zone": "volume",
+          "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes insights --days 1"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes insights --days 1"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:87</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes insights --days 1"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "db",
+          "label": "อ่าน state.db",
+          "explain": "ผ่านชั้น persistence ของ Hermes (บท 30)",
+          "payload": {
+            "title": "อ่าน",
+            "body": "Overview / Cost / Models / Platforms"
+          }
+        },
+        {
+          "from": "db",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "\n  ╔══════════════════════════════════════════════════════════╗\n  ║                    📊 Hermes Insights                    ║\n  ║                       Last 1 days                        ║\n  ╚══════════════════════════════════════════════════════════╝\n\n  Period: Dec 21, 2026 — Dec 21, 2026\n\n  📋 Overview\n  ────────────────────────────────────────────────────────\n  Sessions:          4             Messages:        18\n  Tool calls:        3             User messages:   6\n  Input tokens:      2,591         Output tokens:   504\n  Total tokens:      95,857\n  Active time:       ~3s           Avg session:     ~3s\n  Avg msgs/session:  4.5\n\n  💰 Cost\n  ────────────────────────────────────────────────────────\n  Unknown:            4 session(s) (no pricing data)\n\n  🤖 Models Used\n  ────────────────────────────────────────────────────────\n  Model                          Sessions       Tokens\n  claude-sonnet-5-5                     4       95,857\n\n  📱 Platforms\n  ────────────────────────────────────────────────────────\n  Platform       Sessions   Messages         Tokens\n  oneshot               4         18         95,857\n\n  🔧 Top Tools\n  ────────────────────────────────────────────────────────\n  Tool                            Calls        %\n  read_file                           1    25.0%\n  session_search                      1    25.0%\n  tool_search                         1    25.0%\n  tool_call                           1    25.0%\n"
+          }
+        }
+      ],
+      "title": "ขั้น 27: ดูภาพรวมการใช้งานด้วย hermes insights",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b28": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
+          "zone": "volume",
+          "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes sessions export --session-id local-d024a0ac /opt/data/lab50/results/lab50-demo.export.jsonl"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes sessions export --session-id local-d024a0ac /opt/data/lab50/results/lab50-demo.export.jsonl"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:87</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes sessions export --session-id local-d024a0ac /opt/data/lab50/results/lab50-demo.export.jsonl"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "db",
+          "label": "อ่าน state.db",
+          "explain": "ผ่านชั้น persistence ของ Hermes (บท 30)",
+          "payload": {
+            "title": "อ่าน",
+            "body": "แถวใน sessions + messages ของห้อง"
+          }
+        },
+        {
+          "from": "db",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix\nExported 1 session to /opt/data/lab50/results/lab50-demo.export.jsonl"
+          }
+        }
+      ],
+      "title": "ขั้น 28: ส่งออก session lab50-demo เป็นไฟล์ JSONL",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b29": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "gwlog",
+          "label": "hermes-data\\logs\\gateway.log",
+          "zone": "volume",
+          "role": "สมุดรับ-ส่งงานหน้าร้าน"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "เรียก findstr / type",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "findstr /c:\"inbound message\" /c:\"response ready\" D:\\hermes-learn\\hermes-data\\logs\\gateway.log"
+          }
+        },
+        {
+          "from": "win",
+          "to": "gwlog",
+          "label": "อ่าน gateway.log บน D:",
+          "explain": "ไฟล์เดียวกับ <code>/opt/data/logs/gateway.log</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "2026-12-21 02:13:42,639 INFO gateway.run: inbound message: platform=local user=h:756e6b0891 chat=h:1e05ab34f7 msg_len=6 reply_to_id=None\n2026-12-21 02:13:43,938 INFO gateway.run: response ready: platform=local chat=local-b7eb562e… session=agent:main:local:dm:local-b7eb562e… time=1.3s api_calls=1 response=15 chars\n2026-12-21 02:13:55,618 INFO gateway.run: inbound message: platform=local user=h:756e6b0891 chat=h:348ad90dc4 msg_len=67 reply_to_id=None\n2026-12-21 02:13:55,741 INFO gateway.run: response ready: platform=local chat=local-daa08f18… session=agent:main:local:dm:local-daa08f18… time=0.1s api_calls=1 response=56 chars\n2026-12-21 02:13:59,056 INFO gateway.run: inbound message: platform=local user=h:756e6b0891 chat=h:348ad90dc4 msg_len=77 reply_to_id=None\n2026-12-21 02:13:59,329 INFO gateway.run: response ready: platform=local chat=local-daa08f18… session=agent:main:local:dm:local-daa08f18… time=0.3s api_calls=2 response=91 chars\n2026-12-21 02:14:02,686 INFO gateway.run: inbound message: platform=local user=h:756e6b0891 chat=h:348ad90dc4 msg_len=61 reply_to_id=None\n2026-12-21 02:14:02,802 INFO gateway.run: response ready: platform=local chat=local-daa08f18… session=agent:main:local:dm:local-daa08f18… time=0.1s api_calls=1 response=62 chars\n2026-12-21 02:14:06,554 INFO gateway.run: inbound message: platform=local user=h:756e6b0891 chat=h:ec84a78c74 msg_len=61 reply_to_id=None\n2026-12-21 02:14:06,692 INFO gateway.run: response ready: platform=local chat=local-08cc90f8… sessi\n…"
+          }
+        }
+      ],
+      "title": "ขั้น 29: ตรวจ log ①: gateway รับและตอบครบทุก turn ไหม",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b30": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "aglog",
+          "label": "hermes-data\\logs\\agent.log",
+          "zone": "volume",
+          "role": "สมุดของครัว: จดทุกครั้งที่ส่งงานไปหา Claude พร้อม token"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "เรียก findstr / type",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "findstr /c:\"API call #\" D:\\hermes-learn\\hermes-data\\logs\\agent.log"
+          }
+        },
+        {
+          "from": "win",
+          "to": "aglog",
+          "label": "อ่าน agent.log บน D:",
+          "explain": "บรรทัดจาก <code>agent/turn_usage.py:280</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "2026-12-21 02:13:43,882 INFO [local-b7eb562e…] agent.conversation_loop: API call #1: model=claude-sonnet-5-5 provider=anthropic in=10269 out=26 total=10295 latency=0.1s write=10240 id=msg_mock22bfe6f396\n2026-12-21 02:13:55,722 INFO [local-daa08f18…] agent.conversation_loop: API call #1: model=claude-sonnet-5-5 provider=anthropic in=10310 out=55 total=10365 latency=0.0s cache=10240/10310 (99%) id=msg_mock589a6005d6\n2026-12-21 02:13:59,161 INFO [local-daa08f18…] agent.conversation_loop: API call #2: model=claude-sonnet-5-5 provider=anthropic in=10417 out=59 total=10476 latency=0.1s cache=10240/10417 (98%) write=59 id=msg_mock63085cbb96\n2026-12-21 02:13:59,311 INFO [local-daa08f18…] agent.conversation_loop: API call #3: model=claude-sonnet-5-5 provider=anthropic in=10666 out=65 total=10731 latency=0.0s cache=10293/10666 (97%) write=63 id=msg_mock597078806c\n2026-12-21 02:14:02,784 INFO [local-daa08f18…] agent.conversation_loop: API call #4: model=claude-sonnet-5-5 provider=anthropic in=10783 out=55 total=10838 latency=0.0s cache=10390/10783 (96%) write=69 id=msg_mock5a43c8ca0b\n2026-12-21 02:14:06,670 INFO [local-08cc90f8…] agent.conversation_loop: API call #1: model=claude-sonnet-5-5 provider=anthropic in=10308 out=56 total=10364 latency=0.0s cache=10240/10308 (99%) id=msg_mock0f995f1f8f\n2026-12-21 02:14:10,315 INFO [local-1740b81a…] agent.conversation_loop: API call #1: model=claude-sonnet-5-5 provider=anthropic in=10328 out=60 total=10388 latency=0.0s cache=10240/10328 (99%) id\n…"
+          }
+        }
+      ],
+      "title": "ขั้น 30: ตรวจ log ②: token ทุกรอบที่ส่งไปหา Claude",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b31": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "errlog",
+          "label": "hermes-data\\logs\\errors.log",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "เรียก findstr / type",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "type D:\\hermes-learn\\hermes-data\\logs\\errors.log"
+          }
+        },
+        {
+          "from": "win",
+          "to": "errlog",
+          "label": "อ่าน errors.log บน D:",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "2026-12-21 02:13:02,880 WARNING gateway.run: Shutdown context: signal=SIGTERM under_systemd=no supervisor=none parent_pid=163 parent_name=s6-supervise loadavg_1m=0.55\n2026-12-21 02:14:10,346 WARNING tools.connectors.gateway.bridge: Connector search failed (D32): Hosted connectors are not set up for this user yet. Call manage_connections to connect the app first; that sets them up."
+          }
+        }
+      ],
+      "title": "ขั้น 31: ตรวจ log ③: errors.log ระหว่างทดลอง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b32": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "aglog",
+          "label": "hermes-data\\logs\\agent.log",
+          "zone": "volume",
+          "role": "สมุดของครัว: จดทุกครั้งที่ส่งงานไปหา Claude พร้อม token"
+        },
+        {
+          "id": "resn",
+          "label": "hermes-data\\lab50\\results\\ (ผลทดลอง)",
+          "zone": "volume",
+          "role": "แฟ้มเก็บหลักฐานการทดลองของคุณ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "เรียก findstr",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "findstr /c:local-d024a0ac ...agent.log"
+          }
+        },
+        {
+          "from": "win",
+          "to": "aglog",
+          "label": "ค้นบรรทัดที่มีเลข session",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "บรรทัดที่ตรง",
+            "body": "2026-12-21 02:13:55,731 INFO [local-daa08f18…] agent.conversation_loop: Turn ended: reason=text_response(finish_reason=stop) model=claude-sonnet-5-5 api_calls=1/500 budget=1/500 tool_turns=0 last_msg_role=assistant response_len=56 session=local-daa08f18…\n2026-12-21 02:13:59,161 INFO [local-daa08f18…] agent.conversation_loop: API call #2: model=claude-sonnet-5-5 provider=anthropic in=10417 out=59 total=10476 latency=0.1s cache=10240/10417 (98%) write=59 id=msg_mock63085cbb96\n2026-12-21 02:13:59,278 INFO [local-daa08f18…] agent.tool_executor: tool read_file completed (0.08s, 361 chars)\n2026-12-21 02:13:59,311 INFO [local-daa08f18…] agent.conversation_loop: API call #3: model=claude-sonnet-5-5 provider=anthropic in=10666 out=65 total=10731 latency=0.0s cache=10293/10666 (97%) write=63 id=msg_mock597078806c"
+          }
+        },
+        {
+          "from": "win",
+          "to": "resn",
+          "label": "CMD > เขียนลงไฟล์",
+          "explain": "<code>&gt;</code> เปลี่ยนทางผลจากจอไปไฟล์",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "results\\agent-lab50-demo.log"
+          }
+        }
+      ],
+      "title": "ขั้น 32: เก็บ log ของห้อง lab50-demo เป็นไฟล์ผลทดลอง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b33": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "gwlog",
+          "label": "hermes-data\\logs\\gateway.log",
+          "zone": "volume",
+          "role": "สมุดรับ-ส่งงานหน้าร้าน"
+        },
+        {
+          "id": "resn",
+          "label": "hermes-data\\lab50\\results\\ (ผลทดลอง)",
+          "zone": "volume",
+          "role": "แฟ้มเก็บหลักฐานการทดลองของคุณ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "เรียก findstr",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "findstr /c:\"response ready\" ...gateway.log"
+          }
+        },
+        {
+          "from": "win",
+          "to": "gwlog",
+          "label": "ค้นบรรทัด response ready",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "บรรทัดที่ตรง",
+            "body": "2026-12-21 02:13:43,938 INFO gateway.run: response ready: platform=local chat=local-b7eb562e… session=agent:main:local:dm:local-b7eb562e… time=1.3s api_calls=1 response=15 chars\n2026-12-21 02:13:55,741 INFO gateway.run: response ready: platform=local chat=local-daa08f18… session=agent:main:local:dm:local-daa08f18… time=0.1s api_calls=1 response=56 chars\n2026-12-21 02:13:59,329 INFO gateway.run: response ready: platform=local chat=local-daa08f18… session=agent:main:local:dm:local-daa08f18… time=0.3s api_calls=2 response=91 chars\n2026-12-21 02:14:02,802 INFO gateway.run: response ready: platform"
+          }
+        },
+        {
+          "from": "win",
+          "to": "resn",
+          "label": "CMD > เขียนลงไฟล์",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "results\\gateway-response.log"
+          }
+        }
+      ],
+      "title": "ขั้น 33: เก็บ log ของ gateway ช่วงทดลองเป็นไฟล์ผลทดลอง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b34": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-data\\lab50\\score.md",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์ใหม่",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\lab50\\score.md"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ <code>/opt/data/lab50/score.md</code> ทันที",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "lab50\\score.md (54 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 34: วางแบบให้คะแนน score.md",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b35": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "scoren",
+          "label": "D:\\hermes-learn\\hermes-data\\lab50\\score.md",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "เรียก type",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "type D:\\hermes-learn\\hermes-data\\lab50\\score.md"
+          }
+        },
+        {
+          "from": "win",
+          "to": "scoren",
+          "label": "อ่านไฟล์บน D:",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "# ให้คะแนนผลทดลองบท 50: sessions และ state.db\n\nวันที่ทดลอง: ____  · โมเดล: ____ (ดูคอลัมน์ model ใน `hermes sessions list --all` หรือ config.yaml)\n\n## ก. เฉลยให้ติ๊ก (ติ๊ก [x] ข้อที่ผลของคุณตรง)\n"
+          }
+        }
+      ],
+      "title": "ขั้น 35: ดูแบบให้คะแนนที่กรอกแล้ว",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b36": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "D:\\hermes-learn\\hermes-anatomy",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "repo",
+          "label": "เปลี่ยนโฟลเดอร์ปัจจุบัน",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-anatomy",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-anatomy>"
+          }
+        }
+      ],
+      "title": "ขั้น 36: กลับไปที่ repo บทเรียน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b37": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr checkout 106"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ถามว่า PR นี้อยู่ branch ไหน แล้ว fetch commit",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "branch claude/project-thread-i6lm8e"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "สร้าง branch ในเครื่องแล้วสลับไป",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "branch claude/project-thread-i6lm8e"
+          }
+        }
+      ],
+      "title": "ขั้น 37: ดึง branch ของ PR มาดูบนเครื่อง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b38": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli2",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "web",
+          "label": "container hermes-anatomy-web-1",
+          "zone": "container"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy (bind mount /repo)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli2",
+          "label": "อ่าน compose.yaml ของ repo",
+          "explain": "project <code>hermes-anatomy</code> service <code>web</code> (บท 09) คนละ project กับ <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli2",
+          "to": "eng",
+          "label": "สร้าง + เริ่ม container",
+          "explain": "image <code>node:22-alpine</code> ที่ล็อก digest · publish <code>127.0.0.1:8080</code>",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-anatomy-web-1 Started"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "web",
+          "label": "รัน node scripts/serve.mjs",
+          "explain": "server อ่านไฟล์เว็บจาก <code>/repo/site</code>",
+          "payload": {
+            "title": "process",
+            "body": "node scripts/serve.mjs  (PORT=8080)"
+          }
+        },
+        {
+          "from": "web",
+          "to": "repo",
+          "label": "อ่านไฟล์บทนี้",
+          "explain": "bind mount <code>.:/repo:ro</code> อ่านอย่างเดียว",
+          "payload": {
+            "title": "ไฟล์ที่ถูกอ่าน",
+            "body": "/repo/site/lessons/50-sessions.html\n/repo/site/flows/50-sessions.json"
+          }
+        }
+      ],
+      "title": "ขั้น 38: เปิดเว็บบทเรียนดูบท 50",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b39": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git pull"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ขอ commit ใหม่ของ branch",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Fast-forward"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "fast-forward branch ในเครื่อง",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Fast-forward"
+          }
+        }
+      ],
+      "title": "ขั้น 39: ดึง commit ที่แก้ตามผลจริงของคุณ",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b40": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr checks 106"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "อ่านสถานะ check ของ PR",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "build  pass"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "แค่แสดงผล",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "build  pass"
+          }
+        }
+      ],
+      "title": "ขั้น 40: เช็ก build ของ PR",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b41": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr merge 106 --merge"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สร้าง merge commit บน main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Merged #106"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ยังไม่เปลี่ยนจนกว่าจะ pull",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Merged #106"
+          }
+        }
+      ],
+      "title": "ขั้น 41: merge บท 50",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b42": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git switch main"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Switched to branch 'main'"
+          }
+        }
+      ],
+      "title": "ขั้น 42: กลับ main",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b43": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git pull"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ดึง merge commit",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Fast-forward"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "main ในเครื่องตรงกับ GitHub",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Fast-forward"
+          }
+        }
+      ],
+      "title": "ขั้น 43: ดึง main ล่าสุด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b44": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git submodule update --init"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "upstream/hermes-agent อยู่ที่ a6d60eda",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "(ไม่มี output)"
+          }
+        }
+      ],
+      "title": "ขั้น 44: ให้ submodule ตรงหมุด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b45": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git log --oneline -5"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "อ่านอย่างเดียว",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "xxxxxxx Merge pull request #106 ..."
+          }
+        }
+      ],
+      "title": "ขั้น 45: เช็กว่า merge ลงเครื่องแล้ว",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b46": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh release create lesson-50 --target main --title \"Lesson 50\" --generate-notes"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สร้าง tag lesson-50 ที่ main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "releases/tag/lesson-50"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ไม่เปลี่ยน",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "releases/tag/lesson-50"
+          }
+        }
+      ],
+      "title": "ขั้น 46: ติด tag lesson-50",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b47": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สั่ง workflow pages บน main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "build /, /v/00/ ... /v/50/"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ไม่เปลี่ยน",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "build /, /v/00/ ... /v/50/"
+          }
+        }
+      ],
+      "title": "ขั้น 47: build เว็บและ /v/50/",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b48": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli2",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "web",
+          "label": "container hermes-anatomy-web-1",
+          "zone": "container"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy (bind mount /repo)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli2",
+          "label": "สั่งปิด project",
+          "explain": "ที่ root ของ repo (ไม่ใช่ hermes-docker)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose down"
+          }
+        },
+        {
+          "from": "cli2",
+          "to": "eng",
+          "label": "หยุด + ลบ container และ network",
+          "explain": "ไฟล์ใน repo ไม่หาย (bind mount) · Hermes ของ project <code>hermes-learn</code> ไม่ถูกแตะ",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-anatomy-web-1 Removed\n Network hermes-anatomy_default Removed"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "web",
+          "label": "container หาย",
+          "explain": "เว็บที่ 127.0.0.1:8080 ปิด",
+          "payload": {
+            "title": "สถานะ",
+            "body": "docker compose ps → ว่าง"
+          }
+        }
+      ],
+      "title": "ขั้น 48: ปิดเว็บบทเรียน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    }
+  }
+}
