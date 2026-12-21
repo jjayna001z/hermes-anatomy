@@ -2,6 +2,17 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-50: sessions และ state.db (2026-12-21)
+
+issue #104 · PR #106
+
+- บทแรกของ phase 5 (State) · หน้า `site/lessons/50-sessions.html` และ `notes/50-sessions.md` 35 กล่อง lab + 12 กล่อง GitHub: ดู `state.db` (+ `-wal`, `-shm`) บน D:, `hermes sessions stats` / `list --all` (ห้องจาก `-q` เป็น source `oneshot` ถูกซ่อนถ้าไม่ใส่ `--all`, `hermes_cli/sessions_cmd.py:338`), สคริปต์ `lab50\sessions.py` (เปิด state.db แบบ `mode=ro` ส่องตาราง `sessions` / `messages`)
+- คุย 3 turn ในห้องชื่อ `lab50-demo` ด้วย `-c lab50-demo --create-if-missing` (`hermes_cli/_parser.py:288`, `:290`): จำชื่อรหัส → อ่านไฟล์ (มี tool call = รอบเพิ่ม) → ถามชื่อรหัสอีกครั้ง แล้วดูแถวใน state.db ทุกขั้น
+- 🔀 ลองอีกแบบ 2 แบบ: ถามใน session ใหม่ (ตอบไม่ได้ เพราะไม่มีประวัติ) และให้ค้นจากห้องเก่าด้วย `session_search` (ซ่อนหลัง `tool_search`, `tools/session_search_tool.py:980`)
+- สคริปต์ `lab50\tokens.py`: แปลง token สะสมใน stream-json (`result.tokens` เป็นยอดสะสมของห้อง และ input รวม cache) เป็นตาราง token ต่อ turn (ใหม่ / cache_read / cache_write / output) แล้วเทียบกับยอดใน state.db · `hermes insights` (Input ไม่รวม cache, `agent/insights.py:210`) · `hermes sessions export --session-id`
+- เริ่มมาตรฐานท้ายการทดลองแบบใหม่ตั้งแต่บท 50: ตรวจ log 3 ขั้น (`gateway.log` inbound/response ready, `agent.log` บรรทัด `API call #N` พร้อม token ต่อรอบ `agent/turn_usage.py:280`, `errors.log`), เก็บ log เป็นไฟล์ผลทดลองใน `lab50\results`, แบบให้คะแนน `score.md` (เฉลย 14 ข้อ มีกับดัก), หัวข้อ 6.1 ตาราง token ว่าขั้นไหนกินมากเพราะอะไร, 6.2 ปัญหาและอุปสรรคที่เจอ, 6.3 การทดลองเพิ่มที่แนะนำ · `scripts/check.mjs` บังคับ h2#tokens, h2#problems และ score.md ในบท 50 ขึ้นไป
+- ทดสอบคำสั่งทั้งชุดใน cloud กับ image v0.23.6 + mock server แทน Claude (ไม่มี API key จึงเป็นตัวเลข token ของ mock) · คำศัพท์ 4 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27 · ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-49: บทพิเศษ ทดสอบ Hermes กับงานเลขาจริง (2026-12-18)
 
 issue #102 · PR #103

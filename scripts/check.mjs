@@ -191,6 +191,13 @@ export function runChecks({ root = process.cwd(), requireUpstream = false } = {}
       if (!learn.includes('class="outcomes"') || (learn.match(/<tr><td>/g) || []).length < 2) errors.push(`${R}: บท 44 ขึ้นไปต้องมีตาราง "ผลที่คาดว่าจะได้รับ" (table.outcomes) อย่างน้อย 2 แถว ในกล่อง section.learn`);
     }
 
+    // บท 50 ขึ้นไป: ท้ายการทดลองต้องมีตาราง token (#tokens), "ปัญหาและอุปสรรคที่เจอ" (#problems) และแบบให้คะแนน score.md ผู้เรียนขอ 2026-12-21
+    if (pageLesson >= 50) {
+      if (!/<h2 id="tokens"/.test(html)) errors.push(`${R}: บท 50 ขึ้นไปต้องมีหัวข้อผลการใช้ token (h2#tokens)`);
+      if (!/<h2 id="problems"[^>]*>[^<]*ปัญหาและอุปสรรคที่เจอ/.test(html)) errors.push(`${R}: บท 50 ขึ้นไปต้องมีหัวข้อ "ปัญหาและอุปสรรคที่เจอ" (h2#problems)`);
+      if (!html.includes("score.md")) errors.push(`${R}: บท 50 ขึ้นไปต้องมีแบบให้คะแนน score.md`);
+    }
+
     // กล่องคำสั่ง 6 ส่วน
     for (const m of html.matchAll(/<div\b[^>]*class="cmd"[^>]*>/g)) {
       const a = attrs(m[0]), at = `${R}:${lineOf(html, m.index)}`;
