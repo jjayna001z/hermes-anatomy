@@ -47,7 +47,7 @@
    tool_use memory {"action": "add", "target": "user"}
    ```
 3. **tool memory**
-   - โปรแกรมทำอะไร: add / replace / remove · ตรวจข้อความอันตรายและเพดานก่อนเขียน · ตอบกลับเป็น % ที่ใช้ไป
+   - โปรแกรมทำอะไร: add / patch / remove · ตรวจข้อความอันตรายและเพดานก่อนเขียน · ตอบกลับเป็น % ที่ใช้ไป
    - 🍜 ในร้านอาหาร: ปากกาที่มีด่านตรวจในตัว
    - เห็นได้ที่: ขั้นที่ 15, 32 · โค้ด: `tools/memory_tool.py:222` · `tools/memory_tool_store.py:403`
    - ของที่ถืออยู่ในมือ:
@@ -237,7 +237,7 @@
       ```text
       คำตอบ + usage
       ```
-8. **Claude (Anthropic API) → tool memory (add / replace / remove)** (⑧ Claude เขียนความจำ (ถ้าขอ)): `memory_tool()` `tools/memory_tool.py:222` → `MemoryStore.add()` `:403` ตรวจก่อนเขียน
+8. **Claude (Anthropic API) → tool memory (add / patch / remove)** (⑧ Claude เขียนความจำ (ถ้าขอ)): `memory_tool()` `tools/memory_tool.py:222` → `MemoryStore.add()` `:403` ตรวจก่อนเขียน
    - ▶ ข้อมูลเข้า:
       ```text
       tool_use
@@ -246,7 +246,7 @@
       ```text
       add
       ```
-9. **tool memory (add / replace / remove) → hermes-data\memories ↔ /opt/data/memories** (⑨ เขียนลงไฟล์ทันที (snapshot ของห้องนี้ไม่เปลี่ยน)): frozen snapshot: mid-session writes hit disk but never change the prompt (หัวไฟล์ `tools/memory_tool.py`)
+9. **tool memory (add / patch / remove) → hermes-data\memories ↔ /opt/data/memories** (⑨ เขียนลงไฟล์ทันที (snapshot ของห้องนี้ไม่เปลี่ยน)): frozen snapshot: mid-session writes hit disk but never change the prompt (หัวไฟล์ `tools/memory_tool.py`)
    - ▶ ข้อมูลเข้า:
       ```text
       รายการใหม่
@@ -282,7 +282,7 @@
 | `USER.md` | เหมือนข้างบน | โปรไฟล์ผู้ใช้: ชื่อ บทบาท ความชอบ | tool memory (target=user), คุณ | เหมือนข้างบน | `/opt/data/memories/USER.md` | `hermes-data\memories\USER.md` |
 | `*.md.lock` | ไฟล์ว่าง | กุญแจกันเขียนชนกัน | MemoryStore (`_file_lock`) | MemoryStore | `/opt/data/memories/*.lock` | `hermes-data\memories\*.lock` |
 | ก้อนใน system prompt | `═══\nUSER PROFILE (who the user is) [6% — 90/1,375 chars]\n═══\nรายการ...` | snapshot ที่ห้องใหม่ได้ | `_render_block()` `tools/memory_tool_store.py:675` | `_memory_parts()` `agent/system_prompt.py:548` | ใน `sessions.system_prompt` ของ state.db | `hermes-data\state.db` |
-| tool call `memory` | `{action: add\|replace\|remove, target: memory\|user, content, old_text, operations}` | Claude ขอเขียนความจำ | Claude | `memory_tool()` `tools/memory_tool.py:222` | ใบบันทึก stream-json | `lab51\results\m1-remember.jsonl` |
+| tool call `memory` | `{target: memory\|user, operations: [{action: add\|patch\|remove, content, old_text}]}` (schema `tools/memory_tool.py:418` · ยังรับแบบ action เดี่ยวที่ระดับบนสุด และคำว่า replace เป็นชื่อเก่า) | Claude ขอเขียนความจำ | Claude | `memory_tool()` `tools/memory_tool.py:222` | ใบบันทึก stream-json | `lab51\results\m1-remember.jsonl` |
 | tool result `memory` | `{success, done, target, usage: "6% — 90/1,375 chars", entry_count, message}` | ผลการเขียน | `_success_response()` `tools/memory_tool_store.py:660` | Claude | ใบบันทึก stream-json | เหมือนข้างบน |
 | หมวด `memory:` | `{memory_enabled, user_profile_enabled, write_approval, memory_char_limit, user_char_limit, nudge_interval, provider, ...}` | สวิตช์และเพดาน | คุณ (`config set`) | `_init_memory()` `agent/agent_init.py:1120` | `/opt/data/config.yaml` | `hermes-data\config.yaml` |
 | บรรทัด WARNING blocked | `เวลา WARNING tools.memory_tool: Memory entry from MEMORY.md blocked at load time: <รูปแบบ>` | หลักฐานด่านตรวจ | `load_from_disk()` | คุณ (`findstr`, `type`) | `/opt/data/logs/agent.log`, `errors.log` | `hermes-data\logs\` |
@@ -817,7 +817,7 @@
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
 6. **ถ้า error:** ไม่มี `tool_use` ชื่อ memory = Claude ไม่ได้จด (ตอบแค่ "รับทราบ") ให้รันซ้ำในห้องเดิมพร้อมพิมพ์ให้ชัดว่า "ใช้ tool memory บันทึก" แล้วจดลงหัวข้อปัญหา · `tool_result` มี `scan_blocked` = ข้อความไปตรงกับรูปแบบอันตราย (ไม่ควรเกิดกับ prompt นี้) · `over_budget` = USER.md เต็มเพดาน 1,375 ตัวอักษร (ถ้ามีของเดิมเยอะ) · undo: คืนไฟล์จาก `results\before` (กล่องที่ 9) หรือลบเฉพาะรายการนี้ใน USER.md ด้วย VS Code
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → hermes (CLI ใน container) → hermes-data\lab51 ↔ /opt/data/lab51 → gateway (agent loop ใน container) → session (-c ชื่อห้อง) → MemoryStore.load_from_disk() → snapshot → hermes-data\memories ↔ /opt/data/memories → Claude (Anthropic API) → tool memory (add / replace / remove) → results\m*.jsonl (ใบบันทึก stream-json)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → hermes (CLI ใน container) → hermes-data\lab51 ↔ /opt/data/lab51 → gateway (agent loop ใน container) → session (-c ชื่อห้อง) → MemoryStore.load_from_disk() → snapshot → hermes-data\memories ↔ /opt/data/memories → Claude (Anthropic API) → tool memory (add / patch / remove) → results\m*.jsonl (ใบบันทึก stream-json)
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): `>` ท้ายคำสั่งเป็นของ CMD: เก็บใบบันทึกลงไฟล์บน D:
    - ② **docker compose (CLI) → hermes (CLI ใน container)** (exec เข้า container (สลับเป็น user hermes)): เหมือนบท 50
    - ③ **hermes (CLI ใน container) → hermes-data\lab51 ↔ /opt/data/lab51** (อ่าน prompt จากไฟล์): `--query-file` (บท 49)
@@ -826,9 +826,9 @@
    - ⑥ **session (-c ชื่อห้อง) → MemoryStore.load_from_disk() → snapshot** (ห้องใหม่ = สร้าง system prompt ใหม่): `_memory_parts()` `agent/system_prompt.py:548` ขอก้อนจาก `format_for_system_prompt()` ของ `MemoryStore` ที่โหลดตอนเริ่ม (`agent/agent_init.py:1120`)
    - ⑦ **MemoryStore.load_from_disk() → snapshot → hermes-data\memories ↔ /opt/data/memories** (load_from_disk(): อ่านไฟล์ความจำ): `tools/memory_tool_store.py:223`
    - ⑧ **gateway (agent loop ใน container) → Claude (Anthropic API)** (ส่ง system (+ก้อนความจำ) + tools + history): prefix เดิม = อ่านจาก cache
-   - ⑨ **Claude (Anthropic API) → tool memory (add / replace / remove)** (tool_use: memory add target=user): Claude เลือกเองว่าจะจดลง USER.md (เรื่องของผู้ใช้) หรือ MEMORY.md (เรื่องงาน/สภาพแวดล้อม) โดยดูจาก schema ของ tool memory · *เปรียบเทียบ:* พนักงานเลือกว่าจะจดลงสมุดลูกค้าหรือสมุดงาน
-   - ⑩ **tool memory (add / replace / remove) → hermes-data\memories ↔ /opt/data/memories** (เขียน USER.md (ล็อกไฟล์ + เขียนแบบ atomic)): `_write_file()` `tools/memory_tool_store.py:713` · มีไฟล์ `USER.md.lock` คู่กัน
-   - ⑪ **tool memory (add / replace / remove) → Claude (Anthropic API)** (tool result): tool memory (add / replace / remove) → Claude (Anthropic API)
+   - ⑨ **Claude (Anthropic API) → tool memory (add / patch / remove)** (tool_use: memory add target=user): Claude เลือกเองว่าจะจดลง USER.md (เรื่องของผู้ใช้) หรือ MEMORY.md (เรื่องงาน/สภาพแวดล้อม) โดยดูจาก schema ของ tool memory · *เปรียบเทียบ:* พนักงานเลือกว่าจะจดลงสมุดลูกค้าหรือสมุดงาน
+   - ⑩ **tool memory (add / patch / remove) → hermes-data\memories ↔ /opt/data/memories** (เขียน USER.md (ล็อกไฟล์ + เขียนแบบ atomic)): `_write_file()` `tools/memory_tool_store.py:713` · มีไฟล์ `USER.md.lock` คู่กัน
+   - ⑪ **tool memory (add / patch / remove) → Claude (Anthropic API)** (tool result): tool memory (add / patch / remove) → Claude (Anthropic API)
    - ⑫ **hermes (CLI ใน container) → results\m*.jsonl (ใบบันทึก stream-json)** (ใบบันทึกลงไฟล์ (CMD >)): hermes (CLI ใน container) → results\m*.jsonl (ใบบันทึก stream-json)
 
 #### ขั้นที่ 16: เปิดดู USER.md ที่ Hermes เขียน 📋
@@ -2266,7 +2266,7 @@
 |---|---|---|
 | ไฟล์ความจำ (`MEMORY.md` / `USER.md`) | ความจำถาวรของ Hermes คือไฟล์ Markdown 2 ไฟล์ใน `hermes-data\memories` (`get_memory_dir()` `tools/memory_tool.py:38`): `MEMORY.md` = โน้ตของ agent (สภาพแวดล้อม ธรรมเนียม บทเรียน) จุ 2,200 ตัวอักษร · `USER.md` = โปรไฟล์ผู้ใช้ จุ 1,375 ตัวอักษร · รายการคั่นด้วยบรรทัด `§` | สมุดโน้ต 2 เล่มของพนักงาน เล่มหนึ่งจดเรื่องงาน อีกเล่มจดเรื่องลูกค้าประจำ |
 | snapshot ความจำที่แช่แข็ง | ตอนเปิดห้องใหม่ Hermes อ่านไฟล์ความจำแล้วถ่ายเป็นก้อนข้อความแปะเข้า system prompt และใช้ก้อนนั้นทั้งห้อง การเขียนความจำกลางห้องลงไฟล์ทันทีแต่ไม่เปลี่ยน prompt ของห้องนั้น เพื่อให้ prompt cache ยังตรง (`format_for_system_prompt()` `tools/memory_tool_store.py:655`) | สำเนาสมุดที่วางบนโต๊ะเชฟตอนเปิดโต๊ะ ใครเขียนสมุดเล่มจริงเพิ่ม สำเนาบนโต๊ะเดิมก็ไม่เปลี่ยน |
-| tool `memory` | tool ที่ Claude ใช้เขียนความจำถาวร: `action` = add / replace / remove, `target` = memory หรือ user · ก่อนเขียนตรวจข้อความอันตรายและเพดานตัวอักษร แล้วตอบเป็น % ที่ใช้ไป (`memory_tool()` `tools/memory_tool.py:222`, `MemoryStore.add()` `tools/memory_tool_store.py:403`) | ปากกาของพนักงานที่มีด่านตรวจในตัว เขียนคำต้องห้ามไม่ได้ และเตือนเมื่อสมุดใกล้เต็ม |
+| tool `memory` | tool ที่ Claude ใช้เขียนความจำถาวร: `action` = add / patch / remove (ใน `operations` หลายรายการต่อครั้งได้), `target` = memory หรือ user · ก่อนเขียนตรวจข้อความอันตรายและเพดานตัวอักษร แล้วตอบเป็น % ที่ใช้ไป (`memory_tool()` `tools/memory_tool.py:222`, `MemoryStore.add()` `tools/memory_tool_store.py:403`) | ปากกาของพนักงานที่มีด่านตรวจในตัว เขียนคำต้องห้ามไม่ได้ และเตือนเมื่อสมุดใกล้เต็ม |
 | ด่านตรวจความจำตอนโหลด (`[BLOCKED: ...]`) | ทุกครั้งที่เปิดห้องใหม่ `load_from_disk()` ตรวจทุกรายการในไฟล์ความจำแบบ strict รวมรายการที่แก้ด้วยมือ ถ้าเจอรูปแบบอันตราย (เช่น prompt_injection, send_to_url) จะแทนด้วยป้าย `[BLOCKED: ...]` ใน system prompt จด WARNING ลง log แต่ไม่ลบไฟล์ดิบ (`tools/memory_tool_store.py:223`) | ยามหน้าครัวเจอของต้องห้ามในกระเป๋า ไม่ทิ้งเงียบ ๆ แต่แปะป้ายกักไว้ให้เจ้าของมาจัดการ |
 
 **คำที่เคยอธิบายแล้วและใช้ในบทนี้:** [system prompt](27-prompt-journey.md) (บท 27) · [hermes prompt-size](35-prompt-soul.md) (บท 35) · [prompt caching (cache_control)](32-message-json.md) (บท 32) · [cache write / cache read (ใน usage)](36-compression.md) (บท 36) · [การสแกน prompt injection ของ context file](35-prompt-soul.md) (บท 35) · [session ที่มีชื่อ (-c ชื่อ / --create-if-missing)](50-sessions.md) (บท 50) · [bind mount](13-volume-bind.md) (บท 13)
