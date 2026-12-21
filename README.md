@@ -1,5 +1,7 @@
 # hermes-anatomy
 
+> agent ที่จะเข้ามาทำงานใน repo นี้ อ่าน [AGENTS.md](AGENTS.md) ก่อน
+
 บทเรียนเรียนรู้ Hermes Agent (NousResearch/hermes-agent) ตั้งแต่ติดตั้งบน Windows จนเข้าใจ anatomy ภายในทุกชั้น
 
 - เนื้อหาแต่ละบท: GitHub Issues (หนึ่งบทต่อหนึ่ง issue)
@@ -26,6 +28,7 @@
 | `notes/` | โน้ตบทเรียนแบบ Markdown หนึ่งไฟล์ต่อบท |
 | `scripts/` | dev server, ตัวตรวจ, build, ตัวสร้างหัวข้อคำศัพท์ (`glossary.mjs`) |
 | `.github/` | workflow GitHub Pages, issue/PR template |
+| `authoring/` | ตัวสร้างบท (generator) ของบท 50 ขึ้นไป และสคริปต์ทดลองใน cloud (สำหรับคนเขียนบท) |
 
 ## คำศัพท์ที่ควรรู้ (ทุกบท)
 
