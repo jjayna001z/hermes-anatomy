@@ -171,7 +171,7 @@
 
 | ที่จด | นับแบบไหน | ใช้ทำอะไร | โค้ด |
 |---|---|---|---|
-| `result.tokens` ใน stream-json | **ยอดสะสมของทั้ง session** · `input` รวม cache แล้ว | ต้องลบกับ turn ก่อน (tokens.py) | <a class="code-ref" data-path="gateway/run_turn_runner.py" data-line="1525" data-expect=""input_tokens": getattr(agent, "session_prompt_tokens", 0)">gateway/run_turn_runner.py:1525</a> |
+| `result.tokens` ใน stream-json | **ยอดสะสมของทั้ง session** · `input` รวม cache แล้ว | ต้องลบกับ turn ก่อน (tokens.py) · สะสมใน agent ที่ gateway เก็บไว้ ถ้า restart gateway จะเริ่มนับ 0 ใหม่ | <a class="code-ref" data-path="gateway/run_turn_runner.py" data-line="1525" data-expect=""input_tokens": getattr(agent, "session_prompt_tokens", 0)">gateway/run_turn_runner.py:1525</a> |
 | แถว `sessions` ใน state.db | ยอดสะสมของห้อง · `input_tokens` = เฉพาะส่วนที่ไม่ได้มาจาก cache | ยอดจริงที่ Hermes ใช้คิดเงิน | <a class="code-ref" data-path="persistence/sqlite/conversation/_store/usage.py" data-line="101" data-expect="def update_token_counts(">persistence/sqlite/conversation/_store/usage.py:101</a> |
 | `API call #N` ใน agent.log | **ทีละรอบ**ที่ส่งไปหา Claude (ละเอียดสุด) · `in` รวม cache | 1 turn มีหลายรอบถ้ามี tool | <a class="code-ref" data-path="agent/turn_usage.py" data-line="280" data-expect=""API call #%d: model=%s provider=%s in=%d out=%d total=%d latency=%.1fs%s%s"">agent/turn_usage.py:280</a> |
 | `hermes insights` | สรุปหลายห้อง · Input = ไม่รวม cache · Total = รวมทุกชนิด | ดูภาพรวมรายวัน | <a class="code-ref" data-path="agent/insights.py" data-line="210" data-expect="total_tokens = total_input + total_output + total_cache_read + total_cache_write">agent/insights.py:210</a> |
@@ -1850,6 +1850,7 @@
 | insights บอก Input tokens 2,591 แต่ Total 95,857 | cloud | Input ของ insights = เฉพาะส่วนที่ไม่ได้มาจาก cache (`agent/insights.py:210`) | ดู Total หรือคอลัมน์ cache ด้วยเสมอ ไม่งั้นประเมินต้นทุนต่ำเกินจริง |
 | อยากเปิด state.db ด้วยโปรแกรมบน Windows | ข้อควรระวัง | SQLite โหมด WAL: ข้อมูลล่าสุดอยู่ใน `-wal` · เปิดเขียนพร้อม Hermes เสี่ยงล็อก/เสียไฟล์ | อ่านผ่าน container แบบ `mode=ro` หรือ export · สำรองด้วย `hermes backup` (บท 26) |
 | ตั้ง provider ใหม่แล้ว `model.base_url` หาย (เฉพาะตอนต่อ mock ใน cloud) | cloud | `hermes config set model.provider` ล้าง base_url ที่เป็นของ provider เดิม | ตั้ง base_url หลังตั้ง provider · ผู้เรียนที่ใช้ Anthropic ตรงไม่เจอ |
+| ยอดสะสมใน result อาจเริ่ม 0 ใหม่กลางห้อง | ข้อควรระวัง | นับใน agent ที่ gateway เก็บไว้ (`session_prompt_tokens` เริ่ม 0 ตอนสร้าง agent `agent/agent_init.py:2004`) ไม่ได้โหลดจาก state.db | ทำทุก turn ต่อเนื่องโดยไม่ restart container · ถ้า tokens.py ได้ค่าติดลบ ให้ใช้ยอดใน state.db หรือ agent.log แทน |
 | ข้อจำกัดของ Hermes: ไม่มีตาราง token ต่อ turn | ข้อจำกัด | state.db เก็บยอดสะสมต่อห้อง (และต่อโมเดล) · `messages.token_count` เป็น NULL ทุกแถวที่ทดลอง · ละเอียดสุดคือบรรทัด `API call #N` ใน agent.log | ทำตารางเองจากใบบันทึก (tokens.py) หรือจาก agent.log |
 | ข้อจำกัดของการทดลองใน cloud | cloud | ไม่มี API key จริง ตัวเลข token และคำตอบมาจาก mock (จำลอง cache 5 นาทีแบบไม่หมดอายุ) | รอผลจริงบน Windows แล้วแก้ตัวเลขในบท · ผลจาก Windows ให้เขียนเพิ่มในตารางนี้ |
 
