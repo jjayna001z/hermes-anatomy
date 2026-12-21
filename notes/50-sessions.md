@@ -2160,3 +2160,18 @@ turn ที่มี tool call 1 ครั้ง ทำไม prompt รวม�
 - `hermes sessions export --title lab50-demo --dry-run` ใน cloud ได้ 0 session ทั้งที่มีห้องชื่อนี้ (ยังไม่ยืนยันสาเหตุ อาจเพราะ oneshot ถูกกรอง) บทจึงใช้ `--session-id`
 - ใน cloud มีคำขอไปที่ mock 1 ครั้งที่ไม่มี messages เลย (ระหว่าง turn 2-3) ยังไม่ยืนยันว่าเป็น prompt cache warmer หรืออย่างอื่น และไม่ถูกนับใน api_calls ของห้อง
 - Claude จริงอาจใช้ `tool_describe` แทน `tool_search` ในกล่องที่ 24 (แบบบท 49) ผลยังถูกถ้าเจอ ส้มตำ-42
+
+<!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+## 12. คำศัพท์ที่ควรรู้
+
+คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · หน้ารวมคำศัพท์ทุกบท: `site/glossary.html`
+
+| คำ | ความหมายแบบง่าย | นึกภาพ |
+|---|---|---|
+| session ที่มีชื่อ (`-c ชื่อ` / `--create-if-missing`) | `hermes chat -c lab50-demo` = ต่อห้องสนทนาที่ตั้งชื่อ (title) ไว้ ประวัติของห้องถูกโหลดจาก state.db ทุก turn · ถ้ายังไม่มีห้องชื่อนี้ต้องใส่ `--create-if-missing` ให้สร้างใหม่ (`hermes_cli/_parser.py:288`, `:290`) · ไม่ใส่ `-c` = ห้องใหม่ที่จำอะไรไม่ได้ | จองโต๊ะในชื่อตัวเอง มาครั้งหน้าบอกชื่อ พนักงานก็พาไปโต๊ะเดิมที่มีบิลเก่าค้างอยู่ |
+| token สะสมของ session | ตัวเลข `tokens` ในบรรทัด `result` ของ stream-json และคอลัมน์ token ในตาราง sessions เป็นยอดรวมตั้งแต่เปิดห้อง ไม่ใช่ของ turn ล่าสุด (`agent/turn_usage.py:25`) · ต้องลบกับยอดของ turn ก่อนจึงได้ token ต่อ turn · ใน stream-json `input` รวม cache แล้ว แต่ใน state.db `input_tokens` คือเฉพาะส่วนที่ไม่ได้มาจาก cache | ใบเสร็จสะสมของโต๊ะ อยากรู้ว่าจานล่าสุดเท่าไรต้องเอายอดใหม่ลบยอดเก่า |
+| `session_search` (ค้นห้องสนทนาเก่า) | tool ที่ค้นข้อความในทุก session ผ่านดัชนีค้นหาเต็มข้อความ (FTS) ของ state.db ทำให้ห้องใหม่หยิบข้อมูลจากห้องเก่ามาตอบได้ (`tools/session_search_tool.py:980`) · ใน image นี้ถูกซ่อนหลัง `tool_search` จึงมีรอบคุยกับ Claude เพิ่มและกิน token มาก | พนักงานเปิดสมุดบัญชีย้อนหลังหาว่าเคยมีลูกค้าสั่งเมนูนี้ที่โต๊ะไหน |
+| เปิด SQLite แบบอ่านอย่างเดียว (`mode=ro`) | เปิดไฟล์ฐานข้อมูลด้วย URI `file:/opt/data/state.db?mode=ro` สคริปต์จะอ่านได้แต่เขียนไม่ได้ จึงไม่ทำให้ข้อมูลของ Hermes เสียแม้สคริปต์มีบั๊ก และอ่านพร้อมกับที่ Hermes เขียนได้เพราะ state.db ใช้โหมด WAL | ขอดูสมุดบัญชีผ่านกระจก อ่านได้ทุกหน้าแต่จับปากกาเขียนไม่ได้ |
+
+**คำที่เคยอธิบายแล้วและใช้ในบทนี้:** [session (ห้องสนทนา)](23-first-chat.md) (บท 23) · [SQLite / state.db](21-first-boot.md) (บท 21) · [WAL (-wal / -shm)](21-first-boot.md) (บท 21) · [one-shot (--oneshot)](23-first-chat.md) (บท 23) · [prompt caching (cache_control)](32-message-json.md) (บท 32) · [cache write / cache read (ใน usage)](36-compression.md) (บท 36) · [stream-json (ใบบันทึกการทำงาน)](49-secretary-test.md) (บท 49) · [Tool Search / deferred tool (tool ที่เลื่อนไว้)](41-toolsets.md) (บท 41)
+<!-- glossary:end -->
