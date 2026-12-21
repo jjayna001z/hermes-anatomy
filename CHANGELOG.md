@@ -15,9 +15,9 @@ issue #105 · PR #107 (ต่อจาก PR #106 ของบท 50 ให้ m
 
 ## lesson-50: sessions และ state.db (2026-12-21)
 
-issue #104 · PR #106
+issue #104 · PR #106 · ยืนยันบน Windows แล้ว (2026-12-21, claude-opus-5-5, score 14/14) และแก้บทตามผลจริง: turn 1 Claude เรียก `memory` เอง จึงเพิ่มกล่องลบชื่อรหัสออกจาก MEMORY.md ก่อนลองห้องใหม่, ตาราง token ใช้ตัวเลขจริง (รวม 196,216 token)
 
-- บทแรกของ phase 5 (State) · หน้า `site/lessons/50-sessions.html` และ `notes/50-sessions.md` 35 กล่อง lab + 12 กล่อง GitHub: ดู `state.db` (+ `-wal`, `-shm`) บน D:, `hermes sessions stats` / `list --all` (ห้องจาก `-q` เป็น source `oneshot` ถูกซ่อนถ้าไม่ใส่ `--all`, `hermes_cli/sessions_cmd.py:338`), สคริปต์ `lab50\sessions.py` (เปิด state.db แบบ `mode=ro` ส่องตาราง `sessions` / `messages`)
+- บทแรกของ phase 5 (State) · หน้า `site/lessons/50-sessions.html` และ `notes/50-sessions.md` 36 กล่อง lab + 12 กล่อง GitHub: ดู `state.db` บน D: (บน Docker Desktop ไม่มี `-wal`/`-shm` เพราะ Hermes ปฏิเสธ WAL บน cross-VM bind mount, `sqlite_support.py:423-431`), `hermes sessions stats` / `list --all` (ห้องจาก `-q` เป็น source `oneshot` ถูกซ่อนถ้าไม่ใส่ `--all`, `hermes_cli/sessions_cmd.py:338`), สคริปต์ `lab50\sessions.py` (เปิด state.db แบบ `mode=ro` ส่องตาราง `sessions` / `messages`)
 - คุย 3 turn ในห้องชื่อ `lab50-demo` ด้วย `-c lab50-demo --create-if-missing` (`hermes_cli/_parser.py:288`, `:290`): จำชื่อรหัส → อ่านไฟล์ (มี tool call = รอบเพิ่ม) → ถามชื่อรหัสอีกครั้ง แล้วดูแถวใน state.db ทุกขั้น
 - 🔀 ลองอีกแบบ 2 แบบ: ถามใน session ใหม่ (ตอบไม่ได้ เพราะไม่มีประวัติ) และให้ค้นจากห้องเก่าด้วย `session_search` (ซ่อนหลัง `tool_search`, `tools/session_search_tool.py:980`)
 - สคริปต์ `lab50\tokens.py`: แปลง token สะสมใน stream-json (`result.tokens` เป็นยอดสะสมของห้อง และ input รวม cache) เป็นตาราง token ต่อ turn (ใหม่ / cache_read / cache_write / output) แล้วเทียบกับยอดใน state.db · `hermes insights` (Input ไม่รวม cache, `agent/insights.py:210`) · `hermes sessions export --session-id`

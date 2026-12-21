@@ -1,6 +1,6 @@
 {
   "title": "① prompt → ② gateway → ③ session → ④ ประวัติ → ⑤ Claude → ⑥ tool → ⑦ state.db → ⑧ agent.log → ⑨ ใบบันทึก → ⑩ ตาราง token + คะแนน",
-  "intro": "ผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-21) กับ image v0.23.6 และ mock server แทน Claude (token เป็นของ mock) · ยังไม่ได้ทดสอบบน Windows",
+  "intro": "ผลจริงจาก Windows ของผู้เรียน (2026-12-21, claude-opus-5-5, image v0.23.6) · ยืนยันบน Windows แล้ว",
   "nodes": [
     {
       "id": "lab",
@@ -26,7 +26,7 @@
     },
     {
       "id": "db",
-      "label": "hermes-data\\state.db (+ -wal, -shm) ↔ /opt/data/state.db",
+      "label": "hermes-data\\state.db ↔ /opt/data/state.db",
       "zone": "volume",
       "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
     },
@@ -38,7 +38,7 @@
     },
     {
       "id": "tooln",
-      "label": "tool ของ Hermes (read_file / session_search)",
+      "label": "tool ของ Hermes (memory / read_file / search_files / session_search)",
       "zone": "container"
     },
     {
@@ -95,7 +95,7 @@
       "explain": "<code>-c lab50-demo --create-if-missing</code> (<code>hermes_cli/_parser.py:288</code>, <code>:290</code>)",
       "payload": {
         "title": "sessions",
-        "body": "id=local-daa08f18… title=lab50-demo"
+        "body": "id=local-d024a0ac… title=lab50-demo"
       },
       "io": {
         "in": "ชื่อห้อง",
@@ -228,7 +228,7 @@
         }
       ],
       "title": "ขั้น 1: เข้าโฟลเดอร์ hermes-docker",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b02": {
       "nodes": [
@@ -251,7 +251,7 @@
         }
       ],
       "title": "ขั้น 2: ให้ CMD แสดง UTF-8",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b03": {
       "nodes": [
@@ -294,7 +294,7 @@
         }
       ],
       "title": "ขั้น 3: ให้ Hermes ตัวจริงรันอยู่",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b04": {
       "nodes": [
@@ -310,7 +310,7 @@
         },
         {
           "id": "db",
-          "label": "hermes-data\\state.db (+ -wal, -shm) ↔ /opt/data/state.db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
           "zone": "volume",
           "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
         }
@@ -330,17 +330,17 @@
           "from": "win",
           "to": "db",
           "label": "อ่านรายชื่อไฟล์บน D:",
-          "explain": "ไฟล์ชุดเดียวกับ <code>/opt/data/state.db*</code> ใน container",
+          "explain": "ไฟล์ชุดเดียวกับ <code>/opt/data/state.db*</code> ใน container · Hermes ตรวจว่า path อยู่บน virtiofs/9p (<code>path_on_cross_vm_fs()</code> <code>sqlite_support.py:292</code>) แล้วไม่ใช้ WAL (<code>sqlite_support.py:423-431</code>)",
           "payload": {
             "title": "ผล",
-            "body": "state.db  state.db-shm  state.db-wal  (+ .lock 2 ไฟล์)"
+            "body": "state.db  (+ .lock 2 ไฟล์) · ไม่มี -wal / -shm"
           },
-          "simple": "SQLite แบบ WAL เขียนข้อมูลใหม่ลงไฟล์ -wal ก่อน แล้วค่อยรวมเข้าไฟล์หลัก ทำให้อ่านกับเขียนพร้อมกันได้ แต่ต้องถือ 3 ไฟล์เป็นชุดเดียวกัน",
-          "analogy": "สมุดบัญชีเล่มหลัก + กระดาษทดที่ยังไม่ได้ลอกลงเล่ม ถ้าหยิบไปแค่เล่มหลัก รายการล่าสุดหาย"
+          "simple": "โหมด WAL ของ SQLite อาศัยหน่วยความจำร่วม (-shm) ที่ทำงานผิดแบบเงียบ ๆ เมื่อไฟล์อยู่บนระบบไฟล์ที่แชร์ข้าม VM (Windows ↔ WSL2) Hermes จึงเลือกโหมด delete ที่ช้ากว่าเล็กน้อยแต่ปลอดภัย",
+          "analogy": "เขียนลงสมุดเล่มหลักตรง ๆ ทีละรายการ แทนการจดกระดาษทดแยก เพราะกระดาษทดหายง่ายเวลาส่งข้ามห้อง"
         }
       ],
       "title": "ขั้น 4: ดูไฟล์ state.db บน D:",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b05": {
       "nodes": [
@@ -372,7 +372,7 @@
         },
         {
           "id": "db",
-          "label": "hermes-data\\state.db (+ -wal, -shm) ↔ /opt/data/state.db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
           "zone": "volume",
           "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
         }
@@ -440,7 +440,7 @@
         }
       ],
       "title": "ขั้น 5: นับ session ทั้งหมดด้วย hermes sessions stats",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b06": {
       "nodes": [
@@ -472,7 +472,7 @@
         },
         {
           "id": "db",
-          "label": "hermes-data\\state.db (+ -wal, -shm) ↔ /opt/data/state.db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
           "zone": "volume",
           "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
         }
@@ -535,12 +535,12 @@
           "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
           "payload": {
             "title": "ผลจริง",
-            "body": "Preview                                Workspace          Last Active   Src              ID\n──────────────────────────────────────────────────────────────────────────────────────────────────────────────\nสวัสดี                                 hermes             just now      oneshot          local-b7eb562e…"
+            "body": "⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix\nTitle                        Workspace          Last Active   ID\n──────────────────────────────────────────────────────────────────────────────────────────────────────────────\n—                            hermes             yesterday     local-edba4349…\n—                            hermes             yesterday     local-d7ec9bf0…\n—                            hermes             yesterday     local-b539ef08…\n—                            hermes             yesterday     local-7fda8eb7…\n—                            hermes             yesterday     local-c5ba7fa0…\nRun echo hello-from-tool c   hermes             4d ago        local-21720fca…\nCheck current UTC date #2    hermes             6d ago        local-d3b981c7…\nShort hello greeting         hermes             6d ago        local-fafd3684…\nShort hello request          hermes             6d ago        local-45df8b11…\nSay hi in one short senten   hermes             6d ago        local-29201465…\nSimple ok reply request      hermes             6d ago        local-1c6cd6c8…\nCheck current UTC date       hermes             6d ago        local-3889b581…\n—                            hermes             2026-12-14    local-2fbc2d74…\n—                            data               2026-12-11    local-7d1b49d1…\n—                            hermes             2026-12-11    local-48323aeb…\n—                            hermes             2026-12-11    local-2d746ef2…\nFun fact about Greek god H   hermes             2026-12-11    local-2437432b…\n—                            hermes             2026-12-11    local-fa150640…"
           }
         }
       ],
       "title": "ขั้น 6: ดูรายชื่อ session ทั้งหมด (รวม oneshot) ด้วย --all",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b07": {
       "nodes": [
@@ -569,7 +569,7 @@
         }
       ],
       "title": "ขั้น 7: สร้างโฟลเดอร์ผลทดลองใน hermes-data",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b08": {
       "nodes": [
@@ -597,7 +597,7 @@
         }
       ],
       "title": "ขั้น 8: สร้างโฟลเดอร์ lab50 สำหรับสคริปต์",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b09": {
       "nodes": [
@@ -640,7 +640,7 @@
         }
       ],
       "title": "ขั้น 9: เขียน sessions.py (ส่องตาราง sessions และ messages)",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b10": {
       "nodes": [
@@ -666,7 +666,7 @@
         },
         {
           "id": "db",
-          "label": "hermes-data\\state.db (+ -wal, -shm) ↔ /opt/data/state.db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
           "zone": "volume",
           "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
         }
@@ -724,7 +724,7 @@
         }
       ],
       "title": "ขั้น 10: รัน sessions.py ก่อนเริ่มคุย",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b11": {
       "nodes": [
@@ -767,7 +767,7 @@
         }
       ],
       "title": "ขั้น 11: วางข้อมูลตัวอย่าง notes.md",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b12": {
       "nodes": [
@@ -810,7 +810,7 @@
         }
       ],
       "title": "ขั้น 12: วาง prompt turn 1 p1-codename.txt",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b13": {
       "nodes": [
@@ -853,7 +853,7 @@
         }
       ],
       "title": "ขั้น 13: วาง prompt turn 2 p2-notes.txt",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b14": {
       "nodes": [
@@ -896,7 +896,7 @@
         }
       ],
       "title": "ขั้น 14: วาง prompt turn 3 p3-ask.txt",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b15": {
       "nodes": [
@@ -945,7 +945,7 @@
         },
         {
           "id": "db",
-          "label": "hermes-data\\state.db (+ -wal, -shm) ↔ /opt/data/state.db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
           "zone": "volume",
           "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
         },
@@ -954,6 +954,17 @@
           "label": "Claude (Anthropic API)",
           "zone": "external",
           "role": "หัวหน้าเชฟ: คิดว่าจะทำอะไร แต่ไม่ได้จับของเอง"
+        },
+        {
+          "id": "tooln",
+          "label": "tool ของ Hermes (memory / read_file / search_files / session_search)",
+          "zone": "container"
+        },
+        {
+          "id": "mem",
+          "label": "hermes-data\\memories\\MEMORY.md ↔ /opt/data/memories/MEMORY.md",
+          "zone": "volume",
+          "role": "สมุดประจำร้านที่ทุกโต๊ะเห็น (บท 51)"
         },
         {
           "id": "jsonl",
@@ -1029,7 +1040,7 @@
           "explain": "หา session ที่ title = <code>lab50-demo</code> · ไม่เจอจึงสร้างใหม่และตั้ง title ให้ (<code>hermes_cli/_parser.py:290</code>)",
           "payload": {
             "title": "sessions (แถวใหม่)",
-            "body": "id=local-daa08f18… source=oneshot title=lab50-demo title_source=user"
+            "body": "id=local-d024a0ac… source=oneshot title=lab50-demo title_source=user"
           },
           "simple": "session คือห้องสนทนา 1 ห้องที่มีเลขประจำตัว ทุกข้อความในห้องถูกจดใน state.db ถ้าให้ชื่อห้อง (-c) ครั้งหน้าก็กลับมาคุยห้องเดิมได้",
           "analogy": "จองโต๊ะไว้ในชื่อ lab50-demo ครั้งหน้าบอกชื่อ พนักงานก็พาไปโต๊ะเดิม"
@@ -1050,8 +1061,40 @@
           "label": "ส่ง system + tools + history + ข้อความใหม่",
           "explain": "prefix ที่เหมือนครั้งก่อนอ่านจาก cache (cache_read) ส่วนใหม่คิดเต็มราคา",
           "payload": {
-            "title": "usage ที่ได้กลับ (mock)",
+            "title": "usage ที่ได้กลับ",
             "body": "in / out / cache_read / cache_write"
+          }
+        },
+        {
+          "from": "claude",
+          "to": "tooln",
+          "label": "tool_use: memory",
+          "explain": "Claude ตัดสินใจบันทึกลงความจำถาวรเอง (ผลจริงบน Windows)",
+          "payload": {
+            "title": "tool call",
+            "body": "memory {\"target\": \"memory\", \"operations\": [{\"action\": \"add\", \"content\": \"Project codename: ส้มตำ-42\"}]}"
+          }
+        },
+        {
+          "from": "tooln",
+          "to": "mem",
+          "label": "เขียน MEMORY.md",
+          "explain": "<code>memory_tool.py:418</code> (บท 51) · ไม่ได้อยู่ใน state.db แต่เป็นไฟล์แยก ทุกห้องใหม่จะเห็น",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "hermes-data\\memories\\MEMORY.md\nProject codename: ส้มตำ-42"
+          },
+          "simple": "ความจำถาวร (memory) คนละที่กับประวัติแชต: ประวัติอยู่ใน state.db ของห้องเดียว ส่วน MEMORY.md ถูกใส่ใน system prompt ของทุกห้องใหม่",
+          "analogy": "จดไว้ในสมุดประจำร้าน (ทุกโต๊ะเห็น) แทนที่จะจดในบิลของโต๊ะนี้"
+        },
+        {
+          "from": "tooln",
+          "to": "claude",
+          "label": "tool result กลับไปหา Claude",
+          "explain": "= เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)",
+          "payload": {
+            "title": "tool result",
+            "body": "{...}"
           }
         },
         {
@@ -1061,7 +1104,7 @@
           "explain": "<code>append_message()</code> <code>hermes_state.py:420</code> ต่อแถวใน <code>messages</code> · <code>update_token_counts()</code> <code>persistence/sqlite/conversation/_store/usage.py:101</code> บวกยอดในแถว <code>sessions</code>",
           "payload": {
             "title": "แถวใหม่",
-            "body": "messages: user, assistant\nsessions: message_count, api_call_count, input/output/cache_*_tokens"
+            "body": "messages: user, assistant (+ assistant ขอ tool, tool)\nsessions: message_count, api_call_count, input/output/cache_*_tokens"
           }
         },
         {
@@ -1070,13 +1113,13 @@
           "label": "CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์",
           "explain": "<code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code> · tokens ในบรรทัด result = <b>ยอดสะสมของทั้ง session</b>",
           "payload": {
-            "title": "บรรทัด result (mock)",
-            "body": "{\"type\": \"result\", \"session_id\": \"local-daa08f18…\", \"exit_code\": 0, \"text\": \"รับทราบครับ ชื่อรหัสของโปรเจกต์คือ ส้มตำ-42 (mock reply)\", \"tokens\": {\"input\": 10310, \"output\": 55, \"total\": 10365, \"cache_re…"
+            "title": "บรรทัด result (ผลจริงบน Windows)",
+            "body": "{\"type\": \"result\", \"session_id\": \"local-d024a0ac…\", \"exit_code\": 0, \"text\": \"รับทราบครับ บันทึกชื่อรหัสโปรเจกต์ \\\"ส้มตำ-42\\\" ไว้ในหน่วยความจำแล้ว\", \"tokens\": {\"input\": 30796, \"output\": 245, \"total\": 31041, \"cache_read\": 15248, \"cache_write\": 15542}, \"duration_ms\": 14666, \"timestamp\": 1797828278175}"
           }
         }
       ],
       "title": "ขั้น 15: turn 1: เปิด session ชื่อ lab50-demo",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b16": {
       "nodes": [
@@ -1102,7 +1145,7 @@
         },
         {
           "id": "db",
-          "label": "hermes-data\\state.db (+ -wal, -shm) ↔ /opt/data/state.db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
           "zone": "volume",
           "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
         }
@@ -1155,12 +1198,12 @@
           "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
           "payload": {
             "title": "ผลจริงจาก cloud (token เป็นของ mock)",
-            "body": "state.db: 2 sessions, 4 messages\nล่าสุด 5 session (เก่า → ใหม่):\n  id (12 ตัวแรก) source   title        msg tool api  input output c_read c_write    start end_reason\n  local-b7eb562e oneshot  -              2    0   1     29     26      0   10240 02:13:41 cli_close\n  local-daa08f18 oneshot  lab50-demo     2    0   1     70     55  10240       0 02:13:55 -"
+            "body": "state.db: 19 sessions, 76 messages\nล่าสุด 5 session (เก่า → ใหม่):\n  id (12 ตัวแรก) source   title        msg tool api  input output c_read c_write    start end_reason\n  local-7fda8eb7 oneshot  -              6    2   3      8   3174  32763   19990 12:04:29 ws_orphan_reap\n  local-b539ef08 oneshot  -             13    6   6     14   4316 102188    7927 12:06:05 ws_orphan_reap\n  local-d7ec9bf0 oneshot  -              7    3   3      8   3843  45565    7018 12:08:05 ws_orphan_reap\n  local-edba4349 oneshot  -              6    2   3      8   1105  47160    8907 12:09:51 ws_orphan_reap\n  local-d024a0ac oneshot  lab50-demo     4    1   2      6    245  15248   15542 04:44:25 -"
           }
         }
       ],
       "title": "ขั้น 16: รัน sessions.py หลัง turn 1",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b17": {
       "nodes": [
@@ -1209,7 +1252,7 @@
         },
         {
           "id": "db",
-          "label": "hermes-data\\state.db (+ -wal, -shm) ↔ /opt/data/state.db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
           "zone": "volume",
           "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
         },
@@ -1221,7 +1264,7 @@
         },
         {
           "id": "tooln",
-          "label": "tool ของ Hermes (read_file / session_search)",
+          "label": "tool ของ Hermes (memory / read_file / search_files / session_search)",
           "zone": "container"
         },
         {
@@ -1298,7 +1341,7 @@
           "explain": "หา session ล่าสุดที่ title = <code>lab50-demo</code> (<code>hermes_cli/_parser.py:288</code>)",
           "payload": {
             "title": "session",
-            "body": "id=local-daa08f18… (เดิม)"
+            "body": "id=local-d024a0ac… (เดิม)"
           }
         },
         {
@@ -1308,7 +1351,7 @@
           "explain": "ทุกแถวของ session นี้กลายเป็น history ที่ส่งไปหา Claude (บท 32)",
           "payload": {
             "title": "history",
-            "body": "user / assistant ของ turn ก่อน ๆ (2 แถว)"
+            "body": "user / assistant ของ turn ก่อน ๆ (4 แถว รวม memory)"
           },
           "simple": "Claude จำอะไรไม่ได้เอง ทุก turn Hermes ต้องส่งประวัติทั้งห้องไปใหม่ ห้องยิ่งยาว prompt ยิ่งใหญ่",
           "analogy": "ทุกครั้งที่สั่งเพิ่ม พนักงานต้องอ่านออเดอร์เก่าของโต๊ะนี้ให้เชฟฟังใหม่หมด"
@@ -1319,7 +1362,7 @@
           "label": "ส่ง system + tools + history + ข้อความใหม่",
           "explain": "prefix ที่เหมือนครั้งก่อนอ่านจาก cache (cache_read) ส่วนใหม่คิดเต็มราคา",
           "payload": {
-            "title": "usage ที่ได้กลับ (mock)",
+            "title": "usage ที่ได้กลับ",
             "body": "in / out / cache_read / cache_write"
           }
         },
@@ -1359,13 +1402,13 @@
           "label": "CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์",
           "explain": "<code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code> · tokens ในบรรทัด result = <b>ยอดสะสมของทั้ง session</b>",
           "payload": {
-            "title": "บรรทัด result (mock)",
-            "body": "{\"type\": \"result\", \"session_id\": \"local-daa08f18…\", \"exit_code\": 0, \"text\": \"สรุป notes.md: 1) เปิดตัว 15 ม.ค. 2) งบ 120,000 บาท 3) ยังไม่มีเจ้าของงานทดสอบ (mock reply)\", \"tokens\": {\"input\": 31393, \"out…"
+            "title": "บรรทัด result (ผลจริงบน Windows)",
+            "body": "{\"type\": \"result\", \"session_id\": \"local-d024a0ac…\", \"exit_code\": 0, \"text\": \"1. วันเปิดตัวที่ตกลงกันไว้คือ 15 ม.ค. 2570\\n2. งบประมาณ 120,000 บาท อนุมัติแล้ว\\n3. งานทดสอบ…\", \"tokens\": {\"input\": 62509, \"output\": 409, \"total\": 62918, \"cache_read\": 46468, \"cache_write\": 16029}, \"duration_ms\": 8626, \"timestamp\": 1797828577166}"
           }
         }
       ],
       "title": "ขั้น 17: turn 2: ให้อ่านไฟล์ (มี tool call)",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b18": {
       "nodes": [
@@ -1414,7 +1457,7 @@
         },
         {
           "id": "db",
-          "label": "hermes-data\\state.db (+ -wal, -shm) ↔ /opt/data/state.db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
           "zone": "volume",
           "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
         },
@@ -1498,7 +1541,7 @@
           "explain": "หา session ล่าสุดที่ title = <code>lab50-demo</code> (<code>hermes_cli/_parser.py:288</code>)",
           "payload": {
             "title": "session",
-            "body": "id=local-daa08f18… (เดิม)"
+            "body": "id=local-d024a0ac… (เดิม)"
           }
         },
         {
@@ -1508,7 +1551,7 @@
           "explain": "ทุกแถวของ session นี้กลายเป็น history ที่ส่งไปหา Claude (บท 32)",
           "payload": {
             "title": "history",
-            "body": "user / assistant ของ turn ก่อน ๆ (6 แถว รวม tool)"
+            "body": "user / assistant ของ turn ก่อน ๆ (8 แถว รวม tool 2 ครั้ง)"
           },
           "simple": "Claude จำอะไรไม่ได้เอง ทุก turn Hermes ต้องส่งประวัติทั้งห้องไปใหม่ ห้องยิ่งยาว prompt ยิ่งใหญ่",
           "analogy": "ทุกครั้งที่สั่งเพิ่ม พนักงานต้องอ่านออเดอร์เก่าของโต๊ะนี้ให้เชฟฟังใหม่หมด"
@@ -1519,7 +1562,7 @@
           "label": "ส่ง system + tools + history + ข้อความใหม่",
           "explain": "prefix ที่เหมือนครั้งก่อนอ่านจาก cache (cache_read) ส่วนใหม่คิดเต็มราคา",
           "payload": {
-            "title": "usage ที่ได้กลับ (mock)",
+            "title": "usage ที่ได้กลับ",
             "body": "in / out / cache_read / cache_write"
           }
         },
@@ -1539,13 +1582,13 @@
           "label": "CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์",
           "explain": "<code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code> · tokens ในบรรทัด result = <b>ยอดสะสมของทั้ง session</b>",
           "payload": {
-            "title": "บรรทัด result (mock)",
-            "body": "{\"type\": \"result\", \"session_id\": \"local-daa08f18…\", \"exit_code\": 0, \"text\": \"ชื่อรหัสคือ ส้มตำ-42 (mock reply เห็นในประวัติของ session นี้)\", \"tokens\": {\"input\": 42176, \"output\": 234, \"total\": 42410, \"c…"
+            "title": "บรรทัด result (ผลจริงบน Windows)",
+            "body": "{\"type\": \"result\", \"session_id\": \"local-d024a0ac…\", \"exit_code\": 0, \"text\": \"ชื่อรหัสของโปรเจกต์คือ ส้มตำ-42 ครับ\", \"tokens\": {\"input\": 78705, \"output\": 446, \"total\": 79151, \"cache_read\": 62497, \"cache_write\": 16192}, \"duration_ms\": 5617, \"timestamp\": 1797828758456}"
           }
         }
       ],
       "title": "ขั้น 18: turn 3: ถามชื่อรหัส (ห้องเดิม)",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b19": {
       "nodes": [
@@ -1571,7 +1614,7 @@
         },
         {
           "id": "db",
-          "label": "hermes-data\\state.db (+ -wal, -shm) ↔ /opt/data/state.db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
           "zone": "volume",
           "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
         }
@@ -1624,12 +1667,12 @@
           "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
           "payload": {
             "title": "ผลจริงจาก cloud (token เป็นของ mock)",
-            "body": "state.db: 2 sessions, 10 messages\nล่าสุด 5 session (เก่า → ใหม่):\n  id (12 ตัวแรก) source   title        msg tool api  input output c_read c_write    start end_reason\n  local-b7eb562e oneshot  -              2    0   1     29     26      0   10240 02:13:41 cli_close\n  local-daa08f18 oneshot  lab50-demo     8    1   4    822    234  41163     191 02:13:55 -\n\nข้อความของ session 'lab50-demo' (local-daa08f18...):\n  #3   user                 จำไว้นะ ชื่อรหัสของโปรเจกต์คือ ส้มตำ-42 ตอบรับสั้น ๆ ประโยคเดียวพอ\n  #4   assistant            รับทราบครับ ชื่อรหัสของโปรเจกต์คือ ส้มตำ-42 (mock reply)\n  #5   user                 อ่านไฟล์ /opt/data/lab50/notes.md แล้วสรุปเป็น 3 ข้อสั้น ๆ ห้ามเขียนไฟ\n  #6   assistant            ขอ tool: [{\"id\": \"toolu_01Mock848dbbd8\", \"call_id\": \"toolu_01Mock848d\n  #7   tool      read_file  {\"content\": \"1|# บันทึกโปรเจกต์ (ข้อมูลตัวอย่าง บท 50)\\n2|\\n3|- วันเปิ\n  #8   assistant            สรุป notes.md: 1) เปิดตัว 15 ม.ค. 2) งบ 120,000 บาท 3) ยังไม่มีเจ้าของ\n  #9   user                 ชื่อรหัสของโปรเจกต์คืออะไร ถ้าไม่รู้ให้ตอบว่าไม่ทราบ ห้ามเดา\n  #10  assistant            ชื่อรหัสคือ ส้มตำ-42 (mock reply เห็นในประวัติของ session นี้)"
+            "body": "state.db: 19 sessions, 82 messages\nล่าสุด 5 session (เก่า → ใหม่):\n  id (12 ตัวแรก) source   title        msg tool api  input output c_read c_write    start end_reason\n  local-7fda8eb7 oneshot  -              6    2   3      8   3174  32763   19990 12:04:29 ws_orphan_reap\n  local-b539ef08 oneshot  -             13    6   6     14   4316 102188    7927 12:06:05 ws_orphan_reap\n  local-d7ec9bf0 oneshot  -              7    3   3      8   3843  45565    7018 12:08:05 ws_orphan_reap\n  local-edba4349 oneshot  -              6    2   3      8   1105  47160    8907 12:09:51 ws_orphan_reap\n  local-d024a0ac oneshot  lab50-demo    10    2   5     16    446  62497   16192 04:44:25 -\n\nข้อความของ session 'lab50-demo' (local-d024a0ac...):\n  #73  user                 จำไว้นะ ชื่อรหัสของโปรเจกต์คือ ส้มตำ-42 ตอบรับสั้น ๆ ประโยคเดียวพอ\n  #74  assistant            ขอ tool: [{\"id\": \"toolu_01YBfB9z72AfmR4NgAXWm822\", \"call_id\": \"toolu_\n  #75  tool      memory     {\"success\": true, \"done\": true, \"target\": \"memory\", \"usage\": \"1% — 26/\n  #76  assistant            รับทราบครับ บันทึกชื่อรหัสโปรเจกต์ \"ส้มตำ-42\" ไว้ในหน่วยความจำแล้ว\n  #77  user                 อ่านไฟล์ /opt/data/lab50/notes.md แล้วสรุปเป็น 3 ข้อสั้น ๆ ห้ามเขียนไฟ\n  #78  assistant            ขอ tool: [{\"id\": \"toolu_01HRs9LW1tDyb5FnRPEsAQ5z\", \"call_id\": \"toolu_\n  #79  tool      read_file  {\"content\": \"1|# บันทึกโปรเจกต์ (ข้อมูลตัวอย่าง บท 50)\\r\\n2|\\r\\n3|- วั\n  #80  assistant            1. วันเปิดตัวที่ตกลงกันไว้คือ 15 ม.ค. 2570 2. งบประมาณ 120,000 บาท อนุ\n  #81  user                 ชื่อรหัสของโปรเจกต์คืออะไร ถ้าไม่รู้ให้ตอบว่าไม่ทราบ ห้ามเดา\n  #82  assistant            ชื่อรหัสของโปรเจกต์คือ ส้มตำ-42 ครับ"
           }
         }
       ],
       "title": "ขั้น 19: ดูทุกข้อความของห้อง lab50-demo ใน state.db",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b20": {
       "nodes": [
@@ -1672,7 +1715,7 @@
         }
       ],
       "title": "ขั้น 20: เขียน tokens.py (ตาราง token ต่อ turn)",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b21": {
       "nodes": [
@@ -1698,7 +1741,7 @@
         },
         {
           "id": "db",
-          "label": "hermes-data\\state.db (+ -wal, -shm) ↔ /opt/data/state.db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
           "zone": "volume",
           "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
         }
@@ -1751,14 +1794,60 @@
           "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
           "payload": {
             "title": "ผลจริงจาก cloud (token เป็นของ mock)",
-            "body": "# ผลการใช้ token ของ lab50 (ต่อ turn)\n\n| ไฟล์ (1 ไฟล์ = 1 turn) | session  | tool ที่ใช้          | prompt รวม |   ใหม่ | cache_read | cache_write | output |\n|------------------------|----------|----------------------|------------|--------|------------|-------------|--------|\n| turn1.jsonl            | daa08f18 | -                    |      10310 |     70 |      10240 |           0 |     55 |\n| turn2.jsonl            | daa08f18 | read_file            |      21083 |    428 |      20533 |         122 |    124 |\n| turn3.jsonl            | daa08f18 | -                    |      10783 |    324 |      10390 |          69 |     55 |\n| รวมทุก turn            |          |                      |      42176 |    822 |      41163 |         191 |    234 |\n\nturn ที่ prompt ใหญ่สุด: turn2.jsonl (21083 token, ใช้ tool: read_file)\n\nยอดสะสมใน state.db (ตาราง sessions · input = เฉพาะส่วนที่ไม่ได้มาจาก cache):\n- daa08f18 (lab50-demo): api_calls=4 input=822 output=234 cache_read=41163 cache_write=191\n\nบันทึกตารางนี้ลง /opt/data/lab50/results/tokens.md แล้ว"
+            "body": "# ผลการใช้ token ของ lab50 (ต่อ turn)\n\n| ไฟล์ (1 ไฟล์ = 1 turn) | session  | tool ที่ใช้          | prompt รวม |   ใหม่ | cache_read | cache_write | output |\n|------------------------|----------|----------------------|------------|--------|------------|-------------|--------|\n| turn1.jsonl            | d024a0ac | memory               |      30796 |      6 |      15248 |       15542 |    245 |\n| turn2.jsonl            | d024a0ac | read_file            |      31713 |      6 |      31220 |         487 |    164 |\n| turn3.jsonl            | d024a0ac | -                    |      16196 |      4 |      16029 |         163 |     37 |\n| รวมทุก turn            |          |                      |      78705 |     16 |      62497 |       16192 |    446 |\n\nturn ที่ prompt ใหญ่สุด: turn2.jsonl (31713 token, ใช้ tool: read_file)\n\nยอดสะสมใน state.db (ตาราง sessions · input = เฉพาะส่วนที่ไม่ได้มาจาก cache):\n- d024a0ac (lab50-demo): api_calls=5 input=16 output=446 cache_read=62497 cache_write=16192\n\nบันทึกตารางนี้ลง /opt/data/lab50/results/tokens.md แล้ว"
           }
         }
       ],
       "title": "ขั้น 21: รัน tokens.py หลัง 3 turn",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
     "b22": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "vsc",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "mem",
+          "label": "hermes-data\\memories\\MEMORY.md ↔ /opt/data/memories/MEMORY.md",
+          "zone": "volume",
+          "role": "สมุดประจำร้านที่ทุกโต๊ะเห็น (บท 51)"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "vsc",
+          "label": "เรียก code",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\memories\\MEMORY.md"
+          }
+        },
+        {
+          "from": "vsc",
+          "to": "mem",
+          "label": "แก้ไฟล์บน D: แล้วบันทึก",
+          "explain": "ไฟล์เดียวกับ <code>/opt/data/memories/MEMORY.md</code> ใน container",
+          "payload": {
+            "title": "ก่อน → หลัง",
+            "body": "Project codename: ส้มตำ-42\n→ (ว่าง)"
+          },
+          "simple": "ประวัติแชตผูกกับห้องเดียว แต่ memory ถูกใส่ใน system prompt ของทุกห้องใหม่ ถ้าไม่ลบ การทดลองห้องใหม่จะวัดความจำของ memory แทน",
+          "analogy": "ลบโน้ตที่แปะไว้หน้าร้าน ก่อนทดสอบว่าโต๊ะใหม่รู้เรื่องโต๊ะเก่าไหม"
+        }
+      ],
+      "title": "ขั้น 22: ลบชื่อรหัสออกจาก MEMORY.md ก่อนลองห้องใหม่",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
+    },
+    "b23": {
       "nodes": [
         {
           "id": "cmd",
@@ -1805,7 +1894,7 @@
         },
         {
           "id": "db",
-          "label": "hermes-data\\state.db (+ -wal, -shm) ↔ /opt/data/state.db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
           "zone": "volume",
           "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
         },
@@ -1900,7 +1989,7 @@
           "label": "ส่ง system + tools + history + ข้อความใหม่",
           "explain": "prefix ที่เหมือนครั้งก่อนอ่านจาก cache (cache_read) ส่วนใหม่คิดเต็มราคา",
           "payload": {
-            "title": "usage ที่ได้กลับ (mock)",
+            "title": "usage ที่ได้กลับ",
             "body": "in / out / cache_read / cache_write"
           }
         },
@@ -1920,15 +2009,15 @@
           "label": "CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์",
           "explain": "<code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code> · tokens ในบรรทัด result = <b>ยอดสะสมของทั้ง session</b>",
           "payload": {
-            "title": "บรรทัด result (mock)",
-            "body": "{\"type\": \"result\", \"session_id\": \"local-08cc90f8…\", \"exit_code\": 0, \"text\": \"ไม่ทราบครับ ใน session นี้ยังไม่มีใครบอกชื่อรหัส (mock reply)\", \"tokens\": {\"input\": 10308, \"output\": 56, \"total\": 10364, \"cac…"
+            "title": "บรรทัด result (ผลจริงบน Windows)",
+            "body": "{\"type\": \"result\", \"session_id\": \"local-114679b7…\", \"exit_code\": 0, \"text\": \"ไม่ทราบครับ ผมค้นคำว่า \\\"codename\\\" / \\\"code name\\\" ใน repo /opt/hermes แล้ว แต่ไม่เจอชื่อรหัส…\", \"tokens\": {\"input\": 32428, \"output\": 443, \"total\": 32871, \"cache_read\": 15244, \"cache_write\": 17178}, \"duration_ms\": 15498, \"timestamp\": 1797829165659}"
           }
         }
       ],
-      "title": "ขั้น 22: 🔀 ลองอีกแบบ: ถามชื่อรหัสใน session ใหม่ (ไม่มี -c)",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "title": "ขั้น 23: 🔀 ลองอีกแบบ: ถามชื่อรหัสใน session ใหม่ (ไม่มี -c)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
-    "b23": {
+    "b24": {
       "nodes": [
         {
           "id": "cmd",
@@ -1968,10 +2057,10 @@
           }
         }
       ],
-      "title": "ขั้น 23: วาง prompt p4-search.txt",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "title": "ขั้น 24: วาง prompt p4-search.txt",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
-    "b24": {
+    "b25": {
       "nodes": [
         {
           "id": "cmd",
@@ -2018,7 +2107,7 @@
         },
         {
           "id": "db",
-          "label": "hermes-data\\state.db (+ -wal, -shm) ↔ /opt/data/state.db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
           "zone": "volume",
           "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
         },
@@ -2030,7 +2119,7 @@
         },
         {
           "id": "tooln",
-          "label": "tool ของ Hermes (read_file / session_search)",
+          "label": "tool ของ Hermes (memory / read_file / search_files / session_search)",
           "zone": "container"
         },
         {
@@ -2118,8 +2207,28 @@
           "label": "ส่ง system + tools + history + ข้อความใหม่",
           "explain": "prefix ที่เหมือนครั้งก่อนอ่านจาก cache (cache_read) ส่วนใหม่คิดเต็มราคา",
           "payload": {
-            "title": "usage ที่ได้กลับ (mock)",
+            "title": "usage ที่ได้กลับ",
             "body": "in / out / cache_read / cache_write"
+          }
+        },
+        {
+          "from": "claude",
+          "to": "tooln",
+          "label": "tool_use: tool_describe",
+          "explain": "เดาชื่อ tool (ไม่มีจริง)",
+          "payload": {
+            "title": "tool call",
+            "body": "tool_describe {\"names\": [\"chat_history_lookup\"]}"
+          }
+        },
+        {
+          "from": "tooln",
+          "to": "claude",
+          "label": "tool result กลับไปหา Claude",
+          "explain": "= เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)",
+          "payload": {
+            "title": "tool result",
+            "body": "{...}"
           }
         },
         {
@@ -2129,7 +2238,27 @@
           "explain": "หา tool ที่ซ่อนอยู่ (บท 41)",
           "payload": {
             "title": "tool call",
-            "body": "tool_search {\"queries\": [\"search past sessions\"]}"
+            "body": "tool_search {\"query\": \"...\"}"
+          }
+        },
+        {
+          "from": "tooln",
+          "to": "claude",
+          "label": "tool result กลับไปหา Claude",
+          "explain": "= เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)",
+          "payload": {
+            "title": "tool result",
+            "body": "{...}"
+          }
+        },
+        {
+          "from": "claude",
+          "to": "tooln",
+          "label": "tool_use: tool_describe",
+          "explain": "ขอ schema ของ tool ที่เจอ",
+          "payload": {
+            "title": "tool call",
+            "body": "tool_describe {\"names\": [\"session_search\"]}"
           }
         },
         {
@@ -2146,10 +2275,10 @@
           "from": "claude",
           "to": "tooln",
           "label": "tool_use: session_search",
-          "explain": "เรียกผ่านสะพาน tool_call",
+          "explain": "ค้น FTS5 ใน state.db",
           "payload": {
             "title": "tool call",
-            "body": "session_search {\"query\": \"ส้มตำ\"}"
+            "body": "session_search {\"query\": \"ส้มตำ\"} ×2 พร้อมกัน"
           }
         },
         {
@@ -2190,15 +2319,15 @@
           "label": "CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์",
           "explain": "<code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code> · tokens ในบรรทัด result = <b>ยอดสะสมของทั้ง session</b>",
           "payload": {
-            "title": "บรรทัด result (mock)",
-            "body": "{\"type\": \"result\", \"session_id\": \"local-1740b81a…\", \"exit_code\": 0, \"text\": \"จาก session เก่า: ชื่อรหัสคือ ส้มตำ-42 (mock reply อ่านจากผล session_search)\", \"tokens\": {\"input\": 32600, \"output\": 188, \"tot…"
+            "title": "บรรทัด result (ผลจริงบน Windows)",
+            "body": "{\"type\": \"result\", \"session_id\": \"local-2cedd631…\", \"exit_code\": 0, \"text\": \"ชื่อรหัสของโปรเจกต์คือ \\\"ส้มตำ-42\\\"\\n\\nผมเจอใน session ชื่อ \\\"lab50-demo\\\" @session:default/loca…\", \"tokens\": {\"input\": 85083, \"output\": 794, \"total\": 85877, \"cache_read\": 76878, \"cache_write\": 8193}, \"duration_ms\": 16767, \"timestamp\": 1797829312008}"
           }
         }
       ],
-      "title": "ขั้น 24: 🔀 ลองอีกแบบ: ให้ Hermes ค้นชื่อรหัสจาก session เก่า",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "title": "ขั้น 25: 🔀 ลองอีกแบบ: ให้ Hermes ค้นชื่อรหัสจาก session เก่า",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
-    "b25": {
+    "b26": {
       "nodes": [
         {
           "id": "cmd",
@@ -2222,7 +2351,7 @@
         },
         {
           "id": "db",
-          "label": "hermes-data\\state.db (+ -wal, -shm) ↔ /opt/data/state.db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
           "zone": "volume",
           "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
         }
@@ -2262,7 +2391,7 @@
           "from": "pyh",
           "to": "db",
           "label": "อ่าน 5 ไฟล์ .jsonl + SELECT sessions 3 ห้อง",
-          "explain": "python3 ใน container (user hermes) → hermes-data\\state.db (+ -wal, -shm) ↔ /opt/data/state.db",
+          "explain": "python3 ใน container (user hermes) → hermes-data\\state.db ↔ /opt/data/state.db",
           "payload": {
             "title": "SQL",
             "body": "file:/opt/data/state.db?mode=ro"
@@ -2275,14 +2404,14 @@
           "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
           "payload": {
             "title": "ผลจริงจาก cloud (token เป็นของ mock)",
-            "body": "# ผลการใช้ token ของ lab50 (ต่อ turn)\n\n| ไฟล์ (1 ไฟล์ = 1 turn) | session  | tool ที่ใช้          | prompt รวม |   ใหม่ | cache_read | cache_write | output |\n|------------------------|----------|----------------------|------------|--------|------------|-------------|--------|\n| turn1.jsonl            | daa08f18 | -                    |      10310 |     70 |      10240 |           0 |     55 |\n| turn2.jsonl            | daa08f18 | read_file            |      21083 |    428 |      20533 |         122 |    124 |\n| turn3.jsonl            | daa08f18 | -                    |      10783 |    324 |      10390 |          69 |     55 |\n| turn3-new.jsonl        | 08cc90f8 | -                    |      10308 |     68 |      10240 |           0 |     56 |\n| turn4-search.jsonl     | 1740b81a | tool_search,session_ |      32600 |   1672 |      30791 |         137 |    188 |\n| รวมทุก turn            |          |                      |      85084 |   2562 |      82194 |         328 |    478 |\n\nturn ที่ prompt ใหญ่สุด: turn4-search.jsonl (32600 token, ใช้ tool: tool_search,session_search)\n\nยอดสะสมใน state.db (ตาราง sessions · input = เฉพาะส่วนที่ไม่ได้มาจาก cache):\n- daa08f18 (lab50-demo): api_calls=4 input=822 output=234 cache_read=41163 cache_write=191\n- 08cc90f8 (ไม่มีชื่อ): api_calls=1 input=68 output=56 cache_read=10240 cache_write=0\n- 1740b81a (ไม่มีชื่อ): api_calls=3 input=1672 output=188 cache_read=30791 cache_write=137\n\nบันทึกตารางนี้ลง /opt/data/lab50/results/tokens.md แล้ว"
+            "body": "# ผลการใช้ token ของ lab50 (ต่อ turn)\n\n| ไฟล์ (1 ไฟล์ = 1 turn) | session  | tool ที่ใช้                                  | prompt รวม |   ใหม่ | cache_read | cache_write | output |\n|------------------------|----------|----------------------------------------------|------------|--------|------------|-------------|--------|\n| turn1.jsonl            | d024a0ac | memory                                       |      30796 |      6 |      15248 |       15542 |    245 |\n| turn2.jsonl            | d024a0ac | read_file                                    |      31713 |      6 |      31220 |         487 |    164 |\n| turn3.jsonl            | d024a0ac | -                                            |      16196 |      4 |      16029 |         163 |     37 |\n| turn3-new.jsonl        | 114679b7 | search_files                                 |      32428 |      6 |      15244 |       17178 |    443 |\n| turn4-search.jsonl     | 2cedd631 | tool_describe×2,tool_search,session_search×2 |      85083 |     12 |      76878 |        8193 |    794 |\n| รวมทุก turn            |          |                                              |     196216 |     34 |     154619 |       41563 |   1683 |\n\nturn ที่ prompt ใหญ่สุด: turn4-search.jsonl (85083 token, ใช้ tool: tool_describe×2,tool_search,session_search×2)\n\nยอดสะสมใน state.db (ตาราง sessions · input = เฉพาะส่วนที่ไม่ได้มาจาก cache):\n- d024a0ac (lab50-demo): api_calls=5 input=16 output=446 cache_read=62497 cache_write=16192\n- 114679b7 (ไม่มีชื่อ): api_calls=2 input=6 output=443 cache_read=15244 cache_write=17178\n- 2cedd631 (ไม่มีชื่อ): api_calls=5 input=12 output=794 cache_read=76878 cache_write=8193\n\nบันทึกตารางนี้ลง /opt/data/lab50/results/tokens.md แล้ว"
           }
         }
       ],
-      "title": "ขั้น 25: รัน tokens.py อีกครั้ง (ครบทุก turn)",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "title": "ขั้น 26: รัน tokens.py อีกครั้ง (ครบทุก turn)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
-    "b26": {
+    "b27": {
       "nodes": [
         {
           "id": "cmd",
@@ -2312,7 +2441,7 @@
         },
         {
           "id": "db",
-          "label": "hermes-data\\state.db (+ -wal, -shm) ↔ /opt/data/state.db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
           "zone": "volume",
           "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
         }
@@ -2379,10 +2508,10 @@
           }
         }
       ],
-      "title": "ขั้น 26: ดูภาพรวมการใช้งานด้วย hermes insights",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "title": "ขั้น 27: ดูภาพรวมการใช้งานด้วย hermes insights",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
-    "b27": {
+    "b28": {
       "nodes": [
         {
           "id": "cmd",
@@ -2412,7 +2541,7 @@
         },
         {
           "id": "db",
-          "label": "hermes-data\\state.db (+ -wal, -shm) ↔ /opt/data/state.db",
+          "label": "hermes-data\\state.db ↔ /opt/data/state.db",
           "zone": "volume",
           "role": "สมุดบัญชีของร้าน: ทุกโต๊ะ (session) ทุกออเดอร์ (message) และยอดเงิน (token)"
         }
@@ -2425,7 +2554,7 @@
           "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
           "payload": {
             "title": "คำสั่ง",
-            "body": "docker compose exec -T hermes hermes sessions export --session-id local-daa08f18 /opt/data/lab50/results/lab50-demo.export.jsonl"
+            "body": "docker compose exec -T hermes hermes sessions export --session-id local-d024a0ac /opt/data/lab50/results/lab50-demo.export.jsonl"
           }
         },
         {
@@ -2445,7 +2574,7 @@
           "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
           "payload": {
             "title": "process",
-            "body": "uid=0 /opt/hermes/bin/hermes sessions export --session-id local-daa08f18 /opt/data/lab50/results/lab50-demo.export.jsonl"
+            "body": "uid=0 /opt/hermes/bin/hermes sessions export --session-id local-d024a0ac /opt/data/lab50/results/lab50-demo.export.jsonl"
           }
         },
         {
@@ -2455,7 +2584,7 @@
           "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:87</code>)",
           "payload": {
             "title": "process",
-            "body": "uid=10000 hermes sessions export --session-id local-daa08f18 /opt/data/lab50/results/lab50-demo.export.jsonl"
+            "body": "uid=10000 hermes sessions export --session-id local-d024a0ac /opt/data/lab50/results/lab50-demo.export.jsonl"
           }
         },
         {
@@ -2475,14 +2604,14 @@
           "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
           "payload": {
             "title": "ผลจริง",
-            "body": "Exported 1 session to /opt/data/lab50/results/lab50-demo.export.jsonl"
+            "body": "⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix\nExported 1 session to /opt/data/lab50/results/lab50-demo.export.jsonl"
           }
         }
       ],
-      "title": "ขั้น 27: ส่งออก session lab50-demo เป็นไฟล์ JSONL",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "title": "ขั้น 28: ส่งออก session lab50-demo เป็นไฟล์ JSONL",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
-    "b28": {
+    "b29": {
       "nodes": [
         {
           "id": "cmd",
@@ -2523,10 +2652,10 @@
           }
         }
       ],
-      "title": "ขั้น 28: ตรวจ log ①: gateway รับและตอบครบทุก turn ไหม",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "title": "ขั้น 29: ตรวจ log ①: gateway รับและตอบครบทุก turn ไหม",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
-    "b29": {
+    "b30": {
       "nodes": [
         {
           "id": "cmd",
@@ -2567,10 +2696,10 @@
           }
         }
       ],
-      "title": "ขั้น 29: ตรวจ log ②: token ทุกรอบที่ส่งไปหา Claude",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "title": "ขั้น 30: ตรวจ log ②: token ทุกรอบที่ส่งไปหา Claude",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
-    "b30": {
+    "b31": {
       "nodes": [
         {
           "id": "cmd",
@@ -2610,10 +2739,10 @@
           }
         }
       ],
-      "title": "ขั้น 30: ตรวจ log ③: errors.log ระหว่างทดลอง",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "title": "ขั้น 31: ตรวจ log ③: errors.log ระหว่างทดลอง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
-    "b31": {
+    "b32": {
       "nodes": [
         {
           "id": "cmd",
@@ -2646,7 +2775,7 @@
           "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
           "payload": {
             "title": "คำสั่ง",
-            "body": "findstr /c:local-daa08f18 ...agent.log"
+            "body": "findstr /c:local-d024a0ac ...agent.log"
           }
         },
         {
@@ -2670,10 +2799,10 @@
           }
         }
       ],
-      "title": "ขั้น 31: เก็บ log ของห้อง lab50-demo เป็นไฟล์ผลทดลอง",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "title": "ขั้น 32: เก็บ log ของห้อง lab50-demo เป็นไฟล์ผลทดลอง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
-    "b32": {
+    "b33": {
       "nodes": [
         {
           "id": "cmd",
@@ -2730,10 +2859,10 @@
           }
         }
       ],
-      "title": "ขั้น 32: เก็บ log ของ gateway ช่วงทดลองเป็นไฟล์ผลทดลอง",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "title": "ขั้น 33: เก็บ log ของ gateway ช่วงทดลองเป็นไฟล์ผลทดลอง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
-    "b33": {
+    "b34": {
       "nodes": [
         {
           "id": "cmd",
@@ -2773,10 +2902,10 @@
           }
         }
       ],
-      "title": "ขั้น 33: วางแบบให้คะแนน score.md",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "title": "ขั้น 34: วางแบบให้คะแนน score.md",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
-    "b34": {
+    "b35": {
       "nodes": [
         {
           "id": "cmd",
@@ -2816,10 +2945,10 @@
           }
         }
       ],
-      "title": "ขั้น 34: ดูแบบให้คะแนนที่กรอกแล้ว",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "title": "ขั้น 35: ดูแบบให้คะแนนที่กรอกแล้ว",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
-    "b35": {
+    "b36": {
       "nodes": [
         {
           "id": "cmd",
@@ -2844,10 +2973,10 @@
           }
         }
       ],
-      "title": "ขั้น 35: กลับไปที่ repo บทเรียน",
-      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+      "title": "ขั้น 36: กลับไปที่ repo บทเรียน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว"
     },
-    "b36": {
+    "b37": {
       "nodes": [
         {
           "id": "cmd",
@@ -2902,10 +3031,10 @@
           }
         }
       ],
-      "title": "ขั้น 36: ดึง branch ของ PR มาดูบนเครื่อง",
+      "title": "ขั้น 37: ดึง branch ของ PR มาดูบนเครื่อง",
       "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
     },
-    "b37": {
+    "b38": {
       "nodes": [
         {
           "id": "cmd",
@@ -2975,10 +3104,10 @@
           }
         }
       ],
-      "title": "ขั้น 37: เปิดเว็บบทเรียนดูบท 50",
+      "title": "ขั้น 38: เปิดเว็บบทเรียนดูบท 50",
       "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
     },
-    "b38": {
+    "b39": {
       "nodes": [
         {
           "id": "cmd",
@@ -3033,10 +3162,10 @@
           }
         }
       ],
-      "title": "ขั้น 38: ดึง commit ที่แก้ตามผลจริงของคุณ",
+      "title": "ขั้น 39: ดึง commit ที่แก้ตามผลจริงของคุณ",
       "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
     },
-    "b39": {
+    "b40": {
       "nodes": [
         {
           "id": "cmd",
@@ -3091,10 +3220,10 @@
           }
         }
       ],
-      "title": "ขั้น 39: เช็ก build ของ PR",
+      "title": "ขั้น 40: เช็ก build ของ PR",
       "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
     },
-    "b40": {
+    "b41": {
       "nodes": [
         {
           "id": "cmd",
@@ -3149,10 +3278,10 @@
           }
         }
       ],
-      "title": "ขั้น 40: merge บท 50",
+      "title": "ขั้น 41: merge บท 50",
       "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
     },
-    "b41": {
+    "b42": {
       "nodes": [
         {
           "id": "cmd",
@@ -3192,10 +3321,10 @@
           }
         }
       ],
-      "title": "ขั้น 41: กลับ main",
+      "title": "ขั้น 42: กลับ main",
       "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
     },
-    "b42": {
+    "b43": {
       "nodes": [
         {
           "id": "cmd",
@@ -3250,10 +3379,10 @@
           }
         }
       ],
-      "title": "ขั้น 42: ดึง main ล่าสุด",
+      "title": "ขั้น 43: ดึง main ล่าสุด",
       "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
     },
-    "b43": {
+    "b44": {
       "nodes": [
         {
           "id": "cmd",
@@ -3293,10 +3422,10 @@
           }
         }
       ],
-      "title": "ขั้น 43: ให้ submodule ตรงหมุด",
+      "title": "ขั้น 44: ให้ submodule ตรงหมุด",
       "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
     },
-    "b44": {
+    "b45": {
       "nodes": [
         {
           "id": "cmd",
@@ -3336,10 +3465,10 @@
           }
         }
       ],
-      "title": "ขั้น 44: เช็กว่า merge ลงเครื่องแล้ว",
+      "title": "ขั้น 45: เช็กว่า merge ลงเครื่องแล้ว",
       "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
     },
-    "b45": {
+    "b46": {
       "nodes": [
         {
           "id": "cmd",
@@ -3394,10 +3523,10 @@
           }
         }
       ],
-      "title": "ขั้น 45: ติด tag lesson-50",
+      "title": "ขั้น 46: ติด tag lesson-50",
       "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
     },
-    "b46": {
+    "b47": {
       "nodes": [
         {
           "id": "cmd",
@@ -3452,10 +3581,10 @@
           }
         }
       ],
-      "title": "ขั้น 46: build เว็บและ /v/50/",
+      "title": "ขั้น 47: build เว็บและ /v/50/",
       "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
     },
-    "b47": {
+    "b48": {
       "nodes": [
         {
           "id": "cmd",
@@ -3515,7 +3644,7 @@
           }
         }
       ],
-      "title": "ขั้น 47: ปิดเว็บบทเรียน",
+      "title": "ขั้น 48: ปิดเว็บบทเรียน",
       "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
     }
   }
