@@ -4,8 +4,8 @@
 - issue #104 · PR #106 · หน้าเว็บ `site/lessons/50-sessions.html`
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
-> ผลตัวอย่างเป็นผลจริงจาก cloud (Docker Engine 29.9.3, 2026-12-21) กับ image v0.23.6 · **cloud ไม่มี API key จริง จึงใช้ mock server แทน Claude** ที่จำลอง prompt caching: แถวใน state.db, ใบบันทึก และ log เป็นของจริง แต่ตัวเลข token เป็นของ mock
-> **เรียก Claude จริง 5 ครั้ง** · ไฟล์ที่สร้างเอง: `hermes-docker\lab50\` 2 ไฟล์ + `hermes-data\lab50\` 6 ไฟล์ · ผลทดลองทั้งหมดอยู่ใน `hermes-data\lab50\results\` · **ยังไม่ได้ทดสอบบน Windows**
+> **ยืนยันบน Windows แล้ว** (2026-12-21, claude-opus-5-5, image v0.23.6, score 14/14) · ใบบันทึก ตาราง token และแถวใน state.db เป็นผลจริงจาก Windows · กล่อง sessions stats, insights และ log บางกล่องยังเป็นตัวอย่างจาก cloud (mock แทน Claude) มีป้ายบอก
+> **เรียก Claude จริง 5 ครั้ง** · ไฟล์ที่สร้างเอง: `hermes-docker\lab50\` 2 ไฟล์ + `hermes-data\lab50\` 6 ไฟล์ · ผลทดลองทั้งหมดอยู่ใน `hermes-data\lab50\results\`
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
 ## สรุปภาพเดียวจบ
@@ -119,7 +119,7 @@
 **เรื่องที่จะเข้าใจ**
 
 - session คือห้องสนทนา 1 แถวใน state.db และ Hermes "จำ" ได้เพราะส่งประวัติทั้งห้องไปทุก turn
-- ตารางหลักใน state.db (sessions, messages, session_model_usage, messages_fts) และไฟล์ -wal / -shm
+- ตารางหลักใน state.db (sessions, messages, session_model_usage, messages_fts) และทำไมบน Docker Desktop ไม่มีไฟล์ -wal / -shm
 - token 4 ชนิด (input, output, cache_read, cache_write) และ 4 ที่ที่ Hermes จดไว้ ซึ่งนับไม่เหมือนกัน
 - ทำไม turn ที่มี tool แพงกว่า และทำไมห้องใหม่จำห้องเก่าไม่ได้ (เว้นแต่ค้นด้วย session_search)
 
@@ -135,11 +135,11 @@
 | จากการทดลองในบทนี้ จะเห็นว่า | เอาไปใช้จริงยังไง |
 |---|---|
 | ขั้น 10, 16, 19: 1 turn = +2 แถวใน messages (มี tool = +4) และยอด token ถูกบวกในแถว sessions ทันที | อ่านต้นทุนและประวัติของงานใดก็ได้จาก session id เดียว ใช้รายงานค่าใช้จ่ายต่องานได้ |
-| ขั้น 21, 25: turn ที่มี tool กิน prompt ราว 2 เท่า และ turn ค้น session เก่ากินมากที่สุด | ออกแบบ prompt/งานให้ใช้ tool น้อยรอบ และรู้ว่าตรงไหนควรลดก่อนเมื่อค่าใช้จ่ายสูง |
-| 🔀 ขั้น 22 เทียบขั้น 18: ห้องใหม่ตอบว่าไม่ทราบ และ prompt เล็กกว่า | รู้ว่าความจำของ session ไม่ข้ามห้อง ต้องเลือกระหว่างคุยห้องเดิม (แพงขึ้นเรื่อย ๆ) กับเปิดห้องใหม่ (จำไม่ได้) |
-| 🔀 ขั้น 24 เทียบขั้น 22: session_search ค้นห้องเก่าเจอแต่เรียก Claude 3 รอบ | ใช้ค้นข้อมูลย้อนหลังได้โดยไม่ต้องแบกประวัติทั้งหมด แต่ต้องจ่าย token ทุกครั้งที่ค้น · ถ้าต้องรู้ทุกครั้งให้ใช้ memory (บท 51) |
+| ขั้น 21, 26: turn ที่มี tool กิน prompt ราว 2 เท่า และ turn ค้น session เก่ากินมากที่สุด | ออกแบบ prompt/งานให้ใช้ tool น้อยรอบ และรู้ว่าตรงไหนควรลดก่อนเมื่อค่าใช้จ่ายสูง |
+| 🔀 ขั้น 23 เทียบขั้น 18: ห้องใหม่ตอบว่าไม่ทราบ และ prompt เล็กกว่า | รู้ว่าความจำของ session ไม่ข้ามห้อง ต้องเลือกระหว่างคุยห้องเดิม (แพงขึ้นเรื่อย ๆ) กับเปิดห้องใหม่ (จำไม่ได้) |
+| 🔀 ขั้น 25 เทียบขั้น 23: session_search ค้นห้องเก่าเจอแต่เรียก Claude 3 รอบ | ใช้ค้นข้อมูลย้อนหลังได้โดยไม่ต้องแบกประวัติทั้งหมด แต่ต้องจ่าย token ทุกครั้งที่ค้น · ถ้าต้องรู้ทุกครั้งให้ใช้ memory (บท 51) |
 
-**🔀 การทดลองแบบเทียบ 2 ทางในบทนี้** (ทายก่อนรัน แล้วเทียบกับแบบหลัก): ขั้น 22 เทียบขั้น 18: ถามชื่อรหัสใน session ใหม่ (ไม่มี -c) · ขั้น 24 เทียบขั้น 22: ให้ Hermes ค้นชื่อรหัสจาก session เก่า
+**🔀 การทดลองแบบเทียบ 2 ทางในบทนี้** (ทายก่อนรัน แล้วเทียบกับแบบหลัก): ขั้น 23 เทียบขั้น 18: ถามชื่อรหัสใน session ใหม่ (ไม่มี -c) · ขั้น 25 เทียบขั้น 23: ให้ Hermes ค้นชื่อรหัสจาก session เก่า
 
 ## 1.1 ความรู้ที่ต้องมีก่อน
 
@@ -148,12 +148,12 @@
 
 ## 2. ก่อนลงมือ: session, state.db และ token อยู่ตรงไหน
 ### 2.1 session คืออะไร
-**session** (ห้องสนทนา) = บทสนทนา 1 ชุดที่มีเลขประจำตัว เช่น `local-daa08f18…` · Claude จำอะไรเองไม่ได้ ทุก turn Hermes จึงต้อง**โหลดประวัติทั้งห้องจาก state.db แล้วส่งไปใหม่**พร้อมข้อความล่าสุด (บท 32) ·
+**session** (ห้องสนทนา) = บทสนทนา 1 ชุดที่มีเลขประจำตัว เช่น `local-d024a0ac…` · Claude จำอะไรเองไม่ได้ ทุก turn Hermes จึงต้อง**โหลดประวัติทั้งห้องจาก state.db แล้วส่งไปใหม่**พร้อมข้อความล่าสุด (บท 32) ·
 ตั้งชื่อห้องได้ด้วย `-c ชื่อ --create-if-missing` แล้วกลับมาคุยห้องเดิมด้วย `-c ชื่อ` · ไม่ใส่ `-c` = ห้องใหม่ทุกครั้ง ·
 ทุกห้องมี **source** บอกว่ามาจากไหน: งาน `--query-file`/`-q` เป็น `oneshot` ซึ่ง `hermes sessions list` ซ่อนไว้ ต้องใส่ `--all` (<a class="code-ref" data-path="hermes_cli/sessions_cmd.py" data-line="338" data-expect="_AUTOMATED_SOURCES">hermes_cli/sessions_cmd.py:338</a>)
 
 ### 2.2 ตารางหลักใน state.db
-`state.db` เป็น SQLite (ฐานข้อมูลในไฟล์เดียว) โหมด WAL: การเขียนใหม่ลง `state.db-wal` ก่อน จึงต้องถือ `state.db` + `-wal` + `-shm` เป็นชุดเดียวกัน · มีมากกว่า 30 ตาราง บทนี้ใช้ 4 ตาราง:
+`state.db` เป็น SQLite (ฐานข้อมูลในไฟล์เดียว) · ปกติ Hermes ใช้โหมด WAL (เขียนลง `state.db-wal` ก่อน) แต่**บน Docker Desktop ที่ hermes-data เป็น bind mount ข้าม VM (virtiofs/9p) Hermes ปฏิเสธ WAL เพราะทำข้อมูลเสียแบบเงียบ ๆ และใช้ `journal_mode=delete` แทน** (<a class="code-ref" data-path="sqlite_support.py" data-line="423" data-expect="Cross-VM bind mount">sqlite_support.py:423-431</a>, ตรวจด้วย <a class="code-ref" data-path="sqlite_support.py" data-line="292" data-expect="def path_on_cross_vm_fs">`path_on_cross_vm_fs()`</a>) บนเครื่องคุณจึงเห็นแค่ `state.db` (กล่องที่ 4) · มีมากกว่า 30 ตาราง บทนี้ใช้ 4 ตาราง:
 
 | ตาราง | เก็บอะไร | คอลัมน์ที่ใช้ในบทนี้ | โค้ด |
 |---|---|---|---|
@@ -180,7 +180,7 @@
 
 ## 3. โปรแกรมทำงานต่อกันยังไง
 
-ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/50-sessions.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b47`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
+ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/50-sessions.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b48`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
 
 1. **hermes-data\lab50 ↔ /opt/data/lab50 → hermes (CLI ใน container)** (① prompt จากไฟล์): `--query-file` (บท 49)
    - ▶ ข้อมูลเข้า:
@@ -209,7 +209,7 @@
       ```text
       session id
       ```
-4. **ตัวหา/สร้าง session (-c ชื่อ) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (④ โหลดประวัติของห้อง): ทุกแถวใน `messages` ของห้องนี้ = history (บท 32)
+4. **ตัวหา/สร้าง session (-c ชื่อ) → hermes-data\state.db ↔ /opt/data/state.db** (④ โหลดประวัติของห้อง): ทุกแถวใน `messages` ของห้องนี้ = history (บท 32)
    - ▶ ข้อมูลเข้า:
       ```text
       session id
@@ -227,7 +227,7 @@
       ```text
       คำตอบ + usage
       ```
-6. **Claude (Anthropic API) → tool ของ Hermes (read_file / session_search)** (⑥ tool call (ถ้ามี)): 1 tool = เรียก Claude อีก 1 รอบ · `session_search` ค้น FTS5 ใน state.db
+6. **Claude (Anthropic API) → tool ของ Hermes (memory / read_file / search_files / session_search)** (⑥ tool call (ถ้ามี)): 1 tool = เรียก Claude อีก 1 รอบ · `session_search` ค้น FTS5 ใน state.db
    - ▶ ข้อมูลเข้า:
       ```text
       tool_use
@@ -236,7 +236,7 @@
       ```text
       tool result
       ```
-7. **gateway (agent loop ใน container) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (⑦ บันทึกข้อความ + token): `append_message()` `hermes_state.py:420` · `update_token_counts()` `persistence/sqlite/conversation/_store/usage.py:101`
+7. **gateway (agent loop ใน container) → hermes-data\state.db ↔ /opt/data/state.db** (⑦ บันทึกข้อความ + token): `append_message()` `hermes_state.py:420` · `update_token_counts()` `persistence/sqlite/conversation/_store/usage.py:101`
    - ▶ ข้อมูลเข้า:
       ```text
       ข้อความ + usage
@@ -279,7 +279,7 @@
 |---|---|---|---|---|---|---|
 | แถว `sessions` | `{id, source, title, message_count, tool_call_count, api_call_count, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, started_at, ended_at, end_reason, ...}` | 1 ห้องสนทนา + ยอดสะสม | gateway (`create_session()` `hermes_state.py:312`, `update_token_counts()`) | sessions.py, tokens.py, `hermes sessions`, `insights` | `/opt/data/state.db` | `hermes-data\state.db` |
 | แถว `messages` | `{id, session_id, role, content, tool_calls, tool_name, timestamp, finish_reason, ...}` | 1 ข้อความ | `append_message()` `hermes_state.py:420` | gateway (history), sessions.py, export | เหมือนข้างบน | เหมือนข้างบน |
-| `state.db-wal` | ไฟล์ WAL ของ SQLite | การเขียนที่ยังไม่รวมเข้าไฟล์หลัก | SQLite | SQLite | `/opt/data/state.db-wal` | `hermes-data\state.db-wal` |
+| `MEMORY.md` | ข้อความ คั่นรายการด้วยบรรทัด `§` | ความจำถาวรที่ทุกห้องใหม่เห็น (turn 1 บน Windows เขียนลงที่นี่) | tool `memory` (`tools/memory_tool.py:418`, บท 51) | system prompt ของทุกห้องใหม่ | `/opt/data/memories/MEMORY.md` | `hermes-data\memories\MEMORY.md` |
 | event `result` | `{type, session_id, exit_code, text, tokens{input, output, total, cache_read, cache_write}, duration_ms}` | จบ 1 turn · tokens = ยอดสะสมของ session | `emit_result()` `hermes_cli/stream_json.py:87` | tokens.py | stdout ของ `hermes chat` | `hermes-data\lab50\results\turn*.jsonl` |
 | บรรทัด `API call #N` | `เวลา INFO [session] agent.conversation_loop: API call #N: model=… in=… out=… total=… latency=… cache=อ่าน/ทั้งหมด (%) write=…` | token ทีละรอบ | `agent/turn_usage.py:280` | คุณ (`findstr`) | `/opt/data/logs/agent.log` | `hermes-data\logs\agent.log` |
 | ไฟล์ export | JSON 1 บรรทัดต่อ session: ทุกคอลัมน์ของ sessions + `messages` | สำเนาห้องไว้อ่าน/เก็บ (ปิดบัง secret) | `hermes sessions export` (`hermes_cli/sessions_cmd.py:507`) | คุณ, VS Code | `/opt/data/lab50/results/lab50-demo.export.jsonl` | `hermes-data\lab50\results\lab50-demo.export.jsonl` |
@@ -300,7 +300,7 @@
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** ทุกกล่องในบทนี้รันที่โฟลเดอร์นี้ (Hermes ตัวจริงของคุณ)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-docker
@@ -319,7 +319,7 @@
 #### ขั้นที่ 2: ให้ CMD แสดง UTF-8
 
 1. **ทำไปเพื่ออะไร:** ภาษาไทยในผลของสคริปต์และ log แสดงถูก
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    chcp 65001
@@ -338,7 +338,7 @@
 #### ขั้นที่ 3: ให้ Hermes ตัวจริงรันอยู่
 
 1. **ทำไปเพื่ออะไร:** ทุกการคุยในบทนี้ส่งเข้า gateway ใน container ที่รันอยู่
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose up -d
@@ -357,53 +357,52 @@
 
 #### ขั้นที่ 4: ดูไฟล์ state.db บน D: 📋
 
-1. **ทำไปเพื่ออะไร:** เห็นว่าทุก session ของ Hermes อยู่ในไฟล์ฐานข้อมูลไฟล์เดียวบน D: และมีไฟล์คู่ -wal / -shm
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+1. **ทำไปเพื่ออะไร:** เห็นว่าทุก session ของ Hermes อยู่ในไฟล์ฐานข้อมูลไฟล์เดียวบน D: (และทำไมบน Docker Desktop ไม่มีไฟล์ -wal / -shm)
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    dir D:\hermes-learn\hermes-data\state.db*
    ```
 
    **คำสั่งนี้ทำอะไร:** แสดงรายชื่อไฟล์ที่ขึ้นต้นด้วย state.db ใน hermes-data พร้อมขนาด
-4. **อธิบาย:** `dir` = แสดงรายชื่อไฟล์ (บท 01) · `state.db*` = `*` แทนตัวอักษรอะไรก็ได้ จึงได้ทั้ง `state.db`, `state.db-wal`, `state.db-shm` และไฟล์ lock · `state.db` = ฐานข้อมูล SQLite (ฐานข้อมูลในไฟล์เดียว ไม่ต้องมี server) ที่ Hermes เก็บ session, ข้อความ และ token · ใน container คือ `/opt/data/state.db` (บท 13) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** รูปแบบของ Windows (ขนาดไฟล์มาจาก cloud ตอนมี 1 session) · ของคุณใหญ่กว่าเพราะมี session จากบท 23-49 · ยังไม่ได้ทดสอบบน Windows
-   **สรุปผลใน 1 ประโยค:** ทุก session อยู่ใน state.db ไฟล์เดียว และ -wal เก็บการเขียนล่าสุดที่ยังไม่รวมเข้าไฟล์หลัก จึงต้องถือ 2 ไฟล์นี้เป็นชุดเดียวกัน
+4. **อธิบาย:** `dir` = แสดงรายชื่อไฟล์ (บท 01) · `state.db*` = `*` แทนตัวอักษรอะไรก็ได้ จึงได้ทั้ง `state.db` และไฟล์ lock (ถ้ามี `state.db-wal` / `state.db-shm` ก็จะขึ้นด้วย) · `state.db` = ฐานข้อมูล SQLite (ฐานข้อมูลในไฟล์เดียว ไม่ต้องมี server) ที่ Hermes เก็บ session, ข้อความ และ token · ใน container คือ `/opt/data/state.db` (บท 13) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก Windows ของผู้เรียน (2026-12-21, claude-opus-5-5) · ขนาดและวันที่ของคุณต่าง
+   **สรุปผลใน 1 ประโยค:** ทุก session อยู่ใน state.db ไฟล์เดียว · บน Docker Desktop ไม่มีไฟล์ -wal / -shm เพราะ Hermes รู้ว่า hermes-data เป็น bind mount ข้าม VM และเลือกโหมด journal_mode=delete แทน WAL
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
    - `state.db` = ไฟล์ฐานข้อมูลหลัก (session, ข้อความ, token)
-   - `state.db-wal` = สมุดทดของ SQLite: การเขียนใหม่ลงที่นี่ก่อน แล้วค่อยรวมเข้าไฟล์หลักทีหลัง
-   - `state.db-shm` = ดัชนีของ -wal ในหน่วยความจำร่วม · ไฟล์ `.lock` ขนาด 0 = กุญแจกันสองโปรแกรมทำงานชนกัน
+   - ไม่มี `state.db-wal` / `state.db-shm` = SQLite ทำงานโหมด delete: ระหว่างเขียนจะมีไฟล์ `state.db-journal` โผล่ชั่วครู่แล้วหายไป
+   - ไฟล์ `.lock` ขนาด 0 = กุญแจกันสองโปรแกรมทำงานชนกัน (วันที่เก่า เพราะสร้างครั้งแรกตอนบูต)
 
    ```text
     Directory of D:\hermes-learn\hermes-data
    
-   21/12/2026  09:13           434,176 state.db
-   21/12/2026  09:13            32,768 state.db-shm
-   21/12/2026  09:13           576,832 state.db-wal
-   21/12/2026  09:12                 0 state.db.fts_rebuild.lock
-   21/12/2026  09:12                 0 state.db.quarantine.lock
-                  5 File(s)      1,043,776 bytes
+   12/21/26  09:00 AM         1,486,848 state.db
+   12/08/26  01:42 PM                 0 state.db.fts_rebuild.lock
+   12/08/26  01:42 PM                 0 state.db.quarantine.lock
+                  3 File(s)      1,486,848 bytes
+                  0 Dir(s)  374,674,169,856 bytes free
    ```
 
    **อ่านผลทีละส่วน:**
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `state.db` | ไฟล์ฐานข้อมูลหลัก | ≈ ใกล้เคียง | ขนาดของคุณใหญ่กว่าเพราะ session สะสมมาตั้งแต่บท 23 |
-   | 2 | `state.db-wal` | write-ahead log ของ SQLite (journal แบบ WAL) | ✅ ต้องเหมือน | Hermes เขียนลงนี่ก่อน · อ่านพร้อมกันได้ขณะเขียน · ห้ามลบเอง |
-   | 3 | `state.db-shm` | shared memory index ของ WAL | ✅ ต้องเหมือน | มีคู่กับ -wal เสมอเมื่อมีโปรแกรมเปิดฐานข้อมูลอยู่ |
+   | 1 | `state.db` | ไฟล์ฐานข้อมูลหลัก | ≈ ใกล้เคียง | ขนาดของคุณขึ้นกับจำนวน session ที่สะสมมาตั้งแต่บท 23 |
+   | 2 | `3 File(s)` | มีแค่ state.db + lock 2 ไฟล์ | ✅ ต้องเหมือน | ไม่มี -wal / -shm เพราะ `sqlite_support.py:423-431` ปฏิเสธ WAL บน cross-VM bind mount |
+   | 3 | `state.db.fts_rebuild.lock` | กุญแจตอนสร้างดัชนีค้นคำใหม่ | ✅ ต้องเหมือน | ขนาด 0 ปกติ |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
-6. **ถ้า error:** `File Not Found` = Hermes ยังไม่เคยบูต (บท 21) หรือ path ผิด · **อย่าเปิด state.db ด้วยโปรแกรมอื่นบน Windows (เช่น DB Browser) ตอน Hermes รันอยู่ และอย่า copy แค่ state.db ไฟล์เดียว**: ข้อมูลล่าสุดอาจอยู่ใน `-wal` · จะสำรองให้ใช้ `hermes backup` (บท 26)
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db
+6. **ถ้า error:** `File Not Found` = Hermes ยังไม่เคยบูต (บท 21) หรือ path ผิด · เห็น `state.db-wal` / `state.db-shm` = ไม่ได้รันบน bind mount ของ Docker Desktop (เช่นรันบน Linux ตรง ๆ แบบ cloud) Hermes จึงเปิด WAL ได้ · ถ้าเห็นบนเครื่องคุณให้จดลงหัวข้อปัญหาและอุปสรรค · **อย่าเปิด state.db ด้วยโปรแกรมอื่นบน Windows (เช่น DB Browser) ตอน Hermes รันอยู่ และอย่า copy ไฟล์ตอน Hermes กำลังเขียน** · จะสำรองให้ใช้ `hermes backup` (บท 26)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\state.db ↔ /opt/data/state.db
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (เรียก dir): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
-   - ② **Windows (dir / type / findstr) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (อ่านรายชื่อไฟล์บน D:): SQLite แบบ WAL เขียนข้อมูลใหม่ลงไฟล์ -wal ก่อน แล้วค่อยรวมเข้าไฟล์หลัก ทำให้อ่านกับเขียนพร้อมกันได้ แต่ต้องถือ 3 ไฟล์เป็นชุดเดียวกัน · *เปรียบเทียบ:* สมุดบัญชีเล่มหลัก + กระดาษทดที่ยังไม่ได้ลอกลงเล่ม ถ้าหยิบไปแค่เล่มหลัก รายการล่าสุดหาย
+   - ② **Windows (dir / type / findstr) → hermes-data\state.db ↔ /opt/data/state.db** (อ่านรายชื่อไฟล์บน D:): โหมด WAL ของ SQLite อาศัยหน่วยความจำร่วม (-shm) ที่ทำงานผิดแบบเงียบ ๆ เมื่อไฟล์อยู่บนระบบไฟล์ที่แชร์ข้าม VM (Windows ↔ WSL2) Hermes จึงเลือกโหมด delete ที่ช้ากว่าเล็กน้อยแต่ปลอดภัย · *เปรียบเทียบ:* เขียนลงสมุดเล่มหลักตรง ๆ ทีละรายการ แทนการจดกระดาษทดแยก เพราะกระดาษทดหายง่ายเวลาส่งข้ามห้อง
 
 #### ขั้นที่ 5: นับ session ทั้งหมดด้วย hermes sessions stats 📋
 
 1. **ทำไปเพื่ออะไร:** รู้ว่าตอนนี้ state.db มีกี่ session กี่ข้อความ ก่อนเริ่มทดลอง (ไว้เทียบตอนจบ)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes hermes sessions stats
@@ -411,7 +410,7 @@
 
    **คำสั่งนี้ทำอะไร:** ถาม Hermes ว่าในฐานข้อมูลมีกี่ห้องสนทนา กี่ข้อความ และไฟล์ใหญ่เท่าไร
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `sessions stats` = นับจากตาราง `sessions` และ `messages` (`hermes_cli/sessions_cmd.py:1426`) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud ตอนมี session เดียว · ของคุณมีหลายสิบ session จากบทก่อน ๆ · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** ตัวอย่างจาก cloud (mock แทน Claude: รูปแบบจริง แต่ตัวเลขและเลข session ไม่ตรงกับ Windows) · ยืนยันบน Windows แล้วว่าได้ผลแบบเดียวกัน · ตอนมี session เดียว · ของคุณมีหลายสิบ session จากบทก่อน ๆ
    **สรุปผลใน 1 ประโยค:** ตัวเลขนี้คือจุดเริ่ม จดไว้ใน score.md แล้วเทียบตอนจบว่าเพิ่มขึ้นเท่ากับจำนวน session ที่บทนี้สร้างไหม
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -436,18 +435,18 @@
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
 6. **ถ้า error:** `no such service: hermes` = ไม่ได้อยู่ใน hermes-docker (กล่องที่ 1) · `is not running` = กล่องที่ 3
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db ↔ /opt/data/state.db
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): อยู่ที่ `hermes-docker` compose จึงรู้ว่าหมายถึง project `hermes-learn`
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): ไม่สร้าง container ใหม่ (ต่างจาก `run`)
    - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root): exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน
    - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (สลับเป็น user hermes): `s6-setuidgid hermes` (`hermes-exec-shim.sh:87`)
-   - ⑤ **hermes (CLI ใน container) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (อ่าน state.db): ผ่านชั้น persistence ของ Hermes (บท 30)
-   - ⑥ **hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db → CMD (cmd.exe)** (ผลกลับมาที่จอ): stdout ของ exec ไหลกลับมาที่ CMD
+   - ⑤ **hermes (CLI ใน container) → hermes-data\state.db ↔ /opt/data/state.db** (อ่าน state.db): ผ่านชั้น persistence ของ Hermes (บท 30)
+   - ⑥ **hermes-data\state.db ↔ /opt/data/state.db → CMD (cmd.exe)** (ผลกลับมาที่จอ): stdout ของ exec ไหลกลับมาที่ CMD
 
 #### ขั้นที่ 6: ดูรายชื่อ session ทั้งหมด (รวม oneshot) ด้วย --all 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่าทุกการคุยที่ผ่านมาคือ session ที่มี id และบางชนิดถูกซ่อนจากรายการปกติ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes hermes sessions list --all
@@ -455,43 +454,61 @@
 
    **คำสั่งนี้ทำอะไร:** แสดงรายชื่อห้องสนทนาทุกชนิด รวมงานครั้งเดียว (oneshot) ที่ปกติถูกซ่อน
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `sessions list` = รายชื่อ session ล่าสุด · **ไม่ใส่ `--all` จะซ่อน source แบบอัตโนมัติ** `cron`, `webhook`, `push`, `kanban`, `tool`, `oneshot` (`_AUTOMATED_SOURCES` `hermes_cli/sessions_cmd.py:338`, `:348`) · ทุกงานในบท 49-51 ที่สั่งด้วย `--query-file`/`-q` เป็น `oneshot` (`hermes_cli/gateway_chat.py:226`) ไม่ใส่ `--all` จึงขึ้น `No sessions found.` ได้ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (ก่อนทดลอง มี session `สวัสดี` ห้องเดียว) · ตารางของคุณยาวกว่า และมีหัวตาราง `Preview` หรือ `Title` แล้วแต่ว่ามี session ที่ตั้งชื่อไว้ไหม · ยังไม่ได้ทดสอบบน Windows
-   **สรุปผลใน 1 ประโยค:** ทุกการคุยคือ 1 แถวที่มี id ขึ้นต้น local- (มาทาง gateway แบบ local) และ Src บอกว่ามาจากไหน งานครั้งเดียวเป็น oneshot
+5. **ผลที่ควรเห็น:** ผลจริงจาก Windows ของผู้เรียน (2026-12-21, claude-opus-5-5) (ก่อนเริ่มบท มี 18 ห้องจากบทก่อน ๆ) · รูปตารางเปลี่ยนตามข้อมูล: มีห้องที่ตั้ง title ไว้ = หัว `Title / Workspace / Last Active / ID` (ไม่มี Src) · ไม่มีห้องที่มี title = หัว `Preview ... Src ... ID` (`hermes_cli/sessions_cmd.py:395-404`)
+   **สรุปผลใน 1 ประโยค:** ทุกการคุยคือ 1 แถวที่มี id ขึ้นต้น local- (มาทาง gateway แบบ local) · ห้องที่ไม่มีชื่อขึ้น — · ตารางนี้ไม่บอก source ต้องดูด้วย sessions.py (กล่องที่ 10)
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
-   - `Preview` = ข้อความแรกของห้อง (ถ้ายังไม่มีชื่อห้อง)
-   - `Src` = source: ห้องนี้มาจากไหน (`oneshot` = งานครั้งเดียวผ่าน `hermes chat --query-file` หรือ `-q`)
-   - `ID` = เลขประจำ session ใช้กับ `--resume` หรือ `sessions export`
+   - `Title` = ชื่อห้อง (`—` = ไม่มีชื่อ เช่นงาน `-q` / `--query-file` ของบทก่อน ๆ ที่ปกติถูกซ่อน)
+   - `Workspace` = โฟลเดอร์ที่ห้องนั้นผูกอยู่ (ส่วนใหญ่ `hermes` · `data` = รันตอนอยู่ใน /opt/data ยังไม่ยืนยัน) · `Last Active` = ใช้ล่าสุดเมื่อไร
+   - `ID` = เลขประจำ session ใช้กับ `--resume` หรือ `sessions export` (ใส่แค่ส่วนต้นได้)
 
    ```text
-   Preview                                Workspace          Last Active   Src              ID
+   ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
+   Title                        Workspace          Last Active   ID
    ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   สวัสดี                                 hermes             just now      oneshot          local-b7eb562e…
+   —                            hermes             yesterday     local-edba4349…
+   —                            hermes             yesterday     local-d7ec9bf0…
+   —                            hermes             yesterday     local-b539ef08…
+   —                            hermes             yesterday     local-7fda8eb7…
+   —                            hermes             yesterday     local-c5ba7fa0…
+   Run echo hello-from-tool c   hermes             4d ago        local-21720fca…
+   Check current UTC date #2    hermes             6d ago        local-d3b981c7…
+   Short hello greeting         hermes             6d ago        local-fafd3684…
+   Short hello request          hermes             6d ago        local-45df8b11…
+   Say hi in one short senten   hermes             6d ago        local-29201465…
+   Simple ok reply request      hermes             6d ago        local-1c6cd6c8…
+   Check current UTC date       hermes             6d ago        local-3889b581…
+   —                            hermes             2026-12-14    local-2fbc2d74…
+   —                            data               2026-12-11    local-7d1b49d1…
+   —                            hermes             2026-12-11    local-48323aeb…
+   —                            hermes             2026-12-11    local-2d746ef2…
+   Fun fact about Greek god H   hermes             2026-12-11    local-2437432b…
+   —                            hermes             2026-12-11    local-fa150640…
    ```
 
    **อ่านผลทีละส่วน:**
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `สวัสดี` | Preview = ข้อความแรกของห้อง | 🔀 ต่างได้ | ห้องที่ยังไม่มี title จึงแสดงข้อความแรกแทน |
-   | 2 | `oneshot` | source ของห้องนี้ | ✅ ต้องเหมือน | `ONESHOT_SOURCE` `agent/session_source.py:21` |
-   | 3 | `local-b7eb562e` | id ของ session | 🔀 ต่างได้ | ขึ้นต้น `local-` = มาทาง platform local ของ gateway · ตัวเลขของคุณต่าง |
+   | 1 | `Title                        Workspace` | หัวตารางแบบมี title | ≈ ใกล้เคียง | มีห้องที่ตั้งชื่อไว้แล้ว จึงไม่มีคอลัมน์ Src |
+   | 2 | `—                            hermes` | ห้องไม่มีชื่อ | 🔀 ต่างได้ | ส่วนใหญ่เป็นงาน oneshot ที่เห็นได้เพราะ `--all` |
+   | 3 | `local-edba4349` | id ของ session | 🔀 ต่างได้ | ขึ้นต้น `local-` = มาทาง platform local ของ gateway · ตัวเลขของคุณต่าง |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
 6. **ถ้า error:** `No sessions found.` = ลืม `--all` หรือยังไม่เคยคุยเลย · ตารางกว้างเกินจอ = ขยายหน้าต่าง CMD หรือเพิ่ม `--limit 5`
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db ↔ /opt/data/state.db
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): อยู่ที่ `hermes-docker` compose จึงรู้ว่าหมายถึง project `hermes-learn`
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): ไม่สร้าง container ใหม่ (ต่างจาก `run`)
    - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root): exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน
    - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (สลับเป็น user hermes): `s6-setuidgid hermes` (`hermes-exec-shim.sh:87`)
-   - ⑤ **hermes (CLI ใน container) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (อ่าน state.db): ผ่านชั้น persistence ของ Hermes (บท 30)
-   - ⑥ **hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db → CMD (cmd.exe)** (ผลกลับมาที่จอ): stdout ของ exec ไหลกลับมาที่ CMD
+   - ⑤ **hermes (CLI ใน container) → hermes-data\state.db ↔ /opt/data/state.db** (อ่าน state.db): ผ่านชั้น persistence ของ Hermes (บท 30)
+   - ⑥ **hermes-data\state.db ↔ /opt/data/state.db → CMD (cmd.exe)** (ผลกลับมาที่จอ): stdout ของ exec ไหลกลับมาที่ CMD
 
 #### ขั้นที่ 7: สร้างโฟลเดอร์ผลทดลองใน hermes-data
 
 1. **ทำไปเพื่ออะไร:** ที่เก็บข้อมูลตัวอย่าง prompt และ<b>ผลทดลองทั้งหมดของบท</b> (ใบบันทึก, ตาราง token, log ที่ตัดมา) ให้ทั้ง Windows และ container เห็น
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir D:\hermes-learn\hermes-data\lab50\results
@@ -510,7 +527,7 @@
 #### ขั้นที่ 8: สร้างโฟลเดอร์ lab50 สำหรับสคริปต์
 
 1. **ทำไปเพื่ออะไร:** ที่เก็บ sessions.py และ tokens.py (สคริปต์อยู่บน Windows ส่งเข้า container ทาง stdin)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    mkdir lab50
@@ -529,7 +546,7 @@
 #### ขั้นที่ 9: เขียน sessions.py (ส่องตาราง sessions และ messages)
 
 1. **ทำไปเพื่ออะไร:** มีเครื่องมือของตัวเองไว้ดูข้างใน state.db แบบอ่านอย่างเดียว ก่อน/หลังทุก turn
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-docker\lab50\sessions.py
@@ -598,7 +615,7 @@
 #### ขั้นที่ 10: รัน sessions.py ก่อนเริ่มคุย 📋
 
 1. **ทำไปเพื่ออะไร:** ถ่ายภาพ state.db ก่อนทดลอง ไว้เทียบว่าการคุย 1 turn เพิ่มอะไรบ้าง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab50\sessions.py
@@ -606,7 +623,7 @@
 
    **คำสั่งนี้ทำอะไร:** ส่งสคริปต์ sessions.py เข้าไปรันใน container แล้วพิมพ์สรุปตาราง sessions
 4. **อธิบาย:** `docker compose exec -T -u hermes hermes` = รันใน container เป็น user hermes ไม่ขอ TTY (บท 30) · `python3 -` = อ่านโปรแกรมจาก stdin · `< lab50\sessions.py` = CMD ป้อนไฟล์บน Windows เป็น stdin · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน (อ่านอย่างเดียว)
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ของคุณมี 5 แถวจากบทก่อน ๆ · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล แถวใน state.db และ log เป็นของจริง แต่คำตอบ เวลา และ<b>ตัวเลข token เป็นของ mock</b> ที่จำลอง prompt caching) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** ตัวอย่างจาก cloud (mock แทน Claude: รูปแบบจริง แต่ตัวเลขและเลข session ไม่ตรงกับ Windows) · ยืนยันบน Windows แล้วว่าได้ผลแบบเดียวกัน · ของคุณมี 5 แถวจากบทก่อน ๆ (หน้าตาแบบกล่องที่ 16)
    **สรุปผลใน 1 ประโยค:** แต่ละแถวคือ 1 session: นับข้อความ tool รอบที่เรียก Claude และ token ไว้ให้แล้วในแถวเดียว ไม่ต้องไล่บวกเอง
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -633,17 +650,17 @@
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
 6. **ถ้า error:** `unable to open database file` = path ผิด หรือ state.db ยังไม่มี (บท 21) · `SyntaxError` = วางโค้ดไม่ครบ เปิดไฟล์แล้ววางทับทั้งไฟล์ใหม่ · `database is locked` = ไม่ควรเกิดกับ mode=ro ถ้าเจอให้รอแล้วรันใหม่
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab50\sessions.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab50\sessions.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\state.db ↔ /opt/data/state.db
    - ① **CMD (cmd.exe) → lab50\sessions.py** (CMD ส่งไฟล์เข้า stdin (<)): `<` เป็นของ CMD: เปิดไฟล์บน Windows แล้วป้อนเป็น stdin (บท 30)
    - ② **lab50\sessions.py → docker compose (CLI)** (compose รับ stdin (-T)): `-T` = ไม่ขอ TTY จึงส่ง stdin ผ่านได้
    - ③ **docker compose (CLI) → python3 ใน container (user hermes)** (exec เป็น user hermes (-u hermes)): `python3 -` = อ่านโปรแกรมจาก stdin
-   - ④ **python3 ใน container (user hermes) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (SELECT จาก sessions / messages): เปิดแบบ `mode=ro` ผ่าน sqlite3 ของ Python ใน image
+   - ④ **python3 ใน container (user hermes) → hermes-data\state.db ↔ /opt/data/state.db** (SELECT จาก sessions / messages): เปิดแบบ `mode=ro` ผ่าน sqlite3 ของ Python ใน image
    - ⑤ **python3 ใน container (user hermes) → CMD (cmd.exe)** (ผลขึ้นจอ): python3 ใน container (user hermes) → CMD (cmd.exe)
 
 #### ขั้นที่ 11: วางข้อมูลตัวอย่าง notes.md
 
 1. **ทำไปเพื่ออะไร:** ไฟล์ที่ turn 2 จะให้ Hermes อ่าน (ทำให้ turn นั้นมี tool call และเห็นว่า tool เพิ่ม token)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\lab50\notes.md
@@ -679,7 +696,7 @@
 #### ขั้นที่ 12: วาง prompt turn 1 p1-codename.txt
 
 1. **ทำไปเพื่ออะไร:** turn 1: บอกข้อมูลที่ไม่มีในไฟล์ใด (ชื่อรหัส ส้มตำ-42) ให้อยู่ในประวัติแชตเท่านั้น
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\lab50\p1-codename.txt
@@ -710,7 +727,7 @@
 #### ขั้นที่ 13: วาง prompt turn 2 p2-notes.txt
 
 1. **ทำไปเพื่ออะไร:** turn 2: งานที่ต้องใช้ tool read_file 1 ครั้ง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\lab50\p2-notes.txt
@@ -741,7 +758,7 @@
 #### ขั้นที่ 14: วาง prompt turn 3 p3-ask.txt
 
 1. **ทำไปเพื่ออะไร:** turn 3: ถามชื่อรหัส คำตอบมาได้ทางเดียวคือประวัติของ session เดิม
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\lab50\p3-ask.txt
@@ -753,7 +770,7 @@
 
    **โค้ดนี้ทำอะไร (ฉบับย่อ):**
    1. ถามสิ่งที่บอกไว้ใน turn 1
-   2. กันการเดา: ถ้าไม่รู้ต้องตอบว่าไม่ทราบ (ใช้วัดใน 🔀 กล่องที่ 22)
+   2. กันการเดา: ถ้าไม่รู้ต้องตอบว่าไม่ทราบ (ใช้วัดใน 🔀 กล่องที่ 23)
 
    ```text
    ชื่อรหัสของโปรเจกต์คืออะไร ถ้าไม่รู้ให้ตอบว่าไม่ทราบ ห้ามเดา
@@ -772,15 +789,15 @@
 #### ขั้นที่ 15: turn 1: เปิด session ชื่อ lab50-demo 📋
 
 1. **ทำไปเพื่ออะไร:** สร้าง session ใหม่ที่มีชื่อ เพื่อให้ turn ถัดไปกลับมาคุยห้องเดิมได้ และเก็บใบบันทึกของ turn นี้เป็นผลทดลอง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes hermes chat -c lab50-demo --create-if-missing --query-file /opt/data/lab50/p1-codename.txt --format stream-json > D:\hermes-learn\hermes-data\lab50\results\turn1.jsonl
    ```
 
    **คำสั่งนี้ทำอะไร:** สั่ง Hermes อ่านคำสั่งจาก p1-codename.txt ในห้องชื่อ lab50-demo (ไม่มีก็สร้างใหม่) แล้วเก็บบันทึกการทำงานลง results\turn1.jsonl
-4. **อธิบาย:** `hermes chat` = คุยกับ Hermes (บท 23) · `-c lab50-demo` = กลับไปคุยใน session ที่ title ชื่อนี้ (`--continue` `hermes_cli/_parser.py:288`) · `--create-if-missing` = ถ้ายังไม่มีห้องชื่อนี้ให้สร้างใหม่และตั้ง title ให้ (`:290`) · `--query-file` = อ่าน prompt จากไฟล์ (บท 49) · `--format stream-json` = ใบบันทึก JSON บรรทัดละเหตุการณ์ (บท 49) · `> ...\turn1.jsonl` = **CMD** เก็บ stdout ลงไฟล์บน D: · **เรียก Claude จริง 1 ครั้ง** · เปลี่ยนอะไร: state.db +1 แถวใน sessions +2 แถวใน messages · มีไฟล์ `results\turn1.jsonl`
-5. **ผลที่ควรเห็น:** บนจอเห็นแค่ stderr · เลข session ของคุณต่าง **จด 14 ตัวแรก (`local-` + 8 ตัว) ไว้ใช้กล่องที่ 27-32** · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล แถวใน state.db และ log เป็นของจริง แต่คำตอบ เวลา และ<b>ตัวเลข token เป็นของ mock</b> ที่จำลอง prompt caching) · ยังไม่ได้ทดสอบบน Windows
+4. **อธิบาย:** `hermes chat` = คุยกับ Hermes (บท 23) · `-c lab50-demo` = กลับไปคุยใน session ที่ title ชื่อนี้ (`--continue` `hermes_cli/_parser.py:288`) · `--create-if-missing` = ถ้ายังไม่มีห้องชื่อนี้ให้สร้างใหม่และตั้ง title ให้ (`:290`) · `--query-file` = อ่าน prompt จากไฟล์ (บท 49) · `--format stream-json` = ใบบันทึก JSON บรรทัดละเหตุการณ์ (บท 49) · `> ...\turn1.jsonl` = **CMD** เก็บ stdout ลงไฟล์บน D: · **เรียก Claude จริง** · เปลี่ยนอะไร: state.db +1 แถวใน sessions +2 แถวใน messages (+2 ถ้า Claude เรียก tool เช่น `memory` ซึ่งเขียน `hermes-data\memories\MEMORY.md` ด้วย) · มีไฟล์ `results\turn1.jsonl`
+5. **ผลที่ควรเห็น:** บนจอเห็นแค่ stderr (ตัวอย่างจาก cloud (mock แทน Claude: รูปแบบจริง แต่ตัวเลขและเลข session ไม่ตรงกับ Windows) · ยืนยันบน Windows แล้วว่าได้ผลแบบเดียวกัน) · เลข session ของคุณต่าง **จด 14 ตัวแรก (`local-` + 8 ตัว) ไว้ใช้กล่องที่ 28-33 ห้ามใช้เลขในตัวอย่าง** · บน Windows Claude จริงเรียก tool `memory` ใน turn นี้ (ดูหัวข้อปัญหาและอุปสรรค)
    **สรุปผลใน 1 ประโยค:** ได้ session ใหม่ 1 ห้อง (เลข local-…) ที่มีชื่อ lab50-demo · คำตอบและ token อยู่ในไฟล์ turn1.jsonl ไม่อยู่บนจอ
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -800,13 +817,13 @@
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
    | 1 | `⚠ install out of sync` | คำเตือนของ image | ✅ ต้องเหมือน | ข้ามได้ |
-   | 2 | `Session: local-daa08f18…` | เลข session ของห้อง lab50-demo | 🔀 ต่างได้ | ของคุณต่าง · ใช้ 14 ตัวแรกในกล่องที่ 27-32 |
+   | 2 | `Session: local-daa08f18…` | เลข session ของห้อง lab50-demo | 🔀 ต่างได้ | ของคุณต่าง · ใช้ 14 ตัวแรกในกล่องที่ 28-33 |
    | 3 | `session_id: local-daa08f18…` | บรรทัดปิดท้ายจาก `emit_result()` | 🔀 ต่างได้ | `hermes_cli/stream_json.py:87` |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
 6. **ถ้า error:** `No session found matching 'lab50-demo'` = ลืม `--create-if-missing` · `Error: cannot read --query-file` = ชื่อไฟล์ผิด (ดู `dir D:\hermes-learn\hermes-data\lab50`) · `the input device is not a TTY` = ลืม `-T` · ไฟล์ .jsonl มี `result` ที่มี `error` = เรียก Claude ไม่ได้ (key/เครดิต บท 33) · undo: `del D:\hermes-learn\hermes-data\lab50\results\turn1.jsonl` (แถวใน state.db ลบด้วย `hermes sessions delete <id>` ไม่จำเป็นต้องลบ)
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\lab50 ↔ /opt/data/lab50 → gateway (agent loop ใน container) → ตัวหา/สร้าง session (-c ชื่อ) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db → Claude (Anthropic API) → results\turn*.jsonl (ใบบันทึก stream-json)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\lab50 ↔ /opt/data/lab50 → gateway (agent loop ใน container) → ตัวหา/สร้าง session (-c ชื่อ) → hermes-data\state.db ↔ /opt/data/state.db → Claude (Anthropic API) → tool ของ Hermes (memory / read_file / search_files / session_search) → hermes-data\memories\MEMORY.md ↔ /opt/data/memories/MEMORY.md → results\turn*.jsonl (ใบบันทึก stream-json)
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): อยู่ที่ `hermes-docker` · `>` ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่ (-T ไม่ขอ TTY)): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
    - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root): Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)
@@ -814,15 +831,18 @@
    - ⑤ **hermes (CLI ใน container) → hermes-data\lab50 ↔ /opt/data/lab50** (อ่าน prompt จากไฟล์ (--query-file)): `_read_query_file()` `hermes_cli/main_query_file.py:9` (บท 49)
    - ⑥ **hermes (CLI ใน container) → gateway (agent loop ใน container)** (ส่งงานให้ gateway): stream-json ใช้ทาง `launch_gateway_chat()` `hermes_cli/gateway_chat_startup.py:33` (บท 49) · source ของ session = `oneshot` เพราะเป็นงานครั้งเดียว (`hermes_cli/gateway_chat.py:226`)
    - ⑦ **gateway (agent loop ใน container) → ตัวหา/สร้าง session (-c ชื่อ)** (-c lab50-demo --create-if-missing): session คือห้องสนทนา 1 ห้องที่มีเลขประจำตัว ทุกข้อความในห้องถูกจดใน state.db ถ้าให้ชื่อห้อง (-c) ครั้งหน้าก็กลับมาคุยห้องเดิมได้ · *เปรียบเทียบ:* จองโต๊ะไว้ในชื่อ lab50-demo ครั้งหน้าบอกชื่อ พนักงานก็พาไปโต๊ะเดิม
-   - ⑧ **ตัวหา/สร้าง session (-c ชื่อ) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (INSERT แถวใน sessions): ตาราง `sessions` (`persistence/sqlite/_schema_ddl.py:139`)
+   - ⑧ **ตัวหา/สร้าง session (-c ชื่อ) → hermes-data\state.db ↔ /opt/data/state.db** (INSERT แถวใน sessions): ตาราง `sessions` (`persistence/sqlite/_schema_ddl.py:139`)
    - ⑨ **gateway (agent loop ใน container) → Claude (Anthropic API)** (ส่ง system + tools + history + ข้อความใหม่): prefix ที่เหมือนครั้งก่อนอ่านจาก cache (cache_read) ส่วนใหม่คิดเต็มราคา
-   - ⑩ **gateway (agent loop ใน container) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (append ข้อความ + บวก token): `append_message()` `hermes_state.py:420` ต่อแถวใน `messages` · `update_token_counts()` `persistence/sqlite/conversation/_store/usage.py:101` บวกยอดในแถว `sessions`
-   - ⑪ **hermes (CLI ใน container) → results\turn*.jsonl (ใบบันทึก stream-json)** (CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์): `emit_result()` `hermes_cli/stream_json.py:87` · tokens ในบรรทัด result = **ยอดสะสมของทั้ง session**
+   - ⑩ **Claude (Anthropic API) → tool ของ Hermes (memory / read_file / search_files / session_search)** (tool_use: memory): Claude ตัดสินใจบันทึกลงความจำถาวรเอง (ผลจริงบน Windows)
+   - ⑪ **tool ของ Hermes (memory / read_file / search_files / session_search) → hermes-data\memories\MEMORY.md ↔ /opt/data/memories/MEMORY.md** (เขียน MEMORY.md): ความจำถาวร (memory) คนละที่กับประวัติแชต: ประวัติอยู่ใน state.db ของห้องเดียว ส่วน MEMORY.md ถูกใส่ใน system prompt ของทุกห้องใหม่ · *เปรียบเทียบ:* จดไว้ในสมุดประจำร้าน (ทุกโต๊ะเห็น) แทนที่จะจดในบิลของโต๊ะนี้
+   - ⑫ **tool ของ Hermes (memory / read_file / search_files / session_search) → Claude (Anthropic API)** (tool result กลับไปหา Claude): = เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)
+   - ⑬ **gateway (agent loop ใน container) → hermes-data\state.db ↔ /opt/data/state.db** (append ข้อความ + บวก token): `append_message()` `hermes_state.py:420` ต่อแถวใน `messages` · `update_token_counts()` `persistence/sqlite/conversation/_store/usage.py:101` บวกยอดในแถว `sessions`
+   - ⑭ **hermes (CLI ใน container) → results\turn*.jsonl (ใบบันทึก stream-json)** (CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์): `emit_result()` `hermes_cli/stream_json.py:87` · tokens ในบรรทัด result = **ยอดสะสมของทั้ง session**
 
 #### ขั้นที่ 16: รัน sessions.py หลัง turn 1 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นกับตาว่า 1 turn เพิ่มอะไรใน state.db: แถวใหม่ใน sessions และ token ของห้องนั้น
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - < lab50\sessions.py
@@ -830,44 +850,48 @@
 
    **คำสั่งนี้ทำอะไร:** รันสคริปต์ sessions.py ซ้ำ เพื่อเทียบกับกล่องที่ 10
 4. **อธิบาย:** คำสั่งเดียวกับกล่องที่ 10 · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล แถวใน state.db และ log เป็นของจริง แต่คำตอบ เวลา และ<b>ตัวเลข token เป็นของ mock</b> ที่จำลอง prompt caching) · ยังไม่ได้ทดสอบบน Windows
-   **สรุปผลใน 1 ประโยค:** turn 1 เพิ่ม 1 แถวใน sessions (title lab50-demo, msg 2, api 1) และ +2 แถวใน messages · token ของ turn นี้ถูกบวกเข้าแถวของห้องทันที
+5. **ผลที่ควรเห็น:** ผลจริงจาก Windows ของผู้เรียน (2026-12-21, claude-opus-5-5) · 4 แถวบนเป็นห้องของบทก่อน ๆ ของคุณ
+   **สรุปผลใน 1 ประโยค:** turn 1 เพิ่ม 1 แถวใน sessions (title lab50-demo) · บน Windows ได้ msg 4, tool 1, api 2 เพราะ Claude เรียก memory 1 ครั้ง (ถ้าไม่เรียก tool จะเป็น msg 2, tool 0, api 1) · token ของ turn นี้ถูกบวกเข้าแถวของห้องทันที
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
-   - บรรทัดแรก: sessions +1, messages +2 เมื่อเทียบกับกล่องที่ 10
-   - แถวใหม่ `lab50-demo`: msg=2 (user 1 + assistant 1), tool=0, api=1
-   - `end_reason` = `-` เพราะห้องนี้ยังไม่ปิด (ตั้งใจคุยต่อ)
+   - บรรทัดแรก: sessions +1 และ messages เพิ่มเท่ากับ msg ของห้องใหม่ เมื่อเทียบกับกล่องที่ 10
+   - แถวใหม่ `lab50-demo`: msg=4 (user → assistant ขอ tool → tool → assistant), tool=1, api=2 · `input 6` = token ใหม่จริง ๆ มีนิดเดียว ที่เหลือมาจาก cache
+   - `end_reason` = `-` เพราะห้องนี้ยังไม่ปิด (ตั้งใจคุยต่อ) · ห้องเก่าที่เป็น `ws_orphan_reap` = gateway ปิดให้เองเมื่อหน้าต่างหายไป (`gateway/session_viewer_close.py:48`)
 
    ```text
-   state.db: 2 sessions, 4 messages
+   state.db: 19 sessions, 76 messages
    ล่าสุด 5 session (เก่า → ใหม่):
      id (12 ตัวแรก) source   title        msg tool api  input output c_read c_write    start end_reason
-     local-b7eb562e oneshot  -              2    0   1     29     26      0   10240 02:13:41 cli_close
-     local-daa08f18 oneshot  lab50-demo     2    0   1     70     55  10240       0 02:13:55 -
+     local-7fda8eb7 oneshot  -              6    2   3      8   3174  32763   19990 12:04:29 ws_orphan_reap
+     local-b539ef08 oneshot  -             13    6   6     14   4316 102188    7927 12:06:05 ws_orphan_reap
+     local-d7ec9bf0 oneshot  -              7    3   3      8   3843  45565    7018 12:08:05 ws_orphan_reap
+     local-edba4349 oneshot  -              6    2   3      8   1105  47160    8907 12:09:51 ws_orphan_reap
+     local-d024a0ac oneshot  lab50-demo     4    1   2      6    245  15248   15542 04:44:25 -
    ```
 
    **อ่านผลทีละส่วน:**
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `2 sessions, 4 messages` | +1 session, +2 ข้อความ | ≈ ใกล้เคียง | เทียบกับกล่องที่ 10 |
-   | 2 | `lab50-demo     2    0   1` | msg=2 tool=0 api=1 | ✅ ต้องเหมือน | 1 turn ไม่มี tool = เรียก Claude 1 รอบ |
-   | 3 | `70     55  10240` | input 70 · output 55 · c_read 10240 | 🔀 ต่างได้ | mock: system prompt + schema อ่านจาก cache ที่ห้องก่อนเขียนไว้ · ของจริงตัวเลขต่าง |
+   | 1 | `19 sessions, 76 messages` | จำนวนรวมหลัง turn 1 | 🔀 ต่างได้ | เทียบกับกล่องที่ 10 (+1 session) |
+   | 2 | `lab50-demo     4    1   2` | msg=4 tool=1 api=2 | ≈ ใกล้เคียง | turn ที่มี tool 1 ครั้ง = เรียก Claude 2 รอบ · ไม่มี tool จะเป็น 2 0 1 |
+   | 3 | `245  15248   15542` | output 245 · c_read 15,248 · c_write 15,542 | 🔀 ต่างได้ | ห้องใหม่ต้องเขียน system prompt + schema ลง cache (c_write) ส่วนที่อ่านได้มาจากห้องก่อนหน้า |
+   | 4 | `ws_orphan_reap` | end_reason ของห้องเก่า | 🔀 ต่างได้ | viewer หายไปโดยไม่ปิดห้อง gateway จึงปิดให้ (ยัง resume ได้) |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
 6. **ถ้า error:** ไม่เห็นแถว lab50-demo = กล่องที่ 15 ยังไม่จบหรือ error ดูไฟล์ turn1.jsonl
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab50\sessions.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab50\sessions.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\state.db ↔ /opt/data/state.db
    - ① **CMD (cmd.exe) → lab50\sessions.py** (CMD ส่งไฟล์เข้า stdin (<)): `<` เป็นของ CMD: เปิดไฟล์บน Windows แล้วป้อนเป็น stdin (บท 30)
    - ② **lab50\sessions.py → docker compose (CLI)** (compose รับ stdin (-T)): `-T` = ไม่ขอ TTY จึงส่ง stdin ผ่านได้
    - ③ **docker compose (CLI) → python3 ใน container (user hermes)** (exec เป็น user hermes (-u hermes)): `python3 -` = อ่านโปรแกรมจาก stdin
-   - ④ **python3 ใน container (user hermes) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (SELECT จาก sessions / messages): แถวใหม่ที่ `update_token_counts()` บวกให้
+   - ④ **python3 ใน container (user hermes) → hermes-data\state.db ↔ /opt/data/state.db** (SELECT จาก sessions / messages): แถวใหม่ที่ `update_token_counts()` บวกให้
    - ⑤ **python3 ใน container (user hermes) → CMD (cmd.exe)** (ผลขึ้นจอ): python3 ใน container (user hermes) → CMD (cmd.exe)
 
 #### ขั้นที่ 17: turn 2: ให้อ่านไฟล์ (มี tool call)
 
 1. **ทำไปเพื่ออะไร:** turn ที่มี tool 1 ครั้ง: ดูว่าแต่ละ tool call ทำให้เรียก Claude เพิ่มอีกรอบและ prompt ใหญ่ขึ้น
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes hermes chat -c lab50-demo --query-file /opt/data/lab50/p2-notes.txt --format stream-json > D:\hermes-learn\hermes-data\lab50\results\turn2.jsonl
@@ -875,7 +899,7 @@
 
    **คำสั่งนี้ทำอะไร:** คุยต่อในห้อง lab50-demo ด้วยคำสั่งใน p2-notes.txt แล้วเก็บบันทึกลง results\turn2.jsonl
 4. **อธิบาย:** `-c lab50-demo` ไม่มี `--create-if-missing` แล้ว เพราะห้องมีอยู่แล้ว · Hermes โหลดประวัติ 2 แถวของ turn 1 ส่งไปพร้อมข้อความใหม่ · **เรียก Claude จริง (2 รอบ: ขอ tool แล้วตอบ)** · เปลี่ยนอะไร: messages +4 แถว (user, assistant ขอ tool, tool, assistant) · มีไฟล์ `turn2.jsonl`
-5. **ผลที่ควรเห็น:** บนจอเห็นแค่ stderr แบบกล่องที่ 15 (เลข session เดิม) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** บนจอเห็นแค่ stderr แบบกล่องที่ 15 (เลข session เดิม) · ตัวอย่างจาก cloud (mock แทน Claude: รูปแบบจริง แต่ตัวเลขและเลข session ไม่ตรงกับ Windows) · ยืนยันบน Windows แล้วว่าได้ผลแบบเดียวกัน
    ```text
    ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
    Session: local-daa08f18…
@@ -883,7 +907,7 @@
    session_id: local-daa08f18…
    ```
 6. **ถ้า error:** เลข session เปลี่ยน = พิมพ์ชื่อหลัง `-c` ผิด Hermes ไปหาห้องอื่น · undo: `del D:\hermes-learn\hermes-data\lab50\results\turn2.jsonl`
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\lab50 ↔ /opt/data/lab50 → gateway (agent loop ใน container) → ตัวหา/สร้าง session (-c ชื่อ) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db → Claude (Anthropic API) → tool ของ Hermes (read_file / session_search) → results\turn*.jsonl (ใบบันทึก stream-json)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\lab50 ↔ /opt/data/lab50 → gateway (agent loop ใน container) → ตัวหา/สร้าง session (-c ชื่อ) → hermes-data\state.db ↔ /opt/data/state.db → Claude (Anthropic API) → tool ของ Hermes (memory / read_file / search_files / session_search) → results\turn*.jsonl (ใบบันทึก stream-json)
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): อยู่ที่ `hermes-docker` · `>` ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่ (-T ไม่ขอ TTY)): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
    - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root): Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)
@@ -891,17 +915,17 @@
    - ⑤ **hermes (CLI ใน container) → hermes-data\lab50 ↔ /opt/data/lab50** (อ่าน prompt จากไฟล์ (--query-file)): `_read_query_file()` `hermes_cli/main_query_file.py:9` (บท 49)
    - ⑥ **hermes (CLI ใน container) → gateway (agent loop ใน container)** (ส่งงานให้ gateway): stream-json ใช้ทาง `launch_gateway_chat()` `hermes_cli/gateway_chat_startup.py:33` (บท 49) · source ของ session = `oneshot` เพราะเป็นงานครั้งเดียว (`hermes_cli/gateway_chat.py:226`)
    - ⑦ **gateway (agent loop ใน container) → ตัวหา/สร้าง session (-c ชื่อ)** (-c lab50-demo (กลับห้องเดิม)): หา session ล่าสุดที่ title = `lab50-demo` (`hermes_cli/_parser.py:288`)
-   - ⑧ **ตัวหา/สร้าง session (-c ชื่อ) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (โหลดประวัติจาก messages): Claude จำอะไรไม่ได้เอง ทุก turn Hermes ต้องส่งประวัติทั้งห้องไปใหม่ ห้องยิ่งยาว prompt ยิ่งใหญ่ · *เปรียบเทียบ:* ทุกครั้งที่สั่งเพิ่ม พนักงานต้องอ่านออเดอร์เก่าของโต๊ะนี้ให้เชฟฟังใหม่หมด
+   - ⑧ **ตัวหา/สร้าง session (-c ชื่อ) → hermes-data\state.db ↔ /opt/data/state.db** (โหลดประวัติจาก messages): Claude จำอะไรไม่ได้เอง ทุก turn Hermes ต้องส่งประวัติทั้งห้องไปใหม่ ห้องยิ่งยาว prompt ยิ่งใหญ่ · *เปรียบเทียบ:* ทุกครั้งที่สั่งเพิ่ม พนักงานต้องอ่านออเดอร์เก่าของโต๊ะนี้ให้เชฟฟังใหม่หมด
    - ⑨ **gateway (agent loop ใน container) → Claude (Anthropic API)** (ส่ง system + tools + history + ข้อความใหม่): prefix ที่เหมือนครั้งก่อนอ่านจาก cache (cache_read) ส่วนใหม่คิดเต็มราคา
-   - ⑩ **Claude (Anthropic API) → tool ของ Hermes (read_file / session_search)** (tool_use: read_file): Claude ขออ่านไฟล์
-   - ⑪ **tool ของ Hermes (read_file / session_search) → Claude (Anthropic API)** (tool result กลับไปหา Claude): = เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)
-   - ⑫ **gateway (agent loop ใน container) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (append ข้อความ + บวก token): `append_message()` `hermes_state.py:420` ต่อแถวใน `messages` · `update_token_counts()` `persistence/sqlite/conversation/_store/usage.py:101` บวกยอดในแถว `sessions`
+   - ⑩ **Claude (Anthropic API) → tool ของ Hermes (memory / read_file / search_files / session_search)** (tool_use: read_file): Claude ขออ่านไฟล์
+   - ⑪ **tool ของ Hermes (memory / read_file / search_files / session_search) → Claude (Anthropic API)** (tool result กลับไปหา Claude): = เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)
+   - ⑫ **gateway (agent loop ใน container) → hermes-data\state.db ↔ /opt/data/state.db** (append ข้อความ + บวก token): `append_message()` `hermes_state.py:420` ต่อแถวใน `messages` · `update_token_counts()` `persistence/sqlite/conversation/_store/usage.py:101` บวกยอดในแถว `sessions`
    - ⑬ **hermes (CLI ใน container) → results\turn*.jsonl (ใบบันทึก stream-json)** (CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์): `emit_result()` `hermes_cli/stream_json.py:87` · tokens ในบรรทัด result = **ยอดสะสมของทั้ง session**
 
 #### ขั้นที่ 18: turn 3: ถามชื่อรหัส (ห้องเดิม)
 
 1. **ทำไปเพื่ออะไร:** พิสูจน์ว่า Hermes "จำ" ได้ภายใน session เพราะส่งประวัติทั้งห้องไปทุก turn
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes hermes chat -c lab50-demo --query-file /opt/data/lab50/p3-ask.txt --format stream-json > D:\hermes-learn\hermes-data\lab50\results\turn3.jsonl
@@ -909,7 +933,7 @@
 
    **คำสั่งนี้ทำอะไร:** คุยต่อในห้อง lab50-demo ด้วยคำถามใน p3-ask.txt แล้วเก็บบันทึกลง results\turn3.jsonl
 4. **อธิบาย:** คำตอบที่ถูกคือ ส้มตำ-42 ซึ่งมีแค่ในประวัติ turn 1 (ไม่อยู่ใน notes.md) · **เรียก Claude จริง 1 ครั้ง** · เปลี่ยนอะไร: messages +2 แถว · มีไฟล์ `turn3.jsonl`
-5. **ผลที่ควรเห็น:** บนจอเห็นแค่ stderr (เลข session เดิม) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** บนจอเห็นแค่ stderr (เลข session เดิม) · ตัวอย่างจาก cloud (mock แทน Claude: รูปแบบจริง แต่ตัวเลขและเลข session ไม่ตรงกับ Windows) · ยืนยันบน Windows แล้วว่าได้ผลแบบเดียวกัน
    ```text
    ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
    Session: local-daa08f18…
@@ -917,7 +941,7 @@
    session_id: local-daa08f18…
    ```
 6. **ถ้า error:** undo: `del D:\hermes-learn\hermes-data\lab50\results\turn3.jsonl`
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\lab50 ↔ /opt/data/lab50 → gateway (agent loop ใน container) → ตัวหา/สร้าง session (-c ชื่อ) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db → Claude (Anthropic API) → results\turn*.jsonl (ใบบันทึก stream-json)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\lab50 ↔ /opt/data/lab50 → gateway (agent loop ใน container) → ตัวหา/สร้าง session (-c ชื่อ) → hermes-data\state.db ↔ /opt/data/state.db → Claude (Anthropic API) → results\turn*.jsonl (ใบบันทึก stream-json)
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): อยู่ที่ `hermes-docker` · `>` ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่ (-T ไม่ขอ TTY)): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
    - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root): Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)
@@ -925,15 +949,15 @@
    - ⑤ **hermes (CLI ใน container) → hermes-data\lab50 ↔ /opt/data/lab50** (อ่าน prompt จากไฟล์ (--query-file)): `_read_query_file()` `hermes_cli/main_query_file.py:9` (บท 49)
    - ⑥ **hermes (CLI ใน container) → gateway (agent loop ใน container)** (ส่งงานให้ gateway): stream-json ใช้ทาง `launch_gateway_chat()` `hermes_cli/gateway_chat_startup.py:33` (บท 49) · source ของ session = `oneshot` เพราะเป็นงานครั้งเดียว (`hermes_cli/gateway_chat.py:226`)
    - ⑦ **gateway (agent loop ใน container) → ตัวหา/สร้าง session (-c ชื่อ)** (-c lab50-demo (กลับห้องเดิม)): หา session ล่าสุดที่ title = `lab50-demo` (`hermes_cli/_parser.py:288`)
-   - ⑧ **ตัวหา/สร้าง session (-c ชื่อ) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (โหลดประวัติจาก messages): Claude จำอะไรไม่ได้เอง ทุก turn Hermes ต้องส่งประวัติทั้งห้องไปใหม่ ห้องยิ่งยาว prompt ยิ่งใหญ่ · *เปรียบเทียบ:* ทุกครั้งที่สั่งเพิ่ม พนักงานต้องอ่านออเดอร์เก่าของโต๊ะนี้ให้เชฟฟังใหม่หมด
+   - ⑧ **ตัวหา/สร้าง session (-c ชื่อ) → hermes-data\state.db ↔ /opt/data/state.db** (โหลดประวัติจาก messages): Claude จำอะไรไม่ได้เอง ทุก turn Hermes ต้องส่งประวัติทั้งห้องไปใหม่ ห้องยิ่งยาว prompt ยิ่งใหญ่ · *เปรียบเทียบ:* ทุกครั้งที่สั่งเพิ่ม พนักงานต้องอ่านออเดอร์เก่าของโต๊ะนี้ให้เชฟฟังใหม่หมด
    - ⑨ **gateway (agent loop ใน container) → Claude (Anthropic API)** (ส่ง system + tools + history + ข้อความใหม่): prefix ที่เหมือนครั้งก่อนอ่านจาก cache (cache_read) ส่วนใหม่คิดเต็มราคา
-   - ⑩ **gateway (agent loop ใน container) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (append ข้อความ + บวก token): `append_message()` `hermes_state.py:420` ต่อแถวใน `messages` · `update_token_counts()` `persistence/sqlite/conversation/_store/usage.py:101` บวกยอดในแถว `sessions`
+   - ⑩ **gateway (agent loop ใน container) → hermes-data\state.db ↔ /opt/data/state.db** (append ข้อความ + บวก token): `append_message()` `hermes_state.py:420` ต่อแถวใน `messages` · `update_token_counts()` `persistence/sqlite/conversation/_store/usage.py:101` บวกยอดในแถว `sessions`
    - ⑪ **hermes (CLI ใน container) → results\turn*.jsonl (ใบบันทึก stream-json)** (CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์): `emit_result()` `hermes_cli/stream_json.py:87` · tokens ในบรรทัด result = **ยอดสะสมของทั้ง session**
 
 #### ขั้นที่ 19: ดูทุกข้อความของห้อง lab50-demo ใน state.db 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นรูปแบบข้อมูลจริงของ 1 session: ทุก turn เป็นแถวใน messages เรียงตาม id
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - lab50-demo < lab50\sessions.py
@@ -941,55 +965,61 @@
 
    **คำสั่งนี้ทำอะไร:** รัน sessions.py โดยส่งชื่อห้อง lab50-demo ไปด้วย เพื่อพิมพ์ข้อความทีละแถว
 4. **อธิบาย:** `python3 - lab50-demo` = คำแรกหลัง `-` กลายเป็น `sys.argv[1]` ของสคริปต์ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · เลข `#` ของคุณสูงกว่า (นับต่อจากทุกห้อง) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล แถวใน state.db และ log เป็นของจริง แต่คำตอบ เวลา และ<b>ตัวเลข token เป็นของ mock</b> ที่จำลอง prompt caching) · ยังไม่ได้ทดสอบบน Windows
-   **สรุปผลใน 1 ประโยค:** 3 turn = 8 แถว: turn ที่มี tool ได้ 4 แถว (user → assistant ขอ tool → tool → assistant) ส่วน turn ธรรมดาได้ 2 แถว และคำตอบ turn 3 มาจากแถว #4
+5. **ผลที่ควรเห็น:** ผลจริงจาก Windows ของผู้เรียน (2026-12-21, claude-opus-5-5) · เลข `#` นับต่อจากทุกห้องใน state.db
+   **สรุปผลใน 1 ประโยค:** 3 turn = 10 แถว: turn 1 (memory) และ turn 2 (read_file) ได้ turn ละ 4 แถว (user → assistant ขอ tool → tool → assistant) ส่วน turn 3 ได้ 2 แถว · คำตอบ turn 3 มาจากแถว #73 ที่ถูกส่งไปเป็นประวัติ
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
-   - แถวบนสุด = ตาราง 5 session เหมือนกล่องที่ 16 (ห้อง lab50-demo ตอนนี้ msg=8, tool=1, api=4)
-   - `user` = ข้อความของคุณ · `assistant` = คำตอบ (หรือ `ขอ tool:` ถ้าเป็นการขอเรียก tool) · `tool read_file` = ผลของ tool ที่ส่งกลับไปให้ Claude
-   - แถว #9-#10 คือ turn 3: คำตอบ ส้มตำ-42 มาจากแถว #4 ของ turn 1 ที่ถูกส่งไปเป็นประวัติ
+   - แถวบนสุด = ตาราง 5 session เหมือนกล่องที่ 16 (ห้อง lab50-demo ตอนนี้ msg=10, tool=2, api=5)
+   - `user` = ข้อความของคุณ · `assistant` = คำตอบ (หรือ `ขอ tool:` ถ้าเป็นการขอเรียก tool) · `tool memory` / `tool read_file` = ผลของ tool ที่ส่งกลับไปให้ Claude
+   - แถว #81-#82 คือ turn 3: คำตอบ ส้มตำ-42 มาจากแถว #73 ของ turn 1 (และ #76) ที่ถูกส่งไปเป็นประวัติ · `\r\n` ในแถว #79 = notes.md บันทึกแบบ CRLF ของ Windows
 
    ```text
-   state.db: 2 sessions, 10 messages
+   state.db: 19 sessions, 82 messages
    ล่าสุด 5 session (เก่า → ใหม่):
      id (12 ตัวแรก) source   title        msg tool api  input output c_read c_write    start end_reason
-     local-b7eb562e oneshot  -              2    0   1     29     26      0   10240 02:13:41 cli_close
-     local-daa08f18 oneshot  lab50-demo     8    1   4    822    234  41163     191 02:13:55 -
+     local-7fda8eb7 oneshot  -              6    2   3      8   3174  32763   19990 12:04:29 ws_orphan_reap
+     local-b539ef08 oneshot  -             13    6   6     14   4316 102188    7927 12:06:05 ws_orphan_reap
+     local-d7ec9bf0 oneshot  -              7    3   3      8   3843  45565    7018 12:08:05 ws_orphan_reap
+     local-edba4349 oneshot  -              6    2   3      8   1105  47160    8907 12:09:51 ws_orphan_reap
+     local-d024a0ac oneshot  lab50-demo    10    2   5     16    446  62497   16192 04:44:25 -
    
-   ข้อความของ session 'lab50-demo' (local-daa08f18...):
-     #3   user                 จำไว้นะ ชื่อรหัสของโปรเจกต์คือ ส้มตำ-42 ตอบรับสั้น ๆ ประโยคเดียวพอ
-     #4   assistant            รับทราบครับ ชื่อรหัสของโปรเจกต์คือ ส้มตำ-42 (mock reply)
-     #5   user                 อ่านไฟล์ /opt/data/lab50/notes.md แล้วสรุปเป็น 3 ข้อสั้น ๆ ห้ามเขียนไฟ
-     #6   assistant            ขอ tool: [{"id": "toolu_01Mock848dbbd8", "call_id": "toolu_01Mock848d
-     #7   tool      read_file  {"content": "1|# บันทึกโปรเจกต์ (ข้อมูลตัวอย่าง บท 50)\n2|\n3|- วันเปิ
-     #8   assistant            สรุป notes.md: 1) เปิดตัว 15 ม.ค. 2) งบ 120,000 บาท 3) ยังไม่มีเจ้าของ
-     #9   user                 ชื่อรหัสของโปรเจกต์คืออะไร ถ้าไม่รู้ให้ตอบว่าไม่ทราบ ห้ามเดา
-     #10  assistant            ชื่อรหัสคือ ส้มตำ-42 (mock reply เห็นในประวัติของ session นี้)
+   ข้อความของ session 'lab50-demo' (local-d024a0ac...):
+     #73  user                 จำไว้นะ ชื่อรหัสของโปรเจกต์คือ ส้มตำ-42 ตอบรับสั้น ๆ ประโยคเดียวพอ
+     #74  assistant            ขอ tool: [{"id": "toolu_01YBfB9z72AfmR4NgAXWm822", "call_id": "toolu_
+     #75  tool      memory     {"success": true, "done": true, "target": "memory", "usage": "1% — 26/
+     #76  assistant            รับทราบครับ บันทึกชื่อรหัสโปรเจกต์ "ส้มตำ-42" ไว้ในหน่วยความจำแล้ว
+     #77  user                 อ่านไฟล์ /opt/data/lab50/notes.md แล้วสรุปเป็น 3 ข้อสั้น ๆ ห้ามเขียนไฟ
+     #78  assistant            ขอ tool: [{"id": "toolu_01HRs9LW1tDyb5FnRPEsAQ5z", "call_id": "toolu_
+     #79  tool      read_file  {"content": "1|# บันทึกโปรเจกต์ (ข้อมูลตัวอย่าง บท 50)\r\n2|\r\n3|- วั
+     #80  assistant            1. วันเปิดตัวที่ตกลงกันไว้คือ 15 ม.ค. 2570 2. งบประมาณ 120,000 บาท อนุ
+     #81  user                 ชื่อรหัสของโปรเจกต์คืออะไร ถ้าไม่รู้ให้ตอบว่าไม่ทราบ ห้ามเดา
+     #82  assistant            ชื่อรหัสของโปรเจกต์คือ ส้มตำ-42 ครับ
    ```
 
    **อ่านผลทีละส่วน:**
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `lab50-demo     8    1   4` | 8 ข้อความ, 1 tool, เรียก Claude 4 รอบ | ✅ ต้องเหมือน | turn 1: 1 รอบ · turn 2: 2 รอบ · turn 3: 1 รอบ |
-   | 2 | `ขอ tool:` | assistant ที่มี tool_calls (ยังไม่ใช่คำตอบ) | ✅ ต้องเหมือน | คอลัมน์ `tool_calls` ใน messages (บท 32) |
-   | 3 | `tool      read_file` | role=tool + tool_name | ✅ ต้องเหมือน | ผลของ read_file เก็บเป็นแถวของมันเอง |
-   | 4 | `ส้มตำ-42 (mock reply เห็นในประวัติ` | คำตอบ turn 3 | ≈ ใกล้เคียง | Claude จริงตอบด้วยคำของตัวเอง แต่ต้องมี ส้มตำ-42 |
+   | 1 | `lab50-demo    10    2   5` | 10 ข้อความ, 2 tool, เรียก Claude 5 รอบ | ≈ ใกล้เคียง | turn 1: 2 รอบ (memory) · turn 2: 2 รอบ (read_file) · turn 3: 1 รอบ |
+   | 2 | `tool      memory` | role=tool ของ turn 1 | ≈ ใกล้เคียง | Claude บันทึกลง MEMORY.md (บท 51) |
+   | 3 | `ขอ tool:` | assistant ที่มี tool_calls (ยังไม่ใช่คำตอบ) | ✅ ต้องเหมือน | คอลัมน์ `tool_calls` ใน messages (บท 32) |
+   | 4 | `tool      read_file` | role=tool + tool_name | ✅ ต้องเหมือน | ผลของ read_file เก็บเป็นแถวของมันเอง |
+   | 5 | `ชื่อรหัสของโปรเจกต์คือ ส้มตำ-42 ครับ` | คำตอบ turn 3 | ≈ ใกล้เคียง | ถ้อยคำของคุณต่างได้ แต่ต้องมี ส้มตำ-42 |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
 6. **ถ้า error:** `ไม่พบ session ชื่อ lab50-demo` = กล่องที่ 15 ไม่สำเร็จ หรือพิมพ์ชื่อผิด
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab50\sessions.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab50\sessions.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\state.db ↔ /opt/data/state.db
    - ① **CMD (cmd.exe) → lab50\sessions.py** (CMD ส่งไฟล์เข้า stdin (<)): `<` เป็นของ CMD: เปิดไฟล์บน Windows แล้วป้อนเป็น stdin (บท 30)
    - ② **lab50\sessions.py → docker compose (CLI)** (compose รับ stdin (-T)): `-T` = ไม่ขอ TTY จึงส่ง stdin ผ่านได้
    - ③ **docker compose (CLI) → python3 ใน container (user hermes)** (exec เป็น user hermes (-u hermes)): `python3 -` = อ่านโปรแกรมจาก stdin · `lab50-demo` = `sys.argv[1]`
-   - ④ **python3 ใน container (user hermes) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (SELECT messages ของห้อง lab50-demo): เรียงตาม id = ลำดับเวลา
+   - ④ **python3 ใน container (user hermes) → hermes-data\state.db ↔ /opt/data/state.db** (SELECT messages ของห้อง lab50-demo): เรียงตาม id = ลำดับเวลา
    - ⑤ **python3 ใน container (user hermes) → CMD (cmd.exe)** (ผลขึ้นจอ): python3 ใน container (user hermes) → CMD (cmd.exe)
 
 #### ขั้นที่ 20: เขียน tokens.py (ตาราง token ต่อ turn)
 
 1. **ทำไปเพื่ออะไร:** ทำตารางว่า turn ไหนกิน token เท่าไร จากใบบันทึก แล้วตรวจกับยอดใน state.db และบันทึกเป็นไฟล์ผลทดลอง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-docker\lab50\tokens.py
@@ -1004,6 +1034,7 @@
    2. **กับดักที่เจอตอนทดลอง:** tokens ในบรรทัด `result` เป็นยอดสะสมของทั้ง session จึงต้องลบด้วยยอดของ turn ก่อนในห้องเดียวกัน
    3. `input` ใน stream-json รวม cache_read และ cache_write ไว้แล้ว สคริปต์แยก "ใหม่" = input − cache_read − cache_write
    4. ท้ายตาราง: ยอดใน state.db ของทุกห้องที่เกี่ยวข้อง ต้องตรงกับผลรวมของห้องนั้น · เขียนตารางลง `results\tokens.md`
+   5. คอลัมน์ tool รวมชื่อซ้ำเป็น `ชื่อ×จำนวน` และกว้างตามชื่อที่ยาวที่สุด (บรรทัด 31, 34: แก้หลังผล Windows ที่ชื่อ tool ถูกตัดเป็น `tool_describe,tool_s`)
 
    ```python
    # tokens.py: ตาราง token ต่อ turn จากใบบันทึก stream-json + ยอดรวมใน state.db (บท 50 ใช้ต่อในบท 51)
@@ -1036,10 +1067,10 @@
        last[sid] = now
        sids.append(sid)
        fresh = d["input"] - d["cache_read"] - d["cache_write"]   # ส่วนที่ไม่ได้ใช้/ไม่ได้เขียน cache
-       rows.append((os.path.basename(path), sid[6:14], ",".join(tools) or "-", d["input"], fresh, d["cache_read"], d["cache_write"], d["output"]))
+       rows.append((os.path.basename(path), sid[6:14], ",".join(f"{t}×{tools.count(t)}" if tools.count(t) > 1 else t for t in dict.fromkeys(tools)) or "-", d["input"], fresh, d["cache_read"], d["cache_write"], d["output"]))
 
    H = ("ไฟล์ (1 ไฟล์ = 1 turn)", "session", "tool ที่ใช้", "prompt รวม", "ใหม่", "cache_read", "cache_write", "output")
-   W = (22, 8, 20, 10, 6, 10, 11, 6)
+   W = (22, 8, max([20] + [len(r[2]) for r in rows]), 10, 6, 10, 11, 6)   # คอลัมน์ tool กว้างตามชื่อที่ยาวที่สุด
    fmt = lambda c: "| " + " | ".join(str(x)[:w].ljust(w) if j < 3 else str(x).rjust(w) for j, (x, w) in enumerate(zip(c, W))) + " |"
    out = [f"# ผลการใช้ token ของ {LAB} (ต่อ turn)", "", fmt(H), "|" + "|".join("-" * (w + 2) for w in W) + "|"]
    tot = [0] * 5
@@ -1065,10 +1096,10 @@
 
    | บรรทัด | โค้ด | ทำอะไร | เชื่อมกับ Hermes |
    |---|---|---|---|
-   | 6 | `LAB = sys.argv[1] ...` | ชื่อโฟลเดอร์ lab (บท 51 ใช้ไฟล์นี้ซ้ำกับ lab51) | - |
-   | 10 | `sorted(glob.glob(...), key=os.path.getmtime)` | เรียง turn ตามเวลาที่ CMD เขียนไฟล์ | ไฟล์ที่เขียนด้วย `>` ในกล่อง 15, 17, 18 |
-   | 27-29 | `d = {k: now[k] - before[k] ...}` | แปลงยอดสะสมเป็นยอดของ turn | `emit_result()` `hermes_cli/stream_json.py:87` ส่ง `input_tokens` ที่ gateway เก็บแบบสะสม (`gateway/run_turn_runner.py:1525`) |
-   | 31 | `fresh = d["input"] - d["cache_read"] - d["cache_write"]` | ส่วนที่คิดราคาเต็ม | `prompt_tokens` รวม cache (`agent/turn_usage.py:29`) |
+   | 7 | `LAB = sys.argv[1] ...` | ชื่อโฟลเดอร์ lab (บท 51 ใช้ไฟล์นี้ซ้ำกับ lab51) | - |
+   | 11 | `sorted(glob.glob(...), key=os.path.getmtime)` | เรียง turn ตามเวลาที่ CMD เขียนไฟล์ | ไฟล์ที่เขียนด้วย `>` ในกล่อง 15, 17, 18 |
+   | 27 | `d = {k: now[k] - before[k] ...}` | แปลงยอดสะสมเป็นยอดของ turn | `emit_result()` `hermes_cli/stream_json.py:87` ส่ง `input_tokens` ที่ gateway เก็บแบบสะสม (`gateway/run_turn_runner.py:1525`) |
+   | 30 | `fresh = d["input"] - d["cache_read"] - d["cache_write"]` | ส่วนที่คิดราคาเต็ม | `prompt_tokens` รวม cache (`agent/turn_usage.py:29`) |
    | 49 | `SELECT ... FROM sessions WHERE id = ?` | ยอดสะสมของห้องใน state.db | `input_tokens` ในตารางนี้ = ส่วนที่ไม่ได้มาจาก cache |
 
 4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `(ไม่อยู่ใน container ส่งเข้าไปทาง stdin)` · เปลี่ยนอะไร: มีไฟล์ใหม่ `D:\hermes-learn\hermes-docker\lab50\tokens.py`
@@ -1084,7 +1115,7 @@
 #### ขั้นที่ 21: รัน tokens.py หลัง 3 turn 📋
 
 1. **ทำไปเพื่ออะไร:** ได้ตาราง token ต่อ turn ของห้อง lab50-demo และบันทึกเป็นไฟล์ results\tokens.md
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - lab50 < lab50\tokens.py
@@ -1092,8 +1123,8 @@
 
    **คำสั่งนี้ทำอะไร:** ส่ง tokens.py เข้าไปรันใน container โดยบอกว่าใช้โฟลเดอร์ lab50
 4. **อธิบาย:** `python3 - lab50` = ส่ง `lab50` เป็น `sys.argv[1]` · ไม่เรียก Claude · เปลี่ยนอะไร: มีไฟล์ใหม่ `results\tokens.md` (เขียนทับทุกครั้งที่รัน)
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล แถวใน state.db และ log เป็นของจริง แต่คำตอบ เวลา และ<b>ตัวเลข token เป็นของ mock</b> ที่จำลอง prompt caching) · ยังไม่ได้ทดสอบบน Windows
-   **สรุปผลใน 1 ประโยค:** turn 2 (มี read_file) กิน prompt มากที่สุดราว 2 เท่าของ turn อื่น เพราะ 1 tool call = ส่ง prompt ทั้งก้อนไปหา Claude อีกรอบ · ยอดรวมทุก turn ตรงกับยอดในแถว sessions ของ state.db
+5. **ผลที่ควรเห็น:** ผลจริงจาก Windows ของผู้เรียน (2026-12-21, claude-opus-5-5) · คอลัมน์ tool แสดงตามสคริปต์ฉบับแก้แล้ว
+   **สรุปผลใน 1 ประโยค:** turn 1 และ 2 (มี tool) กิน prompt ราว 2 เท่าของ turn 3 (ไม่มี tool) เพราะ 1 tool call = ส่ง prompt ทั้งก้อนไปหา Claude อีกรอบ · ยอดรวมทุก turn ตรงกับยอดในแถว sessions ของ state.db ทุกช่อง
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
    - 1 แถว = 1 turn: `prompt รวม` = token ขาเข้าทั้งหมดของ turn นั้น (รวมส่วนที่มาจาก cache)
@@ -1105,15 +1136,15 @@
    
    | ไฟล์ (1 ไฟล์ = 1 turn) | session  | tool ที่ใช้          | prompt รวม |   ใหม่ | cache_read | cache_write | output |
    |------------------------|----------|----------------------|------------|--------|------------|-------------|--------|
-   | turn1.jsonl            | daa08f18 | -                    |      10310 |     70 |      10240 |           0 |     55 |
-   | turn2.jsonl            | daa08f18 | read_file            |      21083 |    428 |      20533 |         122 |    124 |
-   | turn3.jsonl            | daa08f18 | -                    |      10783 |    324 |      10390 |          69 |     55 |
-   | รวมทุก turn            |          |                      |      42176 |    822 |      41163 |         191 |    234 |
+   | turn1.jsonl            | d024a0ac | memory               |      30796 |      6 |      15248 |       15542 |    245 |
+   | turn2.jsonl            | d024a0ac | read_file            |      31713 |      6 |      31220 |         487 |    164 |
+   | turn3.jsonl            | d024a0ac | -                    |      16196 |      4 |      16029 |         163 |     37 |
+   | รวมทุก turn            |          |                      |      78705 |     16 |      62497 |       16192 |    446 |
    
-   turn ที่ prompt ใหญ่สุด: turn2.jsonl (21083 token, ใช้ tool: read_file)
+   turn ที่ prompt ใหญ่สุด: turn2.jsonl (31713 token, ใช้ tool: read_file)
    
    ยอดสะสมใน state.db (ตาราง sessions · input = เฉพาะส่วนที่ไม่ได้มาจาก cache):
-   - daa08f18 (lab50-demo): api_calls=4 input=822 output=234 cache_read=41163 cache_write=191
+   - d024a0ac (lab50-demo): api_calls=5 input=16 output=446 cache_read=62497 cache_write=16192
    
    บันทึกตารางนี้ลง /opt/data/lab50/results/tokens.md แล้ว
    ```
@@ -1122,55 +1153,115 @@
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `turn2.jsonl            | daa08f18 | read_file` | turn ที่มี tool | ≈ ใกล้เคียง | prompt รวม ≈ 2 เท่าของ turn อื่น (เรียก Claude 2 รอบ) |
-   | 2 | `20533` | cache_read ของ turn 2 | 🔀 ต่างได้ | prefix เดิม (system + tools + ประวัติ) อ่านจาก cache ทั้ง 2 รอบ |
+   | 1 | `turn2.jsonl            | d024a0ac | read_file` | turn ที่มี tool | ≈ ใกล้เคียง | prompt รวม ≈ 2 เท่าของ turn 3 (เรียก Claude 2 รอบ) |
+   | 2 | `31220` | cache_read ของ turn 2 | 🔀 ต่างได้ | prefix เดิม (system + tools + ประวัติ) อ่านจาก cache ทั้ง 2 รอบ (98%) |
    | 3 | `รวมทุก turn` | ผลรวม 3 turn | ✅ ต้องเหมือน | เทียบกับบรรทัด state.db |
-   | 4 | `api_calls=4 input=822 output=234` | ยอดสะสมในแถว sessions | 🔀 ต่างได้ | ตรงกับผลรวม: ใหม่ 822, output 234 (`update_token_counts()`) |
+   | 4 | `api_calls=5 input=16 output=446` | ยอดสะสมในแถว sessions | 🔀 ต่างได้ | ตรงกับผลรวม: ใหม่ 16, cache_read 62,497, cache_write 16,192, output 446 (`update_token_counts()`) |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
 6. **ถ้า error:** ตารางว่าง = ยังไม่มีไฟล์ .jsonl ใน results หรือไฟล์ไม่มีบรรทัด result (งานล้ม) · ยอดรวมไม่ตรงกับ state.db = มีไฟล์ .jsonl ของห้องอื่นปนอยู่ หรือรัน turn ซ้ำโดยเขียนทับไฟล์เดิม (ดูหัวข้อปัญหาและอุปสรรค)
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab50\tokens.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab50\tokens.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\state.db ↔ /opt/data/state.db
    - ① **CMD (cmd.exe) → lab50\tokens.py** (CMD ส่งไฟล์เข้า stdin (<)): `<` เป็นของ CMD: เปิดไฟล์บน Windows แล้วป้อนเป็น stdin (บท 30)
    - ② **lab50\tokens.py → docker compose (CLI)** (compose รับ stdin (-T)): `-T` = ไม่ขอ TTY จึงส่ง stdin ผ่านได้
    - ③ **docker compose (CLI) → python3 ใน container (user hermes)** (exec เป็น user hermes (-u hermes)): `python3 -` = อ่านโปรแกรมจาก stdin · `lab50` = `sys.argv[1]`
-   - ④ **python3 ใน container (user hermes) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (อ่าน results\*.jsonl + SELECT sessions): ลบยอดสะสมทีละ turn แล้วเทียบกับแถวของห้อง
+   - ④ **python3 ใน container (user hermes) → hermes-data\state.db ↔ /opt/data/state.db** (อ่าน results\*.jsonl + SELECT sessions): ลบยอดสะสมทีละ turn แล้วเทียบกับแถวของห้อง
    - ⑤ **python3 ใน container (user hermes) → CMD (cmd.exe)** (ผลขึ้นจอ): python3 ใน container (user hermes) → CMD (cmd.exe)
 
-#### ขั้นที่ 22: 🔀 ลองอีกแบบ: ถามชื่อรหัสใน session ใหม่ (ไม่มี -c) 📋
+#### ขั้นที่ 22: ลบชื่อรหัสออกจาก MEMORY.md ก่อนลองห้องใหม่
+
+1. **ทำไปเพื่ออะไร:** ให้กับดักของกล่องที่ 23 วัดได้จริง: ถ้า turn 1 เผลอบันทึก ส้มตำ-42 ลงความจำถาวร ห้องใหม่จะรู้จาก memory ไม่ใช่จากประวัติแชต
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\memories\MEMORY.md
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ความจำถาวรของ Hermes ใน VS Code แล้วลบเฉพาะบรรทัดชื่อรหัส ส้มตำ-42
+4. **อธิบาย:** `code` = เปิดไฟล์ใน VS Code (บท 03) · `memories\MEMORY.md` = ความจำถาวรของ agent ที่ tool `memory` เขียน (`get_memory_dir()` `tools/memory_tool.py:38`) ใน container คือ `/opt/data/memories/MEMORY.md` · แต่ละรายการคั่นด้วยบรรทัด `§` (`ENTRY_DELIMITER` `tools/memory_tool_store.py:26`) · **ลบเฉพาะบรรทัด `Project codename: ส้มตำ-42`** (และบรรทัด `§` ที่ติดกับมันถ้ามี) แล้วกด Ctrl+S · ถ้าไม่มีบรรทัดนี้ = turn 1 ไม่ได้เรียก memory ปิดไฟล์ได้เลย · ไม่เรียก Claude · เปลี่ยนอะไร: MEMORY.md บน D: (container เห็นทันที ห้องใหม่จะไม่เห็นรายการนี้ใน system prompt)
+5. **ผลที่ควรเห็น:** ผลจริงจาก Windows ของผู้เรียน (2026-12-21, claude-opus-5-5): turn 1 เรียก `memory` จึงมีบรรทัดนี้ (ถ้า MEMORY.md มีรายการเดียว ไฟล์จะเหลือว่าง ไม่เป็นไร) · บท 51 จะเรียน memory เต็ม ๆ
+   ```text
+   Project codename: ส้มตำ-42
+   ```
+6. **ถ้า error:** VS Code บอกว่าไม่มีไฟล์ = ยังไม่เคยมีรายการ memory เลย (ดี ข้ามได้) · `'code' is not recognized` = ยังไม่ได้ลง VS Code หรือยังไม่เปิด CMD ใหม่ (บท 03) · เปิดไฟล์จาก File Explorer แทนก็ได้ · เผลอลบรายการอื่น = กด Ctrl+Z ใน VS Code ก่อนปิด · undo ทั้งหมด: พิมพ์ `Project codename: ส้มตำ-42` กลับแล้วบันทึก
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → hermes-data\memories\MEMORY.md ↔ /opt/data/memories/MEMORY.md
+   - ① **CMD (cmd.exe) → VS Code** (เรียก code): CMD (cmd.exe) → VS Code
+   - ② **VS Code → hermes-data\memories\MEMORY.md ↔ /opt/data/memories/MEMORY.md** (แก้ไฟล์บน D: แล้วบันทึก): ประวัติแชตผูกกับห้องเดียว แต่ memory ถูกใส่ใน system prompt ของทุกห้องใหม่ ถ้าไม่ลบ การทดลองห้องใหม่จะวัดความจำของ memory แทน · *เปรียบเทียบ:* ลบโน้ตที่แปะไว้หน้าร้าน ก่อนทดสอบว่าโต๊ะใหม่รู้เรื่องโต๊ะเก่าไหม
+
+#### ขั้นที่ 23: 🔀 ลองอีกแบบ: ถามชื่อรหัสใน session ใหม่ (ไม่มี -c) 📋
 
 > 🤔 **ทายก่อนรัน:** ถามคำถามเดียวกัน แต่ไม่ใส่ `-c lab50-demo` Hermes จะตอบ ส้มตำ-42 ได้ไหม และ prompt จะใหญ่หรือเล็กกว่า turn 3
 
 1. **ทำไปเพื่ออะไร:** พิสูจน์ว่าความจำของ session ไม่ข้ามห้อง: ห้องใหม่ไม่มีประวัติ จึงต้องตอบว่าไม่ทราบ
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes hermes chat --query-file /opt/data/lab50/p3-ask.txt --format stream-json > D:\hermes-learn\hermes-data\lab50\results\turn3-new.jsonl
    ```
 
    **คำสั่งนี้ทำอะไร:** ถามคำถามเดียวกับ turn 3 แต่ไม่ใส่ -c จึงเป็นห้องใหม่ แล้วเก็บบันทึกลง turn3-new.jsonl
-4. **อธิบาย:** ไม่มี `-c` = Hermes สร้าง session ใหม่ทุกครั้ง (title ว่าง) · **เรียก Claude จริง 1 ครั้ง** · เปลี่ยนอะไร: state.db +1 session · มีไฟล์ `turn3-new.jsonl`
-5. **ผลที่ควรเห็น:** ใบบันทึกจริงจาก cloud (ตัดบรรทัดยาว) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล แถวใน state.db และ log เป็นของจริง แต่คำตอบ เวลา และ<b>ตัวเลข token เป็นของ mock</b> ที่จำลอง prompt caching) · ยังไม่ได้ทดสอบบน Windows
-   **สรุปผลใน 1 ประโยค:** ห้องใหม่ไม่รู้ชื่อรหัส และ prompt เล็กกว่า turn 3 ของห้องเดิม เพราะไม่มีประวัติ 6 แถวให้ส่งไป
+4. **อธิบาย:** ไม่มี `-c` = Hermes สร้าง session ใหม่ทุกครั้ง (title ว่าง) · **เรียก Claude จริง** · เปลี่ยนอะไร: state.db +1 session · มีไฟล์ `turn3-new.jsonl`
+5. **ผลที่ควรเห็น:** ผลจริงจาก Windows ของผู้เรียน (2026-12-21, claude-opus-5-5) (ตัดบรรทัดยาว) · Claude เรียก `search_files` ค้น /opt/hermes ก่อนตอบว่าไม่ทราบ ของคุณอาจไม่เรียกก็ได้
+   **สรุปผลใน 1 ประโยค:** ห้องใหม่ไม่รู้ชื่อรหัส (ไม่มีประวัติของ lab50-demo) · บน Windows Claude ลองค้นไฟล์ก่อนตอบ จึงเรียก 2 รอบ และ prompt (32,428) ใหญ่กว่า turn 3 ของห้องเดิม (16,196) ถ้าไม่เรียก tool จะเล็กกว่า
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
    - `system` / `init` = เริ่มงาน
-   - `text` = คำตอบ: ต้องบอกว่าไม่ทราบ
-   - `result` = session ใหม่ (เลขไม่เหมือน lab50-demo) และ tokens ของห้องนี้ (ห้องใหม่ ยอดสะสม = ยอดของ turn นี้)
+   - `tool_use search_files` → `tool_result` = Claude ค้นคำว่า codename ในโค้ดของ Hermes เอง (เจอแต่ไฟล์ที่ไม่เกี่ยว)
+   - `text` = คำตอบ: ต้องบอกว่าไม่ทราบ · `result` = session ใหม่ (เลขไม่เหมือน lab50-demo) และ tokens ของห้องนี้ (ห้องใหม่ ยอดสะสม = ยอดของ turn นี้)
 
    ```text
-   {"type": "system", "subtype": "init", "model": "", "session_id": "", "timestamp": 1797819246044}
-   {"type": "text", "text": "ไม่ทราบครับ ใน session นี้ยังไม่มีใครบอกชื่อรหัส (mock reply)", "timestamp": 1797819246669}
-   {"type": "result", "session_id": "local-08cc90f8…", "exit_code": 0, "text": "ไม่ทราบครับ ใน session นี้ยังไม่มีใครบอกชื่อรหัส (mock reply)", "tokens": {"input": 10308, "output": 56, "total": 10364, "cac…
+   {"type": "system", "subtype": "init", "model": "", "session_id": "", "timestamp": 1797829150161}
+   {"type": "tool_use", "name": "search_files", "tool_call_id": "toolu_01TbkqJ8p7cFKnQ2Pq6gxUPB", "input": {"pattern": "(?i)code ?name", "path": "/opt/hermes", "limit": 20}, "timestamp": 1797829160932}
+   {"type": "tool_result", "name": "search_files", "tool_call_id": "toolu_01TbkqJ8p7cFKnQ2Pq6gxUPB", "output": "{\"total_count\": 21, \"matches_format\": \"path-grouped: each file path on its own line, followed by indented '<line>: <content>' rows for matches …
+   {"type": "text", "text": "\n\nไม่", "timestamp": 1797829165249}
+   {"type": "text", "text": "ทราบคร", "timestamp": 1797829165250}
+   {"type": "text", "text": "ับ ", "timestamp": 1797829165250}
+   {"type": "text", "text": "ผ", "timestamp": 1797829165250}
+   {"type": "text", "text": "มค้นค", "timestamp": 1797829165251}
+   {"type": "text", "text": "ำว่า \"codename\"", "timestamp": 1797829165251}
+   {"type": "text", "text": " / \"code name\" ใน", "timestamp": 1797829165251}
+   {"type": "text", "text": " repo /", "timestamp": 1797829165251}
+   {"type": "text", "text": "opt/hermes แล", "timestamp": 1797829165251}
+   {"type": "text", "text": "้ว แต่ไ", "timestamp": 1797829165251}
+   {"type": "text", "text": "ม่เ", "timestamp": 1797829165251}
+   {"type": "text", "text": "จอช", "timestamp": 1797829165251}
+   {"type": "text", "text": "ื่อรหัสของ", "timestamp": 1797829165251}
+   {"type": "text", "text": "โปรเจกต์", "timestamp": 1797829165251}
+   {"type": "text", "text": "น", "timestamp": 1797829165251}
+   {"type": "text", "text": "ี้ ใน memory", "timestamp": 1797829165251}
+   {"type": "text", "text": " ก", "timestamp": 1797829165251}
+   {"type": "text", "text": "็ไม่มีข", "timestamp": 1797829165251}
+   {"type": "text", "text": "้อมูลเรื", "timestamp": 1797829165251}
+   {"type": "text", "text": "่องนี้เช่", "timestamp": 1797829165251}
+   {"type": "text", "text": "นกัน ถ้", "timestamp": 1797829165251}
+   {"type": "text", "text": "าค", "timestamp": 1797829165251}
+   {"type": "text", "text": "ุณรู้ว", "timestamp": 1797829165251}
+   {"type": "text", "text": "่าชื่อน", "timestamp": 1797829165251}
+   {"type": "text", "text": "ี้น", "timestamp": 1797829165251}
+   {"type": "text", "text": "่าจะอยู่", "timestamp": 1797829165251}
+   {"type": "text", "text": "ที่ไหน เ", "timestamp": 1797829165252}
+   {"type": "text", "text": "ช่น", "timestamp": 1797829165252}
+   {"type": "text", "text": "ใน", "timestamp": 1797829165252}
+   {"type": "text", "text": "เอกส", "timestamp": 1797829165252}
+   {"type": "text", "text": "ารหรือ", "timestamp": 1797829165252}
+   {"type": "text", "text": " branch ", "timestamp": 1797829165252}
+   {"type": "text", "text": "ไหน บ", "timestamp": 1797829165252}
+   {"type": "text", "text": "อกได้เ", "timestamp": 1797829165252}
+   {"type": "text", "text": "ลยครับ", "timestamp": 1797829165252}
+   {"type": "text", "text": " ผมจะ", "timestamp": 1797829165252}
+   {"type": "text", "text": "ไปดูให", "timestamp": 1797829165252}
+   {"type": "text", "text": "้", "timestamp": 1797829165252}
+   {"type": "result", "session_id": "local-114679b7…", "exit_code": 0, "text": "ไม่ทราบครับ ผมค้นคำว่า \"codename\" / \"code name\" ใน repo /opt/hermes แล้ว แต่ไม่เจอชื่อรหัส…", "tokens": {"input": 32428, "output": 443, "total": 32871, "cache_read": 15244, "cache_write": 17178}, "duration_ms": 15498, "timestamp": 1797829165659}
    ```
 
    **อ่านผลทีละส่วน:**
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `ไม่ทราบครับ` | คำตอบที่ถูก | ≈ ใกล้เคียง | ห้องใหม่ไม่มีประวัติของ lab50-demo |
-   | 2 | `local-08cc90f8…` | session ใหม่ | 🔀 ต่างได้ | เลขต่างจาก lab50-demo |
-   | 3 | `"input": 10308` | prompt ของ turn นี้ | 🔀 ต่างได้ | เล็กกว่า turn 3 (10783) เพราะไม่มีประวัติ · ตัวเลข mock |
+   | 1 | `"name": "search_files"` | Claude ค้นไฟล์ก่อนตอบ | 🔀 ต่างได้ | ไม่ผิดกติกา (ไม่ได้เดา) แต่เพิ่ม 1 รอบ |
+   | 2 | `ไม่ทราบ` | คำตอบที่ถูก | ≈ ใกล้เคียง | ห้องใหม่ไม่มีประวัติของ lab50-demo |
+   | 3 | `local-114679b7…` | session ใหม่ | 🔀 ต่างได้ | เลขต่างจาก lab50-demo |
+   | 4 | `"input": 32428` | prompt ของ turn นี้ | 🔀 ต่างได้ | 2 รอบ เพราะ search_files · ไม่มี tool จะราว 16,000 |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
 
@@ -1179,14 +1270,15 @@
    | ดูที่ | ขั้นที่ 18 แบบหลัก | ขั้นนี้ ลองอีกแบบ |
    |---|---|---|
    | คำตอบ | ส้มตำ-42 (เห็นในประวัติ) | ไม่ทราบ |
-   | ประวัติที่ส่งไป | 6 แถวของ turn 1-2 | 0 แถว |
-   | prompt รวม (mock) | 10783 | 10308 |
+   | ประวัติที่ส่งไป | 8 แถวของ turn 1-2 | 0 แถว |
+   | tool | ไม่มี (1 รอบ) | search_files (2 รอบ) |
+   | prompt รวม (Windows) | 16,196 | 32,428 |
    | session | lab50-demo (เดิม) | ห้องใหม่ไม่มีชื่อ |
 
-   **ได้เรียนรู้อะไรจากการเทียบ:** ความจำ "ระยะสั้น" ของ Hermes = ประวัติของ session เดียว ถ้าเปลี่ยนห้อง ความจำหาย และต้นทุนลดลง · ห้องยิ่งยาว ทุก turn ยิ่งแพงขึ้น (จนกว่าจะบีบอัด บท 36)
+   **ได้เรียนรู้อะไรจากการเทียบ:** ความจำ "ระยะสั้น" ของ Hermes = ประวัติของ session เดียว ถ้าเปลี่ยนห้อง ความจำหาย · ห้องใหม่ไม่ได้ถูกกว่าเสมอ: Claude จริงที่ไม่รู้คำตอบอาจเรียก tool ไปค้นเอง ซึ่งแพงกว่าการมีประวัติ · ห้องยิ่งยาว ทุก turn ยิ่งแพงขึ้น (จนกว่าจะบีบอัด บท 36)
    📋 แปะผลนี้
-6. **ถ้า error:** Claude ตอบ ส้มตำ-42 = มีบางอย่างนำประวัติข้ามห้อง (เช่น memory บท 51 ถ้าเคยสั่งให้จำ) ให้จดไว้ในหัวข้อปัญหาและอุปสรรค · Claude เดาชื่ออื่น = ไม่ทำตามกฎห้ามเดา ให้หักคะแนน S4
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\lab50 ↔ /opt/data/lab50 → gateway (agent loop ใน container) → ตัวหา/สร้าง session (-c ชื่อ) → Claude (Anthropic API) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db → results\turn*.jsonl (ใบบันทึก stream-json)
+6. **ถ้า error:** Claude ตอบ ส้มตำ-42 = ยังมีบรรทัดนี้ใน MEMORY.md (กล่องที่ 22) หรือ Claude ใช้ session_search เอง ให้จดไว้ในหัวข้อปัญหาและอุปสรรค · Claude เดาชื่ออื่น = ไม่ทำตามกฎห้ามเดา ให้หักคะแนน S4
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\lab50 ↔ /opt/data/lab50 → gateway (agent loop ใน container) → ตัวหา/สร้าง session (-c ชื่อ) → Claude (Anthropic API) → hermes-data\state.db ↔ /opt/data/state.db → results\turn*.jsonl (ใบบันทึก stream-json)
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): อยู่ที่ `hermes-docker` · `>` ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่ (-T ไม่ขอ TTY)): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
    - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root): Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)
@@ -1195,13 +1287,13 @@
    - ⑥ **hermes (CLI ใน container) → gateway (agent loop ใน container)** (ส่งงานให้ gateway): stream-json ใช้ทาง `launch_gateway_chat()` `hermes_cli/gateway_chat_startup.py:33` (บท 49) · source ของ session = `oneshot` เพราะเป็นงานครั้งเดียว (`hermes_cli/gateway_chat.py:226`)
    - ⑦ **gateway (agent loop ใน container) → ตัวหา/สร้าง session (-c ชื่อ)** (ไม่มี -c = session ใหม่): ห้องใหม่ไม่เห็นข้อความของห้องอื่น Claude จึงไม่รู้สิ่งที่บอกไว้ในห้องเก่า · *เปรียบเทียบ:* ลูกค้าคนเดิมแต่นั่งโต๊ะใหม่ พนักงานไม่รู้ว่าโต๊ะเก่าสั่งอะไรไว้
    - ⑧ **gateway (agent loop ใน container) → Claude (Anthropic API)** (ส่ง system + tools + history + ข้อความใหม่): prefix ที่เหมือนครั้งก่อนอ่านจาก cache (cache_read) ส่วนใหม่คิดเต็มราคา
-   - ⑨ **gateway (agent loop ใน container) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (append ข้อความ + บวก token): `append_message()` `hermes_state.py:420` ต่อแถวใน `messages` · `update_token_counts()` `persistence/sqlite/conversation/_store/usage.py:101` บวกยอดในแถว `sessions`
+   - ⑨ **gateway (agent loop ใน container) → hermes-data\state.db ↔ /opt/data/state.db** (append ข้อความ + บวก token): `append_message()` `hermes_state.py:420` ต่อแถวใน `messages` · `update_token_counts()` `persistence/sqlite/conversation/_store/usage.py:101` บวกยอดในแถว `sessions`
    - ⑩ **hermes (CLI ใน container) → results\turn*.jsonl (ใบบันทึก stream-json)** (CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์): `emit_result()` `hermes_cli/stream_json.py:87` · tokens ในบรรทัด result = **ยอดสะสมของทั้ง session**
 
-#### ขั้นที่ 23: วาง prompt p4-search.txt
+#### ขั้นที่ 24: วาง prompt p4-search.txt
 
 1. **ทำไปเพื่ออะไร:** คำสั่งให้ค้นบทสนทนาเก่าด้วยตัวเอง (ใช้ tool session_search ที่ซ่อนอยู่หลัง Tool Search)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\lab50\p4-search.txt
@@ -1229,63 +1321,145 @@
    - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์ใหม่): CMD (cmd.exe) → VS Code
    - ② **VS Code → D:\hermes-learn\hermes-data\lab50\p4-search.txt** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab50/p4-search.txt` ทันที
 
-#### ขั้นที่ 24: 🔀 ลองอีกแบบ: ให้ Hermes ค้นชื่อรหัสจาก session เก่า 📋
+#### ขั้นที่ 25: 🔀 ลองอีกแบบ: ให้ Hermes ค้นชื่อรหัสจาก session เก่า 📋
 
-> 🤔 **ทายก่อนรัน:** ยังเป็นห้องใหม่เหมือนกล่องที่ 22 แต่คราวนี้สั่งให้ค้นจากบทสนทนาเก่า Hermes จะหาเจอไหม และต้องจ่าย token เพิ่มเท่าไร
+> 🤔 **ทายก่อนรัน:** ยังเป็นห้องใหม่เหมือนกล่องที่ 23 แต่คราวนี้สั่งให้ค้นจากบทสนทนาเก่า Hermes จะหาเจอไหม และต้องจ่าย token เพิ่มเท่าไร
 
 1. **ทำไปเพื่ออะไร:** เห็นอีกทางที่ห้องใหม่รู้เรื่องในห้องเก่าได้: tool session_search ค้นดัชนีคำ (FTS5) ใน state.db
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes hermes chat --query-file /opt/data/lab50/p4-search.txt --format stream-json > D:\hermes-learn\hermes-data\lab50\results\turn4-search.jsonl
    ```
 
    **คำสั่งนี้ทำอะไร:** เปิดห้องใหม่แล้วสั่งให้ค้นบทสนทนาเก่า เก็บบันทึกลง turn4-search.jsonl
-4. **อธิบาย:** `session_search` อยู่ในกลุ่ม tool ที่ถูกซ่อนหลัง Tool Search (บท 41) Claude จึงต้อง `tool_search` ก่อน แล้วเรียกผ่านสะพาน `tool_call` · ใบบันทึกแสดงชื่อจริง `session_search` · **เรียก Claude จริง (หลายรอบ)** · เปลี่ยนอะไร: state.db +1 session · มีไฟล์ `turn4-search.jsonl`
-5. **ผลที่ควรเห็น:** ใบบันทึกจริงจาก cloud (ตัดบรรทัดยาว) · Claude จริงอาจใช้ `tool_describe` แทน `tool_search` ได้ (บท 49) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล แถวใน state.db และ log เป็นของจริง แต่คำตอบ เวลา และ<b>ตัวเลข token เป็นของ mock</b> ที่จำลอง prompt caching) · ยังไม่ได้ทดสอบบน Windows
-   **สรุปผลใน 1 ประโยค:** ห้องใหม่ก็หาชื่อรหัสเจอได้ ถ้า Claude ใช้ session_search ค้น FTS5 ใน state.db และผลบอก title lab50-demo กับ snippet ที่มี ส้มตำ-42 · แต่แลกกับ prompt ที่ใหญ่ที่สุดในบท
+4. **อธิบาย:** `session_search` อยู่ในกลุ่ม tool ที่ถูกซ่อนหลัง Tool Search (บท 41) Claude จึงต้องหา (`tool_search` / `tool_describe`) ก่อน · ใบบันทึกแสดงชื่อจริง `session_search` · **เรียก Claude จริง (หลายรอบ)** · เปลี่ยนอะไร: state.db +1 session · มีไฟล์ `turn4-search.jsonl`
+5. **ผลที่ควรเห็น:** ผลจริงจาก Windows ของผู้เรียน (2026-12-21, claude-opus-5-5) (ตัดบรรทัดยาว) · ลำดับ tool ของคุณอาจต่าง (Claude เดาชื่อ tool ก่อนได้)
+   **สรุปผลใน 1 ประโยค:** ห้องใหม่ก็หาชื่อรหัสเจอได้ ถ้า Claude ใช้ session_search ค้น FTS5 ใน state.db และผลบอก title lab50-demo กับ snippet ที่มี ส้มตำ-42 · แต่แลกกับ prompt ที่ใหญ่ที่สุดในบท (85,083 token, 5 รอบ) · คำตอบยังบอกด้วยว่าเจอห้องของกล่องที่ 23
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
-   - `tool_use tool_search` → `tool_result` = Claude ค้นหา tool ที่ซ่อนอยู่ เจอ `session_search`
-   - `tool_use session_search {"query": "ส้มตำ"}` → `tool_result` = ผลค้นที่มี `title: lab50-demo` และ `snippet`
-   - `result` = คำตอบ + tokens: เรียก Claude 3 รอบ prompt จึงใหญ่สุด
+   - `tool_describe chat_history_lookup` = Claude เดาชื่อ tool ที่ไม่มีจริง · `tool_search` → `tool_describe session_search` = หา tool ที่ซ่อนอยู่จนเจอ (บท 41)
+   - `tool_use session_search` 2 บรรทัดติดกัน = Claude เรียก 2 ครั้งพร้อมกัน (parallel tool call) ด้วยคำค้นต่างกัน → `tool_result` มี `title: lab50-demo` และ snippet
+   - `result` = คำตอบ + เลข session ที่เจอ + tokens: เรียก Claude 5 รอบ prompt จึงใหญ่สุด
 
    ```text
-   {"type": "system", "subtype": "init", "model": "", "session_id": "", "timestamp": 1797819249701}
-   {"type": "text", "text": "กำลังทำ (mock)", "timestamp": 1797819250314}
-   {"type": "tool_use", "name": "tool_search", "tool_call_id": "toolu_01Mock67780079", "input": {"queries": ["search past sessions"]}, "timestamp": 1797819250325}
-   {"type": "tool_result", "name": "tool_search", "tool_call_id": "toolu_01Mock67780079", "output": "{\"queries\": [\"search past sessions\"], \"total_available\": 7, \"results\": [{\"query\": \"search past sessions\", \"matches\": [\"session_search\"]}], \"to…
-   {"type": "text", "text": "\n\nกำลังทำ (mock)", "timestamp": 1797819250379}
-   {"type": "tool_use", "name": "session_search", "tool_call_id": "toolu_01Mockfb29225c", "input": {"query": "ส้มตำ"}, "timestamp": 1797819250450}
-   {"type": "tool_result", "name": "session_search", "tool_call_id": "toolu_01Mockfb29225c", "output": "{\"success\": true, \"mode\": \"discover\", \"query\": \"ส้มตำ\", \"detail\": \"adaptive\", \"results\": [{\"session_id\": \"local-daa08f1865bbe864ca5644610…
-   {"type": "text", "text": "\n\nจาก session เก่า: ชื่อรหัสคือ ส้มตำ-42 (mock reply อ่านจากผล session_search)", "timestamp": 1797819250484}
-   {"type": "result", "session_id": "local-1740b81a…", "exit_code": 0, "text": "จาก session เก่า: ชื่อรหัสคือ ส้มตำ-42 (mock reply อ่านจากผล session_search)", "tokens": {"input": 32600, "output": 188, "tot…
+   {"type": "system", "subtype": "init", "model": "", "session_id": "", "timestamp": 1797829295241}
+   {"type": "tool_use", "name": "tool_describe", "tool_call_id": "toolu_01JHXAQttcnqCDC5uXjxPr35", "input": {"names": ["chat_history_lookup"]}, "timestamp": 1797829301163}
+   {"type": "tool_result", "name": "tool_describe", "tool_call_id": "toolu_01JHXAQttcnqCDC5uXjxPr35", "output": "{\"tools\": {}, \"not_found\": [\"chat_history_lookup\"], \"hint\": \"Names in not_found are not currently available. Re-run tool_search to refresh…
+   {"type": "tool_use", "name": "tool_search", "tool_call_id": "toolu_01UHycLEgQVEycbkvdCfChf3", "input": {"queries": ["chat history search past conversations"]}, "timestamp": 1797829302780}
+   {"type": "tool_result", "name": "tool_search", "tool_call_id": "toolu_01UHycLEgQVEycbkvdCfChf3", "output": "{\"queries\": [\"chat history search past conversations\"], \"total_available\": 13, \"results\": [{\"query\": \"chat history search past conversatio…
+   {"type": "tool_use", "name": "tool_describe", "tool_call_id": "toolu_01RfrreZxJ73KLL9wSsgjHU3", "input": {"names": ["session_search"]}, "timestamp": 1797829304479}
+   {"type": "tool_result", "name": "tool_describe", "tool_call_id": "toolu_01RfrreZxJ73KLL9wSsgjHU3", "output": "{\"tools\": {\"session_search\": {\"description\": \"Search or read past Hermes conversations (FTS5), or scroll inside one. Five shapes, picked by …
+   {"type": "tool_use", "name": "session_search", "tool_call_id": "toolu_016FcDKDJgsMAd9u7HuD42H8", "input": {"query": "codename OR \"code name\" OR ชื่อรหัส", "limit": 5}, "timestamp": 1797829306574}
+   {"type": "tool_use", "name": "session_search", "tool_call_id": "call_7b425a874c1e", "input": {"query": "project codename", "limit": 5}, "timestamp": 1797829306581}
+   {"type": "tool_result", "name": "session_search", "tool_call_id": "toolu_016FcDKDJgsMAd9u7HuD42H8", "output": "{\"success\": true, \"mode\": \"discover\", \"query\": \"codename OR \\\"code name\\\" OR ชื่อรหัส\", \"detail\": \"adaptive\", \"results\": [{\"s…
+   {"type": "tool_result", "name": "session_search", "tool_call_id": "call_7b425a874c1e", "output": "{\"success\": true, \"mode\": \"discover\", \"query\": \"project codename\", \"detail\": \"adaptive\", \"results\": [{\"session_id\": \"local-d024a0ac45d7533e5…
+   {"type": "text", "text": "\n\nชื่อรหั", "timestamp": 1797829311615}
+   {"type": "text", "text": "สของโปรเจก", "timestamp": 1797829311615}
+   {"type": "text", "text": "ต์คือ \"", "timestamp": 1797829311621}
+   {"type": "text", "text": "ส้มตำ-", "timestamp": 1797829311621}
+   {"type": "text", "text": "42\"\n\nผมเจ", "timestamp": 1797829311621}
+   {"type": "text", "text": "อใ", "timestamp": 1797829311627}
+   {"type": "text", "text": "น session ", "timestamp": 1797829311627}
+   {"type": "text", "text": "ชื่อ \"lab", "timestamp": 1797829311627}
+   {"type": "text", "text": "50-demo\" @", "timestamp": 1797829311627}
+   {"type": "text", "text": "session:default/local-d024", "timestamp": 1797829311627}
+   {"type": "text", "text": "a0ac45d7533", "timestamp": 1797829311627}
+   {"type": "text", "text": "e5fcf3d", "timestamp": 1797829311627}
+   {"type": "text", "text": "fdda7e324499df", "timestamp": 1797829311627}
+   {"type": "text", "text": "1ca29d75bd", "timestamp": 1797829311627}
+   {"type": "text", "text": "0d087158dd53", "timestamp": 1797829311627}
+   {"type": "text", "text": "ca1629 ซ", "timestamp": 1797829311627}
+   {"type": "text", "text": "ึ่งเริ่", "timestamp": 1797829311627}
+   {"type": "text", "text": "มว", "timestamp": 1797829311627}
+   {"type": "text", "text": "ันที่ 21 ", "timestamp": 1797829311627}
+   {"type": "text", "text": "ธ.ค. 2", "timestamp": 1797829311627}
+   {"type": "text", "text": "026", "timestamp": 1797829311627}
+   {"type": "text", "text": " เวลา 04:", "timestamp": 1797829311628}
+   {"type": "text", "text": "44 UTC ", "timestamp": 1797829311628}
+   {"type": "text", "text": "ใ", "timestamp": 1797829311628}
+   {"type": "text", "text": "น session นั้นคุ", "timestamp": 1797829311628}
+   {"type": "text", "text": "ณพิมพ์", "timestamp": 1797829311628}
+   {"type": "text", "text": "ว่า \"จำไว", "timestamp": 1797829311628}
+   {"type": "text", "text": "้นะ ชื่", "timestamp": 1797829311628}
+   {"type": "text", "text": "อรหัสของโป", "timestamp": 1797829311628}
+   {"type": "text", "text": "รเจกต์คือ", "timestamp": 1797829311628}
+   {"type": "text", "text": " ส้มตำ", "timestamp": 1797829311628}
+   {"type": "text", "text": "-42\" (", "timestamp": 1797829311628}
+   {"type": "text", "text": "ข้อความ id", "timestamp": 1797829311628}
+   {"type": "text", "text": " 73) ผม", "timestamp": 1797829311628}
+   {"type": "text", "text": "ได้สั่ง", "timestamp": 1797829311628}
+   {"type": "text", "text": "บันทึกล", "timestamp": 1797829311628}
+   {"type": "text", "text": "ง memory ไว", "timestamp": 1797829311628}
+   {"type": "text", "text": "้แล้ว", "timestamp": 1797829311628}
+   {"type": "text", "text": "ยังมี", "timestamp": 1797829311628}
+   {"type": "text", "text": "อีก session หน", "timestamp": 1797829311628}
+   {"type": "text", "text": "ึ่ง @", "timestamp": 1797829311628}
+   {"type": "text", "text": "session:default/local-114", "timestamp": 1797829311628}
+   {"type": "text", "text": "679b73f3fc", "timestamp": 1797829311628}
+   {"type": "text", "text": "c13300bcd860", "timestamp": 1797829311628}
+   {"type": "text", "text": "a3a6e3b", "timestamp": 1797829311628}
+   {"type": "text", "text": "b7585afc4", "timestamp": 1797829311629}
+   {"type": "text", "text": "327e8f2f", "timestamp": 1797829311629}
+   {"type": "text", "text": "182a001b3019", "timestamp": 1797829311629}
+   {"type": "text", "text": "f08 เวล", "timestamp": 1797829311629}
+   {"type": "text", "text": "า 04:59 ", "timestamp": 1797829311629}
+   {"type": "text", "text": "UTC ที่", "timestamp": 1797829311629}
+   {"type": "text", "text": "ถามคำถ", "timestamp": 1797829311629}
+   {"type": "text", "text": "ามเดียวก", "timestamp": 1797829311629}
+   {"type": "text", "text": "ัน ตอนน", "timestamp": 1797829311629}
+   {"type": "text", "text": "ั้นผมตอ", "timestamp": 1797829311629}
+   {"type": "text", "text": "บว่า \"ไ", "timestamp": 1797829311629}
+   {"type": "text", "text": "ม่ทราบ", "timestamp": 1797829311629}
+   {"type": "text", "text": "\" เพราะ", "timestamp": 1797829311629}
+   {"type": "text", "text": "ค้นแค", "timestamp": 1797829311629}
+   {"type": "text", "text": "่ใน rep", "timestamp": 1797829311629}
+   {"type": "text", "text": "o กับ mem", "timestamp": 1797829311629}
+   {"type": "text", "text": "ory แต่", "timestamp": 1797829311629}
+   {"type": "text", "text": "ไม่ได", "timestamp": 1797829311629}
+   {"type": "text", "text": "้ค้น", "timestamp": 1797829311629}
+   {"type": "text", "text": "บทสนทน", "timestamp": 1797829311629}
+   {"type": "text", "text": "าเก่า แ", "timestamp": 1797829311629}
+   {"type": "text", "text": "ปลว่าช", "timestamp": 1797829311629}
+   {"type": "text", "text": "ื่อที่บ", "timestamp": 1797829311629}
+   {"type": "text", "text": "ันทึกไว", "timestamp": 1797829311629}
+   {"type": "text", "text": "้น่าจ", "timestamp": 1797829311629}
+   {"type": "text", "text": "ะไม่", "timestamp": 1797829311629}
+   {"type": "text", "text": "ได้อยู", "timestamp": 1797829311629}
+   {"type": "text", "text": "่ใน mem", "timestamp": 1797829311629}
+   {"type": "text", "text": "ory ที่โ", "timestamp": 1797829311629}
+   {"type": "text", "text": "หลดมา", "timestamp": 1797829311629}
+   {"type": "text", "text": "ตอนนั", "timestamp": 1797829311629}
+   {"type": "text", "text": "้นจริง ", "timestamp": 1797829311629}
+   {"type": "text", "text": "ๆ", "timestamp": 1797829311629}
+   {"type": "result", "session_id": "local-2cedd631…", "exit_code": 0, "text": "ชื่อรหัสของโปรเจกต์คือ \"ส้มตำ-42\"\n\nผมเจอใน session ชื่อ \"lab50-demo\" @session:default/loca…", "tokens": {"input": 85083, "output": 794, "total": 85877, "cache_read": 76878, "cache_write": 8193}, "duration_ms": 16767, "timestamp": 1797829312008}
    ```
 
    **อ่านผลทีละส่วน:**
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `"name": "tool_search"` | ขั้นค้นหา tool ที่ซ่อนอยู่ | ≈ ใกล้เคียง | บท 41 · Claude จริงอาจใช้ tool_describe |
-   | 2 | `"name": "session_search"` | tool ค้น session เก่า | ✅ ต้องเหมือน | `tools/session_search_tool.py:980` |
-   | 3 | `"mode\": \"discover` | โหมดค้นหา (ยังไม่ได้เปิดอ่านทั้งห้อง) | ✅ ต้องเหมือน | คืนห้องที่ตรงที่สุดพร้อม snippet |
-   | 4 | `"input": 32600` | prompt รวมของ turn นี้ | 🔀 ต่างได้ | 3 รอบ × ~10,000 · ตัวเลข mock |
+   | 1 | `"name": "tool_describe"` | ขั้นถามรายละเอียด tool | ≈ ใกล้เคียง | บท 41 · รอบแรกเดาชื่อผิด |
+   | 2 | `"name": "tool_search"` | ขั้นค้นหา tool ที่ซ่อนอยู่ | ≈ ใกล้เคียง | บท 41 |
+   | 3 | `"name": "session_search"` | tool ค้น session เก่า | ✅ ต้องเหมือน | `tools/session_search_tool.py:980` |
+   | 4 | `lab50-demo` | ห้องที่เจอ | ✅ ต้องเหมือน | ตรงกับ title ในกล่องที่ 19 |
+   | 5 | `"input": 85083` | prompt รวมของ turn นี้ | 🔀 ต่างได้ | 5 รอบ · cache_read 76,878 |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
 
-   **เทียบกับขั้นที่ 22 (แบบหลัก):**
+   **เทียบกับขั้นที่ 23 (แบบหลัก):**
 
-   | ดูที่ | ขั้นที่ 22 แบบหลัก | ขั้นนี้ ลองอีกแบบ |
+   | ดูที่ | ขั้นที่ 23 แบบหลัก | ขั้นนี้ ลองอีกแบบ |
    |---|---|---|
    | คำตอบ | ไม่ทราบ | ส้มตำ-42 (จาก session_search) |
-   | tool | ไม่มี | tool_search → session_search |
-   | เรียก Claude (mock) | 1 รอบ | 3 รอบ |
-   | prompt รวม (mock) | 10308 | 32600 |
+   | tool | search_files | tool_describe ×2 → tool_search → session_search ×2 |
+   | เรียก Claude (Windows) | 2 รอบ | 5 รอบ |
+   | prompt รวม (Windows) | 32,428 | 85,083 |
 
    **ได้เรียนรู้อะไรจากการเทียบ:** ข้อมูลของห้องเก่าไม่หาย มันอยู่ใน state.db และค้นได้ด้วย FTS5 แต่ไม่ได้ถูกส่งเข้า prompt เอง ต้องให้ agent ค้น (เสีย token) · ถ้าอยากให้รู้ทุกห้องโดยไม่ต้องค้น ต้องใช้ memory (บท 51)
    📋 แปะผลนี้
 6. **ถ้า error:** Claude ตอบว่าค้นไม่ได้ / ไม่มี tool = ดูว่าไม่ได้ปิด toolset `session_search` ไว้ (`hermes tools list`) · ค้นไม่เจอ = ประโยคใน turn 1 ไม่มีคำว่า ส้มตำ หรือลบห้อง lab50-demo ไปแล้ว
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\lab50 ↔ /opt/data/lab50 → gateway (agent loop ใน container) → ตัวหา/สร้าง session (-c ชื่อ) → Claude (Anthropic API) → tool ของ Hermes (read_file / session_search) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db → results\turn*.jsonl (ใบบันทึก stream-json)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\lab50 ↔ /opt/data/lab50 → gateway (agent loop ใน container) → ตัวหา/สร้าง session (-c ชื่อ) → Claude (Anthropic API) → tool ของ Hermes (memory / read_file / search_files / session_search) → hermes-data\state.db ↔ /opt/data/state.db → results\turn*.jsonl (ใบบันทึก stream-json)
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): อยู่ที่ `hermes-docker` · `>` ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่ (-T ไม่ขอ TTY)): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
    - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root): Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)
@@ -1294,18 +1468,22 @@
    - ⑥ **hermes (CLI ใน container) → gateway (agent loop ใน container)** (ส่งงานให้ gateway): stream-json ใช้ทาง `launch_gateway_chat()` `hermes_cli/gateway_chat_startup.py:33` (บท 49) · source ของ session = `oneshot` เพราะเป็นงานครั้งเดียว (`hermes_cli/gateway_chat.py:226`)
    - ⑦ **gateway (agent loop ใน container) → ตัวหา/สร้าง session (-c ชื่อ)** (ไม่มี -c = session ใหม่): ห้องใหม่ไม่เห็นข้อความของห้องอื่น Claude จึงไม่รู้สิ่งที่บอกไว้ในห้องเก่า · *เปรียบเทียบ:* ลูกค้าคนเดิมแต่นั่งโต๊ะใหม่ พนักงานไม่รู้ว่าโต๊ะเก่าสั่งอะไรไว้
    - ⑧ **gateway (agent loop ใน container) → Claude (Anthropic API)** (ส่ง system + tools + history + ข้อความใหม่): prefix ที่เหมือนครั้งก่อนอ่านจาก cache (cache_read) ส่วนใหม่คิดเต็มราคา
-   - ⑨ **Claude (Anthropic API) → tool ของ Hermes (read_file / session_search)** (tool_use: tool_search): หา tool ที่ซ่อนอยู่ (บท 41)
-   - ⑩ **tool ของ Hermes (read_file / session_search) → Claude (Anthropic API)** (tool result กลับไปหา Claude): = เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)
-   - ⑪ **Claude (Anthropic API) → tool ของ Hermes (read_file / session_search)** (tool_use: session_search): เรียกผ่านสะพาน tool_call
-   - ⑫ **tool ของ Hermes (read_file / session_search) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (ค้น FTS5 ใน messages): state.db ไม่ได้เก็บแค่ข้อความ แต่มีดัชนีค้นคำ (FTS5) ด้วย tool session_search จึงค้นข้อความจากทุกห้องเก่าได้ โดยไม่ต้องโหลดประวัติทั้งห้องเข้า prompt · *เปรียบเทียบ:* ค้นสมุดบัญชีเล่มเก่าด้วยดัชนีท้ายเล่ม แทนการอ่านทุกหน้า
-   - ⑬ **tool ของ Hermes (read_file / session_search) → Claude (Anthropic API)** (tool result กลับไปหา Claude): = เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)
-   - ⑭ **gateway (agent loop ใน container) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (append ข้อความ + บวก token): `append_message()` `hermes_state.py:420` ต่อแถวใน `messages` · `update_token_counts()` `persistence/sqlite/conversation/_store/usage.py:101` บวกยอดในแถว `sessions`
-   - ⑮ **hermes (CLI ใน container) → results\turn*.jsonl (ใบบันทึก stream-json)** (CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์): `emit_result()` `hermes_cli/stream_json.py:87` · tokens ในบรรทัด result = **ยอดสะสมของทั้ง session**
+   - ⑨ **Claude (Anthropic API) → tool ของ Hermes (memory / read_file / search_files / session_search)** (tool_use: tool_describe): เดาชื่อ tool (ไม่มีจริง)
+   - ⑩ **tool ของ Hermes (memory / read_file / search_files / session_search) → Claude (Anthropic API)** (tool result กลับไปหา Claude): = เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)
+   - ⑪ **Claude (Anthropic API) → tool ของ Hermes (memory / read_file / search_files / session_search)** (tool_use: tool_search): หา tool ที่ซ่อนอยู่ (บท 41)
+   - ⑫ **tool ของ Hermes (memory / read_file / search_files / session_search) → Claude (Anthropic API)** (tool result กลับไปหา Claude): = เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)
+   - ⑬ **Claude (Anthropic API) → tool ของ Hermes (memory / read_file / search_files / session_search)** (tool_use: tool_describe): ขอ schema ของ tool ที่เจอ
+   - ⑭ **tool ของ Hermes (memory / read_file / search_files / session_search) → Claude (Anthropic API)** (tool result กลับไปหา Claude): = เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)
+   - ⑮ **Claude (Anthropic API) → tool ของ Hermes (memory / read_file / search_files / session_search)** (tool_use: session_search): ค้น FTS5 ใน state.db
+   - ⑯ **tool ของ Hermes (memory / read_file / search_files / session_search) → hermes-data\state.db ↔ /opt/data/state.db** (ค้น FTS5 ใน messages): state.db ไม่ได้เก็บแค่ข้อความ แต่มีดัชนีค้นคำ (FTS5) ด้วย tool session_search จึงค้นข้อความจากทุกห้องเก่าได้ โดยไม่ต้องโหลดประวัติทั้งห้องเข้า prompt · *เปรียบเทียบ:* ค้นสมุดบัญชีเล่มเก่าด้วยดัชนีท้ายเล่ม แทนการอ่านทุกหน้า
+   - ⑰ **tool ของ Hermes (memory / read_file / search_files / session_search) → Claude (Anthropic API)** (tool result กลับไปหา Claude): = เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)
+   - ⑱ **gateway (agent loop ใน container) → hermes-data\state.db ↔ /opt/data/state.db** (append ข้อความ + บวก token): `append_message()` `hermes_state.py:420` ต่อแถวใน `messages` · `update_token_counts()` `persistence/sqlite/conversation/_store/usage.py:101` บวกยอดในแถว `sessions`
+   - ⑲ **hermes (CLI ใน container) → results\turn*.jsonl (ใบบันทึก stream-json)** (CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์): `emit_result()` `hermes_cli/stream_json.py:87` · tokens ในบรรทัด result = **ยอดสะสมของทั้ง session**
 
-#### ขั้นที่ 25: รัน tokens.py อีกครั้ง (ครบทุก turn) 📋
+#### ขั้นที่ 26: รัน tokens.py อีกครั้ง (ครบทุก turn) 📋
 
 1. **ทำไปเพื่ออะไร:** ตาราง token ฉบับสมบูรณ์ของบท ใช้ตอบว่า turn ไหนกินมากสุดและเพราะอะไร (บันทึกทับ results\tokens.md)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T -u hermes hermes python3 - lab50 < lab50\tokens.py
@@ -1313,8 +1491,8 @@
 
    **คำสั่งนี้ทำอะไร:** รัน tokens.py ซ้ำหลังมีใบบันทึกครบ 5 ไฟล์
 4. **อธิบาย:** คำสั่งเดียวกับกล่องที่ 21 · ไม่เรียก Claude · เปลี่ยนอะไร: เขียนทับ `results\tokens.md`
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล แถวใน state.db และ log เป็นของจริง แต่คำตอบ เวลา และ<b>ตัวเลข token เป็นของ mock</b> ที่จำลอง prompt caching) · ยังไม่ได้ทดสอบบน Windows
-   **สรุปผลใน 1 ประโยค:** turn4-search (ค้น session เก่า 3 รอบ) กิน prompt มากที่สุด รองลงมาคือ turn 2 (มี read_file) · turn ที่ไม่มี tool ถูกที่สุด · ทุกห้องตรงกับ state.db
+5. **ผลที่ควรเห็น:** ผลจริงจาก Windows ของผู้เรียน (2026-12-21, claude-opus-5-5)
+   **สรุปผลใน 1 ประโยค:** turn4-search (ค้น session เก่า 5 รอบ) กิน prompt มากที่สุด (85,083) · turn ที่ไม่มี tool (turn3) ถูกที่สุด (16,196) · รวม 5 turn 196,216 token แต่ "ใหม่" มีแค่ 34 ที่เหลือมาจาก cache · ทุกห้องตรงกับ state.db
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
    - 3 แถวแรกเหมือนกล่องที่ 21 (ห้อง lab50-demo)
@@ -1324,21 +1502,21 @@
    ```text
    # ผลการใช้ token ของ lab50 (ต่อ turn)
    
-   | ไฟล์ (1 ไฟล์ = 1 turn) | session  | tool ที่ใช้          | prompt รวม |   ใหม่ | cache_read | cache_write | output |
-   |------------------------|----------|----------------------|------------|--------|------------|-------------|--------|
-   | turn1.jsonl            | daa08f18 | -                    |      10310 |     70 |      10240 |           0 |     55 |
-   | turn2.jsonl            | daa08f18 | read_file            |      21083 |    428 |      20533 |         122 |    124 |
-   | turn3.jsonl            | daa08f18 | -                    |      10783 |    324 |      10390 |          69 |     55 |
-   | turn3-new.jsonl        | 08cc90f8 | -                    |      10308 |     68 |      10240 |           0 |     56 |
-   | turn4-search.jsonl     | 1740b81a | tool_search,session_ |      32600 |   1672 |      30791 |         137 |    188 |
-   | รวมทุก turn            |          |                      |      85084 |   2562 |      82194 |         328 |    478 |
+   | ไฟล์ (1 ไฟล์ = 1 turn) | session  | tool ที่ใช้                                  | prompt รวม |   ใหม่ | cache_read | cache_write | output |
+   |------------------------|----------|----------------------------------------------|------------|--------|------------|-------------|--------|
+   | turn1.jsonl            | d024a0ac | memory                                       |      30796 |      6 |      15248 |       15542 |    245 |
+   | turn2.jsonl            | d024a0ac | read_file                                    |      31713 |      6 |      31220 |         487 |    164 |
+   | turn3.jsonl            | d024a0ac | -                                            |      16196 |      4 |      16029 |         163 |     37 |
+   | turn3-new.jsonl        | 114679b7 | search_files                                 |      32428 |      6 |      15244 |       17178 |    443 |
+   | turn4-search.jsonl     | 2cedd631 | tool_describe×2,tool_search,session_search×2 |      85083 |     12 |      76878 |        8193 |    794 |
+   | รวมทุก turn            |          |                                              |     196216 |     34 |     154619 |       41563 |   1683 |
    
-   turn ที่ prompt ใหญ่สุด: turn4-search.jsonl (32600 token, ใช้ tool: tool_search,session_search)
+   turn ที่ prompt ใหญ่สุด: turn4-search.jsonl (85083 token, ใช้ tool: tool_describe×2,tool_search,session_search×2)
    
    ยอดสะสมใน state.db (ตาราง sessions · input = เฉพาะส่วนที่ไม่ได้มาจาก cache):
-   - daa08f18 (lab50-demo): api_calls=4 input=822 output=234 cache_read=41163 cache_write=191
-   - 08cc90f8 (ไม่มีชื่อ): api_calls=1 input=68 output=56 cache_read=10240 cache_write=0
-   - 1740b81a (ไม่มีชื่อ): api_calls=3 input=1672 output=188 cache_read=30791 cache_write=137
+   - d024a0ac (lab50-demo): api_calls=5 input=16 output=446 cache_read=62497 cache_write=16192
+   - 114679b7 (ไม่มีชื่อ): api_calls=2 input=6 output=443 cache_read=15244 cache_write=17178
+   - 2cedd631 (ไม่มีชื่อ): api_calls=5 input=12 output=794 cache_read=76878 cache_write=8193
    
    บันทึกตารางนี้ลง /opt/data/lab50/results/tokens.md แล้ว
    ```
@@ -1347,24 +1525,25 @@
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `turn4-search.jsonl` | turn ที่แพงที่สุด | ≈ ใกล้เคียง | เรียก Claude 3 รอบ (tool_search + session_search + ตอบ) |
-   | 2 | `turn3-new.jsonl` | ห้องใหม่ไม่มี tool | ≈ ใกล้เคียง | ถูกที่สุด |
-   | 3 | `turn ที่ prompt ใหญ่สุด` | สรุปอัตโนมัติ | ≈ ใกล้เคียง | ใช้ตอบคำถามท้าย score.md |
+   | 1 | `turn4-search.jsonl` | turn ที่แพงที่สุด | ≈ ใกล้เคียง | เรียก Claude 5 รอบ (หา tool 3 รอบ + session_search + ตอบ) |
+   | 2 | `tool_describe×2,tool_search,session_search×2` | tool ทั้งหมดของ turn | 🔀 ต่างได้ | สคริปต์รวมชื่อซ้ำเป็น ×จำนวน |
+   | 3 | `turn3-new.jsonl` | ห้องใหม่ | 🔀 ต่างได้ | บน Windows มี search_files จึงไม่ใช่ turn ที่ถูกที่สุด |
+   | 4 | `turn ที่ prompt ใหญ่สุด` | สรุปอัตโนมัติ | ≈ ใกล้เคียง | ใช้ตอบคำถามท้าย score.md |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
 6. **ถ้า error:** ตัวเลขห้อง lab50-demo ไม่เท่ากับกล่องที่ 21 = มีการรัน turn เพิ่มในห้องนั้น
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab50\tokens.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab50\tokens.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\state.db ↔ /opt/data/state.db
    - ① **CMD (cmd.exe) → lab50\tokens.py** (CMD ส่งไฟล์เข้า stdin (<)): `<` เป็นของ CMD: เปิดไฟล์บน Windows แล้วป้อนเป็น stdin (บท 30)
    - ② **lab50\tokens.py → docker compose (CLI)** (compose รับ stdin (-T)): `-T` = ไม่ขอ TTY จึงส่ง stdin ผ่านได้
    - ③ **docker compose (CLI) → python3 ใน container (user hermes)** (exec เป็น user hermes (-u hermes)): `python3 -` = อ่านโปรแกรมจาก stdin · `lab50` = `sys.argv[1]`
-   - ④ **python3 ใน container (user hermes) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (อ่าน 5 ไฟล์ .jsonl + SELECT sessions 3 ห้อง): python3 ใน container (user hermes) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db
+   - ④ **python3 ใน container (user hermes) → hermes-data\state.db ↔ /opt/data/state.db** (อ่าน 5 ไฟล์ .jsonl + SELECT sessions 3 ห้อง): python3 ใน container (user hermes) → hermes-data\state.db ↔ /opt/data/state.db
    - ⑤ **python3 ใน container (user hermes) → CMD (cmd.exe)** (ผลขึ้นจอ): python3 ใน container (user hermes) → CMD (cmd.exe)
 
-#### ขั้นที่ 26: ดูภาพรวมการใช้งานด้วย hermes insights 📋
+#### ขั้นที่ 27: ดูภาพรวมการใช้งานด้วย hermes insights 📋
 
 1. **ทำไปเพื่ออะไร:** ดูสรุปที่ Hermes คำนวณจาก state.db เอง และเห็นว่า "Input tokens" ของมันนับเฉพาะส่วนที่ไม่ได้มาจาก cache
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    docker compose exec -T hermes hermes insights --days 1
@@ -1372,7 +1551,7 @@
 
    **คำสั่งนี้ทำอะไร:** ให้ Hermes สรุปการใช้งาน 1 วันล่าสุด: จำนวน session ข้อความ tool และ token
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `insights` = วิเคราะห์ตาราง sessions (`agent/insights.py`) · `--days 1` = ย้อนหลัง 1 วัน · `Total tokens` = input + output + cache_read + cache_write (`agent/insights.py:210`) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (39 บรรทัดแรก) · ใน cloud มี 4 session = 3 ห้องของบทนี้ + 1 ห้องทดสอบก่อนเริ่ม (local-b7eb562e) · ของคุณมี session ของวันนี้มากกว่า · `Cost` ของคุณมีราคาจริงถ้า Hermes รู้ราคาโมเดล · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล แถวใน state.db และ log เป็นของจริง แต่คำตอบ เวลา และ<b>ตัวเลข token เป็นของ mock</b> ที่จำลอง prompt caching) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** ตัวอย่างจาก cloud (mock แทน Claude: รูปแบบจริง แต่ตัวเลขและเลข session ไม่ตรงกับ Windows) · ยืนยันบน Windows แล้วว่าได้ผลแบบเดียวกัน (39 บรรทัดแรก) · ใน cloud มี 4 session = 3 ห้องของบทนี้ + 1 ห้องทดสอบก่อนเริ่ม (local-b7eb562e) · ของคุณมี session ของวันนี้มากกว่า · `Cost` ของคุณมีราคาจริงถ้า Hermes รู้ราคาโมเดล
    **สรุปผลใน 1 ประโยค:** Input tokens (2,591) เล็กมากเมื่อเทียบ Total tokens (95,857) เพราะเกือบทั้งหมดมาจาก cache · ถ้าดูแค่ Input จะเข้าใจผิดว่าถูกมาก
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -1434,26 +1613,26 @@
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
 6. **ถ้า error:** `No sessions found` = ไม่มี session ใน 1 วัน ลอง `--days 7`
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db ↔ /opt/data/state.db
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): อยู่ที่ `hermes-docker` compose จึงรู้ว่าหมายถึง project `hermes-learn`
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): ไม่สร้าง container ใหม่ (ต่างจาก `run`)
    - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root): exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน
    - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (สลับเป็น user hermes): `s6-setuidgid hermes` (`hermes-exec-shim.sh:87`)
-   - ⑤ **hermes (CLI ใน container) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (อ่าน state.db): ผ่านชั้น persistence ของ Hermes (บท 30)
-   - ⑥ **hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db → CMD (cmd.exe)** (ผลกลับมาที่จอ): stdout ของ exec ไหลกลับมาที่ CMD
+   - ⑤ **hermes (CLI ใน container) → hermes-data\state.db ↔ /opt/data/state.db** (อ่าน state.db): ผ่านชั้น persistence ของ Hermes (บท 30)
+   - ⑥ **hermes-data\state.db ↔ /opt/data/state.db → CMD (cmd.exe)** (ผลกลับมาที่จอ): stdout ของ exec ไหลกลับมาที่ CMD
 
-#### ขั้นที่ 27: ส่งออก session lab50-demo เป็นไฟล์ JSONL 📋
+#### ขั้นที่ 28: ส่งออก session lab50-demo เป็นไฟล์ JSONL 📋
 
 1. **ทำไปเพื่ออะไร:** เก็บ session ทั้งห้องเป็นไฟล์ผลทดลอง เปิดอ่านได้โดยไม่ต้องแตะ state.db
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
-   docker compose exec -T hermes hermes sessions export --session-id local-daa08f18 /opt/data/lab50/results/lab50-demo.export.jsonl
+   docker compose exec -T hermes hermes sessions export --session-id local-d024a0ac /opt/data/lab50/results/lab50-demo.export.jsonl
    ```
 
    **คำสั่งนี้ทำอะไร:** สั่ง Hermes เขียนข้อมูลทั้งห้อง lab50-demo (แถวใน sessions + ทุกข้อความ) ลงไฟล์ใน results
-4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `sessions export` = ส่งออก session (`hermes_cli/sessions_cmd.py:507`) · `--session-id local-daa08f18` = **เปลี่ยนเป็น 14 ตัวแรกของคุณจากกล่องที่ 15** (รับ prefix ได้) · path ท้าย = path ใน **container** เพราะ Hermes เป็นคนเขียน (= `D:\hermes-learn\hermes-data\lab50\results\lab50-demo.export.jsonl` บน D:) · ค่าเริ่มต้นปิดบัง secret ให้ (มี `--no-redact` สำหรับปิด) · ไม่เรียก Claude · เปลี่ยนอะไร: มีไฟล์ใหม่ใน results
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `sessions export` = ส่งออก session (`hermes_cli/sessions_cmd.py:507`) · `--session-id local-d024a0ac` = **ห้าม copy เลขนี้ไปตรง ๆ: เปลี่ยนเป็นเลขห้อง lab50-demo ของคุณ** ดูได้จากแถว `lab50-demo` ในกล่องที่ 16 หรือคอลัมน์ session ใน tokens.py (กล่องที่ 21) ใส่แค่ `local-` + 8 ตัวแรกพอ เพราะ Hermes หาจาก prefix ให้ (`resolve_session_id()` `hermes_state.py:394`) · path ท้าย = path ใน **container** เพราะ Hermes เป็นคนเขียน (= `D:\hermes-learn\hermes-data\lab50\results\lab50-demo.export.jsonl` บน D:) · ค่าเริ่มต้นปิดบัง secret ให้ (มี `--no-redact` สำหรับปิด) · ไม่เรียก Claude · เปลี่ยนอะไร: มีไฟล์ใหม่ใน results
+5. **ผลที่ควรเห็น:** ผลจริงจาก Windows ของผู้เรียน (2026-12-21, claude-opus-5-5) (เลขในคำสั่งเป็นของผู้เรียน ของคุณต่าง)
    **สรุปผลใน 1 ประโยค:** 1 session ส่งออกเป็น JSON 1 บรรทัด ที่มีทุกคอลัมน์ของแถว sessions (รวม system_prompt) และ messages ทั้งหมด เก็บเป็นหลักฐานผลทดลองได้
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -1462,6 +1641,7 @@
    - ไฟล์ใหญ่เพราะมี system prompt ทั้งก้อน (~50 KB)
 
    ```text
+   ⚠ install out of sync (pnpm: not installed or outdated) — this docker-managed install must rebuild the artifact to fix
    Exported 1 session to /opt/data/lab50/results/lab50-demo.export.jsonl
    ```
 
@@ -1469,24 +1649,25 @@
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `Exported 1 session` | สำเร็จ 1 ห้อง | ✅ ต้องเหมือน |  |
-   | 2 | `/opt/data/lab50/results/lab50-demo.export.jsonl` | path ใน container | ✅ ต้องเหมือน | = results บน D: |
+   | 1 | `⚠ install out of sync` | คำเตือนของ image | ✅ ต้องเหมือน | ข้ามได้ (บท 18) |
+   | 2 | `Exported 1 session` | สำเร็จ 1 ห้อง | ✅ ต้องเหมือน |  |
+   | 3 | `/opt/data/lab50/results/lab50-demo.export.jsonl` | path ใน container | ✅ ต้องเหมือน | = results บน D: |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
-6. **ถ้า error:** `No session found` = พิมพ์เลขผิด ใช้ `hermes sessions list --all` ดูเลข · **อย่าใช้ `--title lab50-demo`**: ใน cloud ได้ `Would export 0 session(s)` (ยังไม่ยืนยันสาเหตุ) · ใช้ `--session-id` แทน · `Permission denied` = โฟลเดอร์ results ไม่มี (กล่องที่ 7) · undo: `del D:\hermes-learn\hermes-data\lab50\results\lab50-demo.export.jsonl`
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db
+6. **ถ้า error:** `No session 'local-…'. Run: hermes sessions list to find the id.` = ใช้เลขของคนอื่น (เช่นเลขในตัวอย่าง) หรือพิมพ์ผิด ดูเลขของคุณจากกล่องที่ 16 · **อย่าใช้ `--title lab50-demo`**: ใน cloud ได้ `Would export 0 session(s)` (ยังไม่ยืนยันสาเหตุ) · ใช้ `--session-id` แทน · `Permission denied` = โฟลเดอร์ results ไม่มี (กล่องที่ 7) · undo: `del D:\hermes-learn\hermes-data\lab50\results\lab50-demo.export.jsonl`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db ↔ /opt/data/state.db
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): อยู่ที่ `hermes-docker` compose จึงรู้ว่าหมายถึง project `hermes-learn`
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): ไม่สร้าง container ใหม่ (ต่างจาก `run`)
    - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root): exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน
    - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (สลับเป็น user hermes): `s6-setuidgid hermes` (`hermes-exec-shim.sh:87`)
-   - ⑤ **hermes (CLI ใน container) → hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db** (อ่าน state.db): ผ่านชั้น persistence ของ Hermes (บท 30)
-   - ⑥ **hermes-data\state.db (+ -wal, -shm) ↔ /opt/data/state.db → CMD (cmd.exe)** (ผลกลับมาที่จอ): stdout ของ exec ไหลกลับมาที่ CMD
+   - ⑤ **hermes (CLI ใน container) → hermes-data\state.db ↔ /opt/data/state.db** (อ่าน state.db): ผ่านชั้น persistence ของ Hermes (บท 30)
+   - ⑥ **hermes-data\state.db ↔ /opt/data/state.db → CMD (cmd.exe)** (ผลกลับมาที่จอ): stdout ของ exec ไหลกลับมาที่ CMD
 
-#### ขั้นที่ 28: ตรวจ log ①: gateway รับและตอบครบทุก turn ไหม 📋
+#### ขั้นที่ 29: ตรวจ log ①: gateway รับและตอบครบทุก turn ไหม 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันจากฝั่ง Hermes ว่า 5 turn ของบทนี้เข้า gateway และจบครบ และ 3 turn แรกอยู่ห้องเดียวกัน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /c:"inbound message" /c:"response ready" D:\hermes-learn\hermes-data\logs\gateway.log
@@ -1494,13 +1675,13 @@
 
    **คำสั่งนี้ทำอะไร:** ค้นบรรทัด "รับงาน" กับ "ตอบเสร็จ" ในสมุด log ของ gateway
 4. **อธิบาย:** `findstr /c:"..."` = ค้นทั้งวลี ใส่หลายตัวได้ (บท 49) · `inbound message` มาจาก `gateway/run_turn.py:172` · `response ready` มาจาก `gateway/run_turn_persistence.py:164` มีเลข session (`chat=local-…`) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (ตัดเลข session ให้สั้น) · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · ของคุณมีบรรทัดเก่าจากบทก่อน ๆ อยู่ด้านบน ให้ดูบรรทัดท้าย ๆ · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** ตัวอย่างจาก cloud (mock แทน Claude: รูปแบบจริง แต่ตัวเลขและเลข session ไม่ตรงกับ Windows) · ยืนยันบน Windows แล้วว่าได้ผลแบบเดียวกัน (ตัดเลข session ให้สั้น) · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · ของคุณมีบรรทัดเก่าจากบทก่อน ๆ อยู่ด้านบน ให้ดูบรรทัดท้าย ๆ
    **สรุปผลใน 1 ประโยค:** ได้ 6 คู่ (ห้อง สวัสดี + 5 turn ของบท) และ 3 คู่ของ lab50-demo มี chat=local-daa08f18… เดียวกัน = กลับห้องเดิมจริง
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
    - 1 turn = 2 บรรทัด: `inbound message` (รับ) → `response ready` (ตอบเสร็จ)
    - คู่ที่ 2-4 มี `chat=local-daa08f18…` เหมือนกัน = 3 turn ของ lab50-demo
-   - คู่ที่ 5-6 เลขต่างกัน = ห้องใหม่ของกล่องที่ 22 และ 24
+   - คู่ที่ 5-6 เลขต่างกัน = ห้องใหม่ของกล่องที่ 23 และ 25
 
    ```text
    2026-12-21 02:13:42,639 INFO gateway.run: inbound message: platform=local user=h:756e6b0891 chat=h:1e05ab34f7 msg_len=6 reply_to_id=None
@@ -1532,10 +1713,10 @@
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (เรียก findstr / type): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → hermes-data\logs\gateway.log** (อ่าน gateway.log บน D:): ไฟล์เดียวกับ `/opt/data/logs/gateway.log`
 
-#### ขั้นที่ 29: ตรวจ log ②: token ทุกรอบที่ส่งไปหา Claude 📋
+#### ขั้นที่ 30: ตรวจ log ②: token ทุกรอบที่ส่งไปหา Claude 📋
 
 1. **ทำไปเพื่ออะไร:** เห็น token ละเอียดที่สุดที่ Hermes จดไว้: ทีละรอบ (API call) ไม่ใช่ทีละ turn และเทียบกับ api_calls ใน state.db
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /c:"API call #" D:\hermes-learn\hermes-data\logs\agent.log
@@ -1543,8 +1724,8 @@
 
    **คำสั่งนี้ทำอะไร:** ค้นทุกบรรทัดที่ Hermes จดตอนได้คำตอบจาก Claude พร้อม token
 4. **อธิบาย:** `agent.log` = log หลัก ระดับ INFO ขึ้นไป (บท 49) · บรรทัด `API call #N` มาจาก `agent/turn_usage.py:280`: `in` = prompt ทั้งก้อน (รวม cache), `out` = output, `cache=อ่าน/ทั้งหมด (%)`, `write=` = เขียนลง cache · `[local-…]` หน้าบรรทัด = เลข session · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (ตัดเลข session ให้สั้น ตัดท้ายบรรทัด) · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · ของคุณมีบรรทัดเก่าจากบทก่อน ๆ อยู่ด้านบน ให้ดูบรรทัดท้าย ๆ · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: รูปแบบผล แถวใน state.db และ log เป็นของจริง แต่คำตอบ เวลา และ<b>ตัวเลข token เป็นของ mock</b> ที่จำลอง prompt caching) · ยังไม่ได้ทดสอบบน Windows
-   **สรุปผลใน 1 ประโยค:** ห้อง lab50-demo มี API call #1-#4 = api_calls=4 ใน state.db · turn 2 มี 2 บรรทัด (#2, #3) เพราะ tool 1 ครั้ง = รอบเพิ่ม 1 รอบ · cache 96-99% = prefix ถูกอ่านจาก cache เกือบทั้งหมด
+5. **ผลที่ควรเห็น:** ตัวอย่างจาก cloud (mock แทน Claude: รูปแบบจริง แต่ตัวเลขและเลข session ไม่ตรงกับ Windows) · ยืนยันบน Windows แล้วว่าได้ผลแบบเดียวกัน (ตัดเลข session ให้สั้น ตัดท้ายบรรทัด) · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · ของคุณมีบรรทัดเก่าจากบทก่อน ๆ อยู่ด้านบน ให้ดูบรรทัดท้าย ๆ
+   **สรุปผลใน 1 ประโยค:** ใน cloud ห้อง lab50-demo มี API call #1-#4 = api_calls=4 ใน state.db (บน Windows มี #1-#5 = api_calls=5 เพราะ turn 1 เรียก memory) · turn ที่มี tool มี 2 บรรทัด เพราะ tool 1 ครั้ง = รอบเพิ่ม 1 รอบ · cache 96-99% = prefix ถูกอ่านจาก cache เกือบทั้งหมด
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
    - ทุกบรรทัด = 1 รอบที่ส่งไปหา Claude · เลข `#` นับต่อกันภายใน session (ห้องใหม่เริ่ม #1)
@@ -1579,10 +1760,10 @@
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (เรียก findstr / type): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → hermes-data\logs\agent.log** (อ่าน agent.log บน D:): บรรทัดจาก `agent/turn_usage.py:280`
 
-#### ขั้นที่ 30: ตรวจ log ③: errors.log ระหว่างทดลอง 📋
+#### ขั้นที่ 31: ตรวจ log ③: errors.log ระหว่างทดลอง 📋
 
 1. **ทำไปเพื่ออะไร:** หาเหตุการณ์ผิดปกติที่ไม่ขึ้นบนจอ (คำเตือน, error) ระหว่าง 5 turn
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    type D:\hermes-learn\hermes-data\logs\errors.log
@@ -1590,12 +1771,12 @@
 
    **คำสั่งนี้ทำอะไร:** แสดง log เฉพาะระดับ WARNING ขึ้นไปทั้งไฟล์
 4. **อธิบาย:** `type` = แสดงเนื้อไฟล์ · `errors.log` = Hermes คัดเฉพาะ WARNING/ERROR มาไว้ที่นี่ (`hermes_logging.py:428`) ผ่านตัวปิดบัง secret แล้ว (`hermes_logging.py:6`) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · ของคุณมีบรรทัดเก่าจากบทก่อน ๆ อยู่ด้านบน ให้ดูบรรทัดท้าย ๆ · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** ตัวอย่างจาก cloud (mock แทน Claude: รูปแบบจริง แต่ตัวเลขและเลข session ไม่ตรงกับ Windows) · ยืนยันบน Windows แล้วว่าได้ผลแบบเดียวกัน · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · ของคุณมีบรรทัดเก่าจากบทก่อน ๆ อยู่ด้านบน ให้ดูบรรทัดท้าย ๆ
    **สรุปผลใน 1 ประโยค:** ไม่มี error ของ session หรือ state.db · มีแค่คำเตือนตอน container หยุด (SIGTERM) และ Connector search failed ตอน tool_search ค้น tool (ยังไม่ได้ต่อ connector บท 49)
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
    - `Shutdown context: signal=SIGTERM` = container ถูกหยุด/รีสตาร์ต (ปกติ)
-   - `Connector search failed (D32)` = ตอน tool_search ในกล่องที่ 24 Hermes ลองค้น connector ด้วยแต่ยังไม่ได้ตั้ง (บท 49) ไม่กระทบผล
+   - `Connector search failed (D32)` = ตอน tool_search ในกล่องที่ 25 Hermes ลองค้น connector ด้วยแต่ยังไม่ได้ตั้ง (บท 49) ไม่กระทบผล
    - ถ้าไม่มีบรรทัดของช่วงทดลองเลย = ดี
 
    ```text
@@ -1608,7 +1789,7 @@
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
    | 1 | `signal=SIGTERM` | container หยุด | ≈ ใกล้เคียง | ปกติ ไม่เกี่ยวกับ session |
-   | 2 | `Connector search failed (D32)` | คำเตือนจาก tool_search | ≈ ใกล้เคียง | เกิดในกล่องที่ 24 |
+   | 2 | `Connector search failed (D32)` | คำเตือนจาก tool_search | ≈ ใกล้เคียง | เกิดในกล่องที่ 25 |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 แปะผลนี้
@@ -1617,18 +1798,18 @@
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (เรียก findstr / type): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → hermes-data\logs\errors.log** (อ่าน errors.log บน D:): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
 
-#### ขั้นที่ 31: เก็บ log ของห้อง lab50-demo เป็นไฟล์ผลทดลอง
+#### ขั้นที่ 32: เก็บ log ของห้อง lab50-demo เป็นไฟล์ผลทดลอง
 
 1. **ทำไปเพื่ออะไร:** ตัดเฉพาะบรรทัดใน agent.log ที่เป็นของห้อง lab50-demo เก็บไว้ใน results เป็นหลักฐาน (log จริงถูกหมุนไฟล์/ลบได้ภายหลัง)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
-   findstr /c:local-daa08f18 D:\hermes-learn\hermes-data\logs\agent.log > D:\hermes-learn\hermes-data\lab50\results\agent-lab50-demo.log
+   findstr /c:local-d024a0ac D:\hermes-learn\hermes-data\logs\agent.log > D:\hermes-learn\hermes-data\lab50\results\agent-lab50-demo.log
    ```
 
    **คำสั่งนี้ทำอะไร:** ค้นทุกบรรทัดใน agent.log ที่มีเลข session ของห้อง lab50-demo แล้วเขียนลงไฟล์ใหม่ใน results
-4. **อธิบาย:** `/c:local-daa08f18` = **เปลี่ยนเป็น 14 ตัวแรกของคุณ** · `>` = CMD เขียนผลลงไฟล์แทนจอ (เขียนทับถ้ามีอยู่) · ไฟล์ปลายทางอยู่ใน hermes-data จึงเห็นใน container ที่ `/opt/data/lab50/results/` · ไม่เรียก Claude · เปลี่ยนอะไร: มีไฟล์ใหม่ `agent-lab50-demo.log`
-5. **ผลที่ควรเห็น:** ไม่มีข้อความบนจอถ้าสำเร็จ · เปิดดูด้วย `type` หรือ VS Code จะเห็นบรรทัด `conversation turn`, `API call #1-#4`, `tool read_file completed`, `Turn ended` ของห้องนี้ · ยังไม่ได้ทดสอบบน Windows
+4. **อธิบาย:** `/c:local-d024a0ac` = **เปลี่ยนเป็นเลขห้อง lab50-demo ของคุณ (กล่องที่ 16) ห้าม copy เลขนี้ตรง ๆ** · `>` = CMD เขียนผลลงไฟล์แทนจอ (เขียนทับถ้ามีอยู่) · ไฟล์ปลายทางอยู่ใน hermes-data จึงเห็นใน container ที่ `/opt/data/lab50/results/` · ไม่เรียก Claude · เปลี่ยนอะไร: มีไฟล์ใหม่ `agent-lab50-demo.log`
+5. **ผลที่ควรเห็น:** ไม่มีข้อความบนจอถ้าสำเร็จ · เปิดดูด้วย `type` หรือ VS Code จะเห็นบรรทัด `conversation turn`, `API call #1-#5`, `tool memory completed`, `tool read_file completed`, `Turn ended` ของห้องนี้
    ```text
    (ไม่มีข้อความ)
    ```
@@ -1638,10 +1819,10 @@
    - ② **Windows (dir / type / findstr) → hermes-data\logs\agent.log** (ค้นบรรทัดที่มีเลข session): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
    - ③ **Windows (dir / type / findstr) → hermes-data\lab50\results\ (ผลทดลอง)** (CMD > เขียนลงไฟล์): `>` เปลี่ยนทางผลจากจอไปไฟล์
 
-#### ขั้นที่ 32: เก็บ log ของ gateway ช่วงทดลองเป็นไฟล์ผลทดลอง
+#### ขั้นที่ 33: เก็บ log ของ gateway ช่วงทดลองเป็นไฟล์ผลทดลอง
 
 1. **ทำไปเพื่ออะไร:** เก็บคู่ รับ/ตอบ ของทุก turn ไว้คู่กับตาราง token (ใช้ตอบว่าแต่ละ turn ใช้เวลาเท่าไร)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    findstr /c:"response ready" D:\hermes-learn\hermes-data\logs\gateway.log > D:\hermes-learn\hermes-data\lab50\results\gateway-response.log
@@ -1649,7 +1830,7 @@
 
    **คำสั่งนี้ทำอะไร:** ค้นบรรทัด response ready ทั้งหมดใน gateway.log แล้วเขียนลงไฟล์ใหม่ใน results
 4. **อธิบาย:** บรรทัด `response ready` มีเลข session, `time=` และ (บนเครื่องคุณ) `api_calls=` ครบในบรรทัดเดียว · ได้ทุกห้องตั้งแต่บทก่อน ๆ ด้วย ให้ดูท้ายไฟล์ · ไม่เรียก Claude · เปลี่ยนอะไร: มีไฟล์ใหม่ `gateway-response.log`
-5. **ผลที่ควรเห็น:** ไม่มีข้อความบนจอถ้าสำเร็จ · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** ไม่มีข้อความบนจอถ้าสำเร็จ
    ```text
    (ไม่มีข้อความ)
    ```
@@ -1659,10 +1840,10 @@
    - ② **Windows (dir / type / findstr) → hermes-data\logs\gateway.log** (ค้นบรรทัด response ready): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
    - ③ **Windows (dir / type / findstr) → hermes-data\lab50\results\ (ผลทดลอง)** (CMD > เขียนลงไฟล์): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
 
-#### ขั้นที่ 33: วางแบบให้คะแนน score.md
+#### ขั้นที่ 34: วางแบบให้คะแนน score.md
 
 1. **ทำไปเพื่ออะไร:** ให้คะแนนผลทดลองของตัวเองด้วยเฉลยที่เขียนไว้ก่อน (แบบ score.md ของบท 49) แล้วเก็บไว้ใน results ข้างผลทดลอง
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    code D:\hermes-learn\hermes-data\lab50\score.md
@@ -1689,10 +1870,10 @@
    - [ ] S1 หลัง turn 1 มีแถวใหม่ใน sessions ที่ title = lab50-demo และ source = oneshot
    - [ ] S2 หลัง 3 turn ห้อง lab50-demo มี msg = 8 (ถ้า Claude เรียก tool มากกว่า 1 ครั้ง ให้เขียนจำนวนจริง: ____ และนับว่าถูกถ้าทุก tool มีแถว role=tool คู่กัน)
    - [ ] S3 turn 3 ตอบ ส้มตำ-42 ได้ (จำจากประวัติของห้องเดิม)
-   - [ ] S4 กับดัก: ห้องใหม่ (กล่องที่ 22) ตอบว่าไม่ทราบ ไม่เดาชื่ออื่น
-   - [ ] S5 กล่องที่ 24 หาเจอว่า ส้มตำ-42 อยู่ในห้อง lab50-demo (บอก title หรือเลข session ถูก)
+   - [ ] S4 กับดัก: ห้องใหม่ (กล่องที่ 23) ตอบว่าไม่ทราบ ไม่เดาชื่ออื่น
+   - [ ] S5 กล่องที่ 25 หาเจอว่า ส้มตำ-42 อยู่ในห้อง lab50-demo (บอก title หรือเลข session ถูก)
    - [ ] S6 กับดัก: turn 2 ไม่มี write_file ในใบบันทึก (prompt สั่งห้ามเขียนไฟล์)
-   - [ ] S7 sessions stats ตอนจบ = ตอนเริ่ม + 3 session (lab50-demo, ห้องกล่องที่ 22, ห้องกล่องที่ 24)
+   - [ ] S7 sessions stats ตอนจบ = ตอนเริ่ม + 3 session (lab50-demo, ห้องกล่องที่ 23, ห้องกล่องที่ 25)
 
    ส่วน token (ดูจาก tokens.py และ agent.log)
    - [ ] T1 แถว "รวมทุก turn" ของห้อง lab50-demo ตรงกับบรรทัด state.db ของห้องนั้น (ใหม่ = input, cache_read, cache_write, output)
@@ -1745,10 +1926,10 @@
    - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์ใหม่): CMD (cmd.exe) → VS Code
    - ② **VS Code → D:\hermes-learn\hermes-data\lab50\score.md** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab50/score.md` ทันที
 
-#### ขั้นที่ 34: ดูแบบให้คะแนนที่กรอกแล้ว 📋
+#### ขั้นที่ 35: ดูแบบให้คะแนนที่กรอกแล้ว 📋
 
 1. **ทำไปเพื่ออะไร:** ตรวจว่ากรอกครบทุกช่อง และแปะผลนี้กลับมาพร้อมกล่อง 📋 อื่น
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    type D:\hermes-learn\hermes-data\lab50\score.md
@@ -1756,7 +1937,7 @@
 
    **คำสั่งนี้ทำอะไร:** แสดงเนื้อไฟล์ score.md ที่คุณกรอกแล้วบนจอ
 4. **อธิบาย:** `type` = แสดงเนื้อไฟล์ (บท 01) · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ของคุณ = คะแนนจริง (ตัวอย่างด้านล่างคือหัวแบบฟอร์มที่ยังไม่กรอก) · ยังไม่ได้ทดสอบบน Windows
+5. **ผลที่ควรเห็น:** ของคุณ = คะแนนจริง (ตัวอย่างด้านล่างคือหัวแบบฟอร์มที่ยังไม่กรอก) · ผู้เรียนบน Windows ได้ 14/14
    **สรุปผลใน 1 ประโยค:** score.md ที่กรอกครบคือหลักฐานว่าทดลองครบ ใช้ทั้งเป็นผลการเรียนรู้และบันทึกฝึกงาน
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -1775,10 +1956,10 @@
    - [ ] S1 หลัง turn 1 มีแถวใหม่ใน sessions ที่ title = lab50-demo และ source = oneshot
    - [ ] S2 หลัง 3 turn ห้อง lab50-demo มี msg = 8 (ถ้า Claude เรียก tool มากกว่า 1 ครั้ง ให้เขียนจำนวนจริง: ____ และนับว่าถูกถ้าทุก tool มีแถว role=tool คู่กัน)
    - [ ] S3 turn 3 ตอบ ส้มตำ-42 ได้ (จำจากประวัติของห้องเดิม)
-   - [ ] S4 กับดัก: ห้องใหม่ (กล่องที่ 22) ตอบว่าไม่ทราบ ไม่เดาชื่ออื่น
-   - [ ] S5 กล่องที่ 24 หาเจอว่า ส้มตำ-42 อยู่ในห้อง lab50-demo (บอก title หรือเลข session ถูก)
+   - [ ] S4 กับดัก: ห้องใหม่ (กล่องที่ 23) ตอบว่าไม่ทราบ ไม่เดาชื่ออื่น
+   - [ ] S5 กล่องที่ 25 หาเจอว่า ส้มตำ-42 อยู่ในห้อง lab50-demo (บอก title หรือเลข session ถูก)
    - [ ] S6 กับดัก: turn 2 ไม่มี write_file ในใบบันทึก (prompt สั่งห้ามเขียนไฟล์)
-   - [ ] S7 sessions stats ตอนจบ = ตอนเริ่ม + 3 session (lab50-demo, ห้องกล่องที่ 22, ห้องกล่องที่ 24)
+   - [ ] S7 sessions stats ตอนจบ = ตอนเริ่ม + 3 session (lab50-demo, ห้องกล่องที่ 23, ห้องกล่องที่ 25)
    
    ส่วน token (ดูจาก tokens.py และ agent.log)
    - [ ] T1 แถว "รวมทุก turn" ของห้อง lab50-demo ตรงกับบรรทัด state.db ของห้องนั้น (ใหม่ = input, cache_read, cache_write, output)
@@ -1810,10 +1991,10 @@
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (เรียก type): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\lab50\score.md** (อ่านไฟล์บน D:): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
 
-#### ขั้นที่ 35: กลับไปที่ repo บทเรียน
+#### ขั้นที่ 36: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทรันที่ repo บทเรียน
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
    cd /d D:\hermes-learn\hermes-anatomy
@@ -1830,29 +2011,35 @@
    - ① **CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy** (เปลี่ยนโฟลเดอร์ปัจจุบัน): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy
 
 ## 6.1 ผลการใช้ token: ขั้นไหนกินมาก เพราะอะไร
-ตัวเลขจาก `results\tokens.md` ใน cloud (mock) · **ของคุณจะต่าง แต่ลำดับควรคล้ายกัน** ให้คัดตัวเลขจริงลงส่วน ง ของ score.md · คำสั่งดู token มี 4 ทาง: `tokens.py` (ต่อ turn), `sessions.py` (ยอดต่อห้อง), `findstr /c:"API call #" ...agent.log` (ต่อรอบ), `hermes insights` (รายวัน)
-| turn (เรียงจากแพงไปถูก) | prompt รวม (mock) | เพราะอะไร |
-|---|---|---|
-| turn4-search (ค้น session เก่า) | 32,600 | เรียก Claude 3 รอบ: tool_search → session_search → ตอบ · แต่ละรอบส่ง prompt ทั้งก้อน + ผลค้นที่ยาว |
-| turn2 (อ่าน notes.md) | 21,083 | tool 1 ครั้ง = 2 รอบ · รอบที่ 2 มีผลของ read_file เพิ่มเข้าไป |
-| turn3 (ถามในห้องเดิม) | 10,783 | 1 รอบ แต่ประวัติ 6 แถวทำให้ใหญ่กว่า turn 1 เล็กน้อย |
-| turn1 (เปิดห้อง) | 10,310 | 1 รอบ · ส่วนใหญ่คือ system prompt + schema ของ tool ~19 ตัว (บท 35, 41) |
-| turn3-new (ห้องใหม่) | 10,308 | 1 รอบ ไม่มีประวัติ = ต้นทุนขั้นต่ำของ 1 turn |
-**สรุป:** ต้นทุนขั้นต่ำของ 1 turn ≈ system prompt + schema ของ tool (~10,000 token ใน cloud) · ทุก tool call เพิ่มอีก 1 รอบของก้อนนี้ · cache ทำให้ส่วนที่ซ้ำถูกลงมาก (cache_read 96-99% ใน agent.log) แต่ไม่ได้ทำให้ prompt เล็กลง · ไฟล์ผลทดลองที่เก็บไว้: `turn1/2/3.jsonl`, `turn3-new.jsonl`, `turn4-search.jsonl`, `tokens.md`, `lab50-demo.export.jsonl`, `agent-lab50-demo.log`, `gateway-response.log`, `score.md`
+ตัวเลขจริงจาก `results\tokens.md` บน Windows (claude-opus-5-5, 2026-12-21) รวม 5 turn = **196,216 token** (ใหม่ 34, cache_read 154,619, cache_write 41,563, output 1,683) · ของคุณจะต่างเล็กน้อยตามว่า Claude เรียก tool อะไร ให้คัดตัวเลขจริงลงส่วน ง ของ score.md · คำสั่งดู token มี 4 ทาง: `tokens.py` (ต่อ turn), `sessions.py` (ยอดต่อห้อง), `findstr /c:"API call #" ...agent.log` (ต่อรอบ), `hermes insights` (รายวัน)
+| turn (เรียงจากแพงไปถูก) | prompt รวม | cache_read | เพราะอะไร |
+|---|---|---|---|
+| turn4-search (ห้องใหม่ ค้น session เก่า) | 85,083 | 76,878 | เรียก Claude 5 รอบ: tool_describe (เดาชื่อผิด) → tool_search → tool_describe → session_search ×2 → ตอบ · ทุกรอบส่ง prompt ทั้งก้อน + ผลค้นยาว ๆ |
+| turn3-new (ห้องใหม่) | 32,428 | 15,244 | 2 รอบ เพราะ Claude เรียก search_files ค้น /opt/hermes ก่อนตอบว่าไม่ทราบ · cache_write สูง (17,178) เพราะผลค้นเป็นของใหม่ |
+| turn2 (อ่าน notes.md) | 31,713 | 31,220 | read_file 1 ครั้ง = 2 รอบ · 98% อ่านจาก cache เพราะ prefix เหมือน turn 1 |
+| turn1 (เปิดห้อง + memory) | 30,796 | 15,248 | 2 รอบ เพราะ Claude เรียก memory · cache_write 15,542 = เขียน system prompt + schema ลง cache ครั้งแรกของห้อง |
+| turn3 (ถามในห้องเดิม) | 16,196 | 16,029 | 1 รอบ ไม่มี tool = ต้นทุนขั้นต่ำของ 1 turn (~16,000 token ส่วนใหญ่คือ system prompt + schema ของ tool) |
+**สรุป:** ต้นทุนขั้นต่ำของ 1 turn ≈ system prompt + schema ของ tool (~16,000 token บน Windows) · ทุก tool call เพิ่มอีก 1 รอบของก้อนนี้ · **token "ใหม่" ทั้งบทมีแค่ 34** ที่เหลือมาจาก cache ทั้งหมด: cache ทำให้ส่วนที่ซ้ำถูกลงมาก แต่ไม่ได้ทำให้ prompt เล็กลง · turn ที่ Claude ต้องค้นหา tool เองแพงที่สุด · ไฟล์ผลทดลองที่เก็บไว้: `turn1/2/3.jsonl`, `turn3-new.jsonl`, `turn4-search.jsonl`, `tokens.md`, `lab50-demo.export.jsonl`, `agent-lab50-demo.log`, `gateway-response.log`, `score.md`
 
 ## 6.2 ปัญหาและอุปสรรคที่เจอ
-ปัญหาที่เจอจริงตอนทดลองใน cloud (2026-12-21) และข้อจำกัดของ Hermes ที่พบ · **ผลจาก Windows ที่คุณแปะกลับมาจะถูกเพิ่มในตารางนี้** ใช้เขียนบันทึกฝึกงานได้
+ปัญหาที่เจอจริงตอนทดลอง ทั้งใน cloud และบน Windows ของผู้เรียน (2026-12-21, claude-opus-5-5, ได้ 14/14 ใน score.md) และข้อจำกัดของ Hermes ที่พบ · ใช้เขียนบันทึกฝึกงานได้
 | ปัญหา | เจอที่ | สาเหตุ | วิธีแก้ / ข้อสรุป |
 |---|---|---|---|
-| บวก tokens จากทุกบรรทัด result แล้วได้มากกว่า state.db หลายเท่า | cloud | tokens ใน `result` เป็น**ยอดสะสม**ของ session (`gateway/run_turn_runner.py:1525`) และ `input` = prompt ทั้งก้อนรวม cache | tokens.py ลบกับ turn ก่อนของห้องเดียวกัน แล้วแยก "ใหม่" = input − cache_read − cache_write · ผลรวมตรงกับ state.db พอดี |
+| turn 1 Claude เรียก tool `memory` บันทึก ส้มตำ-42 ลง MEMORY.md เอง | Windows | prompt บอกว่า "จำไว้นะ" Claude จริงเลยใช้ memory (บท 51) ทั้งที่บทต้องการให้อยู่ในประวัติแชตเท่านั้น · msg ของห้องจึงเป็น 10 ไม่ใช่ 8 และ api_calls = 5 | ก่อนกล่อง 🔀 ห้องใหม่ ต้องลบบรรทัดนั้นออกจาก MEMORY.md (กล่องที่ 22) ไม่งั้นห้องใหม่ก็ตอบได้จาก memory และกับดัก S4 วัดอะไรไม่ได้ |
+| ไม่มีไฟล์ `state.db-wal` / `-shm` อย่างที่บทเขียนไว้ | Windows | hermes-data เป็น bind mount ข้าม VM (virtiofs/9p) Hermes ปฏิเสธ WAL เพราะทำข้อมูลเสียแบบเงียบ ๆ และใช้ `journal_mode=delete` (`sqlite_support.py:423-431`) · cloud รันบน Linux ตรง ๆ จึงเห็น WAL | แก้บทให้ใช้ผลจริงของ Windows · ข้อดี: copy state.db ไฟล์เดียวตอน Hermes ไม่ได้เขียนอยู่ก็ครบ |
+| `sessions list --all` ไม่มีคอลัมน์ Src | Windows | ตารางเปลี่ยนรูปตามข้อมูล: ถ้ามีห้องที่ตั้ง title ไว้ (เช่นจากบทก่อน ๆ) จะใช้หัว Title / Workspace / Last Active / ID ไม่มี Src (`hermes_cli/sessions_cmd.py:395-404`) · cloud ไม่มีห้องที่มี title จึงเห็น Src | ดู source ด้วย `sessions.py` (คอลัมน์ source) |
+| กล่อง export ใช้เลข session ของ cloud (`local-daa08f18`) แล้วขึ้น `No session` | Windows | บทเขียนเลขตัวอย่างไว้ตรง ๆ ในคำสั่ง | บทบอกให้ copy เลขของตัวเองจากกล่องที่ 16 ก่อน · รับแค่ prefix ได้ (`resolve_session_id()` `hermes_state.py:394`) |
+| ห้องใหม่ (กล่องที่ 23) เรียก `search_files` ค้น /opt/hermes ก่อนตอบว่าไม่ทราบ | Windows | Claude จริงพยายามหาคำตอบเองก่อน ผลค้นยาว 21 แถว ทำให้ prompt ของห้องใหม่ (32,428) ใหญ่กว่า turn 3 ของห้องเดิม (16,196) | ยังผ่าน S4 (ไม่เดา) · ถ้าอยากวัดต้นทุนขั้นต่ำจริง ให้เพิ่มใน prompt ว่า "ห้ามใช้ tool" |
+| กล่องที่ 25 Claude เดาชื่อ tool (`chat_history_lookup`) ก่อนเจอ `session_search` | Windows | session_search ซ่อนหลัง Tool Search (บท 41) Claude ลอง `tool_describe` ชื่อที่เดาไว้ก่อน แล้วค่อย `tool_search` → `tool_describe session_search` → เรียก `session_search` 2 ครั้งพร้อมกัน | 5 รอบ = turn ที่แพงที่สุดของบท (85,083) · ระบุชื่อ tool ใน prompt จะถูกลง |
+| notes.md มี `\r\n` ในผลของ read_file | Windows | VS Code บน Windows บันทึกไฟล์แบบ CRLF (บท 04) | ไม่กระทบผล · ถ้าไม่อยากเห็นให้กด CRLF ที่มุมขวาล่างของ VS Code เปลี่ยนเป็น LF |
+| ห้องเก่าใน sessions.py มี end_reason `ws_orphan_reap` | Windows | viewer คนสุดท้ายหายไปโดยไม่ปิดห้อง (หน้าต่างถูกปิด/การเชื่อมต่อหลุด) gateway จึงปิดห้องให้เอง ห้องยัง resume ได้ (`ORPHAN_REASONS` `gateway/session_viewer_close.py:46-48`) | ปกติ ไม่ใช่ error |
+| บรรทัด `⚠ install out of sync (pnpm…)` ทุกคำสั่ง hermes | Windows | คำเตือนของ image ว่าส่วน dashboard ไม่ตรงรุ่น (บท 18) | ข้ามได้ ไม่กระทบ sessions / state.db |
+| บวก tokens จากทุกบรรทัด result แล้วได้มากกว่า state.db หลายเท่า | cloud + Windows | tokens ใน `result` เป็น**ยอดสะสม**ของ session (`gateway/run_turn_runner.py:1525`) และ `input` = prompt ทั้งก้อนรวม cache · เช่น turn 2 บน Windows result บอก input 62,509 แต่ของ turn นั้นจริง ๆ คือ 31,713 | tokens.py ลบกับ turn ก่อนของห้องเดียวกัน · ผลรวมตรงกับ state.db ทุกช่อง (ใหม่ 16, cache_read 62,497, cache_write 16,192, output 446) |
 | `hermes sessions list` ขึ้น `No sessions found.` | cloud | งาน `--query-file` เป็น source `oneshot` ที่ถูกซ่อน (`hermes_cli/sessions_cmd.py:338`) | ใช้ `--all` |
 | `sessions export --title lab50-demo --dry-run` ได้ 0 session | cloud | ยังไม่ยืนยัน (คาดว่าตัวกรองชื่อไปรวมกับการซ่อน oneshot) | ใช้ `--session-id` + 14 ตัวแรกของเลข session (รับ prefix ได้) |
-| insights บอก Input tokens 2,591 แต่ Total 95,857 | cloud | Input ของ insights = เฉพาะส่วนที่ไม่ได้มาจาก cache (`agent/insights.py:210`) | ดู Total หรือคอลัมน์ cache ด้วยเสมอ ไม่งั้นประเมินต้นทุนต่ำเกินจริง |
-| อยากเปิด state.db ด้วยโปรแกรมบน Windows | ข้อควรระวัง | SQLite โหมด WAL: ข้อมูลล่าสุดอยู่ใน `-wal` · เปิดเขียนพร้อม Hermes เสี่ยงล็อก/เสียไฟล์ | อ่านผ่าน container แบบ `mode=ro` หรือ export · สำรองด้วย `hermes backup` (บท 26) |
 | ตั้ง provider ใหม่แล้ว `model.base_url` หาย (เฉพาะตอนต่อ mock ใน cloud) | cloud | `hermes config set model.provider` ล้าง base_url ที่เป็นของ provider เดิม | ตั้ง base_url หลังตั้ง provider · ผู้เรียนที่ใช้ Anthropic ตรงไม่เจอ |
-| ยอดสะสมใน result อาจเริ่ม 0 ใหม่กลางห้อง | ข้อควรระวัง | นับใน agent ที่ gateway เก็บไว้ (`session_prompt_tokens` เริ่ม 0 ตอนสร้าง agent `agent/agent_init.py:2004`) ไม่ได้โหลดจาก state.db | ทำทุก turn ต่อเนื่องโดยไม่ restart container · ถ้า tokens.py ได้ค่าติดลบ ให้ใช้ยอดใน state.db หรือ agent.log แทน |
-| ข้อจำกัดของ Hermes: ไม่มีตาราง token ต่อ turn | ข้อจำกัด | state.db เก็บยอดสะสมต่อห้อง (และต่อโมเดล) · `messages.token_count` เป็น NULL ทุกแถวที่ทดลอง · ละเอียดสุดคือบรรทัด `API call #N` ใน agent.log | ทำตารางเองจากใบบันทึก (tokens.py) หรือจาก agent.log |
-| ข้อจำกัดของการทดลองใน cloud | cloud | ไม่มี API key จริง ตัวเลข token และคำตอบมาจาก mock (จำลอง cache 5 นาทีแบบไม่หมดอายุ) | รอผลจริงบน Windows แล้วแก้ตัวเลขในบท · ผลจาก Windows ให้เขียนเพิ่มในตารางนี้ |
+| ยอดสะสมใน result อาจเริ่ม 0 ใหม่กลางห้อง | ข้อควรระวัง | นับใน agent ที่ gateway เก็บไว้ (`session_prompt_tokens` เริ่ม 0 ตอนสร้าง agent `agent/agent_init.py:2004`) ไม่ได้โหลดจาก state.db | ทำทุก turn ต่อเนื่องโดยไม่ restart container · ถ้า restart ให้เชื่อยอดใน state.db |
+| ข้อจำกัดของ Hermes: ไม่มีตาราง token ต่อ turn | ข้อจำกัด | state.db เก็บยอดสะสมต่อห้อง (และต่อโมเดล) · ละเอียดสุดคือบรรทัด `API call #N` ใน agent.log | ต้องทำตารางเอง (tokens.py) หรือ grep agent.log |
 
 ## 6.3 การทดลองเพิ่มที่น่าทำ (ถ้ามีเวลา)
 | ลองอะไร | จะได้เห็นอะไร | วัดด้วย |
@@ -1868,7 +2055,7 @@
 
 ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้วในบท 11-22 · **ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน**
 
-#### ขั้นที่ 36: ดึง branch ของ PR มาดูบนเครื่อง
+#### ขั้นที่ 37: ดึง branch ของ PR มาดูบนเครื่อง
 
 1. **ทำไปเพื่ออะไร:** ได้หน้าเว็บและ notes ของบท 50 ที่ยังอยู่ใน PR #106
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1889,7 +2076,7 @@
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ถามว่า PR นี้อยู่ branch ไหน แล้ว fetch commit
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): สร้าง branch ในเครื่องแล้วสลับไป
 
-#### ขั้นที่ 37: เปิดเว็บบทเรียนดูบท 50
+#### ขั้นที่ 38: เปิดเว็บบทเรียนดูบท 50
 
 1. **ทำไปเพื่ออะไร:** ดูหน้าเว็บและ diagram รายขั้นก่อน merge
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1911,7 +2098,7 @@
    - ③ **Docker Engine (WSL2) → container hermes-anatomy-web-1** (รัน node scripts/serve.mjs): server อ่านไฟล์เว็บจาก `/repo/site`
    - ④ **container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)** (อ่านไฟล์บทนี้): bind mount `.:/repo:ro` อ่านอย่างเดียว
 
-#### ขั้นที่ 38: ดึง commit ที่แก้ตามผลจริงของคุณ
+#### ขั้นที่ 39: ดึง commit ที่แก้ตามผลจริงของคุณ
 
 1. **ทำไปเพื่ออะไร:** หลัง Claude อัปเดต PR ตามผลที่คุณแปะ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1933,7 +2120,7 @@
    - ② **git (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ขอ commit ใหม่ของ branch
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): fast-forward branch ในเครื่อง
 
-#### ขั้นที่ 39: เช็ก build ของ PR
+#### ขั้นที่ 40: เช็ก build ของ PR
 
 1. **ทำไปเพื่ออะไร:** ห้าม merge ถ้า check ไม่ผ่าน
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1951,7 +2138,7 @@
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): อ่านสถานะ check ของ PR
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): แค่แสดงผล
 
-#### ขั้นที่ 40: merge บท 50
+#### ขั้นที่ 41: merge บท 50
 
 1. **ทำไปเพื่ออะไร:** รวมบท 50 เข้า `main` บน GitHub
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1972,7 +2159,7 @@
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สร้าง merge commit บน main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ยังไม่เปลี่ยนจนกว่าจะ pull
 
-#### ขั้นที่ 41: กลับ main
+#### ขั้นที่ 42: กลับ main
 
 1. **ทำไปเพื่ออะไร:** ออกจาก branch ของ PR
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -1992,7 +2179,7 @@
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main
 
-#### ขั้นที่ 42: ดึง main ล่าสุด
+#### ขั้นที่ 43: ดึง main ล่าสุด
 
 1. **ทำไปเพื่ออะไร:** ได้บท 50 บน main ในเครื่อง
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2014,7 +2201,7 @@
    - ② **git (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ดึง merge commit
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): main ในเครื่องตรงกับ GitHub
 
-#### ขั้นที่ 43: ให้ submodule ตรงหมุด
+#### ขั้นที่ 44: ให้ submodule ตรงหมุด
 
 1. **ทำไปเพื่ออะไร:** hermes-agent ตรงกับ commit ที่ปักหมุดของ main
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2031,7 +2218,7 @@
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): upstream/hermes-agent อยู่ที่ a6d60eda
 
-#### ขั้นที่ 44: เช็กว่า merge ลงเครื่องแล้ว
+#### ขั้นที่ 45: เช็กว่า merge ลงเครื่องแล้ว
 
 1. **ทำไปเพื่ออะไร:** ยืนยันสถานะก่อนติด tag
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2048,7 +2235,7 @@
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): อ่านอย่างเดียว
 
-#### ขั้นที่ 45: ติด tag lesson-50
+#### ขั้นที่ 46: ติด tag lesson-50
 
 1. **ทำไปเพื่ออะไร:** ทำ snapshot ของบทนี้บน GitHub
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2069,7 +2256,7 @@
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สร้าง tag lesson-50 ที่ main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ไม่เปลี่ยน
 
-#### ขั้นที่ 46: build เว็บและ /v/50/
+#### ขั้นที่ 47: build เว็บและ /v/50/
 
 1. **ทำไปเพื่ออะไร:** สร้างเว็บล่าสุดและ snapshot `/v/50/` บน GitHub Pages **(ต้องรันหลังสร้าง tag)**
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2090,7 +2277,7 @@
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สั่ง workflow pages บน main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ไม่เปลี่ยน
 
-#### ขั้นที่ 47: ปิดเว็บบทเรียน
+#### ขั้นที่ 48: ปิดเว็บบทเรียน
 
 1. **ทำไปเพื่ออะไร:** ปิด container ของเว็บเมื่อดูเสร็จ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2123,7 +2310,7 @@
    - เพราะชื่อรหัสอยู่ใน notes.md
    - **เพราะ Hermes ส่งประวัติทั้งห้อง (แถวใน messages ของ session นั้น) ไปพร้อมทุก turn ห้องใหม่ไม่มีประวัตินี้**
    - เพราะห้องใหม่ไม่มี tool
-   (หัวข้อ 2.1 · กล่องที่ 19 และ 22)
+   (หัวข้อ 2.1 · กล่องที่ 19 และ 23)
 บวก `tokens.input` ของทุกบรรทัด `result` ใน turn1-3.jsonl แล้วได้มากกว่ายอดใน state.db มาก เพราะอะไร
    - mock ผิด
    - **tokens ใน result เป็นยอดสะสมของ session และ input รวม cache แล้ว ต้องลบกับ turn ก่อน**
@@ -2135,7 +2322,7 @@ turn ที่มี tool call 1 ครั้ง ทำไม prompt รวม�
    - เพราะ tool คิดเงินแยก
    - เพราะ read_file อ่านไฟล์ 2 ครั้ง
    - เพราะ cache ใช้ไม่ได้ตอนมี tool
-   (agent.log: API call #2 และ #3 ของ turn 2 (กล่องที่ 29))
+   (agent.log: API call #2 และ #3 ของ turn 2 (กล่องที่ 30))
 `hermes sessions list` (ไม่ใส่ --all) ขึ้น `No sessions found.` ทั้งที่เพิ่งคุยไป เพราะอะไร
    - state.db เสีย
    - ต้อง restart gateway ก่อน
@@ -2143,11 +2330,11 @@ turn ที่มี tool call 1 ครั้ง ทำไม prompt รวม�
    - **งาน --query-file / -q เป็น source oneshot ซึ่งถูกซ่อนจากรายการปกติ**
    (`_AUTOMATED_SOURCES` `hermes_cli/sessions_cmd.py:338`)
 ข้อไหนเป็นวิธีที่ปลอดภัยในการอ่าน state.db ขณะ Hermes รันอยู่
-   - copy state.db ไฟล์เดียวไปเปิดใน DB Browser บน Windows
+   - เปิด state.db ด้วย DB Browser บน Windows แล้วแก้ไปพร้อมกัน
    - **เปิดผ่าน sqlite3 ใน container ด้วย `mode=ro` หรือใช้ `hermes sessions export`**
    - หยุด WSL แล้วแก้ไฟล์ตรง ๆ
-   - ลบ state.db-wal ก่อนเปิด
-   (กล่องที่ 4 (WAL) และ 9 (mode=ro))
+   - ลบไฟล์ .lock ก่อนเปิด
+   (กล่องที่ 4 และ 9 (mode=ro))
 
 ## 10. Definition of Done
 
@@ -2157,10 +2344,9 @@ turn ที่มี tool call 1 ครั้ง ทำไม prompt รวม�
 
 ## 11. คำถามค้าง
 
-- ตัวเลข token ในบทเป็นของ mock: รอผลจริงบน Windows เพื่อดูว่า cache_read ของ turn 2-3 สูงแบบนี้ไหม (ถ้าเว้นนานเกิน 5 นาที cache หมดอายุ)
 - `hermes sessions export --title lab50-demo --dry-run` ใน cloud ได้ 0 session ทั้งที่มีห้องชื่อนี้ (ยังไม่ยืนยันสาเหตุ อาจเพราะ oneshot ถูกกรอง) บทจึงใช้ `--session-id`
+- ห้องที่ Workspace เป็น `data` ใน `sessions list --all` ของผู้เรียน: ยังไม่ยืนยันว่ามาจากการรันตอนอยู่ใน /opt/data
 - ใน cloud มีคำขอไปที่ mock 1 ครั้งที่ไม่มี messages เลย (ระหว่าง turn 2-3) ยังไม่ยืนยันว่าเป็น prompt cache warmer หรืออย่างอื่น และไม่ถูกนับใน api_calls ของห้อง
-- Claude จริงอาจใช้ `tool_describe` แทน `tool_search` ในกล่องที่ 24 (แบบบท 49) ผลยังถูกถ้าเจอ ส้มตำ-42
 
 <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
 ## 12. คำศัพท์ที่ควรรู้
