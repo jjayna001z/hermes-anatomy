@@ -64,7 +64,7 @@ docker compose run --rm build          # build ไป dist/
   ```
   ถ้า generator หยุดที่ `assert` แปลว่าข้อความไฮไลต์ (`read`/`hl`) หาไม่เจอในผลตัวอย่าง ให้แก้ needle ให้ตรงกับผลจริง
 - **บทก่อน 50** สร้างด้วย generator คนละรุ่นที่ไม่ได้อยู่ใน repo ถ้าต้องแก้ ให้แก้ `site/lessons/NN-*.html` และ `notes/NN-*.md` ตรง ๆ ให้สองไฟล์ตรงกัน แล้วรัน check
-- **ผลจาก Windows:** ผู้เรียนแปะ output กลับมาในแชต ให้เอา output จริงใส่ `authoring/labNN/` (เก็บของ cloud ไว้ใน `labNN/cloud/`) แล้วทำตามนี้
+- **ผลจาก Windows:** ผู้เรียนส่ง `diff.md` / `tokens.md` / `score.md` (หัวข้อ 11) หรือแปะ output ในแชต ให้เอา output จริงใส่ `authoring/labNN/` (เก็บของ cloud ไว้ใน `labNN/cloud/`) แล้วทำตามนี้
   - แก้ note, needle และข้อสรุปให้ตรงกับผลจริง
   - ใส่ `win=True` ให้กล่องที่ยืนยันแล้ว และตั้ง `TESTED = "วันที่, โมเดล, score X/Y"`
   - เพิ่มสิ่งที่เจอลงหัวข้อ "ปัญหาและอุปสรรคที่เจอ"
@@ -168,7 +168,7 @@ docker compose run --rm build          # build ไป dist/
 | สถานะ | บท |
 |---|---|
 | merge แล้ว | 00-51 (phase 0-4 ครบ, phase 5 บท 50 sessions และ 51 memory) |
-| PR เปิดอยู่ | **บท 52 skills**: [PR #109](https://github.com/jjayna001z/hermes-anatomy/pull/109) / issue #108 รอผลจาก Windows · PR นี้มีการแก้บท 51 ตามผลจริงบน Windows ที่ push ไม่ทันก่อน PR #107 merge |
+| PR เปิดอยู่ | **บท 52 skills**: [PR #109](https://github.com/jjayna001z/hermes-anatomy/pull/109) / issue #108 รอผลจาก Windows (ส่งเป็น `diff.md` / `tokens.md` / `score.md` ตามหัวข้อ 11) · PR นี้มีการแก้บท 51 ตามผลจริงบน Windows ที่ push ไม่ทันก่อน PR #107 merge |
 | ถัดไป | 53 cron, 54 hooks-plugins, 55 profiles (phase 5) · 60-64 (phase 6: gateway, messaging, api-server, dashboard-webapp, tui) · 70-75 (phase 7: พื้นฐานสำหรับออกแบบระบบ) |
 | tag | ผู้เรียนติดเอง บางบทยังไม่ได้ติด ให้เช็กด้วย `git tag` |
 
@@ -181,3 +181,35 @@ docker compose run --rm build          # build ไป dist/
 - token จาก mock ไม่สะท้อน prompt cache จริง ตัวอย่างเช่น ห้องใหม่บน Windows อ่าน cache ส่วนต้นได้ (บท 51) ต้องยืนยันตัวเลขกับผลจาก Windows เสมอ
 - ผล `tool_result` ใน stream-json เป็น JSON ซ้อนอยู่ใน string เครื่องหมาย `"` จึงถูก escape เป็น `\"` เวลาเขียน needle ต้องคำนึงถึงจุดนี้
 - `--create-if-missing` จำเป็นตอนเปิดห้องที่มีชื่อครั้งแรกด้วย `-c ชื่อ` (บท 50)
+
+## 11. ส่งไม้ต่อระหว่าง agent (Claude ↔ Antigravity และตัวอื่น)
+
+ผู้เรียนใช้ agent มากกว่า 1 ตัวสลับกัน เช่น ใช้ Antigravity ตรวจแบบฝึกบน Windows และใช้เป็นตัวสำรองตอนอีกตัวติด limit ทุกตัวต้องทำตามข้อตกลงนี้
+
+1. **ผลจาก Windows ส่งมาเป็นไฟล์สรุป** จาก `hermes-data\labNN\results\` แทนการแปะ log ยาว มี 3 ไฟล์
+   - `diff.md`: เฉพาะกล่องที่ผลต่างจาก "ผลที่ควรเห็น" ในบท
+     - **ไม่ต้องนับความต่าง** ของเลข token, เลข session/id, เวลา และถ้อยคำของ Claude ที่ความหมายเหมือนเดิม
+     - ให้จดสิ่งที่ต่างในความหมาย เช่น tool ที่เรียกต่าง, ไฟล์ที่เกิดหรือไม่เกิด, error, ค่า config หรือขนาดที่ต่าง และกับดักที่หลุด
+     - แต่ละรายการมีเลขกล่อง, ผลที่บทบอก, ผลจริง (คัดเฉพาะบรรทัดที่ต่าง) และข้อสังเกต
+     - ถ้าไม่มีกล่องไหนต่าง ให้เขียนว่า `ไม่มีกล่องที่ต่าง`
+   - `tokens.md`: ผลจาก `lab50\tokens.py`
+   - `score.md`: แบบให้คะแนนที่กรอกแล้ว
+   - agent ที่รับผลไปอัปเดตบท ใช้ตัวเลขจริงจาก `tokens.md` แทนตัวเลขของ mock
+2. **แก้ที่ต้นทางเท่านั้น (บท 50 ขึ้นไป)**
+   - แก้ได้แค่ `authoring/dataNN.py`, `sumNN.py`, `glossNN.py` และ `authoring/labNN/`
+   - แล้วรันตามลำดับ: `gen.py` → `glossary` → `check` → `build`
+   - **ห้ามแก้ `notes/` หรือ `site/lessons/` ของบท 50 ขึ้นไปด้วยมือ** เพราะ gen รอบถัดไปจะเขียนทับ
+3. **`HANDOFF.md` ที่ root ของ branch ที่ทำงานอยู่** เป็นโน้ตส่งไม้ต่อที่ commit ไว้ใน branch ทำให้โน้ตไม่หายแม้ไม่ได้ก๊อปจากแชต
+   - **ก่อนเริ่มงานใน branch ไหน ให้อ่าน `HANDOFF.md` ของ branch นั้นก่อน**
+   - **1 branch มีเจ้าของได้ทีละ 1 agent:** agent ที่รับต่อต้องเขียนชื่อตัวเองในบรรทัด `owner:` แล้ว commit ก่อนแก้อย่างอื่น ห้าม 2 agent push branch เดียวกันพร้อมกัน
+   - ตอนใกล้ติด limit หรือตอนหยุดงาน ให้อัปเดต `HANDOFF.md`, commit และ push แล้วแปะ 3 บรรทัดเดียวกันในแชตให้ผู้เรียนก๊อปส่งอีกฝั่ง:
+     ```text
+     owner: <ชื่อ agent ที่ถือ branch นี้อยู่>
+     1. branch / PR: <ชื่อ branch> / <PR #เลข หรือ "ยังไม่เปิด">
+     2. ทำถึงขั้น: <Research | Write | Gen | Check | Build | อัปเดตผล Windows> ของบท NN
+     3. ไฟล์ที่แก้ค้างและขั้นถัดไป: <path ที่ยังไม่ commit หรือยังไม่เสร็จ> → <สิ่งที่ต้องทำต่อ>
+     ```
+   - เมื่อบทนั้น merge แล้ว ให้ลบ `HANDOFF.md` ใน PR ถัดไป หรือเขียนในไฟล์ว่า `จบแล้ว`
+4. **สถานะความคืบหน้า** ยึดหัวข้อ 9 ของไฟล์นี้และ `site/data/lessons.json`
+   - ใครทำบทจบ เปิด PR หรืออัปเดต PR ต้องแก้ทั้งสองที่ใน PR นั้นเลย
+5. **ไม่มี agent ตัวไหน merge PR, force-push, แก้ CI หรือติด tag เอง** ผู้เรียนเป็นคนทำ (หัวข้อ 8)
