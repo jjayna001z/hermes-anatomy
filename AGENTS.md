@@ -182,6 +182,7 @@ docker compose run --rm build          # build ไป dist/
 - ผล `tool_result` ใน stream-json เป็น JSON ซ้อนอยู่ใน string เครื่องหมาย `"` จึงถูก escape เป็น `\"` เวลาเขียน needle ต้องคำนึงถึงจุดนี้
 - `--create-if-missing` จำเป็นตอนเปิดห้องที่มีชื่อครั้งแรกด้วย `-c ชื่อ` (บท 50)
 - อ่านคำตอบจากไฟล์ `.jsonl` ด้วย `lab50\answer.py` (บท 50 กล่องที่ 27-28): `docker compose exec -T -u hermes hermes python3 - labNN < lab50\answer.py` พิมพ์ `result.text` + tool ที่ใช้ของทุกไฟล์ และบันทึก `results\answers.md` ไม่เรียก Claude ซ้ำ · บทใหม่ที่ใช้ `--format stream-json` ให้มีกล่องนี้ก่อนตรวจ log พร้อมตัวอย่างคำตอบ
+- กล่องตรวจ log ที่แสดงบนจอให้สั้น: ใช้ grep + tail ใน container แทน `findstr`/`type` ทั้งไฟล์ (ซึ่งได้บรรทัดเก่าจากทุกบท) เช่น `docker compose exec -T hermes sh -c "grep -F -e 'API call #' /opt/data/logs/agent.log | tail -n 12"` และ `docker compose exec -T hermes tail -n 10 /opt/data/logs/errors.log` · บท 50 ขึ้นไปใช้ `authoring/logtail.py` (`B = logtail.apply(B, {ชื่อกล่อง: ([วลี], ไฟล์ log, N)}, CMD, CLI, F)`)
 
 ## 11. ส่งไม้ต่อระหว่าง agent (Claude ↔ Antigravity และตัวอื่น)
 

@@ -480,6 +480,11 @@ B = [
          flow=F([CMD, n("repo", R, "host")], [("cmd", "repo", "เปลี่ยนโฟลเดอร์ปัจจุบัน", "", "prompt", R + ">")])),
 ]
 
+import logtail  # noqa: E402  กล่องตรวจ log แสดงแค่บรรทัดท้ายของบทนี้ (grep + tail ใน container)
+B = logtail.apply(B, {"ตรวจ log ①: tool skill ที่ทำงานจริง": (["tool skill_"], "agent.log", 6),
+       "ตรวจ log ②: token ทุกรอบที่ส่งไปหา Claude": (["API call #"], "agent.log", 12),
+       "ตรวจ log ③: errors.log ระหว่างทดลอง": ([], "errors.log", 10)}, CMD, CLI, F)
+
 MAIN = F([LAB, HC, GW, PB, SKN, CLAUDE, TOOLN, USEN, AGLOGN, RESN], [
     ("lab", "hc", "① prompt จากไฟล์", "<code>--query-file</code> (บท 49)", "prompt", P1.strip()),
     ("hc", "gw", "② ส่งเข้า gateway", "ห้องใหม่ทุกครั้ง (ไม่มี <code>-c</code>)", "gateway.log", "inbound message: platform=local ... msg_len=94"),

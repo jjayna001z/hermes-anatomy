@@ -512,6 +512,11 @@ B = [
                                          ("win", "resn", "CMD > เขียนลงไฟล์", "", "ไฟล์", r"results\gateway-response.log")])),
 ]
 
+import logtail  # noqa: E402  กล่องตรวจ log แสดงแค่บรรทัดท้ายของบทนี้ (grep + tail ใน container)
+B = logtail.apply(B, {"ตรวจ log ①: gateway รับและตอบครบทุก turn ไหม": (["inbound message", "response ready"], "gateway.log", 12),
+       "ตรวจ log ②: token ทุกรอบที่ส่งไปหา Claude": (["API call #"], "agent.log", 12),
+       "ตรวจ log ③: errors.log ระหว่างทดลอง": ([], "errors.log", 10)}, CMD, CLI, F)
+
 SCORE = _r("score.md")
 B += [
     code_box("วางแบบให้คะแนน score.md", D50 + r"\score.md", SCORE, "ให้คะแนนผลทดลองของตัวเองด้วยเฉลยที่เขียนไว้ก่อน (แบบ score.md ของบท 49) แล้วเก็บไว้ใน results ข้างผลทดลอง",
