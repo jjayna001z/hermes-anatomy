@@ -182,6 +182,7 @@ docker compose run --rm build          # build ไป dist/
 - token จาก mock ไม่สะท้อน prompt cache จริง ตัวอย่างเช่น ห้องใหม่บน Windows อ่าน cache ส่วนต้นได้ (บท 51) ต้องยืนยันตัวเลขกับผลจาก Windows เสมอ
 - ผล `tool_result` ใน stream-json เป็น JSON ซ้อนอยู่ใน string เครื่องหมาย `"` จึงถูก escape เป็น `\"` เวลาเขียน needle ต้องคำนึงถึงจุดนี้
 - `--create-if-missing` จำเป็นตอนเปิดห้องที่มีชื่อครั้งแรกด้วย `-c ชื่อ` (บท 50)
+- อ่านคำตอบจากไฟล์ `.jsonl` ด้วย `lab50\answer.py` (บท 50 กล่องที่ 27-28): `docker compose exec -T -u hermes hermes python3 - labNN < lab50\answer.py` พิมพ์ `result.text` + tool ที่ใช้ของทุกไฟล์ และบันทึก `results\answers.md` ไม่เรียก Claude ซ้ำ · บทใหม่ที่ใช้ `--format stream-json` ให้มีกล่องนี้ก่อนตรวจ log พร้อมตัวอย่างคำตอบ
 
 ## 11. ส่งไม้ต่อระหว่าง agent (Claude ↔ Antigravity และตัวอื่น)
 
