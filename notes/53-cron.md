@@ -364,7 +364,7 @@
 |  | `bot-chat` | ห้องแชตประจำของ Hermes (เสีย token) |  |
 |  | `bot-chat:<ชื่อ profile>` | ห้องแชตประจำของ Hermes อีกตัวในเครื่องเดียวกัน |  |
 |  | `origin` | ส่งกลับไปที่แชตซึ่งสั่งตั้งงานนี้ |  |
-|  | `telegram, discord, signal` | ส่งไปห้องหลักของแอปนั้น (ต้องต่อแอปไว้ก่อน) |  |
+|  | `matrix, telegram, discord, slack, signal, mattermost, sms, email, dingtalk, feishu, wecom, weixin, bluebubbles, qqbot, whatsapp, whatsapp_cloud` | ส่งไปห้องหลักของแอปนั้น (ต้องต่อแอปไว้ก่อน · plugin เพิ่มแอปอื่นได้) |  |
 |  | `telegram:<เลขห้อง>` | ส่งไปห้องที่ระบุในแอปนั้น |  |
 |  | `room:<id ห้อง>` | โพสต์ลงห้องกลุ่ม (Group Chat) ของ Hermes |  |
 |  | `all` | ทุกแอปที่ต่อและตั้งห้องหลักไว้ (ไม่รวม bot-chat) |  |
