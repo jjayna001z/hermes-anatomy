@@ -5,6 +5,7 @@ import html, importlib, json, re, sys, os
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 MOD, ROOT, ISN, PRN, BR = sys.argv[1:6]
+import cmdhelp  # noqa
 import common  # noqa
 common_ns = common.__dict__
 common_ns.update(ISN=ISN, PRN=PRN, BR=BR)
@@ -21,6 +22,13 @@ NOTES_BR = f"{REPO}/blob/{BR}/notes/{SLUG}.md"
 NOTES_MAIN = f"{REPO}/blob/main/notes/{SLUG}.md"
 NUM = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
 B = D.B
+PASTE = getattr(D, "PASTE", "แปะผล 📋 ทั้งหมดในข้อความเดียว")   # บท 53 ขึ้นไป: แปะแค่ diff.md / tokens.md / score.md
+
+
+def clip_text(b):
+    return b.get("clip_text") or "📋 แปะผลนี้"
+
+
 G = common.gh_boxes(NN, SLUG, ISN, PRN, BR)
 GH_PLAIN = ["ดาวน์โหลด branch ของ PR บทนี้จาก GitHub มาไว้บนเครื่อง แล้วสลับไปใช้ branch นั้น",
             "เปิดเว็บบทเรียนใน Docker เพื่อดูหน้าบทนี้ในเบราว์เซอร์ก่อน merge",
@@ -47,6 +55,54 @@ def ih(t):
     t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
     t = re.sub(r"`([^`]+)`", r"<code>\1</code>", t)
     return t
+
+
+def easy(b):
+    """แปลคำสั่งของกล่องเป็นภาษาง่าย (cmdhelp.py)"""
+    return [] if b.get("file") or b.get("gh") else cmdhelp.explain(b)
+
+
+def cmds_html():
+    names = cmdhelp.used(B)
+    ref = lambda r: f'<a class="code-ref" data-path="{r[0]}" data-line="{r[1]}" data-expect="{E(r[2])}">{r[0]}:{r[1]}</a>'
+    rows = "".join(f"<tr><td><code>{E(k)}</code></td><td>{ih(cmdhelp.HERMES[k][1])}</td><td>{ih(cmdhelp.HERMES[k][2])}</td><td><a href=\"#s{cmdhelp.first_box(B, k)}\">{cmdhelp.first_box(B, k)}</a></td><td>{ref(cmdhelp.HERMES[k][3])}</td></tr>" for k in names)
+    ps = "".join(f"<li><b>{ih(t)}:</b> {ih(d)}</li>" for t, d in cmdhelp.pairs(names))
+    vrows = "".join(f"<tr><td><code>{E(l)}</code></td><td>{ih(t)}</td><td><a href=\"#s{i}\">{i}</a></td></tr>" for l, t, i in cmdhelp.used_values(B))
+    vals = f'''    <h3 id="values">ค่าและตัวเลือกที่พิมพ์ต่อท้ายคำสั่ง</h3>
+    <p>คำที่ขึ้นต้นด้วย <code>--</code> คือตัวเลือก คำที่ตามมาคือค่าที่เลือก เช่น <code>--limit 3</code> = จำกัดแค่ 3 · <code>-T</code> = ไม่ต้องเปิดหน้าจอโต้ตอบ ใช้ทุกกล่อง</p>
+    <div class="table-wrap"><table class="shape"><tr><th>ค่า</th><th>แปลว่า</th><th>เจอครั้งแรกในขั้นที่</th></tr>{vrows}</table></div>
+'''
+    prow = "".join(f"<tr><td><b>{ih(t)}</b></td><td>{ih(d)}</td><td>{ih(x)}</td></tr>" for t, d, x in cmdhelp.PARTS)
+    parts = f'''    <h3 id="parts">แต่ละส่วนของคำสั่งเรียกว่าอะไร</h3>
+    <p>{ih(cmdhelp.PARTS_LINE)}</p>
+    <div class="table-wrap"><table class="shape"><tr><th>ชื่อเรียก</th><th>คืออะไร</th><th>ตัวอย่าง</th></tr>{prow}</table></div>
+'''
+    crow = "".join(f"<tr>{f'<td rowspan={chr(34)}{len(vs)}{chr(34)}><code>{E(o)}</code><br>{ref(r)}</td>' if i == 0 else ''}<td><code>{E(v)}</code></td><td>{ih(t)}</td></tr>" for o, vs, r in cmdhelp.choices(B) for i, (v, t) in enumerate(vs))
+    vals += f'''    <h3 id="choices">แต่ละตัวเลือกใส่ค่าอะไรได้บ้าง</h3>
+    <p>รวมค่าที่บทนี้ไม่ได้ใช้ด้วย เผื่อเอาไปปรับเอง · ค่าที่มีคำว่า "ชื่อ" "เลข" หรือ &lt; &gt; ให้แทนด้วยของคุณ</p>
+    <div class="table-wrap"><table class="shape" style="min-width:0;width:100%;table-layout:fixed;overflow-wrap:anywhere"><tr><th style="width:27%">ตัวเลือก</th><th style="width:33%">ค่าที่ใส่ได้</th><th>แปลว่า</th></tr>{crow}</table></div>
+'''
+    return parts + f'''    <h3 id="commands">คำสั่ง hermes ที่ใช้ในบทนี้ แปลเป็นภาษาง่าย ๆ</h3>
+    <p>ไม่ต้องจำ กลับมาเปิดดูได้ตลอด · ทุกกล่องมีคำแปลของคำสั่งนั้นอยู่ใต้คำสั่งด้วย · ใน <code>docker compose exec -T hermes hermes ...</code> คำว่า hermes ตัวแรก = ชื่อ service ใน compose.yaml (container ที่จะเข้าไป) ตัวที่สอง = โปรแกรม Hermes ที่จะสั่ง</p>
+    <div class="table-wrap"><table class="shape"><tr><th>คำสั่ง</th><th>แปลว่า</th><th>แก้อะไรไหม</th><th>เจอครั้งแรกในขั้นที่</th><th>โค้ด</th></tr>{rows}</table></div>
+''' + vals + (f"    <p><b>คู่ที่ชวนสับสน</b></p>\n    <ul>{ps}</ul>\n" if ps else "")
+
+
+def cmds_md():
+    names = cmdhelp.used(B)
+    o = ["### คำสั่ง hermes ที่ใช้ในบทนี้ แปลเป็นภาษาง่าย ๆ", "", "ไม่ต้องจำ กลับมาเปิดดูได้ตลอด · ทุกกล่องมีคำแปลของคำสั่งนั้นอยู่ใต้คำสั่งด้วย · ใน `docker compose exec -T hermes hermes ...` คำว่า hermes ตัวแรก = ชื่อ service ใน compose.yaml (container ที่จะเข้าไป) ตัวที่สอง = โปรแกรม Hermes ที่จะสั่ง", "",
+         "| คำสั่ง | แปลว่า | แก้อะไรไหม | เจอครั้งแรกในขั้นที่ | โค้ด |", "|---|---|---|---|---|"]
+    o += [f"| `{k}` | {cmdhelp.HERMES[k][1]} | {cmdhelp.HERMES[k][2]} | {cmdhelp.first_box(B, k)} | `{cmdhelp.HERMES[k][3][0]}:{cmdhelp.HERMES[k][3][1]}` |" for k in names]
+    o += ["", "### ค่าและตัวเลือกที่พิมพ์ต่อท้ายคำสั่ง", "", "คำที่ขึ้นต้นด้วย `--` คือตัวเลือก คำที่ตามมาคือค่าที่เลือก เช่น `--limit 3` = จำกัดแค่ 3 · `-T` = ไม่ต้องเปิดหน้าจอโต้ตอบ ใช้ทุกกล่อง", "",
+          "| ค่า | แปลว่า | เจอครั้งแรกในขั้นที่ |", "|---|---|---|"]
+    o += ["| `" + l.replace("|", "\\|") + "` | " + t.replace("|", "\\|") + f" | {i} |" for l, t, i in cmdhelp.used_values(B)]
+    bar = lambda t: t.replace("|", "\\|")
+    o += ["", "### แต่ละตัวเลือกใส่ค่าอะไรได้บ้าง", "", "รวมค่าที่บทนี้ไม่ได้ใช้ด้วย เผื่อเอาไปปรับเอง · ค่าที่มีคำว่า \"ชื่อ\" \"เลข\" หรือ `< >` ให้แทนด้วยของคุณ", "",
+          "| ตัวเลือก | ค่าที่ใส่ได้ | แปลว่า | โค้ด |", "|---|---|---|---|"]
+    o += [f"| {f'`{op}`' if i == 0 else ''} | `{bar(v)}` | {bar(t)} | {f'`{r[0]}:{r[1]}`' if i == 0 else ''} |" for op, vs, r in cmdhelp.choices(B) for i, (v, t) in enumerate(vs)]
+    o = ["### แต่ละส่วนของคำสั่งเรียกว่าอะไร", "", cmdhelp.PARTS_LINE, "", "| ชื่อเรียก | คืออะไร | ตัวอย่าง |", "|---|---|---|"] + [f"| **{t}** | {d} | {x} |" for t, d, x in cmdhelp.PARTS] + [""] + o
+    ps = cmdhelp.pairs(names)
+    return "\n".join(o + (["", "**คู่ที่ชวนสับสน**", ""] + [f"- {t}: {d}" for t, d in ps] if ps else []))
 
 
 ALL = B + G
@@ -150,18 +206,20 @@ def variant_html(b):
 def box_html(i, b):
     p = ih(b["purpose"]) + (' <span class="badge">📋</span>' if b["clip"] else "")
     exp = (f"<details class=\"expect\"><summary>ผลที่ควรเห็น</summary>" + (f"<p>{ih(b['note'])}</p>" if b["note"] else "")
-           + (hl_html(b) if b["code"] else "") + (variant_html(b) if b.get("variant") else "") + ("<p>📋 แปะผลนี้</p>" if b["clip"] else "") + "</details>")
+           + (hl_html(b) if b["code"] else "") + (variant_html(b) if b.get("variant") else "") + (f"<p>{clip_text(b)}</p>" if b["clip"] else "") + "</details>")
     pred = (f'      <p class="predict"><b>🤔 ทายก่อนรัน:</b> {b["variant"]["ask"]} (เดาไว้ในใจก่อน แล้วค่อยเปิด "ผลที่ควรเห็น" ดูเฉลยและตารางเทียบ)</p>\n'
             if b.get("variant") else "")
     er = "".join(f"<li>{ih(e)}</li>" for e in b["errors"])
     fh = file_html(b) if b.get("file") else ""
+    ez = "".join(f"<li><code>{E(k)}</code> = {ih(t)}</li>" for k, t in easy(b))
+    ez = f'      <div class="plain"><b>แปลคำสั่งแบบง่าย:</b><ul>{ez}</ul></div>\n' if ez else ""
     f = FLOWS[b["key"]]
     return f'''    <h3 class="step" id="s{i}">{i}. {E(vtitle(b))}</h3>
     <div class="cmd" data-shell="{b["sh"]}" data-cwd="{E(b["cwd"])}"{"" if b.get("win") or b.get("gh") else " data-untested"}{" data-allow-chain=\"1\"" if "&&" in b["cmd"] else ""}{" data-variant=\"1\"" if b.get("variant") else ""}>
 {pred}      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> {p}</p>
       <pre class="run">{E(b["cmd"])}</pre>
       <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> {ih(b["plain"])}</p>
-{fh}      <div class="explain"><b>อธิบาย:</b> {ih(b["explain"])}</div>
+{ez}{fh}      <div class="explain"><b>อธิบาย:</b> {ih(b["explain"])}</div>
       {exp}
       <details class="error"><summary>ถ้า error</summary><ul>{er}</ul></details>
     </div>
@@ -183,6 +241,8 @@ def box_md(i, b):
          f"1. **ทำไปเพื่ออะไร:** {b['purpose']}",
          f"2. **เปิดที่ไหน:** {lab} อยู่ที่: {cw}" + (" · ยืนยันบน Windows แล้ว" if b.get("win") or b.get("gh") else " · ยังไม่ได้ทดสอบบน Windows"),
          "3. **คำสั่ง:**", "   ```" + ("sh" if b["sh"] == "container" else "text" if b["sh"] == "browser" else "cmd"), *[f"   {l}" for l in b["cmd"].split("\n")], "   ```", "", f"   **คำสั่งนี้ทำอะไร:** {b['plain']}"]
+    if easy(b):
+        o += ["", "   **แปลคำสั่งแบบง่าย:**", *[f"   - `{k}` = {t}" for k, t in easy(b)], ""]
     if b.get("file"):
         o += ["", f"   **ไฟล์ที่ต้องสร้าง/วางทับ:** `{b['file_path']}` ({b['file_ver']}) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S", "",
               "   **โค้ดนี้ทำอะไร (ฉบับย่อ):**", *[f"   {i}. {x}" for i, x in enumerate(b["code_plain"], 1)], "", f"   ```{b.get('lang', 'yaml')}"]
@@ -218,9 +278,9 @@ def box_md(i, b):
             o += [f"   | {strip(a)} | {strip(m).replace('|', '/')} | {strip(t).replace('|', '/')} |" for a, m, t in v["vs"]]
             o += ["", f"   **ได้เรียนรู้อะไรจากการเทียบ:** {strip(v['take'])}"]
         if b["clip"]:
-            o.append("   📋 แปะผลนี้")
+            o.append("   " + clip_text(b))
     else:
-        o.append(f"5. **ผลที่ควรเห็น:** {b['note']}" + (" · 📋 แปะผลนี้" if b["clip"] else ""))
+        o.append(f"5. **ผลที่ควรเห็น:** {b['note']}" + (" · " + clip_text(b) if b["clip"] else ""))
     o.append("6. **ถ้า error:** " + " · ".join(b["errors"]))
     F = FLOWS[b["key"]]
     L = {x["id"]: x["label"] for x in F["nodes"]}
@@ -313,7 +373,7 @@ def page():
       <p class="why">{why}</p>
     </div>''' for a, q, opts, why in D.QUIZ)
     checklist = "\n".join(f'      <li data-id="c{j}">{t}</li>' for j, t in enumerate(D.CHECKLIST + [
-        "ตอบ quiz ครบ", f"แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #{PRN}, ติด tag <code>lesson-{NN}</code>, รัน <code>gh workflow run pages.yml</code>"], 1))
+        "ตอบ quiz ครบ", f"{PASTE} → Claude อัปเดต PR → merge PR #{PRN}, ติด tag <code>lesson-{NN}</code>, รัน <code>gh workflow run pages.yml</code>"], 1))
     return f'''<!DOCTYPE html>
 <html lang="th">
 <head>
@@ -367,10 +427,10 @@ def page():
 
     <h2 id="handson">6. Hands-on</h2>
     <p>{D.HANDS_P}</p>
-{hands}
+{cmds_html()}{hands}
 {after_html(D)}
     <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
-    <p>ทุกกล่องรันที่ <code>D:\\hermes-learn\\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #{PRN} ตามผลจริง{D.GH_EXTRA}</p>
+    <p>ทุกกล่องรันที่ <code>D:\\hermes-learn\\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: {PASTE}ก่อน</b> แล้ว Claude จะอัปเดต PR #{PRN} ตามผลจริง{D.GH_EXTRA}</p>
 {gh}
     <h2 id="design">8. ใช้ต่อยอดตอนออกแบบระบบยังไง</h2>
     <p>{D.DESIGN}</p>
@@ -441,11 +501,13 @@ def notes():
 
 {strip(D.HANDS_P)}
 
+{cmds_md()}
+
 {hands}
 
 {after_md(D)}## 7. ขั้นตอน GitHub ท้ายบท
 
-ทุกขั้นรันที่ [CMD] `{R}` · ยืนยันบน Windows แล้วในบท 11-22 · **ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน**{strip(D.GH_EXTRA)}
+ทุกขั้นรันที่ [CMD] `{R}` · ยืนยันบน Windows แล้วในบท 11-22 · **ยังไม่ต้อง merge: {PASTE}ก่อน**{strip(D.GH_EXTRA)}
 
 {gh}
 

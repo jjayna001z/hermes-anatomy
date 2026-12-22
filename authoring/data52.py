@@ -480,10 +480,19 @@ B = [
          flow=F([CMD, n("repo", R, "host")], [("cmd", "repo", "เปลี่ยนโฟลเดอร์ปัจจุบัน", "", "prompt", R + ">")])),
 ]
 
+from data52x import BX, EXTRA_AFTER  # noqa: E402  ชุดทดลองเสริม ต่อท้ายกล่องเดิม เลขกล่องเดิมจึงไม่เปลี่ยน
+_N0 = len(B)
 import logtail  # noqa: E402  กล่องตรวจ log แสดงแค่บรรทัดท้ายของบทนี้ (grep + tail ใน container)
 B = logtail.apply(B, {"ตรวจ log ①: tool skill ที่ทำงานจริง": (["tool skill_"], "agent.log", 6),
        "ตรวจ log ②: token ทุกรอบที่ส่งไปหา Claude": (["API call #"], "agent.log", 12),
-       "ตรวจ log ③: errors.log ระหว่างทดลอง": ([], "errors.log", 10)}, CMD, CLI, F)
+       "ตรวจ log ③: errors.log ระหว่างทดลอง": ([], "errors.log", 10)}, CMD, CLI, F) + BX
+
+
+def k(title):
+    """เลขกล่องของชุดเสริม"""
+    return next(i for i, b in enumerate(B, 1) if i > _N0 and b["title"].startswith(title))
+
+
 
 MAIN = F([LAB, HC, GW, PB, SKN, CLAUDE, TOOLN, USEN, AGLOGN, RESN], [
     ("lab", "hc", "① prompt จากไฟล์", "<code>--query-file</code> (บท 49)", "prompt", P1.strip()),
@@ -509,7 +518,7 @@ FLOW_INTRO = f"ทดสอบใน cloud 2026-12-21 (คำตอบและ 
 LEAD = ("บทที่ 3 ของ phase 5 (State): <b>skill</b> (ทักษะ/สูตรงาน) คือ \"ความรู้ถาวร\" อีกชนิดของ Hermes ต่อจาก memory (บท 51) · skill 1 ตัว = <b>1 โฟลเดอร์ที่มี SKILL.md</b> ใน <code>hermes-data\\skills</code> "
         "· system prompt มีแค่<b>ดัชนี</b> (ชื่อ + คำอธิบายสั้น) แล้ว Claude ค่อยเปิดเนื้อเต็มด้วย <code>skill_view</code> เมื่อจะใช้ · บทนี้เขียน skill เอง, ปิด/เปิด skill เพื่อเทียบผลและ token, "
         "ให้ Hermes เขียน skill ใหม่เองด้วย <code>skill_manage</code> แล้วดูว่ามันจดอะไรไว้ใน <code>.usage.json</code> และ <code>.curator_ledger.jsonl</code> · จบด้วยตาราง token, ตรวจ log และ score.md")
-BADGE = ("<b>บทนี้เรียก Claude จริง 4 ครั้ง</b> (กล่องที่ 17, 21, 24, 28) · ผลตัวอย่างมาจาก cloud ที่ใช้ mock server แทน Claude: ไฟล์ skill, .usage.json, ledger, prompt-size และ log เป็นของจริง "
+BADGE = (f"<b>บทนี้เรียก Claude จริง 4 ครั้ง</b> (กล่องที่ 17, 21, 24, 28) · <b>ชุดเสริม</b> (กล่องที่ {_N0 + 1}-{len(B)}) ทำแยกได้โดยไม่ต้องทำกล่อง 1-{_N0} ซ้ำ เรียก Claude เพิ่ม 3 ครั้ง · " + "ผลตัวอย่างมาจาก cloud ที่ใช้ mock server แทน Claude: ไฟล์ skill, .usage.json, ledger, prompt-size และ log เป็นของจริง "
          "แต่<b>คำตอบและตัวเลข token เป็นของ mock</b> · <b>บทนี้แก้ตู้ skill จริงของคุณ</b> (เพิ่มหมวด lab52) มีวิธีลบในหัวข้อปลอดภัย · <b>แปะผลของทุก 📋 รวมในข้อความเดียว</b>")
 SAFE = ("<b>ปลอดภัย:</b> skillshow.py อ่านอย่างเดียว · ข้อมูลตัวอย่างไม่มีข้อมูลจริง (รหัสผ่าน wifi เป็นของสมมติ) · ไม่พิมพ์ .env หรือ key · "
         f"ไฟล์ใหม่: <code>hermes-data\\lab52\\</code>, <code>hermes-docker\\lab52\\</code>, <code>hermes-data\\skills\\lab52\\</code> (skill 2 ตัว) · "
@@ -567,7 +576,8 @@ REFS = [
 ]
 HANDS_P = ("ใช้ CMD ธรรมดา (Win+R → <code>cmd</code>) หน้าต่างเดียว และ VS Code · ทุกกล่องอยู่ที่ <code>D:\\hermes-learn\\hermes-docker</code> · "
            "ไฟล์ที่สร้างเอง 7 ไฟล์: <code>lab52\\skillshow.py</code>, <code>skills\\lab52\\team-daily-report\\SKILL.md</code>, ข้อมูลตัวอย่าง/prompt 4 ไฟล์ และ <code>score.md</code> ใน <code>hermes-data\\lab52\\</code> · "
-           "ใช้ <code>lab50\\tokens.py</code> จากบท 50 ซ้ำ · ผลทดลองทั้งหมดอยู่ใน <code>hermes-data\\lab52\\results\\</code> · <b>เรียก Claude จริง 4 ครั้ง</b> · ใช้เวลาประมาณ 45-60 นาที")
+           "ใช้ <code>lab50\\tokens.py</code> จากบท 50 ซ้ำ · ผลทดลองทั้งหมดอยู่ใน <code>hermes-data\\lab52\\results\\</code> · <b>เรียก Claude จริง 4 ครั้ง</b> · ใช้เวลาประมาณ 45-60 นาที"
+           + f"</p>\n    <p><b>ทำบท 52 ไปแล้ว?</b> ข้ามไป <a href=\"#s{_N0 + 1}\">กล่องที่ {_N0 + 1}</a> ได้เลย: ชุดเสริมลอง auto_load, ตู้ skill กลาง, ด่านอนุมัติ, การย้อนกลับ และ curator · สร้างไฟล์เอง 5 ไฟล์ · เรียก Claude 3 ครั้ง · ราว 40 นาที · คืนค่า config ทุกคีย์ท้ายชุด")
 GH_EXTRA = ""
 DESIGN = ("<b>(1) skill = ความรู้ของทีมที่แชร์เป็นไฟล์ได้:</b> SKILL.md เป็นข้อความธรรมดา เก็บใน Git ได้ ระบบที่มี Hermes หลายตัวใช้ <code>skills.external_dirs</code> ชี้ไปโฟลเดอร์กลางของทีมได้ (บท 71) · "
           "<b>(2) ดัชนีสั้น เนื้อเต็มเมื่อต้องใช้:</b> ต้นทุนต่อ turn = แค่ชื่อ + คำอธิบาย · ออกแบบ description ให้ชัดว่าใช้เมื่อไร เพราะเป็นสิ่งเดียวที่ Claude ใช้ตัดสินใจ · "
@@ -579,6 +589,7 @@ CHECKLIST = [
     "เทียบ r1 (มี skill) กับ r2 (ปิด skill) ทั้งผลงานและ token",
     "ให้ Hermes สร้าง skill เอง แล้วห้องใหม่ใช้ skill นั้นได้",
     "ตรวจ log 3 ไฟล์ และเก็บ log + สำเนา skill เป็นไฟล์ใน results",
+    "ชุดเสริม: เห็นคำตอบต่างกันก่อนและหลัง auto_load, อนุมัติคำขอแก้, ย้อนกลับด้วย id และ restore จากกรุ",
     "กรอก score.md ครบ (15 ข้อ, ความครบ, นาทีที่แก้เอง, ตาราง token, คำถามท้าย)",
 ]
 GOALS = [
@@ -598,7 +609,7 @@ OPEN_Q = ["ตัวเลข token และการตัดสินใจ�
           "SKILL.md ที่สร้างจาก Windows ผ่าน bind mount: ยังไม่ยืนยันว่า skill_manage เขียนลงโฟลเดอร์ lab52 ที่ Windows สร้างได้ไม่ติดสิทธิ์",
           "`hermes config set skills.disabled` เตือนว่าไม่รู้จักคีย์ แต่ใช้ได้จริงใน cloud: ยังไม่ยืนยันว่าเป็นบั๊กหรือคีย์ที่ตั้งใจไม่ประกาศ"]
 NOTES_TOP = ("> ผลตัวอย่างเป็นผลจริงจาก cloud (2026-12-21) กับ image v0.23.6 · **cloud ไม่มี API key จริง จึงใช้ mock server แทน Claude**: ไฟล์ skill, .usage.json, ledger, prompt-size และ log เป็นของจริง แต่คำตอบและตัวเลข token เป็นของ mock\n"
-             "> **เรียก Claude จริง 4 ครั้ง** · ไฟล์ที่สร้างเอง 7 ไฟล์ · ผลทดลองทั้งหมดอยู่ใน `hermes-data\\lab52\\results\\` · **ยังไม่ได้ทดสอบบน Windows**")
+             "> **เรียก Claude จริง 4 ครั้ง** (ชุดเสริมท้ายบทเรียกเพิ่ม 3 ครั้ง ทำแยกได้) · ไฟล์ที่สร้างเอง 7 ไฟล์ · ผลทดลองทั้งหมดอยู่ใน `hermes-data\\lab52\\results\\` · **ยังไม่ได้ทดสอบบน Windows**")
 MERMAID = """flowchart TD
   S[(hermes-data/skills/หมวด/ชื่อ/SKILL.md)] -->|frontmatter| PB[build_skills_system_prompt]
   PB -->|ดัชนี ชื่อ+คำอธิบาย| SP[system prompt]
@@ -675,12 +686,9 @@ _TOKTAB = [
     ("r2-no-skill (ปิด skill)", "21,540", "2 รอบ: read_file → ตอบ · ไม่มีเนื้อ skill"),
 ]
 _MORE = [
-    ("เปิด <code>skills.write_approval: true</code> แล้วสั่งสร้าง skill อีกครั้ง", "skill_manage จะ stage ไว้ก่อน ต้องอนุมัติด้วย <code>/skills approve</code> ระบบองค์กรควรมีขั้นนี้", "ledger + .usage.json ก่อน/หลังอนุมัติ"),
-    ("ให้ Hermes แก้ skill ด้วย action <code>patch</code> (เช่นเพิ่ม version/author ตาม lint)", "patch_count ใน .usage.json และ ledger action=patch · ย้อนกลับด้วย <code>hermes curator rollback</code>", "skillshow.py"),
+    ("ให้ Hermes แก้ skill ด้วย action <code>patch</code> (เช่นเพิ่ม version/author ตาม lint)", "patch_count ใน .usage.json และ ledger action=patch · ย้อนกลับด้วย <code>hermes curator rollback &lt;id&gt;</code> (id จาก <code>curator ledger</code>)", "skillshow.py"),
     ("ตั้ง <code>skills.index_desc_limit</code> เป็น 200", "description ยาวขึ้นในดัชนี: Claude เลือก skill แม่นขึ้นไหม และ prompt-size โตเท่าไร", "prompt-size + ตาราง token"),
-    ("ใส่ชื่อ skill ใน <code>skills.auto_load</code>", "skill ถูกโหลดเต็มตั้งแต่ต้นทุกห้อง (ไม่ต้อง skill_view): แพงทุก turn แต่ไม่พลาด", "prompt-size + tokens.py"),
     ("ปิด skill ติดเครื่องที่ไม่ใช้ (<code>hermes skills config</code>)", "ดัชนีเล็กลง = ทุก turn ถูกลง", "prompt-size ก่อน/หลัง"),
-    ("ใช้ <code>skills.external_dirs</code> ชี้ไปโฟลเดอร์ที่แชร์ (เช่น repo ของทีม)", "Hermes หลายตัวใช้ skill ชุดเดียวกัน (เตรียมบท 71)", "skills list --source all"),
 ]
 AFTER = [
     ("tokens", "6.1 ผลการใช้ token: ขั้นไหนกินมาก เพราะอะไร",
@@ -696,7 +704,7 @@ AFTER = [
     ("more", "6.3 การทดลองเพิ่มที่น่าทำ (ถ้ามีเวลา)",
      '    <div class="table-wrap"><table class="shape"><tr><th>ลองอะไร</th><th>จะได้เห็นอะไร</th><th>วัดด้วย</th></tr>\n'
      + "\n".join(f"<tr><td>{a}</td><td>{b}</td><td>{c}</td></tr>" for a, b, c in _MORE) + "</table></div>"),
-]
+] + EXTRA_AFTER(k)
 
 for _b in B:
     if _b["clip"]:
