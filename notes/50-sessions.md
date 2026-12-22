@@ -1834,12 +1834,12 @@
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
-   findstr /c:"inbound message" /c:"response ready" D:\hermes-learn\hermes-data\logs\gateway.log
+   docker compose exec -T hermes sh -c "grep -F -e 'inbound message' -e 'response ready' /opt/data/logs/gateway.log | tail -n 12"
    ```
 
-   **คำสั่งนี้ทำอะไร:** ค้นบรรทัด "รับงาน" กับ "ตอบเสร็จ" ในสมุด log ของ gateway
-4. **อธิบาย:** `findstr /c:"..."` = ค้นทั้งวลี ใส่หลายตัวได้ (บท 49) · `inbound message` มาจาก `gateway/run_turn.py:172` · `response ready` มาจาก `gateway/run_turn_persistence.py:164` มีเลข session (`chat=local-…`) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ตัวอย่างจาก cloud (mock แทน Claude: รูปแบบจริง แต่ตัวเลขและเลข session ไม่ตรงกับ Windows) · ยืนยันบน Windows แล้วว่าได้ผลแบบเดียวกัน (ตัดเลข session ให้สั้น) · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · ของคุณมีบรรทัดเก่าจากบทก่อน ๆ อยู่ด้านบน ให้ดูบรรทัดท้าย ๆ
+   **คำสั่งนี้ทำอะไร:** ให้ container ค้นบรรทัดที่ต้องการใน gateway.log แล้วส่งกลับมาแค่ 12 บรรทัดท้าย
+4. **อธิบาย:** `docker compose exec -T hermes` = รันคำสั่งใน container ที่รันอยู่ (`-T` ไม่ขอ TTY) · `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงไม่ตีความเอง ส่งต่อให้ container) · `grep -F -e '...'` = ค้นทั้งวลีแบบตัวอักษรตรง ๆ ใส่ `-e` ได้หลายวลี (เหมือน `findstr /c:`) · `tail -n 12` = เอาแค่ 12 บรรทัดท้าย = ของบทนี้ ไม่มีบรรทัดเก่าจากบทก่อน ๆ (CMD ไม่มี tail จึงใช้ของ container) อยากดูมากขึ้นให้เพิ่มเลข · `/opt/data/logs/gateway.log` = ไฟล์เดียวกับ `D:\hermes-learn\hermes-data\logs\gateway.log` (bind mount บท 13) · `inbound message` มาจาก `gateway/run_turn.py:172` · `response ready` มาจาก `gateway/run_turn_persistence.py:164` มีเลข session (`chat=local-…`) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ตัวอย่างจาก cloud (mock แทน Claude: รูปแบบจริง แต่ตัวเลขและเลข session ไม่ตรงกับ Windows) · ยืนยันบน Windows แล้วว่าได้ผลแบบเดียวกัน (ตัดเลข session ให้สั้น) · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · tail ตัดบรรทัดเก่าออกให้แล้ว (ถ้ารันหลังทำบทถัดไป จะเห็นบรรทัดของบทหลังแทน) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** ได้ 6 คู่ (ห้อง สวัสดี + 5 turn ของบท) และ 3 คู่ของ lab50-demo มี chat=local-daa08f18… เดียวกัน = กลับห้องเดิมจริง
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -1872,10 +1872,12 @@
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลข token)
    📋 แปะผลนี้
-6. **ถ้า error:** ไม่มีผล = path ผิด หรือ gateway ยังไม่เคยรับงาน · บรรทัดเยอะมาก = ใช้ `findstr /c:"response ready" ... | findstr lab50` ไม่ได้ เพราะ log ไม่มีชื่อห้อง ให้ดูเลข session แทน
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\logs\gateway.log
-   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (เรียก findstr / type): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
-   - ② **Windows (dir / type / findstr) → hermes-data\logs\gateway.log** (อ่าน gateway.log บน D:): ไฟล์เดียวกับ `/opt/data/logs/gateway.log`
+6. **ถ้า error:** ไม่มีผล = path ผิด หรือ gateway ยังไม่เคยรับงาน · `service "hermes" is not running` = ยังไม่ได้เปิด Hermes (`docker compose up -d` กล่องที่ 3) · `tail: cannot open` / `No such file` = ยังไม่มี gateway.log (Hermes ยังไม่เคยเขียน) หรือพิมพ์ชื่อไฟล์ผิด · ผลสั้นเกินไป มีบรรทัดของบทนี้ไม่ครบ = เพิ่มเลขหลัง `tail -n` · undo: ไม่มี (อ่านอย่างเดียว)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (grep / tail) → hermes-data\logs\gateway.log
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): อยู่ที่ `hermes-docker` · ทั้งก้อนในเครื่องหมายคำพูดส่งต่อให้ container
+   - ② **docker compose (CLI) → sh ใน container (grep / tail)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (grep / tail)
+   - ③ **sh ใน container (grep / tail) → hermes-data\logs\gateway.log** (grep ค้นทั้งไฟล์): `/opt/data/logs/gateway.log` = ไฟล์เดียวกับบน D:
+   - ④ **sh ใน container (grep / tail) → CMD (cmd.exe)** (tail ส่งกลับแค่ 12 บรรทัดท้าย): log เก็บทุกบรรทัดตั้งแต่ติดตั้ง ถ้าค้นทั้งไฟล์จะได้ของทุกบทปนกัน tail เก็บไว้แค่ท้ายไฟล์ซึ่งเป็นของบทที่เพิ่งทำ · *เปรียบเทียบ:* เหมือนเปิดสมุดบันทึกแค่หน้าสุดท้าย แทนการอ่านทั้งเล่ม
 
 #### ขั้นที่ 32: ตรวจ log ②: token ทุกรอบที่ส่งไปหา Claude 📋
 
@@ -1883,12 +1885,12 @@
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
-   findstr /c:"API call #" D:\hermes-learn\hermes-data\logs\agent.log
+   docker compose exec -T hermes sh -c "grep -F -e 'API call #' /opt/data/logs/agent.log | tail -n 12"
    ```
 
-   **คำสั่งนี้ทำอะไร:** ค้นทุกบรรทัดที่ Hermes จดตอนได้คำตอบจาก Claude พร้อม token
-4. **อธิบาย:** `agent.log` = log หลัก ระดับ INFO ขึ้นไป (บท 49) · บรรทัด `API call #N` มาจาก `agent/turn_usage.py:280`: `in` = prompt ทั้งก้อน (รวม cache), `out` = output, `cache=อ่าน/ทั้งหมด (%)`, `write=` = เขียนลง cache · `[local-…]` หน้าบรรทัด = เลข session · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ตัวอย่างจาก cloud (mock แทน Claude: รูปแบบจริง แต่ตัวเลขและเลข session ไม่ตรงกับ Windows) · ยืนยันบน Windows แล้วว่าได้ผลแบบเดียวกัน (ตัดเลข session ให้สั้น ตัดท้ายบรรทัด) · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · ของคุณมีบรรทัดเก่าจากบทก่อน ๆ อยู่ด้านบน ให้ดูบรรทัดท้าย ๆ
+   **คำสั่งนี้ทำอะไร:** ให้ container ค้นบรรทัดที่ต้องการใน agent.log แล้วส่งกลับมาแค่ 12 บรรทัดท้าย
+4. **อธิบาย:** `docker compose exec -T hermes` = รันคำสั่งใน container ที่รันอยู่ (`-T` ไม่ขอ TTY) · `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงไม่ตีความเอง ส่งต่อให้ container) · `grep -F -e '...'` = ค้นทั้งวลีแบบตัวอักษรตรง ๆ ใส่ `-e` ได้หลายวลี (เหมือน `findstr /c:`) · `tail -n 12` = เอาแค่ 12 บรรทัดท้าย = ของบทนี้ ไม่มีบรรทัดเก่าจากบทก่อน ๆ (CMD ไม่มี tail จึงใช้ของ container) อยากดูมากขึ้นให้เพิ่มเลข · `/opt/data/logs/agent.log` = ไฟล์เดียวกับ `D:\hermes-learn\hermes-data\logs\agent.log` (bind mount บท 13) · `agent.log` = log หลัก ระดับ INFO ขึ้นไป (บท 49) · บรรทัด `API call #N` มาจาก `agent/turn_usage.py:280`: `in` = prompt ทั้งก้อน (รวม cache), `out` = output, `cache=อ่าน/ทั้งหมด (%)`, `write=` = เขียนลง cache · `[local-…]` หน้าบรรทัด = เลข session · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ตัวอย่างจาก cloud (mock แทน Claude: รูปแบบจริง แต่ตัวเลขและเลข session ไม่ตรงกับ Windows) · ยืนยันบน Windows แล้วว่าได้ผลแบบเดียวกัน (ตัดเลข session ให้สั้น ตัดท้ายบรรทัด) · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · tail ตัดบรรทัดเก่าออกให้แล้ว (ถ้ารันหลังทำบทถัดไป จะเห็นบรรทัดของบทหลังแทน) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** ใน cloud ห้อง lab50-demo มี API call #1-#4 = api_calls=4 ใน state.db (บน Windows มี #1-#5 = api_calls=5 เพราะ turn 1 เรียก memory) · turn ที่มี tool มี 2 บรรทัด เพราะ tool 1 ครั้ง = รอบเพิ่ม 1 รอบ · cache 96-99% = prefix ถูกอ่านจาก cache เกือบทั้งหมด
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -1919,10 +1921,12 @@
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลข token)
    📋 แปะผลนี้
-6. **ถ้า error:** ไม่มีบรรทัด `API call` = ระดับ log ต่ำกว่า INFO (`logging.level` ใน config.yaml บท 24)
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\logs\agent.log
-   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (เรียก findstr / type): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
-   - ② **Windows (dir / type / findstr) → hermes-data\logs\agent.log** (อ่าน agent.log บน D:): บรรทัดจาก `agent/turn_usage.py:280`
+6. **ถ้า error:** ไม่มีบรรทัด `API call` = ระดับ log ต่ำกว่า INFO (`logging.level` ใน config.yaml บท 24) · `service "hermes" is not running` = ยังไม่ได้เปิด Hermes (`docker compose up -d` กล่องที่ 3) · `tail: cannot open` / `No such file` = ยังไม่มี agent.log (Hermes ยังไม่เคยเขียน) หรือพิมพ์ชื่อไฟล์ผิด · ผลสั้นเกินไป มีบรรทัดของบทนี้ไม่ครบ = เพิ่มเลขหลัง `tail -n` · undo: ไม่มี (อ่านอย่างเดียว)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (grep / tail) → hermes-data\logs\agent.log
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): อยู่ที่ `hermes-docker` · ทั้งก้อนในเครื่องหมายคำพูดส่งต่อให้ container
+   - ② **docker compose (CLI) → sh ใน container (grep / tail)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (grep / tail)
+   - ③ **sh ใน container (grep / tail) → hermes-data\logs\agent.log** (grep ค้นทั้งไฟล์): `/opt/data/logs/agent.log` = ไฟล์เดียวกับบน D:
+   - ④ **sh ใน container (grep / tail) → CMD (cmd.exe)** (tail ส่งกลับแค่ 12 บรรทัดท้าย): log เก็บทุกบรรทัดตั้งแต่ติดตั้ง ถ้าค้นทั้งไฟล์จะได้ของทุกบทปนกัน tail เก็บไว้แค่ท้ายไฟล์ซึ่งเป็นของบทที่เพิ่งทำ · *เปรียบเทียบ:* เหมือนเปิดสมุดบันทึกแค่หน้าสุดท้าย แทนการอ่านทั้งเล่ม
 
 #### ขั้นที่ 33: ตรวจ log ③: errors.log ระหว่างทดลอง 📋
 
@@ -1930,12 +1934,12 @@
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยืนยันบน Windows แล้ว
 3. **คำสั่ง:**
    ```cmd
-   type D:\hermes-learn\hermes-data\logs\errors.log
+   docker compose exec -T hermes tail -n 10 /opt/data/logs/errors.log
    ```
 
-   **คำสั่งนี้ทำอะไร:** แสดง log เฉพาะระดับ WARNING ขึ้นไปทั้งไฟล์
-4. **อธิบาย:** `type` = แสดงเนื้อไฟล์ · `errors.log` = Hermes คัดเฉพาะ WARNING/ERROR มาไว้ที่นี่ (`hermes_logging.py:428`) ผ่านตัวปิดบัง secret แล้ว (`hermes_logging.py:6`) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ตัวอย่างจาก cloud (mock แทน Claude: รูปแบบจริง แต่ตัวเลขและเลข session ไม่ตรงกับ Windows) · ยืนยันบน Windows แล้วว่าได้ผลแบบเดียวกัน · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · ของคุณมีบรรทัดเก่าจากบทก่อน ๆ อยู่ด้านบน ให้ดูบรรทัดท้าย ๆ
+   **คำสั่งนี้ทำอะไร:** ให้ container แสดงแค่ 10 บรรทัดท้ายของ errors.log
+4. **อธิบาย:** `docker compose exec -T hermes` = รันคำสั่งใน container ที่รันอยู่ (`-T` ไม่ขอ TTY) · `tail -n 10` = เอาแค่ 10 บรรทัดท้าย = ของบทนี้ ไม่มีบรรทัดเก่าจากบทก่อน ๆ (CMD ไม่มี tail จึงใช้ของ container) อยากดูมากขึ้นให้เพิ่มเลข · `/opt/data/logs/errors.log` = ไฟล์เดียวกับ `D:\hermes-learn\hermes-data\logs\errors.log` (bind mount บท 13) · `errors.log` = Hermes คัดเฉพาะ WARNING/ERROR มาไว้ที่นี่ (`hermes_logging.py:428`) ผ่านตัวปิดบัง secret แล้ว (`hermes_logging.py:6`) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ตัวอย่างจาก cloud (mock แทน Claude: รูปแบบจริง แต่ตัวเลขและเลข session ไม่ตรงกับ Windows) · ยืนยันบน Windows แล้วว่าได้ผลแบบเดียวกัน · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · tail ตัดบรรทัดเก่าออกให้แล้ว (ถ้ารันหลังทำบทถัดไป จะเห็นบรรทัดของบทหลังแทน) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** ไม่มี error ของ session หรือ state.db · มีแค่คำเตือนตอน container หยุด (SIGTERM) และ Connector search failed ตอน tool_search ค้น tool (ยังไม่ได้ต่อ connector บท 49)
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
@@ -1957,10 +1961,12 @@
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลข token)
    📋 แปะผลนี้
-6. **ถ้า error:** ไฟล์ยาวมาก = ดูเฉพาะบรรทัดที่เวลาตรงกับช่วงทดลอง · เจอ `ERROR` ที่มีเลข session ของ lab50-demo = จดลงหัวข้อปัญหาและอุปสรรคพร้อมบรรทัดนั้น
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\logs\errors.log
-   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (เรียก findstr / type): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
-   - ② **Windows (dir / type / findstr) → hermes-data\logs\errors.log** (อ่าน errors.log บน D:): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+6. **ถ้า error:** เจอ `ERROR` ที่มีเลข session ของ lab50-demo = จดลงหัวข้อปัญหาและอุปสรรคพร้อมบรรทัดนั้น · `service "hermes" is not running` = ยังไม่ได้เปิด Hermes (`docker compose up -d` กล่องที่ 3) · `tail: cannot open` / `No such file` = ยังไม่มี errors.log (Hermes ยังไม่เคยเขียน) หรือพิมพ์ชื่อไฟล์ผิด · ผลสั้นเกินไป มีบรรทัดของบทนี้ไม่ครบ = เพิ่มเลขหลัง `tail -n` · undo: ไม่มี (อ่านอย่างเดียว)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (grep / tail) → hermes-data\logs\errors.log
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): อยู่ที่ `hermes-docker` · ทั้งก้อนในเครื่องหมายคำพูดส่งต่อให้ container
+   - ② **docker compose (CLI) → sh ใน container (grep / tail)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (grep / tail)
+   - ③ **sh ใน container (grep / tail) → hermes-data\logs\errors.log** (tail อ่านท้ายไฟล์): `/opt/data/logs/errors.log` = ไฟล์เดียวกับบน D:
+   - ④ **sh ใน container (grep / tail) → CMD (cmd.exe)** (tail ส่งกลับแค่ 10 บรรทัดท้าย): log เก็บทุกบรรทัดตั้งแต่ติดตั้ง ถ้าค้นทั้งไฟล์จะได้ของทุกบทปนกัน tail เก็บไว้แค่ท้ายไฟล์ซึ่งเป็นของบทที่เพิ่งทำ · *เปรียบเทียบ:* เหมือนเปิดสมุดบันทึกแค่หน้าสุดท้าย แทนการอ่านทั้งเล่ม
 
 #### ขั้นที่ 34: เก็บ log ของห้อง lab50-demo เป็นไฟล์ผลทดลอง
 

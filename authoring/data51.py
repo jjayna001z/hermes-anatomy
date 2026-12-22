@@ -518,6 +518,11 @@ B = [
                                          ("win", "resn", "เขียนสำเนา", "", "ไฟล์", r"results\after\MEMORY.md, USER.md")])),
 ]
 
+import logtail  # noqa: E402  กล่องตรวจ log แสดงแค่บรรทัดท้ายของบทนี้ (grep + tail ใน container)
+B = logtail.apply(B, {"ตรวจ log ①: gateway รับและตอบครบทุก turn ไหม": (["inbound message", "response ready"], "gateway.log", 10),
+       "ตรวจ log ②: agent.log การเขียนความจำและการบล็อก": (["tool memory completed", "blocked at load"], "agent.log", 6),
+       "ตรวจ log ③: errors.log ระหว่างทดลอง": ([], "errors.log", 10)}, CMD, CLI, F)
+
 SCORE = _r("score.md")
 B += [
     code_box("วางแบบให้คะแนน score.md", D51 + r"\score.md", SCORE, "ให้คะแนนผลทดลองของตัวเองด้วยเฉลยที่เขียนไว้ก่อน (แบบ score.md ของบท 49-50)",
