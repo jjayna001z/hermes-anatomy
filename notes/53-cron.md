@@ -1657,29 +1657,22 @@
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   findstr /c:"cron.scheduler: Job" /c:"cron.scheduler: Running" /c:"cron.jobs: Job" D:\hermes-learn\hermes-data\logs\agent.log
+   docker compose exec -T hermes sh -c "grep -F -e 'completed successfully' -e 'monitor output unchanged' -e 'missed its scheduled time' /opt/data/logs/agent.log | tail -n 8"
    ```
 
-   **คำสั่งนี้ทำอะไร:** ค้นบรรทัดของ cron ใน agent.log
-4. **อธิบาย:** `findstr` = ค้นข้อความในไฟล์ (บท 25) · `/c:"..."` = ค้นทั้งวลี ใส่หลายอันได้ เจออันไหนก็แสดง · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** บรรทัดจริงจาก cloud (ตัดบรรทัดยาว) · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · ของคุณมีบรรทัดเก่าจากบทก่อน ๆ อยู่ด้านบน ให้ดูบรรทัดท้าย ๆ · ยังไม่ได้ทดสอบบน Windows
+   **คำสั่งนี้ทำอะไร:** ให้ container ค้นบรรทัดที่ต้องการใน agent.log แล้วส่งกลับมาแค่ 8 บรรทัดท้าย
+4. **อธิบาย:** `docker compose exec -T hermes` = รันคำสั่งใน container ที่รันอยู่ (`-T` ไม่ขอ TTY) · `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงไม่ตีความเอง ส่งต่อให้ container) · `grep -F -e '...'` = ค้นทั้งวลีแบบตัวอักษรตรง ๆ ใส่ `-e` ได้หลายวลี (เหมือน `findstr /c:`) · `tail -n 8` = เอาแค่ 8 บรรทัดท้าย = ของบทนี้ ไม่มีบรรทัดเก่าจากบทก่อน ๆ (CMD ไม่มี tail จึงใช้ของ container) อยากดูมากขึ้นให้เพิ่มเลข · `/opt/data/logs/agent.log` = ไฟล์เดียวกับ `D:\hermes-learn\hermes-data\logs\agent.log` (bind mount บท 13) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** บรรทัดจริงจาก cloud (ตัดบรรทัดยาว) · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · tail ตัดบรรทัดเก่าออกให้แล้ว (ถ้ารันหลังทำบทถัดไป จะเห็นบรรทัดของบทหลังแทน) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** log เล่าเรื่องเดียวกับสมุดลงเวลา: ไม่เปลี่ยนก็งด, เปิดมาก็ชดเชย
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
-   - `Running job` / `completed successfully` = เริ่มและจบ 1 รอบ
-   - `skipping delivery` = ผลว่าง จึงไม่ส่งอะไร
+   - `completed successfully` = รอบที่ปลุก Claude จบแล้ว 1 รอบ
+   - `monitor output unchanged` = สต๊อกไม่เปลี่ยน จึงไม่ปลุก Claude
    - `missed its scheduled time` = เจอว่าพลาดนัดหลังเปิดเครื่อง
 
    ```text
-   2026-12-22 03:53:24,467 INFO cron.scheduler: Job '0c86c62838b1' (no_agent): empty stdout — silent run
-   2026-12-22 03:53:24,477 INFO cron.scheduler: Job '0c86c62838b1': agent returned [SILENT] — skipping delivery
-   2026-12-22 03:53:49,279 INFO cron.scheduler: Running job 'lab53-brief' (ID: 39cebb39cb5f)
-   2026-12-22 03:53:49,327 INFO cron.scheduler: Job '39cebb39cb5f': loaded credential pool for provider anthropic with 1 entries
    2026-12-22 03:53:50,913 INFO cron.scheduler: Job 'lab53-brief' completed successfully
    2026-12-22 03:53:57,068 INFO cron.scheduler: Job '39cebb39cb5f': monitor output unchanged — suppressing agent run
-   2026-12-22 03:53:57,146 INFO cron.scheduler: Job '39cebb39cb5f': agent returned [SILENT] — skipping delivery
-   2026-12-22 03:54:01,418 INFO cron.scheduler: Running job 'lab53-brief' (ID: 39cebb39cb5f)
-   2026-12-22 03:54:01,464 INFO cron.scheduler: Job '39cebb39cb5f': loaded credential pool for provider anthropic with 1 entries
    2026-12-22 03:54:01,588 INFO cron.scheduler: Job 'lab53-brief' completed successfully
    2026-12-22 04:01:47,834 INFO cron.jobs: Job 'lab53-low' missed its scheduled time (2026-12-22T10:56:24.478682+07:00, grace=120s). Running now; next run provisionally set to: 2026-12-22T11:02:47.823799+07:00 (re-anchored on comple…
    ```
@@ -1688,16 +1681,18 @@
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `skipping delivery` | ไม่มีอะไรจะส่ง | ✅ ต้องเหมือน | log ใช้คำว่า agent returned [SILENT] แม้เป็นงาน no-agent (`cron/scheduler.py:2984`) |
+   | 1 | `monitor output unchanged` | รอบที่ 2 ถูกงด | ✅ ต้องเหมือน | ตรงกับ `no_change` ในกล่องที่รันซ้ำ |
    | 2 | `missed its scheduled time` | พลาดนัด และกำลังรันชดเชย | ✅ ต้องเหมือน | `cron/missed_runs.py:78` · grace=120s คือช้าได้ 2 นาที |
    | 3 | `completed successfully` | จบ 1 รอบ | ✅ ต้องเหมือน | `cron/scheduler.py:2520` |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
-6. **ถ้า error:** ไม่มีบรรทัด = path ผิด หรือ log ถูกหมุนไปที่ `agent.log.1`
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\logs\agent.log
-   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
-   - ② **Windows (dir / type / findstr) → hermes-data\logs\agent.log** (ค้นบรรทัดของ cron): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+6. **ถ้า error:** ไม่มีบรรทัด = path ผิด หรือ log ถูกหมุนไปที่ `agent.log.1` · `service "hermes" is not running` = ยังไม่ได้เปิด Hermes (`docker compose up -d` กล่องที่ 3) · `tail: cannot open` / `No such file` = ยังไม่มี agent.log (Hermes ยังไม่เคยเขียน) หรือพิมพ์ชื่อไฟล์ผิด · ผลสั้นเกินไป มีบรรทัดของบทนี้ไม่ครบ = เพิ่มเลขหลัง `tail -n` · undo: ไม่มี (อ่านอย่างเดียว)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (grep / tail) → hermes-data\logs\agent.log
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): อยู่ที่ `hermes-docker` · ทั้งก้อนในเครื่องหมายคำพูดส่งต่อให้ container
+   - ② **docker compose (CLI) → sh ใน container (grep / tail)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (grep / tail)
+   - ③ **sh ใน container (grep / tail) → hermes-data\logs\agent.log** (grep ค้นทั้งไฟล์): `/opt/data/logs/agent.log` = ไฟล์เดียวกับบน D:
+   - ④ **sh ใน container (grep / tail) → CMD (cmd.exe)** (tail ส่งกลับแค่ 8 บรรทัดท้าย): log เก็บทุกบรรทัดตั้งแต่ติดตั้ง ถ้าค้นทั้งไฟล์จะได้ของทุกบทปนกัน tail เก็บไว้แค่ท้ายไฟล์ซึ่งเป็นของบทที่เพิ่งทำ · *เปรียบเทียบ:* เหมือนเปิดสมุดบันทึกแค่หน้าสุดท้าย แทนการอ่านทั้งเล่ม
 
 #### ขั้นที่ 35: ตรวจ errors.log
 
@@ -1705,19 +1700,21 @@
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   findstr /c:"ERROR" D:\hermes-learn\hermes-data\logs\errors.log
+   docker compose exec -T hermes sh -c "grep -F -e 'ERROR' /opt/data/logs/errors.log | tail -n 5"
    ```
 
-   **คำสั่งนี้ทำอะไร:** ค้นบรรทัด ERROR
-4. **อธิบาย:** ไม่มีผล = ไม่มี ERROR · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+   **คำสั่งนี้ทำอะไร:** ให้ container ค้นบรรทัดที่ต้องการใน errors.log แล้วส่งกลับมาแค่ 5 บรรทัดท้าย
+4. **อธิบาย:** `docker compose exec -T hermes` = รันคำสั่งใน container ที่รันอยู่ (`-T` ไม่ขอ TTY) · `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงไม่ตีความเอง ส่งต่อให้ container) · `grep -F -e '...'` = ค้นทั้งวลีแบบตัวอักษรตรง ๆ ใส่ `-e` ได้หลายวลี (เหมือน `findstr /c:`) · `tail -n 5` = เอาแค่ 5 บรรทัดท้าย ให้ดูวันที่หน้าบรรทัด เพราะถ้าบทนี้ไม่มี ERROR จะเห็นของบทเก่าแทน (CMD ไม่มี tail จึงใช้ของ container) อยากดูมากขึ้นให้เพิ่มเลข · `/opt/data/logs/errors.log` = ไฟล์เดียวกับ `D:\hermes-learn\hermes-data\logs\errors.log` (bind mount บท 13) · ไม่มีผล = ไม่มี ERROR · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ใน cloud ไม่มี ERROR ระหว่างทดลอง · งานที่พังจะขึ้น `failed` ใน `cron runs` ด้วย · ยังไม่ได้ทดสอบบน Windows
    ```text
    (ไม่มีบรรทัด = ไม่มี ERROR)
    ```
-6. **ถ้า error:** มีบรรทัดวันที่เก่า = มาจากบทก่อน ข้ามได้ · มี `cron` ในบรรทัดของวันนี้ = คัดลง diff.md
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\logs\errors.log
-   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
-   - ② **Windows (dir / type / findstr) → hermes-data\logs\errors.log** (ค้น ERROR): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+6. **ถ้า error:** มีบรรทัดวันที่เก่า = มาจากบทก่อน ข้ามได้ · มี `cron` ในบรรทัดของวันนี้ = คัดลง diff.md · `service "hermes" is not running` = ยังไม่ได้เปิด Hermes (`docker compose up -d` กล่องที่ 3) · `tail: cannot open` / `No such file` = ยังไม่มี errors.log (Hermes ยังไม่เคยเขียน) หรือพิมพ์ชื่อไฟล์ผิด · ผลสั้นเกินไป มีบรรทัดของบทนี้ไม่ครบ = เพิ่มเลขหลัง `tail -n` · undo: ไม่มี (อ่านอย่างเดียว)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (grep / tail) → hermes-data\logs\errors.log
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): อยู่ที่ `hermes-docker` · ทั้งก้อนในเครื่องหมายคำพูดส่งต่อให้ container
+   - ② **docker compose (CLI) → sh ใน container (grep / tail)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (grep / tail)
+   - ③ **sh ใน container (grep / tail) → hermes-data\logs\errors.log** (grep ค้นทั้งไฟล์): `/opt/data/logs/errors.log` = ไฟล์เดียวกับบน D:
+   - ④ **sh ใน container (grep / tail) → CMD (cmd.exe)** (tail ส่งกลับแค่ 5 บรรทัดท้าย): log เก็บทุกบรรทัดตั้งแต่ติดตั้ง ถ้าค้นทั้งไฟล์จะได้ของทุกบทปนกัน tail เก็บไว้แค่ท้ายไฟล์ซึ่งเป็นของบทที่เพิ่งทำ · *เปรียบเทียบ:* เหมือนเปิดสมุดบันทึกแค่หน้าสุดท้าย แทนการอ่านทั้งเล่ม
 
 #### ขั้นที่ 36: เก็บ log เป็นไฟล์ผลทดลอง
 
@@ -1728,8 +1725,8 @@
    findstr /c:"cron.scheduler: Job" /c:"cron.scheduler: Running" /c:"cron.jobs: Job" D:\hermes-learn\hermes-data\logs\agent.log > D:\hermes-learn\hermes-data\lab53\results\agent-cron.log
    ```
 
-   **คำสั่งนี้ทำอะไร:** ค้นแบบเดิม แต่เก็บลงไฟล์
-4. **อธิบาย:** `>` = เขียนผลลงไฟล์แทนจอ · เปลี่ยนอะไร: มีไฟล์ `agent-cron.log`
+   **คำสั่งนี้ทำอะไร:** ค้นบรรทัดของบทนี้ทั้งไฟล์ แล้วเก็บลงไฟล์แทนการขึ้นจอ
+4. **อธิบาย:** `findstr` = ค้นข้อความในไฟล์บน Windows (บท 25) · `/c:"..."` = ค้นทั้งวลี ใส่หลายอันได้ · ไฟล์นี้ยาวได้เพราะเก็บไว้เป็นหลักฐาน ไม่ต้องอ่านทั้งหมด · `>` = เขียนผลลงไฟล์แทนจอ · เปลี่ยนอะไร: มีไฟล์ `agent-cron.log`
 5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
    ```text
    (ไม่มีข้อความ = สำเร็จ)

@@ -1,6 +1,7 @@
 # data53.py: เนื้อหาบท 53 cron (phase 5 บทที่ 4)
 # ทดสอบคำสั่งใน cloud 2026-12-22 (cloud-test/run53.sh) กับ image v0.23.6 + mock server แทน Claude (cloud ไม่มี API key จริง)
 # token และคำตอบเป็นของ mock · ตารางงาน, executions.db, ไฟล์ผล และ log เป็นของจริง
+import logtail
 from labkit import *  # noqa
 from sum53 import SUMMARY  # noqa
 
@@ -168,14 +169,14 @@ B = K.start() + [
              note="ตัวเลข token เป็นของ mock", gist="3 ห้องเสีย token 1 ห้องเป็น 0 และ lab53-low ไม่มีห้องเลย",
              out_plain=["แถวที่มี `cron` = ห้องที่งานตามเวลาเปิดเอง", "รอบที่ 2 เป็น 0 ทุกช่อง = ตัวเฝ้าหยุดไว้ก่อนถึง Claude", "ด้านล่างนับรอบทั้งหมด: lab53-low หลายรอบแต่ไม่มีในตาราง token"],
              read=[("| 0 | 0 | 0 | 0 | 0 |", "รอบที่ข้อมูลไม่เปลี่ยน", "มีห้องเปล่าถูกสร้าง แต่ไม่ได้เรียก Claude", "same"), ("c1-friday (สั่งในแชต)", "ห้องที่สั่งในแชต", "แพงสุดเพราะหลายรอบและมี tool", "diff"), ("- lab53-low:", "จำนวนรอบที่ไม่เสีย token", "ขึ้นกับเวลาที่คุณเปิดทิ้งไว้", "diff")]),
-    K.win("ตรวจ agent.log: เรื่องที่ cron จดไว้", "ยืนยันทุกเหตุการณ์ในบทนี้จาก log จริง", rf'findstr /c:"cron.scheduler: Job" /c:"cron.scheduler: Running" /c:"cron.jobs: Job" {DD}\logs\agent.log', "ค้นบรรทัดของ cron ใน agent.log", "`findstr` = ค้นข้อความในไฟล์ (บท 25) · `/c:\"...\"` = ค้นทั้งวลี ใส่หลายอันได้ เจออันไหนก็แสดง · " + NOCH, AG,
+    K.win("ตรวจ agent.log: เรื่องที่ cron จดไว้", "ยืนยันทุกเหตุการณ์ในบทนี้จาก log จริง", rf'findstr /c:"cron.scheduler: Job" /c:"cron.scheduler: Running" /c:"cron.jobs: Job" {DD}\logs\agent.log', "ค้นบรรทัดของ cron ใน agent.log", NOCH, AG,
           ["ไม่มีบรรทัด = path ผิด หรือ log ถูกหมุนไปที่ `agent.log.1`"], AGLOG, "ค้นบรรทัดของ cron", "", note="บรรทัดจริงจาก cloud (ตัดบรรทัดยาว) · " + LOGNOTE, clip=True,
           gist="log เล่าเรื่องเดียวกับสมุดลงเวลา: ไม่เปลี่ยนก็งด, เปิดมาก็ชดเชย",
-          out_plain=["`Running job` / `completed successfully` = เริ่มและจบ 1 รอบ", "`skipping delivery` = ผลว่าง จึงไม่ส่งอะไร", "`missed its scheduled time` = เจอว่าพลาดนัดหลังเปิดเครื่อง"],
-          read=[("skipping delivery", "ไม่มีอะไรจะส่ง", "log ใช้คำว่า agent returned [SILENT] แม้เป็นงาน no-agent (`cron/scheduler.py:2984`)", "same"), ("missed its scheduled time", "พลาดนัด และกำลังรันชดเชย", "`cron/missed_runs.py:78` · grace=120s คือช้าได้ 2 นาที", "same"), ("completed successfully", "จบ 1 รอบ", "`cron/scheduler.py:2520`", "same")]),
+          out_plain=["`completed successfully` = รอบที่ปลุก Claude จบแล้ว 1 รอบ", "`monitor output unchanged` = สต๊อกไม่เปลี่ยน จึงไม่ปลุก Claude", "`missed its scheduled time` = เจอว่าพลาดนัดหลังเปิดเครื่อง"],
+          read=[("monitor output unchanged", "รอบที่ 2 ถูกงด", "ตรงกับ `no_change` ในกล่องที่รันซ้ำ", "same"), ("missed its scheduled time", "พลาดนัด และกำลังรันชดเชย", "`cron/missed_runs.py:78` · grace=120s คือช้าได้ 2 นาที", "same"), ("completed successfully", "จบ 1 รอบ", "`cron/scheduler.py:2520`", "same")]),
     K.win("ตรวจ errors.log", "แน่ใจว่าไม่มีงานพังแบบเงียบ ๆ", rf'findstr /c:"ERROR" {DD}\logs\errors.log', "ค้นบรรทัด ERROR", "ไม่มีผล = ไม่มี ERROR · " + NOCH, "(ไม่มีบรรทัด = ไม่มี ERROR)", ["มีบรรทัดวันที่เก่า = มาจากบทก่อน ข้ามได้", "มี `cron` ในบรรทัดของวันนี้ = คัดลง diff.md"], ERRLOG, "ค้น ERROR", "",
           note="ใน cloud ไม่มี ERROR ระหว่างทดลอง · งานที่พังจะขึ้น `failed` ใน `cron runs` ด้วย"),
-    K.win("เก็บ log เป็นไฟล์ผลทดลอง", "มีหลักฐานไว้เขียนบันทึกฝึกงาน", rf'findstr /c:"cron.scheduler: Job" /c:"cron.scheduler: Running" /c:"cron.jobs: Job" {DD}\logs\agent.log > {K.res}\agent-cron.log', "ค้นแบบเดิม แต่เก็บลงไฟล์", "`>` = เขียนผลลงไฟล์แทนจอ · เปลี่ยนอะไร: มีไฟล์ `agent-cron.log`", "(ไม่มีข้อความ = สำเร็จ)", [r"`The system cannot find the path` = ยังไม่มีโฟลเดอร์ results"], K.resn, "เขียน agent-cron.log"),
+    K.win("เก็บ log เป็นไฟล์ผลทดลอง", "มีหลักฐานไว้เขียนบันทึกฝึกงาน", rf'findstr /c:"cron.scheduler: Job" /c:"cron.scheduler: Running" /c:"cron.jobs: Job" {DD}\logs\agent.log > {K.res}\agent-cron.log', "ค้นบรรทัดของบทนี้ทั้งไฟล์ แล้วเก็บลงไฟล์แทนการขึ้นจอ", "`findstr` = ค้นข้อความในไฟล์บน Windows (บท 25) · `/c:\"...\"` = ค้นทั้งวลี ใส่หลายอันได้ · ไฟล์นี้ยาวได้เพราะเก็บไว้เป็นหลักฐาน ไม่ต้องอ่านทั้งหมด · `>` = เขียนผลลงไฟล์แทนจอ · เปลี่ยนอะไร: มีไฟล์ `agent-cron.log`", "(ไม่มีข้อความ = สำเร็จ)", [r"`The system cannot find the path` = ยังไม่มีโฟลเดอร์ results"], K.resn, "เขียน agent-cron.log"),
     K.win("เก็บไฟล์ผลของทุกรอบ", "เก็บ output ไว้ก่อนลบงาน", rf"xcopy /s /i /y {DD}\cron\output {K.res}\output", "คัดลอกแฟ้มผลทุกงานไปไว้ใน results", "`xcopy` = คัดลอกทั้งโฟลเดอร์ (บท 23) · `/s` = รวมโฟลเดอร์ย่อย · `/i` = ปลายทางเป็นโฟลเดอร์ · `/y` = ทับโดยไม่ถาม · เปลี่ยนอะไร: มีสำเนาใน `results\\output`",
           "... File(s) copied", ["`0 File(s) copied` = path ต้นทางผิด"], K.resn, "คัดลอกไฟล์ .md ทุกรอบ", note="จำนวนไฟล์ขึ้นกับเวลาที่เปิดทิ้งไว้"),
     K.hermes("ลบงาน lab53-low", "หยุดงานที่รันทุกนาที", "cron remove lab53-low", "ลบงานเตือนของใกล้หมด", "`cron remove <ชื่อ>` · ไฟล์ผลและ skill ไม่ถูกลบ · ไม่เรียก Claude · เปลี่ยนอะไร: ลบ 1 งานจาก jobs.json", o("53-remove.out").split("\n")[0], ["`Failed to remove job: ... not found` = ลบไปแล้ว ดู `cron list`", "มีชื่อซ้ำหลายงาน = ลบด้วย id"], JOBS, "ลบแถวของงาน", "", clip=False),
@@ -310,4 +311,11 @@ AFTER = K.after(
     [("(ทุกแถวให้ทำก่อนกล่องลบงาน) ให้ lab53_stock.py พิมพ์เวลาด้วย แล้ว <code>cron run</code> สองครั้ง", "ตัวเฝ้าเสียเปล่า Claude ถูกปลุกทุกรอบ", "cronshow.py tokens"),
      ("ตั้งงานเดียวกันโดยไม่มี <code>--monitor-script</code>", "จ่าย token ทุกรอบแม้สต๊อกไม่เปลี่ยน", "cronshow.py tokens"),
      ("ตั้ง <code>cron.catch_up_missed</code> เป็น false แล้วปิดเครื่อง 5 นาทีอีกครั้ง", "ไม่มีรอบชดเชย ข้ามไปนัดถัดไปเลย", "cron runs --limit 6")])
+# กล่องตรวจ log: แสดงแค่บรรทัดท้ายของบทนี้ (รูปแบบเดียวกับบท 50-52)
+logtail.apply(B, {"ตรวจ agent.log: เรื่องที่ cron จดไว้": (["completed successfully", "monitor output unchanged", "missed its scheduled time"], "agent.log", 8),
+                  "ตรวจ errors.log": (["ERROR"], "errors.log", 5)}, CMD, CLI, F)
+for _b in B:
+    if _b["title"] == "ตรวจ errors.log":  # ERROR มีน้อย 5 บรรทัดท้ายจึงอาจเป็นของบทเก่า
+        _b["explain"] = _b["explain"].replace("= ของบทนี้ ไม่มีบรรทัดเก่าจากบทก่อน ๆ", "ให้ดูวันที่หน้าบรรทัด เพราะถ้าบทนี้ไม่มี ERROR จะเห็นของบทเก่าแทน")
+        assert "ให้ดูวันที่หน้าบรรทัด" in _b["explain"]
 finalize(B)
