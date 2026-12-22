@@ -80,7 +80,7 @@ def cmds_html():
     crow = "".join(f"<tr>{f'<td rowspan={chr(34)}{len(vs)}{chr(34)}><code>{E(o)}</code><br>{ref(r)}</td>' if i == 0 else ''}<td><code>{E(v)}</code></td><td>{ih(t)}</td></tr>" for o, vs, r in cmdhelp.choices(B) for i, (v, t) in enumerate(vs))
     vals += f'''    <h3 id="choices">แต่ละตัวเลือกใส่ค่าอะไรได้บ้าง</h3>
     <p>รวมค่าที่บทนี้ไม่ได้ใช้ด้วย เผื่อเอาไปปรับเอง · ค่าที่มีคำว่า "ชื่อ" "เลข" หรือ &lt; &gt; ให้แทนด้วยของคุณ</p>
-    <div class="table-wrap"><table class="shape"><tr><th>ตัวเลือก</th><th>ค่าที่ใส่ได้</th><th>แปลว่า</th></tr>{crow}</table></div>
+    <div class="table-wrap"><table class="shape" style="min-width:0;width:100%;table-layout:fixed;overflow-wrap:anywhere"><tr><th style="width:27%">ตัวเลือก</th><th style="width:33%">ค่าที่ใส่ได้</th><th>แปลว่า</th></tr>{crow}</table></div>
 '''
     return parts + f'''    <h3 id="commands">คำสั่ง hermes ที่ใช้ในบทนี้ แปลเป็นภาษาง่าย ๆ</h3>
     <p>ไม่ต้องจำ กลับมาเปิดดูได้ตลอด · ทุกกล่องมีคำแปลของคำสั่งนั้นอยู่ใต้คำสั่งด้วย · ใน <code>docker compose exec -T hermes hermes ...</code> คำว่า hermes ตัวแรก = ชื่อ service ใน compose.yaml (container ที่จะเข้าไป) ตัวที่สอง = โปรแกรม Hermes ที่จะสั่ง</p>
