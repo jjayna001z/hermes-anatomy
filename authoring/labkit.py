@@ -12,10 +12,6 @@ PYX = "docker compose exec -T -u hermes hermes python3 -"
 NOCH = "ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน"
 LOGNOTE = "เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · ของคุณมีบรรทัดเก่าจากบทก่อน ๆ อยู่ด้านบน ให้ดูบรรทัดท้าย ๆ"
 
-# พิมพ์คำตอบ (result.text) จากไฟล์ --format stream-json ตาม path ใน argv[1] ใช้ข้างใน python3 -c "..." จึงห้ามมีเครื่องหมาย "
-ANSWER_PY = (r"import glob,json,sys;[print('===',f.split('/')[-1]+'\n'+(d.get('text') or d.get('error') or '(no text)')+'\n') "
-             r"for f in sorted(glob.glob(sys.argv[1])) for d in map(json.loads,open(f,encoding='utf-8')) if d.get('type')=='result']")
-
 CLAUDE = n("claude", "Claude (Anthropic API)", "external")
 GWA = n("gw", "gateway (agent loop ใน container)", "container")
 PYH = n("pyh", "python3 ใน container (user hermes)", "container")
@@ -134,27 +130,22 @@ class Lab:
         return self.box(title, purpose, cmd, plain, explain, f"บนจอมีแค่บรรทัด `Session: ...` ส่วนข้างล่างคือเนื้อในไฟล์ `{outfile}` (ตัดบรรทัดยาว) · {self.mock} · " + (note + " · " if note else "") + UNT,
                         code, errors, nodes, steps, True, **kw)
 
-    def answers(self, title, purpose, pattern, code, look, read, gist, errors=(), note="", **kw):
-        """พิมพ์ result.text จาก results\\*.jsonl เป็นข้อความอ่านง่าย (ไม่เรียก Claude ซ้ำ) · look = จุดที่ต้องตรวจในคำตอบ"""
-        path = f"/opt/data/lab{self.nn}/results/{pattern}"
-        cmd = f'{PYX[:-1]}-c "{ANSWER_PY}" {path}'
-        many = "*" in pattern
-        explain = ("`python3 -c \"...\"` = รันโปรแกรมสั้น ๆ ที่เขียนอยู่ในคำสั่งเลย ไม่ต้องสร้างไฟล์ · `glob.glob(sys.argv[1])` = หาไฟล์ตาม path ท้ายคำสั่ง"
-                   + (" (`*` = อะไรก็ได้ ให้ Python หาเอง เพราะ CMD ไม่แปลง `*` ให้)" if many else "")
-                   + " · `json.loads` = แปลงทีละบรรทัดเป็นข้อมูล · `d.get('type')=='result'` = เอาเฉพาะบรรทัดสรุปสุดท้าย · `d.get('text')` = คำตอบเต็มของ Claude ถ้าว่างจะพิมพ์ `error` แทน"
-                   + " · path ท้ายคำสั่งเป็นฝั่ง **container** เปลี่ยนชื่อไฟล์เพื่ออ่านคำตอบอื่นได้ · " + NOCH)
-        jl = n("jl", rf"{self.res}\{pattern}".replace(DD, "hermes-data"), "volume")
-        steps = [("cmd", "cli", "ส่งโปรแกรมสั้น ๆ ไปกับคำสั่ง", "ทุกอย่างในเครื่องหมาย <code>\"</code> คือโปรแกรม Python 1 บรรทัด", "คำสั่ง", cmd),
-                 ("cli", "pyh", "exec เป็น user hermes (-u hermes)", "", "process", f"uid=10000 python3 -c ... {path}"),
-                 ("pyh", "jl", "อ่านไฟล์ หยิบเฉพาะบรรทัด result", "เขียนไว้โดย <code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code>", "field ที่ใช้", '{"type": "result", "text": "...", "error": "..."}'),
-                 ("pyh", "cmd", "พิมพ์ text เป็นข้อความ", "<code>\\n</code> ในไฟล์กลายเป็นการขึ้นบรรทัดจริง", "ผลจริงจาก cloud (คำตอบเป็นของ mock)", code)]
-        return self.box(title, purpose, cmd, "อ่านไฟล์ .jsonl ที่มีอยู่แล้ว แล้วพิมพ์เฉพาะคำตอบของ Claude", explain,
-                        f"ตัวอย่างคำตอบแบบอ่านง่าย (<b>เป็นคำตอบของ mock</b> ถ้อยคำของ Claude จริงจะต่าง) · {note + ' · ' if note else ''}{UNT}", code,
-                        list(errors) + ["ไม่มีอะไรขึ้นเลย = ชื่อไฟล์ผิด หรือไฟล์ไม่มีบรรทัด `result` (งานหยุดกลางทาง) ให้รันกล่องแชตใหม่",
-                                        "`JSONDecodeError` = มีบรรทัดที่ไม่ใช่ JSON ปนในไฟล์ เปิดดูด้วย `type` แล้วจดลง diff.md",
-                                        "`SyntaxError` = คัดลอกคำสั่งมาไม่ครบ ต้องอยู่ในบรรทัดเดียวและมี `\"` ครบคู่", "undo: ไม่ต้อง คำสั่งนี้อ่านอย่างเดียว"],
-                        [CMD, CLI, PYH, jl], steps, True, gist=gist,
-                        out_plain=["`=== ชื่อไฟล์` = คำตอบข้างล่างมาจากไฟล์ไหน", "ข้อความใต้ชื่อไฟล์ = `text` ของบรรทัด `result`"] + look, read=read, **kw)
+    def answers(self, title, purpose, pick, files, code, look, read, gist, errors=(), pick_note="", **kw):
+        """อ่านคำตอบจาก results\\*.jsonl ด้วย lab50\\answer.py (ไม่เรียก Claude ซ้ำ) · pick = ส่วนของชื่อไฟล์ที่อยากดู (ว่าง = ทุกไฟล์) · look = จุดที่ต้องตรวจ"""
+        args = f"lab{self.nn}" + (f" {pick}" if pick else "")
+        jl = n("jl", rf"hermes-data\lab{self.nn}\results\{files}", "volume")
+        ansn = n("ansn", rf"hermes-data\lab{self.nn}\results\answers.md", "volume")
+        return self.script(title, purpose, r"lab50\answer.py", args, "อ่านไฟล์ .jsonl ที่มีอยู่แล้ว แล้วพิมพ์คำตอบของ Claude เป็นข้อความ",
+                           "ใช้สคริปต์ `lab50\\answer.py` ซ้ำ (**สร้างไว้ในบท 50 กล่องที่ 27** เป็นกล่องที่เพิ่มทีหลัง ถ้ายังไม่มีไฟล์ให้สร้างก่อน) · "
+                           f"`lab{self.nn}` = โฟลเดอร์ผลที่จะอ่าน" + (f" · `{pick}` = เอาเฉพาะไฟล์ที่ชื่อมี `{pick}` {pick_note}" if pick else "")
+                           + " · ไม่เรียก Claude · เปลี่ยนอะไร: เขียน `results\\answers.md` ทับทุกครั้ง", code,
+                           list(errors) + ["`The system cannot find the file specified.` = ยังไม่มี `lab50\\answer.py` ให้สร้างตามบท 50 กล่องที่ 27",
+                                           "มีแค่บรรทัดหัวข้อ = ไม่มีไฟล์ .jsonl ที่ชื่อตรง หรือพิมพ์ชื่อ lab ผิด", "`ไม่มีบรรทัด result (งานไม่จบ)` = แชตนั้นหยุดกลางทาง ให้รันกล่องแชตนั้นใหม่",
+                                           f"undo: `del {self.res}\\answers.md`"],
+                           [(jl, "อ่านใบบันทึก หยิบบรรทัด tool_use และ result", "เขียนไว้โดย <code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code>", '{"type": "result", "text": "...", "exit_code": 0}'),
+                            (ansn, "เก็บคำตอบเป็นไฟล์", "", "answers.md")],
+                           note="ตัวอย่างคำตอบแบบอ่านง่าย (<b>เป็นคำตอบของ mock</b> ถ้อยคำของ Claude จริงจะต่าง)", gist=gist,
+                           out_plain=["`=== ชื่อไฟล์ ===` = 1 แชต เรียงตามเวลาที่เขียนไฟล์", "`exit_code: 0` = งานจบปกติ · `tool ที่ใช้: -` = ไม่ได้ใช้ tool", "ใต้ `คำตอบ:` = `result.text` คำตอบเต็มของ Claude"] + look, read=read, **kw)
 
     # ---------- กล่องที่ทุกบทใช้เหมือนกัน ----------
     def start(self):

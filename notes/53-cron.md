@@ -138,7 +138,7 @@
 
 ## 1.1 ความรู้ที่ต้องมีก่อน
 
-บท 11 (compose up/stop), บท 30 (<code>python3 - &lt; ไฟล์</code>), บท 41 (Tool Search), บท 49 (--query-file, stream-json, เขตเวลา), บท 50 (state.db), บท 52 (SKILL.md)
+บท 11 (compose up/stop), บท 30 (<code>python3 - &lt; ไฟล์</code>), บท 41 (Tool Search), บท 49 (--query-file, stream-json, เขตเวลา), บท 50 (state.db และ <code>lab50\answer.py</code> กล่องที่ 27), บท 52 (SKILL.md)
 
 
 ## 2. ก่อนลงมือ: cron ของ Hermes ทำงานยังไง
@@ -1371,40 +1371,51 @@
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   docker compose exec -T -u hermes hermes python3 -c "import glob,json,sys;[print('===',f.split('/')[-1]+'\n'+(d.get('text') or d.get('error') or '(no text)')+'\n') for f in sorted(glob.glob(sys.argv[1])) for d in map(json.loads,open(f,encoding='utf-8')) if d.get('type')=='result']" /opt/data/lab53/results/c1-friday.jsonl
+   docker compose exec -T -u hermes hermes python3 - lab53 < lab50\answer.py
    ```
 
-   **คำสั่งนี้ทำอะไร:** อ่านไฟล์ .jsonl ที่มีอยู่แล้ว แล้วพิมพ์เฉพาะคำตอบของ Claude
-4. **อธิบาย:** `python3 -c "..."` = รันโปรแกรมสั้น ๆ ที่เขียนอยู่ในคำสั่งเลย ไม่ต้องสร้างไฟล์ · `glob.glob(sys.argv[1])` = หาไฟล์ตาม path ท้ายคำสั่ง · `json.loads` = แปลงทีละบรรทัดเป็นข้อมูล · `d.get('type')=='result'` = เอาเฉพาะบรรทัดสรุปสุดท้าย · `d.get('text')` = คำตอบเต็มของ Claude ถ้าว่างจะพิมพ์ `error` แทน · path ท้ายคำสั่งเป็นฝั่ง **container** เปลี่ยนชื่อไฟล์เพื่ออ่านคำตอบอื่นได้ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ตัวอย่างคำตอบแบบอ่านง่าย (<b>เป็นคำตอบของ mock</b> ถ้อยคำของ Claude จริงจะต่าง) · ยังไม่ได้ทดสอบบน Windows
+   **คำสั่งนี้ทำอะไร:** อ่านไฟล์ .jsonl ที่มีอยู่แล้ว แล้วพิมพ์คำตอบของ Claude เป็นข้อความ
+4. **อธิบาย:** ใช้สคริปต์ `lab50\answer.py` ซ้ำ (**สร้างไว้ในบท 50 กล่องที่ 27** เป็นกล่องที่เพิ่มทีหลัง ถ้ายังไม่มีไฟล์ให้สร้างก่อน) · `lab53` = โฟลเดอร์ผลที่จะอ่าน · ไม่เรียก Claude · เปลี่ยนอะไร: เขียน `results\answers.md` ทับทุกครั้ง
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ตัวอย่างคำตอบแบบอ่านง่าย (<b>เป็นคำตอบของ mock</b> ถ้อยคำของ Claude จริงจะต่าง) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** Claude บอกว่าตั้งงานแล้ว พร้อมวันเวลาของรอบแรก
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
-   - `=== ชื่อไฟล์` = คำตอบข้างล่างมาจากไฟล์ไหน
-   - ข้อความใต้ชื่อไฟล์ = `text` ของบรรทัด `result`
+   - `=== ชื่อไฟล์ ===` = 1 แชต เรียงตามเวลาที่เขียนไฟล์
+   - `exit_code: 0` = งานจบปกติ · `tool ที่ใช้: -` = ไม่ได้ใช้ tool
+   - ใต้ `คำตอบ:` = `result.text` คำตอบเต็มของ Claude
    - ตรวจ 2 อย่าง: ชื่องานเป็น `lab53-friday` และวันที่ในคำตอบเป็นวันศุกร์ เวลา 17:00
    - คำตอบเป็นแค่คำพูดของ Claude หลักฐานว่าตั้งงานจริงคือกล่องถัดไป
 
    ```text
-   === c1-friday.jsonl
-   ตั้งงาน lab53-friday แล้วครับ รันครั้งถัดไป 2026-12-25T17:00:00 (mock reply)
+   # คำตอบของ Hermes ใน lab53 (อ่านจาก results\*.jsonl ไม่ได้เรียก Claude)
+   
+   === c1-friday.jsonl ===
+   session: local-ba432f27…   exit_code: 0
+   tool ที่ใช้: tool_search, cronjob_manage
+   คำตอบ:
+     ตั้งงาน lab53-friday แล้วครับ รันครั้งถัดไป 2026-12-25T17:00:00 (mock reply)
+   
+   บันทึกคำตอบลง /opt/data/lab53/results/answers.md แล้ว
    ```
 
    **อ่านผลทีละส่วน:**
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `lab53-friday` | ชื่องานที่สั่ง | ≈ ใกล้เคียง | มาจาก p1-friday.txt |
-   | 2 | `17:00` | เวลาที่ Claude บอก | ≈ ใกล้เคียง | เทียบกับ Next run ในกล่องถัดไป |
+   | 1 | `tool ที่ใช้: tool_search, cronjob_manage` | ใช้ tool ตั้งเวลาจริง | ≈ ใกล้เคียง | ไม่มี `cronjob_manage` = Claude แค่พูดว่าตั้งแล้ว |
+   | 2 | `lab53-friday` | ชื่องานที่สั่ง | ≈ ใกล้เคียง | มาจาก p1-friday.txt |
+   | 3 | `17:00` | เวลาที่ Claude บอก | ≈ ใกล้เคียง | เทียบกับ Next run ในกล่องถัดไป |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
-6. **ถ้า error:** ไม่มีอะไรขึ้นเลย = ชื่อไฟล์ผิด หรือไฟล์ไม่มีบรรทัด `result` (งานหยุดกลางทาง) ให้รันกล่องแชตใหม่ · `JSONDecodeError` = มีบรรทัดที่ไม่ใช่ JSON ปนในไฟล์ เปิดดูด้วย `type` แล้วจดลง diff.md · `SyntaxError` = คัดลอกคำสั่งมาไม่ครบ ต้องอยู่ในบรรทัดเดียวและมี `"` ครบคู่ · undo: ไม่ต้อง คำสั่งนี้อ่านอย่างเดียว
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\lab53\results\c1-friday.jsonl
-   - ① **CMD (cmd.exe) → docker compose (CLI)** (ส่งโปรแกรมสั้น ๆ ไปกับคำสั่ง): ทุกอย่างในเครื่องหมาย `"` คือโปรแกรม Python 1 บรรทัด
-   - ② **docker compose (CLI) → python3 ใน container (user hermes)** (exec เป็น user hermes (-u hermes)): docker compose (CLI) → python3 ใน container (user hermes)
-   - ③ **python3 ใน container (user hermes) → hermes-data\lab53\results\c1-friday.jsonl** (อ่านไฟล์ หยิบเฉพาะบรรทัด result): เขียนไว้โดย `emit_result()` `hermes_cli/stream_json.py:87`
-   - ④ **python3 ใน container (user hermes) → CMD (cmd.exe)** (พิมพ์ text เป็นข้อความ): `\n` ในไฟล์กลายเป็นการขึ้นบรรทัดจริง
+6. **ถ้า error:** `The system cannot find the file specified.` = ยังไม่มี `lab50\answer.py` ให้สร้างตามบท 50 กล่องที่ 27 · มีแค่บรรทัดหัวข้อ = ไม่มีไฟล์ .jsonl ที่ชื่อตรง หรือพิมพ์ชื่อ lab ผิด · `ไม่มีบรรทัด result (งานไม่จบ)` = แชตนั้นหยุดกลางทาง ให้รันกล่องแชตนั้นใหม่ · undo: `del D:\hermes-learn\hermes-data\lab53\results\answers.md`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab50\answer.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\lab53\results\c1-friday.jsonl → hermes-data\lab53\results\answers.md
+   - ① **CMD (cmd.exe) → lab50\answer.py** (CMD ส่งไฟล์เข้า stdin (<)): `<` เป็นของ CMD (บท 30)
+   - ② **lab50\answer.py → docker compose (CLI)** (compose รับ stdin (-T)): `-T` = ไม่ขอ TTY จึงส่ง stdin ผ่านได้
+   - ③ **docker compose (CLI) → python3 ใน container (user hermes)** (exec เป็น user hermes (-u hermes)): `python3 -` = อ่านโปรแกรมจาก stdin
+   - ④ **python3 ใน container (user hermes) → hermes-data\lab53\results\c1-friday.jsonl** (อ่านใบบันทึก หยิบบรรทัด tool_use และ result): เขียนไว้โดย `emit_result()` `hermes_cli/stream_json.py:87`
+   - ⑤ **python3 ใน container (user hermes) → hermes-data\lab53\results\answers.md** (เก็บคำตอบเป็นไฟล์): python3 ใน container (user hermes) → hermes-data\lab53\results\answers.md
+   - ⑥ **python3 ใน container (user hermes) → CMD (cmd.exe)** (ผลขึ้นจอ): python3 ใน container (user hermes) → CMD (cmd.exe)
 
 #### ขั้นที่ 29: ดูงานทั้งหมดที่ตั้งไว้ 📋
 
@@ -2059,7 +2070,7 @@
 | lab53-brief รอบที่ 1 (ครั้งแรก) | 10,913 | 1 รอบ Claude · มี skill + ตาราง ยังไม่มี diff |
 | lab53-brief รอบที่ 2 (ไม่เปลี่ยน) | 0 | ตัวเฝ้างดปลุก Claude |
 | lab53-low (ทุกรอบ) | 0 | โปรแกรมล้วน ไม่มีห้องใน state.db |
-**สรุป:** ตั้งงานด้วยแชตแพงครั้งเดียว ส่วนงานที่รันทุกวันถูกลงมากเมื่อมีตัวเฝ้า · ไฟล์ผลทดลอง: `tokens.md`, `c1-friday.jsonl`, `agent-cron.log`, `output\`, `score.md`, `diff.md`
+**สรุป:** ตั้งงานด้วยแชตแพงครั้งเดียว ส่วนงานที่รันทุกวันถูกลงมากเมื่อมีตัวเฝ้า · ไฟล์ผลทดลอง: `tokens.md`, `c1-friday.jsonl`, `answers.md`, `agent-cron.log`, `output\`, `score.md`, `diff.md`
 
 ## 6.2 ปัญหาและอุปสรรคที่เจอ
 ปัญหาที่เจอจริงตอนทดลองใน cloud (2026-12-22) และข้อจำกัดของ Hermes ที่พบ · **ผลจาก Windows ที่คุณส่งกลับมาจะถูกเพิ่มในตารางนี้** ใช้เขียนบันทึกฝึกงานได้

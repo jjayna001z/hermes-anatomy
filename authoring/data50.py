@@ -27,7 +27,8 @@ _r = lambda f: open(os.path.join(_HERE, "lab50", f), encoding="utf-8").read()
 _t = lambda f: short("\n".join(l.rstrip() for l in _r(f).rstrip().split("\n")))
 _tl = lambda f: re.sub(r"(?m)^\d+:", "", _t(f))   # ผลของ grep -n ใน cloud → แบบ findstr (ไม่มีเลขบรรทัด)
 NOTES, P1, P2, P3, P4 = _r("notes.md"), _r("p1-codename.txt"), _r("p2-notes.txt"), _r("p3-ask.txt"), _r("p4-search.txt")
-SESS_PY, TOK_PY = _r("sessions.py"), _r("tokens.py")
+SESS_PY, TOK_PY, ANS_PY = _r("sessions.py"), _r("tokens.py"), _r("answer.py")
+ANS = _t("50-answers.out")
 STATS0, STATS1 = _t("50-stats-before.out"), _t("50-stats-after.out")
 LIST0, LISTALL = _t("50-list.out"), _t("50-list-all.out")
 S0, S1, SDEMO = _t("50-sessions-before.out"), _t("50-sessions-after1.out"), _t("50-sessions-demo.out")
@@ -67,6 +68,7 @@ SIDX = "local-d024a0ac"   # 14 ตัวแรกของ session lab50-demo �
 RUN_S = r"docker compose exec -T -u hermes hermes python3 - < lab50\sessions.py"
 RUN_SD = r"docker compose exec -T -u hermes hermes python3 - lab50-demo < lab50\sessions.py"
 RUN_T = r"docker compose exec -T -u hermes hermes python3 - lab50 < lab50\tokens.py"
+RUN_A = r"docker compose exec -T -u hermes hermes python3 - lab50 < lab50\answer.py"
 
 
 def chat(prompt, out, name="lab50-demo", create=False):
@@ -86,6 +88,7 @@ MEMN = n("mem", r"hermes-data\memories\MEMORY.md ↔ /opt/data/memories/MEMORY.m
 PYH = n("pyh", "python3 ใน container (user hermes)", "container")
 F_S = n("fs1", r"lab50\sessions.py", "host")
 F_T = n("ft", r"lab50\tokens.py", "host")
+F_A = n("fa", r"lab50\answer.py", "host")
 GWLOGN = n("gwlog", r"hermes-data\logs\gateway.log", "volume", "สมุดรับ-ส่งงานหน้าร้าน")
 AGLOGN = n("aglog", r"hermes-data\logs\agent.log", "volume", "สมุดของครัว: จดทุกครั้งที่ส่งงานไปหา Claude พร้อม token")
 ERRLOGN = n("errlog", r"hermes-data\logs\errors.log", "volume")
@@ -276,13 +279,13 @@ B = [
     dict(title="turn 1: เปิด session ชื่อ lab50-demo", sh="cmd", cwd=H, purpose="สร้าง session ใหม่ที่มีชื่อ เพื่อให้ turn ถัดไปกลับมาคุยห้องเดิมได้ และเก็บใบบันทึกของ turn นี้เป็นผลทดลอง",
          cmd=chat("p1-codename.txt", "turn1.jsonl", create=True), plain="สั่ง Hermes อ่านคำสั่งจาก p1-codename.txt ในห้องชื่อ lab50-demo (ไม่มีก็สร้างใหม่) แล้วเก็บบันทึกการทำงานลง results\\turn1.jsonl",
          explain="`hermes chat` = คุยกับ Hermes (บท 23) · `-c lab50-demo` = กลับไปคุยใน session ที่ title ชื่อนี้ (`--continue` `hermes_cli/_parser.py:288`) · `--create-if-missing` = ถ้ายังไม่มีห้องชื่อนี้ให้สร้างใหม่และตั้ง title ให้ (`:290`) · `--query-file` = อ่าน prompt จากไฟล์ (บท 49) · `--format stream-json` = ใบบันทึก JSON บรรทัดละเหตุการณ์ (บท 49) · `> ...\\turn1.jsonl` = **CMD** เก็บ stdout ลงไฟล์บน D: · **เรียก Claude จริง** · เปลี่ยนอะไร: state.db +1 แถวใน sessions +2 แถวใน messages (+2 ถ้า Claude เรียก tool เช่น `memory` ซึ่งเขียน `hermes-data\\memories\\MEMORY.md` ด้วย) · มีไฟล์ `results\\turn1.jsonl`",
-         note=f"บนจอเห็นแค่ stderr ({CLOUDX}) · เลข session ของคุณต่าง **จด 14 ตัวแรก (`local-` + 8 ตัว) ไว้ใช้กล่องที่ 28-33 ห้ามใช้เลขในตัวอย่าง** · บน Windows Claude จริงเรียก tool `memory` ใน turn นี้ (ดูหัวข้อปัญหาและอุปสรรค)", code=T1ERR,
+         note=f"บนจอเห็นแค่ stderr ({CLOUDX}) · เลข session ของคุณต่าง **จด 14 ตัวแรก (`local-` + 8 ตัว) ไว้ใช้กล่องที่ 30-35 ห้ามใช้เลขในตัวอย่าง** · บน Windows Claude จริงเรียก tool `memory` ใน turn นี้ (ดูหัวข้อปัญหาและอุปสรรค)", code=T1ERR,
          errors=["`No session found matching 'lab50-demo'` = ลืม `--create-if-missing`", "`Error: cannot read --query-file` = ชื่อไฟล์ผิด (ดู `dir " + D50 + "`)", "`the input device is not a TTY` = ลืม `-T`",
                  "ไฟล์ .jsonl มี `result` ที่มี `error` = เรียก Claude ไม่ได้ (key/เครดิต บท 33)", "undo: `del " + RES + "\\turn1.jsonl` (แถวใน state.db ลบด้วย `hermes sessions delete <id>` ไม่จำเป็นต้องลบ)"], clip=True,
          gist="ได้ session ใหม่ 1 ห้อง (เลข local-…) ที่มีชื่อ lab50-demo · คำตอบและ token อยู่ในไฟล์ turn1.jsonl ไม่อยู่บนจอ",
          out_plain=["บรรทัด `⚠ install out of sync` = คำเตือนของ image ข้ามได้ (บท 18)", "`Session: local-...` = เลข session ที่เพิ่งสร้าง · จดไว้", "`session_id: ...` = บรรทัดปิดท้ายของ stream-json แปลว่างานจบ"],
          read=[("⚠ install out of sync", "คำเตือนของ image", "ข้ามได้", "same"),
-               ("Session: local-daa08f18…", "เลข session ของห้อง lab50-demo", "ของคุณต่าง · ใช้ 14 ตัวแรกในกล่องที่ 28-33", "diff"),
+               ("Session: local-daa08f18…", "เลข session ของห้อง lab50-demo", "ของคุณต่าง · ใช้ 14 ตัวแรกในกล่องที่ 30-35", "diff"),
                ("session_id: local-daa08f18…", "บรรทัดปิดท้ายจาก `emit_result()`", "`hermes_cli/stream_json.py:87`", "diff")],
          flow=chat_flow("p1-codename.txt", "turn1.jsonl", [("memory", '{"target": "memory", "operations": [{"action": "add", "content": "Project codename: ส้มตำ-42"}]}', "Claude ตัดสินใจบันทึกลงความจำถาวรเอง (ผลจริงบน Windows)")], create=True)),
     dict(title="รัน sessions.py หลัง turn 1", sh="cmd", cwd=H, purpose="เห็นกับตาว่า 1 turn เพิ่มอะไรใน state.db: แถวใหม่ใน sessions และ token ของห้องนั้น",
@@ -400,6 +403,41 @@ B = [
                ("turn3-new.jsonl", "ห้องใหม่", "บน Windows มี search_files จึงไม่ใช่ turn ที่ถูกที่สุด", "diff"),
                ("turn ที่ prompt ใหญ่สุด", "สรุปอัตโนมัติ", "ใช้ตอบคำถามท้าย score.md", "near")],
          flow=py_flow(r"lab50\tokens.py", F_T, "lab50", "อ่าน 5 ไฟล์ .jsonl + SELECT sessions 3 ห้อง", "", TOK2)),
+    code_box("เขียน answer.py (อ่านคำตอบจากใบบันทึก)", H + r"\lab50\answer.py", ANS_PY, "พิมพ์คำตอบของทุก turn จากไฟล์ .jsonl ให้อ่านง่าย ไว้ตรวจรูปแบบคำตอบและกับดักโดยไม่ต้องเรียก Claude ซ้ำ",
+             "เปิดไฟล์ใหม่ answer.py ใน VS Code เพื่อวางสคริปต์อ่านคำตอบ",
+             ["อ่านทุกไฟล์ `results\\*.jsonl` เรียงตามเวลาที่เขียน (1 ไฟล์ = 1 turn) เหมือน tokens.py",
+              "ในไฟล์ .jsonl คำตอบถูกแตกเป็นบรรทัด `text` ทีละไม่กี่ตัวอักษร ส่วนคำตอบเต็มอยู่ใน `text` ของบรรทัด `result` บรรทัดสุดท้าย สคริปต์จึงหยิบ `result.text` มาพิมพ์",
+              "ถ้าไม่มีบรรทัด `result` (งานล้มกลางทาง) จะต่อท่อน `text` เองแทน และบอกว่างานไม่จบ",
+              "บอก tool ที่ใช้ของแต่ละ turn และ tool ที่ error (`is_error`) ด้วย จะได้ตรวจกับดักที่เกี่ยวกับ tool ได้",
+              "ใส่ส่วนหนึ่งของชื่อไฟล์เป็นค่าที่ 2 เพื่อดูไฟล์เดียว เช่น `turn3` · บันทึกผลลง `results\\answers.md` ด้วย"],
+             lines=[("7", "PICK = sys.argv[2] ...", "ตัวกรองชื่อไฟล์ (ว่าง = ทุกไฟล์)", "-"),
+                    ("10", "sorted(glob.glob(...), key=os.path.getmtime)", "เรียงตามลำดับ turn", "เหมือน tokens.py บรรทัด 11"),
+                    ("26", 'parts.append(e.get("text", ""))', "เก็บท่อนคำตอบที่ทยอยมา", "<code>on_text_delta()</code> <code>hermes_cli/stream_json.py:58</code> ส่ง 1 บรรทัดต่อ 1 ท่อน"),
+                    ("29", 'text = (res or {}).get("text") or "".join(parts)', "คำตอบเต็ม", "<code>emit_result()</code> <code>hermes_cli/stream_json.py:92</code> ใส่ <code>final_response</code> ไว้ใน <code>text</code>"),
+                    ("39", "open(f\"{RES}/answers.md\", \"w\" ...)", "บันทึกเป็นไฟล์ผลทดลอง", "เขียนทับทุกครั้งที่รัน")], lang="python"),
+    dict(title="รัน answer.py: อ่านคำตอบทุก turn แบบอ่านง่าย", sh="cmd", cwd=H, purpose="เห็นคำตอบเต็มของทุก turn บนจอในที่เดียว เพื่อตรวจรูปแบบคำตอบและกับดักกับ score.md (บันทึกลง results\\answers.md)",
+         cmd=RUN_A, plain="ส่ง answer.py เข้าไปรันใน container โดยบอกว่าใช้โฟลเดอร์ lab50",
+         explain="`python3 - lab50` = ส่ง `lab50` เป็น `sys.argv[1]` แบบ tokens.py · อ่านแค่ไฟล์ .jsonl ที่มีอยู่แล้ว **ไม่เรียก Claude** · อยากดูไฟล์เดียวให้ใส่ชื่อบางส่วนต่อท้าย เช่น `python3 - lab50 turn3 < lab50\\answer.py` · เปลี่ยนอะไร: มีไฟล์ใหม่ `results\\answers.md` (เขียนทับทุกครั้ง) · ต้อง `chcp 65001` ก่อน (กล่องที่ 2) ภาษาไทยถึงไม่เพี้ยน",
+         note="คำนวณจากใบบันทึกจริงของคุณบน Windows (2026-12-21) ด้วย answer.py ใน image v0.23.6 ใน cloud · ยังไม่ได้รันคำสั่งนี้บน Windows", code=ANS,
+         errors=["`No such file` / `The system cannot find the file specified` = ยังไม่ได้สร้าง `lab50\\answer.py` (กล่องที่ 27) หรือไม่ได้อยู่ใน hermes-docker", "มีแต่บรรทัดหัวข้อ ไม่มีไฟล์ = ไม่มี .jsonl ใน `lab50\\results` หรือพิมพ์ชื่อ lab ผิด",
+                 "ภาษาไทยเป็นตัวแปลก = ยังไม่ได้ `chcp 65001` ในหน้าต่างนี้ · เปิด `results\\answers.md` ใน VS Code แทนก็ได้", "`exit_code: ไม่มีบรรทัด result` = turn นั้นล้มกลางทาง ดู errors.log (กล่องที่ 33)"], clip=True,
+         gist="อ่านคำตอบทั้ง 5 turn ได้ในจอเดียวโดยไม่ต้องเปิด .jsonl: turn 3 ห้องเดิมตอบ ส้มตำ-42 · ห้องใหม่ (turn3-new) ตอบว่าไม่ทราบ · turn4-search หาเจอจาก lab50-demo · ใช้คู่กับ score.md ข้อ S3-S5",
+         out_plain=["`=== turn1.jsonl ===` = ชื่อไฟล์ 1 ไฟล์ = 1 turn เรียงตามเวลาที่เขียน", "`session:` = 14 ตัวแรกของเลขห้อง (turn 1-3 ต้องเป็นเลขเดียวกัน) · `exit_code: 0` = งานจบปกติ (มาจากบรรทัด `result`)", "`tool ที่ใช้:` = ชื่อจากบรรทัด `tool_use` (`-` = ไม่ได้เรียก tool)", "`คำตอบ:` = `result.text` คือคำตอบเต็มที่ Claude ส่งกลับ ใช้ตรวจกับดักใน score.md"],
+         read=[("=== turn3.jsonl ===", "turn 3 ห้องเดิม", "ไฟล์จากกล่องที่ 18", "same"),
+               ("ชื่อรหัสของโปรเจกต์คือ ส้มตำ-42 ครับ", "คำตอบจากประวัติของห้อง", "ถ้อยคำต่างได้ แต่ต้องมี ส้มตำ-42", "near"),
+               ("tool ที่ใช้: search_files", "ห้องใหม่ค้นไฟล์ก่อนตอบ", "ของคุณอาจเป็น `-`", "diff"),
+               ("ไม่ทราบครับ", "กับดัก S4: ห้องใหม่ต้องไม่เดา", "ถ้าตอบชื่ออื่น = หักคะแนน", "near"),
+               ("tool_describe×2, tool_search, session_search×2", "ลำดับการหา tool ที่ซ่อนอยู่", "บท 41", "diff")],
+         flow=F([CMD, F_A, CLI, PYH, JSONL, RESN], [
+             ("cmd", "fa", "CMD ส่งไฟล์เข้า stdin (<)", "", "stdin", r"lab50\answer.py"),
+             ("fa", "cli", "compose รับ stdin (-T)", "", "คำสั่ง", RUN_A.split(" < ")[0]),
+             ("cli", "pyh", "exec เป็น user hermes", "<code>lab50</code> = <code>sys.argv[1]</code>", "process", "uid=10000 python3 - lab50"),
+             ("pyh", "jsonl", "อ่านใบบันทึกทุกไฟล์", "หยิบบรรทัด <code>tool_use</code> และ <code>result</code> (<code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code>)", "บรรทัด result",
+              '{"type": "result", "session_id": "local-d024a0ac…", "exit_code": 0, "text": "รับทราบครับ บันทึกชื่อรหัสโปรเจกต์ \\"ส้มตำ-42\\" ไว้ในหน่วยความจำแล้ว", "tokens": {...}}',
+              "ไฟล์ .jsonl เก็บคำตอบทีละท่อนหลายสิบบรรทัด แต่บรรทัดสุดท้าย result มีคำตอบเต็มไว้แล้ว สคริปต์แค่หยิบบรรทัดนั้นมาจัดหน้า",
+              "เหมือนใบเสร็จที่มีรายการยาวเหยียด แต่ยอดสรุปอยู่บรรทัดล่างสุด"),
+             ("pyh", "resn", "เขียน answers.md", "", "ไฟล์", r"lab50\results\answers.md"),
+             ("pyh", "cmd", "ผลขึ้นจอ", "", "ผลจริง", ANS)])),
     exec_box("ดูภาพรวมการใช้งานด้วย hermes insights", "ดูสรุปที่ Hermes คำนวณจาก state.db เอง และเห็นว่า \"Input tokens\" ของมันนับเฉพาะส่วนที่ไม่ได้มาจาก cache", "insights --days 1",
              "ให้ Hermes สรุปการใช้งาน 1 วันล่าสุด: จำนวน session ข้อความ tool และ token",
              "`insights` = วิเคราะห์ตาราง sessions (`agent/insights.py`) · `--days 1` = ย้อนหลัง 1 วัน · `Total tokens` = input + output + cache_read + cache_write (`agent/insights.py:210`) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน",
@@ -656,7 +694,7 @@ QUIZ = [
      "<code>gateway/run_turn_runner.py:1525</code> · tokens.py บรรทัด 27-31"),
     (0, "turn ที่มี tool call 1 ครั้ง ทำไม prompt รวมเกือบ 2 เท่าของ turn ที่ไม่มี tool",
      ["เพราะต้องส่ง prompt ทั้งก้อน (system + tools + ประวัติ) ไปหา Claude อีก 1 รอบพร้อมผลของ tool", "เพราะ tool คิดเงินแยก", "เพราะ read_file อ่านไฟล์ 2 ครั้ง", "เพราะ cache ใช้ไม่ได้ตอนมี tool"],
-     "agent.log: API call #2 และ #3 ของ turn 2 (กล่องที่ 30)"),
+     "agent.log: API call #2 และ #3 ของ turn 2 (กล่องที่ 32)"),
     (3, "<code>hermes sessions list</code> (ไม่ใส่ --all) ขึ้น <code>No sessions found.</code> ทั้งที่เพิ่งคุยไป เพราะอะไร",
      ["state.db เสีย", "ต้อง restart gateway ก่อน", "session ยังไม่ถูกบันทึก", "งาน --query-file / -q เป็น source oneshot ซึ่งถูกซ่อนจากรายการปกติ"],
      "<code>_AUTOMATED_SOURCES</code> <code>hermes_cli/sessions_cmd.py:338</code>"),
@@ -690,6 +728,7 @@ OUTCOMES = [
 ]
 
 _PROB = [
+    ("อ่านคำตอบในไฟล์ .jsonl ยาก ตรวจกับดักไม่สะดวก", "Windows", "stream-json แตกคำตอบเป็นบรรทัด <code>text</code> ทีละไม่กี่ตัวอักษร (<code>on_text_delta()</code> <code>hermes_cli/stream_json.py:58</code>) ส่วนคำตอบเต็มอยู่ในบรรทัด <code>result</code> ยาว ๆ ที่มี tokens ปน", "เพิ่ม <code>answer.py</code> (กล่องที่ 27-28) พิมพ์ <code>result.text</code> ของทุกไฟล์ให้อ่านง่าย ไม่เรียก Claude ซ้ำ · บท 51-52 ใช้ไฟล์เดียวกัน"),
     ("turn 1 Claude เรียก tool <code>memory</code> บันทึก ส้มตำ-42 ลง MEMORY.md เอง", "Windows", "prompt บอกว่า \"จำไว้นะ\" Claude จริงเลยใช้ memory (บท 51) ทั้งที่บทต้องการให้อยู่ในประวัติแชตเท่านั้น · msg ของห้องจึงเป็น 10 ไม่ใช่ 8 และ api_calls = 5", "ก่อนกล่อง 🔀 ห้องใหม่ ต้องลบบรรทัดนั้นออกจาก MEMORY.md (กล่องที่ 22) ไม่งั้นห้องใหม่ก็ตอบได้จาก memory และกับดัก S4 วัดอะไรไม่ได้"),
     ("ไม่มีไฟล์ <code>state.db-wal</code> / <code>-shm</code> อย่างที่บทเขียนไว้", "Windows", "hermes-data เป็น bind mount ข้าม VM (virtiofs/9p) Hermes ปฏิเสธ WAL เพราะทำข้อมูลเสียแบบเงียบ ๆ และใช้ <code>journal_mode=delete</code> (<code>sqlite_support.py:423-431</code>) · cloud รันบน Linux ตรง ๆ จึงเห็น WAL", "แก้บทให้ใช้ผลจริงของ Windows · ข้อดี: copy state.db ไฟล์เดียวตอน Hermes ไม่ได้เขียนอยู่ก็ครบ"),
     ("<code>sessions list --all</code> ไม่มีคอลัมน์ Src", "Windows", "ตารางเปลี่ยนรูปตามข้อมูล: ถ้ามีห้องที่ตั้ง title ไว้ (เช่นจากบทก่อน ๆ) จะใช้หัว Title / Workspace / Last Active / ID ไม่มี Src (<code>hermes_cli/sessions_cmd.py:395-404</code>) · cloud ไม่มีห้องที่มี title จึงเห็น Src", "ดู source ด้วย <code>sessions.py</code> (คอลัมน์ source)"),
