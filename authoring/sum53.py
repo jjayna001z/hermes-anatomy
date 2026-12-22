@@ -41,13 +41,13 @@ SUMMARY = dict(
     ],
     cards=[
         dict(title="นาฬิกา", what="อยู่ใน gateway ไม่ใช่โปรแกรมแยก · ตื่นทุก 60 วินาที", like="นาฬิกาปลุกในร้าน", carry="hermes cron status", seen="ขั้นที่ 4", proof=cr("cron/scheduler_provider.py", "480", "class InProcessCronScheduler") + " · " + cr("cron/scheduler_tick.py", "33", "def tick(")),
-        dict(title="jobs.json", what="1 งาน = ตาราง + วิธีทำ + เวลานัดถัดไป", like="สมุดนัดติดผนัง", carry="every 1m · 0 8 * * 1-5 · 0 17 * * 5", seen="ขั้นที่ 12, 17, 27-28", proof=cr("cron/jobs.py", "1775", "def create_job(") + " · " + cr("cron/jobs.py", "2836", "def get_due_jobs")),
-        dict(title="executions.db", what="จดทุกรอบ: ใครสั่ง เริ่ม จบ สถานะ และนัดที่พลาด", like="สมุดลงเวลา", carry="missed → รอบชดเชย 1 รอบ", seen="ขั้นที่ 13, 31", proof=cr("cron/executions.py", "255", "def create_execution(")),
+        dict(title="jobs.json", what="1 งาน = ตาราง + วิธีทำ + เวลานัดถัดไป", like="สมุดนัดติดผนัง", carry="every 1m · 0 8 * * 1-5 · 0 17 * * 5", seen="ขั้นที่ 12, 17, 27-29", proof=cr("cron/jobs.py", "1775", "def create_job(") + " · " + cr("cron/jobs.py", "2836", "def get_due_jobs")),
+        dict(title="executions.db", what="จดทุกรอบ: ใครสั่ง เริ่ม จบ สถานะ และนัดที่พลาด", like="สมุดลงเวลา", carry="missed → รอบชดเชย 1 รอบ", seen="ขั้นที่ 13, 32", proof=cr("cron/executions.py", "255", "def create_execution(")),
         dict(title="สคริปต์", what="ต้องอยู่ใน <code>hermes-data\\scripts</code> · งาน no-agent ใช้ stdout เป็นผลเลย", like="เครื่องชั่ง", carry="ไม่พิมพ์อะไร = เงียบ", seen="ขั้นที่ 10, 13, 25", proof=cr("cron/scheduler.py", "1450", "def _run_no_agent_job(")),
         dict(title="ตัวเฝ้า", what="ทำ hash จากผล เทียบกับครั้งก่อน · <b>ห้ามพิมพ์เวลา</b>", like="ยามที่จำตัวเลขเมื่อวาน", carry="no_change", seen="ขั้นที่ 16, 20-21", proof=cr("cron/monitor.py", "155", "def check_monitor")),
         dict(title="Claude", what="ได้คำแนะนำ cron + skill + ข้อมูล · ถามกลับไม่ได้ เพราะไม่มีคนนั่งตอบ", loopy=True, like="เชฟที่ถูกโทรปลุก", carry="สั่ง 17 = (10 x 2) - 3", seen="ขั้นที่ 18, 23-24", proof=cr("cron/scheduler_prompt.py", "310", "def _build_job_prompt(")),
         dict(title="output", what="1 รอบ = 1 ไฟล์ .md · deliver local = ไม่ส่งเข้าแชต", like="แฟ้มรายงาน", carry="cron\\output\\<job_id>\\<วันเวลา>.md", seen="ขั้นที่ 19, 21, 24", proof=cr("cron/jobs.py", "3321", "def save_job_output")),
-        dict(title="agent.log", what="ยืนยันทุกเหตุการณ์ รวมถึงนัดที่พลาดตอนปิดเครื่อง", like="กล้องวงจรปิด", carry="missed its scheduled time", seen="ขั้นที่ 33-35", proof=cr("cron/missed_runs.py", "78", "def fast_forward_missed_recurring")),
-        dict(title="ตาราง token", what="ห้องที่ cron เปิดมี source = cron · งาน no-agent ไม่มีห้องเลย", like="บิลค่าโทรปลุก", carry="tokens.md", seen="ขั้นที่ 32, 41-43", proof=cr("cron/scheduler.py", "62", "def _set_cron_session_title")),
+        dict(title="agent.log", what="ยืนยันทุกเหตุการณ์ รวมถึงนัดที่พลาดตอนปิดเครื่อง", like="กล้องวงจรปิด", carry="missed its scheduled time", seen="ขั้นที่ 34-36", proof=cr("cron/missed_runs.py", "78", "def fast_forward_missed_recurring")),
+        dict(title="ตาราง token", what="ห้องที่ cron เปิดมี source = cron · งาน no-agent ไม่มีห้องเลย", like="บิลค่าโทรปลุก", carry="tokens.md", seen="ขั้นที่ 33, 42-44", proof=cr("cron/scheduler.py", "62", "def _set_cron_session_title")),
     ],
 )

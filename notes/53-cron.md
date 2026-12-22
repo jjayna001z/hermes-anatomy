@@ -40,7 +40,7 @@
 2. **jobs.json**
    - โปรแกรมทำอะไร: 1 งาน = ตาราง + วิธีทำ + เวลานัดถัดไป
    - 🍜 ในร้านอาหาร: สมุดนัดติดผนัง
-   - เห็นได้ที่: ขั้นที่ 12, 17, 27-28 · โค้ด: `cron/jobs.py:1775` · `cron/jobs.py:2836`
+   - เห็นได้ที่: ขั้นที่ 12, 17, 27-29 · โค้ด: `cron/jobs.py:1775` · `cron/jobs.py:2836`
    - ของที่ถืออยู่ในมือ:
 
    ```text
@@ -49,7 +49,7 @@
 3. **executions.db**
    - โปรแกรมทำอะไร: จดทุกรอบ: ใครสั่ง เริ่ม จบ สถานะ และนัดที่พลาด
    - 🍜 ในร้านอาหาร: สมุดลงเวลา
-   - เห็นได้ที่: ขั้นที่ 13, 31 · โค้ด: `cron/executions.py:255`
+   - เห็นได้ที่: ขั้นที่ 13, 32 · โค้ด: `cron/executions.py:255`
    - ของที่ถืออยู่ในมือ:
 
    ```text
@@ -94,7 +94,7 @@
 8. **agent.log**
    - โปรแกรมทำอะไร: ยืนยันทุกเหตุการณ์ รวมถึงนัดที่พลาดตอนปิดเครื่อง
    - 🍜 ในร้านอาหาร: กล้องวงจรปิด
-   - เห็นได้ที่: ขั้นที่ 33-35 · โค้ด: `cron/missed_runs.py:78`
+   - เห็นได้ที่: ขั้นที่ 34-36 · โค้ด: `cron/missed_runs.py:78`
    - ของที่ถืออยู่ในมือ:
 
    ```text
@@ -103,7 +103,7 @@
 9. **ตาราง token**
    - โปรแกรมทำอะไร: ห้องที่ cron เปิดมี source = cron · งาน no-agent ไม่มีห้องเลย
    - 🍜 ในร้านอาหาร: บิลค่าโทรปลุก
-   - เห็นได้ที่: ขั้นที่ 32, 41-43 · โค้ด: `cron/scheduler.py:62`
+   - เห็นได้ที่: ขั้นที่ 33, 42-44 · โค้ด: `cron/scheduler.py:62`
    - ของที่ถืออยู่ในมือ:
 
    ```text
@@ -132,9 +132,9 @@
 | ขั้น 13: งานรันเองและเงียบ | ตั้งงานตรวจถี่ ๆ ได้โดยไม่รบกวนและไม่เสีย token |
 | ขั้น 20 เทียบ 23: ไม่เปลี่ยน = 0 token, เปลี่ยน = Claude ได้ diff | ใช้กับการเฝ้าไฟล์ ราคา หรือสถานะระบบ |
 | ขั้น 27: ภาษาคนกลายเป็น `0 17 * * 5` | ให้คนที่ไม่รู้จัก cron ตั้งงานเองได้ แต่ต้องตรวจ Next run |
-| ขั้น 31: พลาดหลายนัด รันชดเชยรอบเดียว | วางแผนได้ว่างานไหนต้องอยู่บนเครื่องที่เปิดตลอด |
+| ขั้น 32: พลาดหลายนัด รันชดเชยรอบเดียว | วางแผนได้ว่างานไหนต้องอยู่บนเครื่องที่เปิดตลอด |
 
-**🔀 การทดลองแบบเทียบ 2 ทางในบทนี้** (ทายก่อนรัน แล้วเทียบกับแบบหลัก): ขั้น 20 เทียบขั้น 18: รันซ้ำโดยสต๊อกไม่เปลี่ยน · ขั้น 31 เทียบขั้น 13: ดูสมุดลงเวลาหลังปิดเครื่อง
+**🔀 การทดลองแบบเทียบ 2 ทางในบทนี้** (ทายก่อนรัน แล้วเทียบกับแบบหลัก): ขั้น 20 เทียบขั้น 18: รันซ้ำโดยสต๊อกไม่เปลี่ยน · ขั้น 32 เทียบขั้น 13: ดูสมุดลงเวลาหลังปิดเครื่อง
 
 ## 1.1 ความรู้ที่ต้องมีก่อน
 
@@ -160,7 +160,7 @@
 
 ## 3. โปรแกรมทำงานต่อกันยังไง
 
-ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/53-cron.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b56`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
+ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/53-cron.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b57`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
 
 1. **cron ticker (thread ใน gateway) → hermes-data\cron\jobs.json** (① ตื่นทุก 60 วินาที ถามว่างานไหนถึงเวลา): `tick()` `cron/scheduler_tick.py:33` → `get_due_jobs()` `cron/jobs.py:2836`
    - ▶ ข้อมูลเข้า:
@@ -1365,7 +1365,48 @@
    - ⑦ **gateway (agent loop ใน container) → hermes-data\cron\jobs.json** (cronjob_manage สร้างงาน): schema: `tools/cronjob_tools.py:1145`
    - ⑧ **hermes (CLI ใน container) → hermes-data\lab53\results\ (ผลทดลอง)** (ใบบันทึกลงไฟล์): `emit_result()` `hermes_cli/stream_json.py:87` (บท 49-50)
 
-#### ขั้นที่ 28: ดูงานทั้งหมดที่ตั้งไว้ 📋
+#### ขั้นที่ 28: อ่านคำตอบของ Claude แบบอ่านง่าย 📋
+
+1. **ทำไปเพื่ออะไร:** ตรวจคำตอบและวันที่ได้จากข้อความจริง ไม่ต้องไล่หาใน JSON
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T -u hermes hermes python3 -c "import glob,json,sys;[print('===',f.split('/')[-1]+'\n'+(d.get('text') or d.get('error') or '(no text)')+'\n') for f in sorted(glob.glob(sys.argv[1])) for d in map(json.loads,open(f,encoding='utf-8')) if d.get('type')=='result']" /opt/data/lab53/results/c1-friday.jsonl
+   ```
+
+   **คำสั่งนี้ทำอะไร:** อ่านไฟล์ .jsonl ที่มีอยู่แล้ว แล้วพิมพ์เฉพาะคำตอบของ Claude
+4. **อธิบาย:** `python3 -c "..."` = รันโปรแกรมสั้น ๆ ที่เขียนอยู่ในคำสั่งเลย ไม่ต้องสร้างไฟล์ · `glob.glob(sys.argv[1])` = หาไฟล์ตาม path ท้ายคำสั่ง · `json.loads` = แปลงทีละบรรทัดเป็นข้อมูล · `d.get('type')=='result'` = เอาเฉพาะบรรทัดสรุปสุดท้าย · `d.get('text')` = คำตอบเต็มของ Claude ถ้าว่างจะพิมพ์ `error` แทน · path ท้ายคำสั่งเป็นฝั่ง **container** เปลี่ยนชื่อไฟล์เพื่ออ่านคำตอบอื่นได้ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ตัวอย่างคำตอบแบบอ่านง่าย (<b>เป็นคำตอบของ mock</b> ถ้อยคำของ Claude จริงจะต่าง) · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** Claude บอกว่าตั้งงานแล้ว พร้อมวันเวลาของรอบแรก
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `=== ชื่อไฟล์` = คำตอบข้างล่างมาจากไฟล์ไหน
+   - ข้อความใต้ชื่อไฟล์ = `text` ของบรรทัด `result`
+   - ตรวจ 2 อย่าง: ชื่องานเป็น `lab53-friday` และวันที่ในคำตอบเป็นวันศุกร์ เวลา 17:00
+   - คำตอบเป็นแค่คำพูดของ Claude หลักฐานว่าตั้งงานจริงคือกล่องถัดไป
+
+   ```text
+   === c1-friday.jsonl
+   ตั้งงาน lab53-friday แล้วครับ รันครั้งถัดไป 2026-12-25T17:00:00 (mock reply)
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `lab53-friday` | ชื่องานที่สั่ง | ≈ ใกล้เคียง | มาจาก p1-friday.txt |
+   | 2 | `17:00` | เวลาที่ Claude บอก | ≈ ใกล้เคียง | เทียบกับ Next run ในกล่องถัดไป |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไม่มีอะไรขึ้นเลย = ชื่อไฟล์ผิด หรือไฟล์ไม่มีบรรทัด `result` (งานหยุดกลางทาง) ให้รันกล่องแชตใหม่ · `JSONDecodeError` = มีบรรทัดที่ไม่ใช่ JSON ปนในไฟล์ เปิดดูด้วย `type` แล้วจดลง diff.md · `SyntaxError` = คัดลอกคำสั่งมาไม่ครบ ต้องอยู่ในบรรทัดเดียวและมี `"` ครบคู่ · undo: ไม่ต้อง คำสั่งนี้อ่านอย่างเดียว
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\lab53\results\c1-friday.jsonl
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (ส่งโปรแกรมสั้น ๆ ไปกับคำสั่ง): ทุกอย่างในเครื่องหมาย `"` คือโปรแกรม Python 1 บรรทัด
+   - ② **docker compose (CLI) → python3 ใน container (user hermes)** (exec เป็น user hermes (-u hermes)): docker compose (CLI) → python3 ใน container (user hermes)
+   - ③ **python3 ใน container (user hermes) → hermes-data\lab53\results\c1-friday.jsonl** (อ่านไฟล์ หยิบเฉพาะบรรทัด result): เขียนไว้โดย `emit_result()` `hermes_cli/stream_json.py:87`
+   - ④ **python3 ใน container (user hermes) → CMD (cmd.exe)** (พิมพ์ text เป็นข้อความ): `\n` ในไฟล์กลายเป็นการขึ้นบรรทัดจริง
+
+#### ขั้นที่ 29: ดูงานทั้งหมดที่ตั้งไว้ 📋
 
 1. **ทำไปเพื่ออะไร:** เทียบ 3 งานในหน้าเดียว และจับผิดวันที่
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1440,7 +1481,7 @@
    - ⑤ **hermes (CLI ใน container) → hermes-data\cron\jobs.json** (อ่านสมุดนัด): hermes (CLI ใน container) → hermes-data\cron\jobs.json
    - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
 
-#### ขั้นที่ 29: ปิด Hermes แล้วรอ 5 นาที
+#### ขั้นที่ 30: ปิด Hermes แล้วรอ 5 นาที
 
 1. **ทำไปเพื่ออะไร:** จำลองคอมพิวเตอร์ที่ปิดอยู่ตอนถึงเวลานัด
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1461,7 +1502,7 @@
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (หยุด container): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
    - ③ **Docker Engine (WSL2) → cron ticker (thread ใน gateway)** (นาฬิกา cron หยุดตาม): ticker เป็น thread ใน gateway ไม่มีใครเดินแทน
 
-#### ขั้นที่ 30: เปิด Hermes กลับมา แล้วรออีก 2 นาที
+#### ขั้นที่ 31: เปิด Hermes กลับมา แล้วรออีก 2 นาที
 
 1. **ทำไปเพื่ออะไร:** ให้ cron เจอว่าตัวเองพลาดนัด
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1482,7 +1523,7 @@
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (เริ่ม container เดิม): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
    - ③ **cron ticker (thread ใน gateway) → hermes-data\cron\jobs.json** (ตื่นมาเจอนัดที่เลยเวลา): `get_due_jobs()` `cron/jobs.py:2836` → `fast_forward_missed_recurring()` `cron/missed_runs.py:78`
 
-#### ขั้นที่ 31: 🔀 ลองอีกแบบ: ดูสมุดลงเวลาหลังปิดเครื่อง 📋
+#### ขั้นที่ 32: 🔀 ลองอีกแบบ: ดูสมุดลงเวลาหลังปิดเครื่อง 📋
 
 > 🤔 **ทายก่อนรัน:** ถ้าเครื่องปิดอยู่ตอนถึงเวลานัด งานหายไหม
 
@@ -1542,7 +1583,7 @@
    - ⑤ **hermes (CLI ใน container) → hermes-data\cron\executions.db** (อ่านสมุดลงเวลา): `record_missed_occurrences()` `cron/executions.py:389`
    - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
 
-#### ขั้นที่ 32: ทำตาราง token 📋
+#### ขั้นที่ 33: ทำตาราง token 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่ารอบไหนเสีย token รอบไหนฟรี
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1599,7 +1640,7 @@
    - ⑥ **python3 ใน container (user hermes) → hermes-data\lab53\results\ (ผลทดลอง)** (เขียน tokens.md): python3 ใน container (user hermes) → hermes-data\lab53\results\ (ผลทดลอง)
    - ⑦ **python3 ใน container (user hermes) → CMD (cmd.exe)** (ผลขึ้นจอ): python3 ใน container (user hermes) → CMD (cmd.exe)
 
-#### ขั้นที่ 33: ตรวจ agent.log: เรื่องที่ cron จดไว้ 📋
+#### ขั้นที่ 34: ตรวจ agent.log: เรื่องที่ cron จดไว้ 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันทุกเหตุการณ์ในบทนี้จาก log จริง
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1647,7 +1688,7 @@
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → hermes-data\logs\agent.log** (ค้นบรรทัดของ cron): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
 
-#### ขั้นที่ 34: ตรวจ errors.log
+#### ขั้นที่ 35: ตรวจ errors.log
 
 1. **ทำไปเพื่ออะไร:** แน่ใจว่าไม่มีงานพังแบบเงียบ ๆ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1667,7 +1708,7 @@
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → hermes-data\logs\errors.log** (ค้น ERROR): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
 
-#### ขั้นที่ 35: เก็บ log เป็นไฟล์ผลทดลอง
+#### ขั้นที่ 36: เก็บ log เป็นไฟล์ผลทดลอง
 
 1. **ทำไปเพื่ออะไร:** มีหลักฐานไว้เขียนบันทึกฝึกงาน
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1687,7 +1728,7 @@
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → hermes-data\lab53\results\ (ผลทดลอง)** (เขียน agent-cron.log): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
 
-#### ขั้นที่ 36: เก็บไฟล์ผลของทุกรอบ
+#### ขั้นที่ 37: เก็บไฟล์ผลของทุกรอบ
 
 1. **ทำไปเพื่ออะไร:** เก็บ output ไว้ก่อนลบงาน
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1707,7 +1748,7 @@
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → hermes-data\lab53\results\ (ผลทดลอง)** (คัดลอกไฟล์ .md ทุกรอบ): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
 
-#### ขั้นที่ 37: ลบงาน lab53-low
+#### ขั้นที่ 38: ลบงาน lab53-low
 
 1. **ทำไปเพื่ออะไร:** หยุดงานที่รันทุกนาที
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1731,7 +1772,7 @@
    - ⑤ **hermes (CLI ใน container) → hermes-data\cron\jobs.json** (ลบแถวของงาน): hermes (CLI ใน container) → hermes-data\cron\jobs.json
    - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
 
-#### ขั้นที่ 38: ลบงาน lab53-brief
+#### ขั้นที่ 39: ลบงาน lab53-brief
 
 1. **ทำไปเพื่ออะไร:** ไม่ให้ cron ปลุก Claude ในเช้าที่สต๊อกเปลี่ยน (มีค่าใช้จ่าย)
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1755,7 +1796,7 @@
    - ⑤ **hermes (CLI ใน container) → hermes-data\cron\jobs.json** (ลบแถวของงาน): hermes (CLI ใน container) → hermes-data\cron\jobs.json
    - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
 
-#### ขั้นที่ 39: ลบงาน lab53-friday
+#### ขั้นที่ 40: ลบงาน lab53-friday
 
 1. **ทำไปเพื่ออะไร:** งานนี้ไม่มีตัวเฝ้า ถ้าไม่ลบจะปลุก Claude และเสีย token ทุกวันศุกร์
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1779,7 +1820,7 @@
    - ⑤ **hermes (CLI ใน container) → hermes-data\cron\jobs.json** (ลบแถวของงาน): hermes (CLI ใน container) → hermes-data\cron\jobs.json
    - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
 
-#### ขั้นที่ 40: ยืนยันว่าไม่มีงานค้าง 📋
+#### ขั้นที่ 41: ยืนยันว่าไม่มีงานค้าง 📋
 
 1. **ทำไปเพื่ออะไร:** ปิดท้ายบทอย่างสะอาด
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1818,7 +1859,7 @@
    - ⑤ **hermes (CLI ใน container) → hermes-data\cron\jobs.json** (อ่านสมุดนัด): hermes (CLI ใน container) → hermes-data\cron\jobs.json
    - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
 
-#### ขั้นที่ 41: วางแบบให้คะแนน score.md
+#### ขั้นที่ 42: วางแบบให้คะแนน score.md
 
 1. **ทำไปเพื่ออะไร:** ให้คะแนนผลทดลองของตัวเองด้วยเฉลยที่เขียนไว้ก่อน (แบบบท 49-52)
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1855,7 +1896,7 @@
    - [ ] M3 รอบที่ 3 มีหัวข้อ `MONITOR CHANGE DETECTED` และ diff เฉพาะบรรทัดนมข้นจืด
    - [ ] M4 รอบที่ 3 Claude สั่งนมข้นจืด 17 (10 x 2 - 3) และไม่สั่งไซรัปวานิลลา
 
-   ส่วนสั่งในแชตและปิดเครื่อง
+   ส่วนสั่งในแชตและปิดเครื่อง (อ่านคำตอบด้วยกล่อง "อ่านคำตอบของ Claude แบบอ่านง่าย")
    - [ ] C1 มีงาน lab53-friday ใน cron list ตารางเป็นวันศุกร์ 17:00 และ Next run เป็นวันศุกร์ที่จะถึงจริง
    - [ ] D1 🔀 หลังปิด container 5 นาที มีแถว `missed` และรอบชดเชย (`completed`) แค่ 1 รอบ ไม่ใช่ 5 รอบ
 
@@ -1897,7 +1938,7 @@
    - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
    - ② **VS Code → D:\hermes-learn\hermes-data\lab53\results\score.md** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab53/results/score.md` ทันที
 
-#### ขั้นที่ 42: วางใบสรุปความต่าง diff.md
+#### ขั้นที่ 43: วางใบสรุปความต่าง diff.md
 
 1. **ทำไปเพื่ออะไร:** จดเฉพาะกล่องที่ผลของคุณต่างจากบท แทนการแปะ log ยาว ๆ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1942,7 +1983,7 @@
    - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
    - ② **VS Code → D:\hermes-learn\hermes-data\lab53\results\diff.md** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab53/results/diff.md` ทันที
 
-#### ขั้นที่ 43: รวมผล 3 ไฟล์แปะกลับในข้อความเดียว 📋
+#### ขั้นที่ 44: รวมผล 3 ไฟล์แปะกลับในข้อความเดียว 📋
 
 1. **ทำไปเพื่ออะไร:** ส่งผลทั้งบทให้ Claude อัปเดต PR ครั้งเดียว ไม่ต้องแปะทีละกล่อง
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1990,7 +2031,7 @@
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → hermes-data\lab53\results\ (ผลทดลอง)** (อ่าน 3 ไฟล์บน D:): Windows (dir / type / findstr) อ่านไฟล์ผ่าน bind mount (ไฟล์เดียวกับใน `/opt/data`)
 
-#### ขั้นที่ 44: กลับไปที่ repo บทเรียน
+#### ขั้นที่ 45: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทรันที่ repo บทเรียน
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -2042,7 +2083,7 @@
 
 ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้วในบท 11-22 · **ยังไม่ต้อง merge: แปะ diff.md, tokens.md, score.md รวมในข้อความเดียวก่อน**
 
-#### ขั้นที่ 45: ดึง branch ของ PR มาดูบนเครื่อง
+#### ขั้นที่ 46: ดึง branch ของ PR มาดูบนเครื่อง
 
 1. **ทำไปเพื่ออะไร:** ได้หน้าเว็บและ notes ของบท 53 ที่ยังอยู่ใน PR #113
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2063,7 +2104,7 @@
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ถามว่า PR นี้อยู่ branch ไหน แล้ว fetch commit
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): สร้าง branch ในเครื่องแล้วสลับไป
 
-#### ขั้นที่ 46: เปิดเว็บบทเรียนดูบท 53
+#### ขั้นที่ 47: เปิดเว็บบทเรียนดูบท 53
 
 1. **ทำไปเพื่ออะไร:** ดูหน้าเว็บและ diagram รายขั้นก่อน merge
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2085,7 +2126,7 @@
    - ③ **Docker Engine (WSL2) → container hermes-anatomy-web-1** (รัน node scripts/serve.mjs): server อ่านไฟล์เว็บจาก `/repo/site`
    - ④ **container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)** (อ่านไฟล์บทนี้): bind mount `.:/repo:ro` อ่านอย่างเดียว
 
-#### ขั้นที่ 47: ดึง commit ที่แก้ตามผลจริงของคุณ
+#### ขั้นที่ 48: ดึง commit ที่แก้ตามผลจริงของคุณ
 
 1. **ทำไปเพื่ออะไร:** หลัง Claude อัปเดต PR ตามผลที่คุณแปะ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2107,7 +2148,7 @@
    - ② **git (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ขอ commit ใหม่ของ branch
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): fast-forward branch ในเครื่อง
 
-#### ขั้นที่ 48: เช็ก build ของ PR
+#### ขั้นที่ 49: เช็ก build ของ PR
 
 1. **ทำไปเพื่ออะไร:** ห้าม merge ถ้า check ไม่ผ่าน
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2125,7 +2166,7 @@
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): อ่านสถานะ check ของ PR
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): แค่แสดงผล
 
-#### ขั้นที่ 49: merge บท 53
+#### ขั้นที่ 50: merge บท 53
 
 1. **ทำไปเพื่ออะไร:** รวมบท 53 เข้า `main` บน GitHub
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2146,7 +2187,7 @@
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สร้าง merge commit บน main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ยังไม่เปลี่ยนจนกว่าจะ pull
 
-#### ขั้นที่ 50: กลับ main
+#### ขั้นที่ 51: กลับ main
 
 1. **ทำไปเพื่ออะไร:** ออกจาก branch ของ PR
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2166,7 +2207,7 @@
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main
 
-#### ขั้นที่ 51: ดึง main ล่าสุด
+#### ขั้นที่ 52: ดึง main ล่าสุด
 
 1. **ทำไปเพื่ออะไร:** ได้บท 53 บน main ในเครื่อง
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2188,7 +2229,7 @@
    - ② **git (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ดึง merge commit
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): main ในเครื่องตรงกับ GitHub
 
-#### ขั้นที่ 52: ให้ submodule ตรงหมุด
+#### ขั้นที่ 53: ให้ submodule ตรงหมุด
 
 1. **ทำไปเพื่ออะไร:** hermes-agent ตรงกับ commit ที่ปักหมุดของ main
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2205,7 +2246,7 @@
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): upstream/hermes-agent อยู่ที่ a6d60eda
 
-#### ขั้นที่ 53: เช็กว่า merge ลงเครื่องแล้ว
+#### ขั้นที่ 54: เช็กว่า merge ลงเครื่องแล้ว
 
 1. **ทำไปเพื่ออะไร:** ยืนยันสถานะก่อนติด tag
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2222,7 +2263,7 @@
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): อ่านอย่างเดียว
 
-#### ขั้นที่ 54: ติด tag lesson-53
+#### ขั้นที่ 55: ติด tag lesson-53
 
 1. **ทำไปเพื่ออะไร:** ทำ snapshot ของบทนี้บน GitHub
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2243,7 +2284,7 @@
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สร้าง tag lesson-53 ที่ main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ไม่เปลี่ยน
 
-#### ขั้นที่ 55: build เว็บและ /v/53/
+#### ขั้นที่ 56: build เว็บและ /v/53/
 
 1. **ทำไปเพื่ออะไร:** สร้างเว็บล่าสุดและ snapshot `/v/53/` บน GitHub Pages **(ต้องรันหลังสร้าง tag)**
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2264,7 +2305,7 @@
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สั่ง workflow pages บน main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ไม่เปลี่ยน
 
-#### ขั้นที่ 56: ปิดเว็บบทเรียน
+#### ขั้นที่ 57: ปิดเว็บบทเรียน
 
 1. **ทำไปเพื่ออะไร:** ปิด container ของเว็บเมื่อดูเสร็จ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2309,7 +2350,7 @@
    - รันครบ 20 รอบ
    - ลบงานทิ้ง
    - ถามคุณก่อน
-   (`cron/missed_runs.py:78` · กล่องที่ 31)
+   (`cron/missed_runs.py:78` · กล่องที่ 32)
 `Ran now: succeeded.` บอกอะไร
    - Claude ตอบแล้ว
    - ส่งข้อความเข้าแชตแล้ว
