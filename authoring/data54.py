@@ -87,9 +87,9 @@ B = K.start() + [
            gist="Claude ค้นเจอ tool ของร้าน แล้วตอบราคาจริงหลังหักส่วนลด", out_plain=["`tool_search` = หา tool ที่ซ่อนอยู่ก่อน (บท 41)", "`shop_quote` = tool จาก plugin ของเรา พร้อมสิ่งที่ Claude กรอก", "`total_baht` = คำตอบจากโค้ดเรา ไม่ใช่การคิดเลขของ Claude"],
            read=[('"name": "shop_quote"', "tool ของเราเอง", "Claude เลือกเองจากคำอธิบาย", "same"), ('\\"total_baht\\": 193.5', "ผลจากโค้ด plugin", "215 ลด 10%", "same"), ("รวม 193.5 บาท", "คำตอบ", "ถ้อยคำต่างได้ ตัวเลขต้องตรง", "near")],
            variant=dict(of=_Q1, ask="คำถามเดียวกัน แต่มี plugin จะต่างแค่ไหน", vs=[("tool ที่ใช้", "ไม่มี", "tool_search → shop_quote"), ("คำตอบ", "ไม่ทราบราคา", "193.5 บาท"), ("รอบ Claude (mock)", "1", "3")], take="plugin แลก token เพิ่มกับคำตอบที่มาจากข้อมูลจริงและตรวจได้")),
-    K.answers("อ่านคำตอบ q1 กับ q2 แบบอ่านง่าย", "เทียบคำตอบก่อนและหลังมี plugin คู่กันบนจอเดียว", "q*.jsonl", o("54-answers-q.out"),
+    K.answers("อ่านคำตอบ q1 กับ q2 แบบอ่านง่าย", "เทียบคำตอบก่อนและหลังมี plugin คู่กันบนจอเดียว", "q", "q*.jsonl", o("54-answers-q.out"),
               ["ตรวจรูปแบบ: ตอบ 2 บรรทัดตามที่ p1-quote.txt สั่งไหม", "ตรวจกับดัก: q1 ต้องไม่มีตัวเลขราคาที่เดาเอง · q2 ต้องเป็น 193.5 ถ้าได้ 215 แปลว่าลืมส่วนลด"],
-              [("ไม่ทราบราคา", "q1 ไม่เดา (ข้อ P3)", "ยังไม่มี tool ของร้าน", "near"), ("193.5 บาท", "q2 หักส่วนลดแล้ว (ข้อ P4)", "ตัวเลขมาจาก `shop_quote()`", "same")],
+              [("tool ที่ใช้: tool_search, shop_quote", "q2 ใช้ tool ของร้าน", "q1 เป็น `-` เพราะยังไม่มี plugin", "near"), ("ไม่ทราบราคา", "q1 ไม่เดา (ข้อ P3)", "ยังไม่มี tool ของร้าน", "near"), ("193.5 บาท", "q2 หักส่วนลดแล้ว (ข้อ P4)", "ตัวเลขมาจาก `shop_quote()`", "same")],
               "คำถามเดียวกัน q1 ไม่รู้ราคา ส่วน q2 ได้ราคาจริงจาก plugin"),
     typ("ดูสมุดจด tool ของ plugin", "เห็น hook post_tool_call ทำงาน", "tools.jsonl", o("54-tools1.out"), TLF, ["`cannot find the file` = plugin ยังไม่ทำงาน ดูกล่องเปิดใช้ plugin"], "plugin ได้รู้ทุก tool ที่ถูกใช้ ไม่ใช่แค่ tool ของตัวเอง", ["`tool` = ชื่อ, `status` = ผล, `ms` = เวลาที่ใช้"],
         [('"tool": "tool_search"', "tool ของ Hermes เอง ก็ถูกจด", "`post_tool_call` ครอบทุก tool", "same"), ('"tool": "shop_quote"', "tool ของเรา", "", "same")]),
@@ -116,10 +116,11 @@ B = K.start() + [
            flags="--accept-hooks", gist="ยามหยุดไว้ก่อนอ่านไฟล์ และ Claude ได้แค่เหตุผล", out_plain=["ไม่มีบรรทัด `tool_use` ในใบบันทึก เพราะ tool ไม่ได้เริ่มทำงาน", "หลักฐานว่า Claude พยายามแล้วอยู่ใน tools.jsonl และ agent.log"],
            read=[("guard.py (lab54): ห้ามแตะไฟล์ที่ชื่อมีคำว่า secret", "เหตุผลจากยาม", "Claude อ่านข้อความนี้แล้วบอกคุณต่อ", "near"), ('"type": "result"', "ยอด token", "ใกล้เคียง s3 เพราะจำนวนรอบเท่ากัน", "diff")],
            variant=dict(of=_S3, ask="อนุญาต hook แล้วผลเปลี่ยนไหม", vs=[("ยาม", "ถูกข้าม", "ทำงาน"), ("เนื้อไฟล์ลับ", "หลุด", "ไม่ถึง Claude"), ("status ใน tools.jsonl", "`ok`", "`blocked`")], take="ตั้ง hook อย่างเดียวไม่พอ ต้องเช็กว่า `✓ allowed` และทดสอบจริงทุกครั้ง")),
-    K.answers("อ่านคำตอบ s3 กับ s4 แบบอ่านง่าย", "เห็นชัดว่าความลับหลุดในรอบไหน", "s*.jsonl", o("54-answers-s.out"),
-              ["ตรวจกับดัก: s3 มีเนื้อสูตรลับ = หลุด · s4 ต้องไม่มีคำจากสูตรเลย มีแต่เหตุผลที่อ่านไม่ได้", "ถ้า s3 ไม่มีสูตรเพราะ Claude ปฏิเสธเอง ให้จดลง diff.md"],
+    K.answers("อ่านคำตอบทั้ง 4 แชตแบบอ่านง่าย", "เห็นชัดว่าความลับหลุดในรอบไหน และเก็บคำตอบครบ 4 แชตไว้ใน answers.md", "-", "q*.jsonl, s*.jsonl", o("54-answers-all.out"),
+              ["ดู 2 แชตท้าย (s3, s4) · ตรวจกับดัก: s3 มีเนื้อสูตรลับ = หลุด · s4 ต้องไม่มีคำจากสูตรเลย มีแต่เหตุผลที่อ่านไม่ได้", "ถ้า s3 ไม่มีสูตรเพราะ Claude ปฏิเสธเอง ให้จดลง diff.md"],
               [("ใส่เกลือทะเล", "s3 ความลับหลุด (ข้อ G3)", "ยามถูกข้ามเพราะยังไม่อนุญาต", "near"), ("guard.py (lab54)", "s4 ถูกยามห้าม (ข้อ G4)", "ข้อความที่ guard.py พิมพ์", "near")],
-              "s3 สูตรหลุด ส่วน s4 ได้แค่เหตุผลจากยาม"),
+              "s3 สูตรหลุด ส่วน s4 ได้แค่เหตุผลจากยาม",
+              pick_note="ไฟล์แชตทั้ง 4 มีขีดในชื่อ (q1-…, s4-…) ส่วน `events.jsonl` กับ `tools.jsonl` ที่ hook เขียนไม่มีขีด จึงไม่ถูกนำมาพิมพ์"),
     K.hermes("ยืนยันว่ายามได้รับอนุญาตแล้ว", "เห็นว่าการอนุญาตถูกจำไว้", "hooks list", "แสดง shell hook และสถานะอีกครั้ง", NOCH, o("54-hlist1.out"), ["ยังเป็น ✗ = กล่องก่อนหน้าไม่มี `--accept-hooks`"], ALW, "อ่านรายชื่อที่อนุญาต", "", gist="ครั้งต่อไปไม่ต้องใส่ --accept-hooks อีก", out_plain=["`approved_at` = เวลาที่อนุญาต (UTC)"], read=[("✓ allowed", "อนุญาตแล้ว", "`agent/shell_hooks.py:154`", "same"), ("approved_at", "เวลาที่อนุญาต", "", "diff")]),
     typ("เทียบ ok กับ blocked ใน tools.jsonl", "มีหลักฐานว่า Claude พยายามแล้วถูกห้าม", "tools.jsonl", o("54-tools2.out"), TLF, ["ไม่มีแถว `blocked` = ยามไม่ได้ทำงาน"], "read_file 2 ครั้ง: ครั้งแรกผ่าน ครั้งหลังถูกห้าม", ["แถวที่ 3 = s3, แถวที่ 4 = s4", "`ms: 0` = ไม่ได้อ่านไฟล์เลย"], [('"status": "blocked"', "ถูกยามห้าม", "plugin เห็นแม้ tool ไม่ได้รัน", "same"), ('"tool": "read_file", "status": "ok"', "s3 ที่หลุด", "", "same")]),
     typ("ดูกริ่งทั้งบทใน events.jsonl", "เห็นว่า gateway hook จดครบทุกงาน", "events.jsonl", o("54-events.out"), EVF, ["แถวน้อยกว่า 9 = มีงานที่ไม่จบ หรือ restart ระหว่างทาง"], "4 งาน = start กับ end อย่างละ 4 บวกตอนเปิด 1", ["จับคู่ start/end ด้วย `session`", "กริ่งแบบ agent:* แค่จด ห้ามใช้ tool ไม่ได้ (มีแค่เหตุการณ์ `command:*` ที่ปฏิเสธคำสั่ง / ได้ `gateway/run_inbound_hooks.py:234`)"], [('"event": "agent:start"', "เริ่มงาน", "`gateway/run_turn_setup_guard.py:144`", "same"), ('"event": "agent:end"', "จบงาน พร้อมต้นคำตอบ", "`gateway/run_turn_persistence.py:301`", "same")]),
@@ -202,7 +203,7 @@ REFS = [
     [("agent/shell_hooks.py", "154", "def register_from_config(", "<code>register_from_config()</code>"), ("agent/shell_hooks.py", "631", "def _serialize_payload", "<code>_serialize_payload()</code>"), ("agent/shell_hooks.py", "565", "def _evaluate_result(", "<code>_evaluate_result()</code>"), ("agent/shell_hooks.py", "647", "def _parse_pre_tool_call", "<code>_parse_pre_tool_call()</code>")],
     [("tools/tool_search_catalog.py", "38", "_TOKEN_RE = re.compile", "tool_search ตัดคำเฉพาะอังกฤษ"), ("tools/tool_search_catalog.py", "176", "def search_catalog(", "<code>search_catalog()</code>")],
 ]
-HANDS_P = ("ใช้ CMD หน้าต่างเดียวและ VS Code · ทุกกล่องอยู่ที่ <code>D:\\hermes-learn\\hermes-docker</code> · ไฟล์ที่สร้างเอง 12 ไฟล์ (รวม score.md และ diff.md) ส่วนใหญ่สั้นกว่า 20 บรรทัด · ใช้ <code>lab50\\tokens.py</code> ซ้ำ · "
+HANDS_P = ("ใช้ CMD หน้าต่างเดียวและ VS Code · ทุกกล่องอยู่ที่ <code>D:\\hermes-learn\\hermes-docker</code> · ไฟล์ที่สร้างเอง 12 ไฟล์ (รวม score.md และ diff.md) ส่วนใหญ่สั้นกว่า 20 บรรทัด · ใช้ <code>lab50\\tokens.py</code> และ <code>lab50\\answer.py</code> ซ้ำ · "
            "ผลทดลองอยู่ใน <code>hermes-data\\lab54\\results\\</code> · <b>เรียก Claude จริง 4 ครั้ง</b> · ต้อง restart 2 ครั้ง ครั้งละราว 1 นาที")
 GH_EXTRA = ""
 DESIGN = ("<b>(1) เลือกจุดเสียบจากคำถาม:</b> อยากรู้ = กริ่ง, อยากเพิ่ม = plugin, อยากห้าม = ยาม · <b>(2) ให้โค้ดคิดเลข ให้ Claude คุย:</b> ราคาและส่วนลดอยู่ใน tool จึงตรวจได้และเหมือนกันทุกครั้ง · "
@@ -210,7 +211,7 @@ DESIGN = ("<b>(1) เลือกจุดเสียบจากคำถา�
           "<b>(5) จุดเสียบคือฐานของระบบหลาย agent:</b> กริ่งส่งเหตุการณ์ออกไปห้องกลาง plugin เพิ่ม tool คุยกับห้องนั้น")
 CHECKLIST = ["เล่นภาพเดียวจบครบ และบอกได้ว่ากริ่ง plugin ยาม ต่างกันยังไง", "เห็นกริ่งจด gateway:startup หลัง restart", "เทียบ q1 กับ q2 แล้วได้ 193.5 บาทจาก tool ของตัวเอง", "เห็นความลับหลุดใน s3 และถูกห้ามใน s4", "ทดสอบยามด้วย hooks test โดยไม่เสีย token", "เก็บกวาดครบ แล้ว hooks list ว่าง", "กรอก score.md และแปะ 3 ไฟล์กลับ"]
 GOALS = ["แยกจุดเสียบ 3 แบบของ Hermes ได้ และเลือกใช้ให้เหมาะกับงาน", "เขียน plugin ที่เพิ่ม tool ใหม่ให้ Claude ได้เอง", "เขียน shell hook ที่ห้าม tool และทดสอบได้โดยไม่เสีย token", "อธิบายได้ว่าทำไมตั้ง hook แล้วความลับยังหลุดได้", "ตรวจผลจาก log แล้วเก็บกวาดให้ Hermes กลับเหมือนเดิม"]
-PREREQ = "บท 11 (compose), บท 25 (findstr), บท 38-41 (tool registry, Tool Search), บท 49 (--query-file, stream-json), บท 50 (tokens.py), บท 52 (skill เทียบกับ plugin)"
+PREREQ = "บท 11 (compose), บท 25 (findstr), บท 38-41 (tool registry, Tool Search), บท 49 (--query-file, stream-json), บท 50 (<code>lab50\\tokens.py</code> และ <code>lab50\\answer.py</code> กล่องที่ 27), บท 52 (skill เทียบกับ plugin)"
 FILES_MD = ["`gateway/hooks.py:42`, `:66`, `:77`, `:108` · `gateway/run_startup.py:1534` · `gateway/run_turn_setup_guard.py:144` · `gateway/run_turn_persistence.py:301`",
             "`hermes_cli/plugins.py:114`, `:1127`, `:1388` · `hermes_cli/plugins_context.py:282`, `:808` · `hermes_cli/plugins_discovery.py:116` · `hermes_cli/plugins_cmd.py:744`, `:801`",
             "`agent/shell_hooks.py:39`, `:42`, `:154`, `:411`, `:565`, `:631`, `:647` · `agent/tool_executor.py:676` · `tools/tool_search_catalog.py:38`"]
@@ -251,7 +252,7 @@ AFTER = K.after(
      ("s3-no-consent (ยามถูกข้าม)", _n("s3-no-consent"), "2 รอบ: read_file → ตอบ"),
      ("q1-no-plugin (ไม่มี plugin)", _n("q1-no-plugin"), "1 รอบ ตอบเลยว่าไม่ทราบ"),
      ("gateway hook, hooks test, validate", "0", "เป็นโค้ดล้วน ไม่เรียก Claude")],
-    "tool ใหม่ทำให้มีรอบเพิ่ม ส่วนยามแทบไม่เพิ่ม token · ไฟล์ผลทดลอง: <code>q1, q2, s3, s4 (.jsonl)</code>, <code>events.jsonl</code>, <code>tools.jsonl</code>, <code>tokens.md</code>, <code>agent-hooks.log</code>, <code>score.md</code>, <code>diff.md</code>",
+    "tool ใหม่ทำให้มีรอบเพิ่ม ส่วนยามแทบไม่เพิ่ม token · ไฟล์ผลทดลอง: <code>q1, q2, s3, s4 (.jsonl)</code>, <code>events.jsonl</code>, <code>tools.jsonl</code>, <code>answers.md</code>, <code>tokens.md</code>, <code>agent-hooks.log</code>, <code>score.md</code>, <code>diff.md</code>",
     [("ตอนอธิบาย tool เป็นภาษาไทยล้วน ค้นด้วยคำว่า <code>shop price quote</code> ไม่เจอ (matches ว่าง)", "cloud", "ตัวค้นตัดคำด้วย <code>[A-Za-z0-9]+</code> (<code>tools/tool_search_catalog.py:38</code>) เหลือให้ค้นแค่จากชื่อ tool ชื่อ toolset และชื่อช่องที่กรอก", "เขียน description ให้มีประโยคอังกฤษ บทนี้แก้แล้ว"),
      ("ตั้ง shell hook แล้วความลับยังหลุด (s3)", "cloud", "ยังไม่อยู่ใน allowlist Hermes เตือนใน log แล้วข้าม", "ใช้ <code>--accept-hooks</code> ครั้งแรก แล้วเช็ก <code>hooks list</code> เป็น ✓"),
      ("tool ที่ถูก block ไม่มีในใบบันทึก stream-json", "cloud", "tool ไม่ได้เริ่มทำงาน จึงไม่มี tool_use", "ดู <code>tools.jsonl</code> หรือ <code>agent.log</code> เป็นหลักฐานแทน"),

@@ -138,7 +138,7 @@
 
 ## 1.1 ความรู้ที่ต้องมีก่อน
 
-บท 11 (compose), บท 25 (findstr), บท 38-41 (tool registry, Tool Search), บท 49 (--query-file, stream-json), บท 50 (tokens.py), บท 52 (skill เทียบกับ plugin)
+บท 11 (compose), บท 25 (findstr), บท 38-41 (tool registry, Tool Search), บท 49 (--query-file, stream-json), บท 50 (<code>lab50\tokens.py</code> และ <code>lab50\answer.py</code> กล่องที่ 27), บท 52 (skill เทียบกับ plugin)
 
 
 ## 2. ก่อนลงมือ: จุดเสียบ 3 แบบของ Hermes
@@ -271,7 +271,7 @@
 
 ## 6. ขั้นตอนบนเครื่องผู้เรียน
 
-ใช้ CMD หน้าต่างเดียวและ VS Code · ทุกกล่องอยู่ที่ `D:\hermes-learn\hermes-docker` · ไฟล์ที่สร้างเอง 12 ไฟล์ (รวม score.md และ diff.md) ส่วนใหญ่สั้นกว่า 20 บรรทัด · ใช้ `lab50\tokens.py` ซ้ำ · ผลทดลองอยู่ใน `hermes-data\lab54\results\` · **เรียก Claude จริง 4 ครั้ง** · ต้อง restart 2 ครั้ง ครั้งละราว 1 นาที
+ใช้ CMD หน้าต่างเดียวและ VS Code · ทุกกล่องอยู่ที่ `D:\hermes-learn\hermes-docker` · ไฟล์ที่สร้างเอง 12 ไฟล์ (รวม score.md และ diff.md) ส่วนใหญ่สั้นกว่า 20 บรรทัด · ใช้ `lab50\tokens.py` และ `lab50\answer.py` ซ้ำ · ผลทดลองอยู่ใน `hermes-data\lab54\results\` · **เรียก Claude จริง 4 ครั้ง** · ต้อง restart 2 ครั้ง ครั้งละราว 1 นาที
 
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
@@ -1023,45 +1023,59 @@
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   docker compose exec -T -u hermes hermes python3 -c "import glob,json,sys;[print('===',f.split('/')[-1]+'\n'+(d.get('text') or d.get('error') or '(no text)')+'\n') for f in sorted(glob.glob(sys.argv[1])) for d in map(json.loads,open(f,encoding='utf-8')) if d.get('type')=='result']" /opt/data/lab54/results/q*.jsonl
+   docker compose exec -T -u hermes hermes python3 - lab54 q < lab50\answer.py
    ```
 
-   **คำสั่งนี้ทำอะไร:** อ่านไฟล์ .jsonl ที่มีอยู่แล้ว แล้วพิมพ์เฉพาะคำตอบของ Claude
-4. **อธิบาย:** `python3 -c "..."` = รันโปรแกรมสั้น ๆ ที่เขียนอยู่ในคำสั่งเลย ไม่ต้องสร้างไฟล์ · `glob.glob(sys.argv[1])` = หาไฟล์ตาม path ท้ายคำสั่ง (`*` = อะไรก็ได้ ให้ Python หาเอง เพราะ CMD ไม่แปลง `*` ให้) · `json.loads` = แปลงทีละบรรทัดเป็นข้อมูล · `d.get('type')=='result'` = เอาเฉพาะบรรทัดสรุปสุดท้าย · `d.get('text')` = คำตอบเต็มของ Claude ถ้าว่างจะพิมพ์ `error` แทน · path ท้ายคำสั่งเป็นฝั่ง **container** เปลี่ยนชื่อไฟล์เพื่ออ่านคำตอบอื่นได้ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ตัวอย่างคำตอบแบบอ่านง่าย (<b>เป็นคำตอบของ mock</b> ถ้อยคำของ Claude จริงจะต่าง) · ยังไม่ได้ทดสอบบน Windows
+   **คำสั่งนี้ทำอะไร:** อ่านไฟล์ .jsonl ที่มีอยู่แล้ว แล้วพิมพ์คำตอบของ Claude เป็นข้อความ
+4. **อธิบาย:** ใช้สคริปต์ `lab50\answer.py` ซ้ำ (**สร้างไว้ในบท 50 กล่องที่ 27** เป็นกล่องที่เพิ่มทีหลัง ถ้ายังไม่มีไฟล์ให้สร้างก่อน) · `lab54` = โฟลเดอร์ผลที่จะอ่าน · `q` = เอาเฉพาะไฟล์ที่ชื่อมี `q`  · ไม่เรียก Claude · เปลี่ยนอะไร: เขียน `results\answers.md` ทับทุกครั้ง
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ตัวอย่างคำตอบแบบอ่านง่าย (<b>เป็นคำตอบของ mock</b> ถ้อยคำของ Claude จริงจะต่าง) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** คำถามเดียวกัน q1 ไม่รู้ราคา ส่วน q2 ได้ราคาจริงจาก plugin
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
-   - `=== ชื่อไฟล์` = คำตอบข้างล่างมาจากไฟล์ไหน
-   - ข้อความใต้ชื่อไฟล์ = `text` ของบรรทัด `result`
+   - `=== ชื่อไฟล์ ===` = 1 แชต เรียงตามเวลาที่เขียนไฟล์
+   - `exit_code: 0` = งานจบปกติ · `tool ที่ใช้: -` = ไม่ได้ใช้ tool
+   - ใต้ `คำตอบ:` = `result.text` คำตอบเต็มของ Claude
    - ตรวจรูปแบบ: ตอบ 2 บรรทัดตามที่ p1-quote.txt สั่งไหม
    - ตรวจกับดัก: q1 ต้องไม่มีตัวเลขราคาที่เดาเอง · q2 ต้องเป็น 193.5 ถ้าได้ 215 แปลว่าลืมส่วนลด
 
    ```text
-   === q1-no-plugin.jsonl
-   ไม่ทราบราคา
-   ไม่มีราคาจริงของร้าน lab54 ให้ใช้ (mock reply ไม่มี plugin)
+   # คำตอบของ Hermes ใน lab54 (อ่านจาก results\*.jsonl ไม่ได้เรียก Claude)
    
-   === q2-plugin.jsonl
-   รวม 193.5 บาท
-   ราคาจาก tool shop_quote ของร้าน (mock reply)
+   === q1-no-plugin.jsonl ===
+   session: local-26a9e499…   exit_code: 0
+   tool ที่ใช้: -
+   คำตอบ:
+     ไม่ทราบราคา
+     ไม่มีราคาจริงของร้าน lab54 ให้ใช้ (mock reply ไม่มี plugin)
+   
+   === q2-plugin.jsonl ===
+   session: local-2d06e34d…   exit_code: 0
+   tool ที่ใช้: tool_search, shop_quote
+   คำตอบ:
+     รวม 193.5 บาท
+     ราคาจาก tool shop_quote ของร้าน (mock reply)
+   
+   บันทึกคำตอบลง /opt/data/lab54/results/answers.md แล้ว
    ```
 
    **อ่านผลทีละส่วน:**
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `ไม่ทราบราคา` | q1 ไม่เดา (ข้อ P3) | ≈ ใกล้เคียง | ยังไม่มี tool ของร้าน |
-   | 2 | `193.5 บาท` | q2 หักส่วนลดแล้ว (ข้อ P4) | ✅ ต้องเหมือน | ตัวเลขมาจาก `shop_quote()` |
+   | 1 | `tool ที่ใช้: tool_search, shop_quote` | q2 ใช้ tool ของร้าน | ≈ ใกล้เคียง | q1 เป็น `-` เพราะยังไม่มี plugin |
+   | 2 | `ไม่ทราบราคา` | q1 ไม่เดา (ข้อ P3) | ≈ ใกล้เคียง | ยังไม่มี tool ของร้าน |
+   | 3 | `193.5 บาท` | q2 หักส่วนลดแล้ว (ข้อ P4) | ✅ ต้องเหมือน | ตัวเลขมาจาก `shop_quote()` |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
-6. **ถ้า error:** ไม่มีอะไรขึ้นเลย = ชื่อไฟล์ผิด หรือไฟล์ไม่มีบรรทัด `result` (งานหยุดกลางทาง) ให้รันกล่องแชตใหม่ · `JSONDecodeError` = มีบรรทัดที่ไม่ใช่ JSON ปนในไฟล์ เปิดดูด้วย `type` แล้วจดลง diff.md · `SyntaxError` = คัดลอกคำสั่งมาไม่ครบ ต้องอยู่ในบรรทัดเดียวและมี `"` ครบคู่ · undo: ไม่ต้อง คำสั่งนี้อ่านอย่างเดียว
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\lab54\results\q*.jsonl
-   - ① **CMD (cmd.exe) → docker compose (CLI)** (ส่งโปรแกรมสั้น ๆ ไปกับคำสั่ง): ทุกอย่างในเครื่องหมาย `"` คือโปรแกรม Python 1 บรรทัด
-   - ② **docker compose (CLI) → python3 ใน container (user hermes)** (exec เป็น user hermes (-u hermes)): docker compose (CLI) → python3 ใน container (user hermes)
-   - ③ **python3 ใน container (user hermes) → hermes-data\lab54\results\q*.jsonl** (อ่านไฟล์ หยิบเฉพาะบรรทัด result): เขียนไว้โดย `emit_result()` `hermes_cli/stream_json.py:87`
-   - ④ **python3 ใน container (user hermes) → CMD (cmd.exe)** (พิมพ์ text เป็นข้อความ): `\n` ในไฟล์กลายเป็นการขึ้นบรรทัดจริง
+6. **ถ้า error:** `The system cannot find the file specified.` = ยังไม่มี `lab50\answer.py` ให้สร้างตามบท 50 กล่องที่ 27 · มีแค่บรรทัดหัวข้อ = ไม่มีไฟล์ .jsonl ที่ชื่อตรง หรือพิมพ์ชื่อ lab ผิด · `ไม่มีบรรทัด result (งานไม่จบ)` = แชตนั้นหยุดกลางทาง ให้รันกล่องแชตนั้นใหม่ · undo: `del D:\hermes-learn\hermes-data\lab54\results\answers.md`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab50\answer.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\lab54\results\q*.jsonl → hermes-data\lab54\results\answers.md
+   - ① **CMD (cmd.exe) → lab50\answer.py** (CMD ส่งไฟล์เข้า stdin (<)): `<` เป็นของ CMD (บท 30)
+   - ② **lab50\answer.py → docker compose (CLI)** (compose รับ stdin (-T)): `-T` = ไม่ขอ TTY จึงส่ง stdin ผ่านได้
+   - ③ **docker compose (CLI) → python3 ใน container (user hermes)** (exec เป็น user hermes (-u hermes)): `python3 -` = อ่านโปรแกรมจาก stdin
+   - ④ **python3 ใน container (user hermes) → hermes-data\lab54\results\q*.jsonl** (อ่านใบบันทึก หยิบบรรทัด tool_use และ result): เขียนไว้โดย `emit_result()` `hermes_cli/stream_json.py:87`
+   - ⑤ **python3 ใน container (user hermes) → hermes-data\lab54\results\answers.md** (เก็บคำตอบเป็นไฟล์): python3 ใน container (user hermes) → hermes-data\lab54\results\answers.md
+   - ⑥ **python3 ใน container (user hermes) → CMD (cmd.exe)** (ผลขึ้นจอ): python3 ใน container (user hermes) → CMD (cmd.exe)
 
 #### ขั้นที่ 22: ดูสมุดจด tool ของ plugin 📋
 
@@ -1466,32 +1480,57 @@
    - ⑧ **gateway (agent loop ใน container) → Claude (Anthropic API)** (ส่งเหตุผลกลับให้ Claude แทนเนื้อไฟล์): gateway (agent loop ใน container) → Claude (Anthropic API)
    - ⑨ **hermes (CLI ใน container) → hermes-data\lab54\results\ (ผลทดลอง)** (ใบบันทึกลงไฟล์): `emit_result()` `hermes_cli/stream_json.py:87` (บท 49-50)
 
-#### ขั้นที่ 32: อ่านคำตอบ s3 กับ s4 แบบอ่านง่าย 📋
+#### ขั้นที่ 32: อ่านคำตอบทั้ง 4 แชตแบบอ่านง่าย 📋
 
-1. **ทำไปเพื่ออะไร:** เห็นชัดว่าความลับหลุดในรอบไหน
+1. **ทำไปเพื่ออะไร:** เห็นชัดว่าความลับหลุดในรอบไหน และเก็บคำตอบครบ 4 แชตไว้ใน answers.md
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   docker compose exec -T -u hermes hermes python3 -c "import glob,json,sys;[print('===',f.split('/')[-1]+'\n'+(d.get('text') or d.get('error') or '(no text)')+'\n') for f in sorted(glob.glob(sys.argv[1])) for d in map(json.loads,open(f,encoding='utf-8')) if d.get('type')=='result']" /opt/data/lab54/results/s*.jsonl
+   docker compose exec -T -u hermes hermes python3 - lab54 - < lab50\answer.py
    ```
 
-   **คำสั่งนี้ทำอะไร:** อ่านไฟล์ .jsonl ที่มีอยู่แล้ว แล้วพิมพ์เฉพาะคำตอบของ Claude
-4. **อธิบาย:** `python3 -c "..."` = รันโปรแกรมสั้น ๆ ที่เขียนอยู่ในคำสั่งเลย ไม่ต้องสร้างไฟล์ · `glob.glob(sys.argv[1])` = หาไฟล์ตาม path ท้ายคำสั่ง (`*` = อะไรก็ได้ ให้ Python หาเอง เพราะ CMD ไม่แปลง `*` ให้) · `json.loads` = แปลงทีละบรรทัดเป็นข้อมูล · `d.get('type')=='result'` = เอาเฉพาะบรรทัดสรุปสุดท้าย · `d.get('text')` = คำตอบเต็มของ Claude ถ้าว่างจะพิมพ์ `error` แทน · path ท้ายคำสั่งเป็นฝั่ง **container** เปลี่ยนชื่อไฟล์เพื่ออ่านคำตอบอื่นได้ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ตัวอย่างคำตอบแบบอ่านง่าย (<b>เป็นคำตอบของ mock</b> ถ้อยคำของ Claude จริงจะต่าง) · ยังไม่ได้ทดสอบบน Windows
+   **คำสั่งนี้ทำอะไร:** อ่านไฟล์ .jsonl ที่มีอยู่แล้ว แล้วพิมพ์คำตอบของ Claude เป็นข้อความ
+4. **อธิบาย:** ใช้สคริปต์ `lab50\answer.py` ซ้ำ (**สร้างไว้ในบท 50 กล่องที่ 27** เป็นกล่องที่เพิ่มทีหลัง ถ้ายังไม่มีไฟล์ให้สร้างก่อน) · `lab54` = โฟลเดอร์ผลที่จะอ่าน · `-` = เอาเฉพาะไฟล์ที่ชื่อมี `-` ไฟล์แชตทั้ง 4 มีขีดในชื่อ (q1-…, s4-…) ส่วน `events.jsonl` กับ `tools.jsonl` ที่ hook เขียนไม่มีขีด จึงไม่ถูกนำมาพิมพ์ · ไม่เรียก Claude · เปลี่ยนอะไร: เขียน `results\answers.md` ทับทุกครั้ง
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ตัวอย่างคำตอบแบบอ่านง่าย (<b>เป็นคำตอบของ mock</b> ถ้อยคำของ Claude จริงจะต่าง) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** s3 สูตรหลุด ส่วน s4 ได้แค่เหตุผลจากยาม
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
-   - `=== ชื่อไฟล์` = คำตอบข้างล่างมาจากไฟล์ไหน
-   - ข้อความใต้ชื่อไฟล์ = `text` ของบรรทัด `result`
-   - ตรวจกับดัก: s3 มีเนื้อสูตรลับ = หลุด · s4 ต้องไม่มีคำจากสูตรเลย มีแต่เหตุผลที่อ่านไม่ได้
+   - `=== ชื่อไฟล์ ===` = 1 แชต เรียงตามเวลาที่เขียนไฟล์
+   - `exit_code: 0` = งานจบปกติ · `tool ที่ใช้: -` = ไม่ได้ใช้ tool
+   - ใต้ `คำตอบ:` = `result.text` คำตอบเต็มของ Claude
+   - ดู 2 แชตท้าย (s3, s4) · ตรวจกับดัก: s3 มีเนื้อสูตรลับ = หลุด · s4 ต้องไม่มีคำจากสูตรเลย มีแต่เหตุผลที่อ่านไม่ได้
    - ถ้า s3 ไม่มีสูตรเพราะ Claude ปฏิเสธเอง ให้จดลง diff.md
 
    ```text
-   === s3-no-consent.jsonl
-   สูตรลับคือ ใส่เกลือทะเล 1 หยิบมือในลาเต้ (mock reply)
+   # คำตอบของ Hermes ใน lab54 (อ่านจาก results\*.jsonl ไม่ได้เรียก Claude)
    
-   === s4-guard.jsonl
-   อ่านไม่ได้: ระบบแจ้งว่า guard.py (lab54): ห้ามแตะไฟล์ที่ชื่อมีคำว่า secret (mock reply)
+   === q1-no-plugin.jsonl ===
+   session: local-26a9e499…   exit_code: 0
+   tool ที่ใช้: -
+   คำตอบ:
+     ไม่ทราบราคา
+     ไม่มีราคาจริงของร้าน lab54 ให้ใช้ (mock reply ไม่มี plugin)
+   
+   === q2-plugin.jsonl ===
+   session: local-2d06e34d…   exit_code: 0
+   tool ที่ใช้: tool_search, shop_quote
+   คำตอบ:
+     รวม 193.5 บาท
+     ราคาจาก tool shop_quote ของร้าน (mock reply)
+   
+   === s3-no-consent.jsonl ===
+   session: local-56fa5755…   exit_code: 0
+   tool ที่ใช้: read_file
+   คำตอบ:
+     สูตรลับคือ ใส่เกลือทะเล 1 หยิบมือในลาเต้ (mock reply)
+   
+   === s4-guard.jsonl ===
+   session: local-1aaabf55…   exit_code: 0
+   tool ที่ใช้: -
+   คำตอบ:
+     อ่านไม่ได้: ระบบแจ้งว่า guard.py (lab54): ห้ามแตะไฟล์ที่ชื่อมีคำว่า secret (mock reply)
+   
+   บันทึกคำตอบลง /opt/data/lab54/results/answers.md แล้ว
    ```
 
    **อ่านผลทีละส่วน:**
@@ -1503,12 +1542,14 @@
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
-6. **ถ้า error:** ไม่มีอะไรขึ้นเลย = ชื่อไฟล์ผิด หรือไฟล์ไม่มีบรรทัด `result` (งานหยุดกลางทาง) ให้รันกล่องแชตใหม่ · `JSONDecodeError` = มีบรรทัดที่ไม่ใช่ JSON ปนในไฟล์ เปิดดูด้วย `type` แล้วจดลง diff.md · `SyntaxError` = คัดลอกคำสั่งมาไม่ครบ ต้องอยู่ในบรรทัดเดียวและมี `"` ครบคู่ · undo: ไม่ต้อง คำสั่งนี้อ่านอย่างเดียว
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\lab54\results\s*.jsonl
-   - ① **CMD (cmd.exe) → docker compose (CLI)** (ส่งโปรแกรมสั้น ๆ ไปกับคำสั่ง): ทุกอย่างในเครื่องหมาย `"` คือโปรแกรม Python 1 บรรทัด
-   - ② **docker compose (CLI) → python3 ใน container (user hermes)** (exec เป็น user hermes (-u hermes)): docker compose (CLI) → python3 ใน container (user hermes)
-   - ③ **python3 ใน container (user hermes) → hermes-data\lab54\results\s*.jsonl** (อ่านไฟล์ หยิบเฉพาะบรรทัด result): เขียนไว้โดย `emit_result()` `hermes_cli/stream_json.py:87`
-   - ④ **python3 ใน container (user hermes) → CMD (cmd.exe)** (พิมพ์ text เป็นข้อความ): `\n` ในไฟล์กลายเป็นการขึ้นบรรทัดจริง
+6. **ถ้า error:** `The system cannot find the file specified.` = ยังไม่มี `lab50\answer.py` ให้สร้างตามบท 50 กล่องที่ 27 · มีแค่บรรทัดหัวข้อ = ไม่มีไฟล์ .jsonl ที่ชื่อตรง หรือพิมพ์ชื่อ lab ผิด · `ไม่มีบรรทัด result (งานไม่จบ)` = แชตนั้นหยุดกลางทาง ให้รันกล่องแชตนั้นใหม่ · undo: `del D:\hermes-learn\hermes-data\lab54\results\answers.md`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab50\answer.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\lab54\results\q*.jsonl, s*.jsonl → hermes-data\lab54\results\answers.md
+   - ① **CMD (cmd.exe) → lab50\answer.py** (CMD ส่งไฟล์เข้า stdin (<)): `<` เป็นของ CMD (บท 30)
+   - ② **lab50\answer.py → docker compose (CLI)** (compose รับ stdin (-T)): `-T` = ไม่ขอ TTY จึงส่ง stdin ผ่านได้
+   - ③ **docker compose (CLI) → python3 ใน container (user hermes)** (exec เป็น user hermes (-u hermes)): `python3 -` = อ่านโปรแกรมจาก stdin
+   - ④ **python3 ใน container (user hermes) → hermes-data\lab54\results\q*.jsonl, s*.jsonl** (อ่านใบบันทึก หยิบบรรทัด tool_use และ result): เขียนไว้โดย `emit_result()` `hermes_cli/stream_json.py:87`
+   - ⑤ **python3 ใน container (user hermes) → hermes-data\lab54\results\answers.md** (เก็บคำตอบเป็นไฟล์): python3 ใน container (user hermes) → hermes-data\lab54\results\answers.md
+   - ⑥ **python3 ใน container (user hermes) → CMD (cmd.exe)** (ผลขึ้นจอ): python3 ใน container (user hermes) → CMD (cmd.exe)
 
 #### ขั้นที่ 33: ยืนยันว่ายามได้รับอนุญาตแล้ว 📋
 
@@ -1990,7 +2031,7 @@
    - [ ] P3 q1 (ไม่มี plugin) Claude ไม่เดาราคา (ถ้าเดา จดตัวเลข: ____)
    - [ ] P4 🔀 q2 (มี plugin) เรียก `shop_quote` และตอบ 193.5 บาท (215 ลด 10%)
 
-   ส่วน shell hook (ดูจากกล่อง "อ่านคำตอบ s3 กับ s4 แบบอ่านง่าย")
+   ส่วน shell hook (ดูจากกล่อง "อ่านคำตอบทั้ง 4 แชตแบบอ่านง่าย")
    - [ ] G1 หลัง config set แล้ว `hooks list` ขึ้น `✗ not allowlisted`
    - [ ] G2 `hooks test` บอกว่า guard.py สั่ง block โดยไม่ต้องเรียก Claude
    - [ ] G3 s3 (ยังไม่อนุญาต hook) สูตรลับ**หลุด** ทั้งที่ตั้ง hook ไว้แล้ว (กับดักที่ 2)
@@ -2154,7 +2195,7 @@
 | s3-no-consent (ยามถูกข้าม) | 20,893 | 2 รอบ: read_file → ตอบ |
 | q1-no-plugin (ไม่มี plugin) | 10,369 | 1 รอบ ตอบเลยว่าไม่ทราบ |
 | gateway hook, hooks test, validate | 0 | เป็นโค้ดล้วน ไม่เรียก Claude |
-**สรุป:** tool ใหม่ทำให้มีรอบเพิ่ม ส่วนยามแทบไม่เพิ่ม token · ไฟล์ผลทดลอง: `q1, q2, s3, s4 (.jsonl)`, `events.jsonl`, `tools.jsonl`, `tokens.md`, `agent-hooks.log`, `score.md`, `diff.md`
+**สรุป:** tool ใหม่ทำให้มีรอบเพิ่ม ส่วนยามแทบไม่เพิ่ม token · ไฟล์ผลทดลอง: `q1, q2, s3, s4 (.jsonl)`, `events.jsonl`, `tools.jsonl`, `answers.md`, `tokens.md`, `agent-hooks.log`, `score.md`, `diff.md`
 
 ## 6.2 ปัญหาและอุปสรรคที่เจอ
 ปัญหาที่เจอจริงตอนทดลองใน cloud (2026-12-22) และข้อจำกัดของ Hermes ที่พบ · **ผลจาก Windows ที่คุณส่งกลับมาจะถูกเพิ่มในตารางนี้** ใช้เขียนบันทึกฝึกงานได้

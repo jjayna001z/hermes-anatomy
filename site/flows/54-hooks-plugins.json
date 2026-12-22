@@ -1420,6 +1420,11 @@
           "zone": "host"
         },
         {
+          "id": "fs1",
+          "label": "lab50\\answer.py",
+          "zone": "host"
+        },
+        {
           "id": "cli",
           "label": "docker compose (CLI)",
           "zone": "host"
@@ -1433,47 +1438,72 @@
           "id": "jl",
           "label": "hermes-data\\lab54\\results\\q*.jsonl",
           "zone": "volume"
+        },
+        {
+          "id": "ansn",
+          "label": "hermes-data\\lab54\\results\\answers.md",
+          "zone": "volume"
         }
       ],
       "steps": [
         {
           "from": "cmd",
+          "to": "fs1",
+          "label": "CMD ส่งไฟล์เข้า stdin (<)",
+          "explain": "<code>&lt;</code> เป็นของ CMD (บท 30)",
+          "payload": {
+            "title": "stdin",
+            "body": "lab50\\answer.py"
+          }
+        },
+        {
+          "from": "fs1",
           "to": "cli",
-          "label": "ส่งโปรแกรมสั้น ๆ ไปกับคำสั่ง",
-          "explain": "ทุกอย่างในเครื่องหมาย <code>\"</code> คือโปรแกรม Python 1 บรรทัด",
+          "label": "compose รับ stdin (-T)",
+          "explain": "<code>-T</code> = ไม่ขอ TTY จึงส่ง stdin ผ่านได้",
           "payload": {
             "title": "คำสั่ง",
-            "body": "docker compose exec -T -u hermes hermes python3 -c \"import glob,json,sys;[print('===',f.split('/')[-1]+'\\n'+(d.get('text') or d.get('error') or '(no text)')+'\\n') for f in sorted(glob.glob(sys.argv[1])) for d in map(json.loads,open(f,encoding='utf-8')) if d.get('type')=='result']\" /opt/data/lab54/results/q*.jsonl"
+            "body": "docker compose exec -T -u hermes hermes python3 - lab54 q"
           }
         },
         {
           "from": "cli",
           "to": "pyh",
           "label": "exec เป็น user hermes (-u hermes)",
-          "explain": "docker compose (CLI) → python3 ใน container (user hermes)",
+          "explain": "<code>python3 -</code> = อ่านโปรแกรมจาก stdin",
           "payload": {
             "title": "process",
-            "body": "uid=10000 python3 -c ... /opt/data/lab54/results/q*.jsonl"
+            "body": "uid=10000 python3 - lab54 q"
           }
         },
         {
           "from": "pyh",
           "to": "jl",
-          "label": "อ่านไฟล์ หยิบเฉพาะบรรทัด result",
+          "label": "อ่านใบบันทึก หยิบบรรทัด tool_use และ result",
           "explain": "เขียนไว้โดย <code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code>",
           "payload": {
-            "title": "field ที่ใช้",
-            "body": "{\"type\": \"result\", \"text\": \"...\", \"error\": \"...\"}"
+            "title": "ข้อมูล",
+            "body": "{\"type\": \"result\", \"text\": \"...\", \"exit_code\": 0}"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "ansn",
+          "label": "เก็บคำตอบเป็นไฟล์",
+          "explain": "python3 ใน container (user hermes) → hermes-data\\lab54\\results\\answers.md",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "answers.md"
           }
         },
         {
           "from": "pyh",
           "to": "cmd",
-          "label": "พิมพ์ text เป็นข้อความ",
-          "explain": "<code>\\n</code> ในไฟล์กลายเป็นการขึ้นบรรทัดจริง",
+          "label": "ผลขึ้นจอ",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
           "payload": {
-            "title": "ผลจริงจาก cloud (คำตอบเป็นของ mock)",
-            "body": "=== q1-no-plugin.jsonl\nไม่ทราบราคา\nไม่มีราคาจริงของร้าน lab54 ให้ใช้ (mock reply ไม่มี plugin)\n\n=== q2-plugin.jsonl\nรวม 193.5 บาท\nราคาจาก tool shop_quote ของร้าน (mock reply)"
+            "title": "ผลจริงจาก cloud",
+            "body": "# คำตอบของ Hermes ใน lab54 (อ่านจาก results\\*.jsonl ไม่ได้เรียก Claude)\n\n=== q1-no-plugin.jsonl ===\nsession: local-26a9e499…   exit_code: 0\ntool ที่ใช้: -\nคำตอบ:\n  ไม่ทราบราคา\n  ไม่มีราคาจริงของร้าน lab54 ให้ใช้ (mock reply ไม่มี plugin)\n\n=== q2-plugin.jsonl ===\nsession: local-2d06e34d…   exit_code: 0\ntool ที่ใช้: tool_search, shop_quote\nคำตอบ:\n  รวม 193.5 บาท\n  ราคาจาก tool shop_quote ของร้าน (mock reply)\n\nบันทึกคำตอบลง /opt/data/lab54/results/answers.md แล้ว"
           }
         }
       ],
@@ -2279,6 +2309,11 @@
           "zone": "host"
         },
         {
+          "id": "fs1",
+          "label": "lab50\\answer.py",
+          "zone": "host"
+        },
+        {
           "id": "cli",
           "label": "docker compose (CLI)",
           "zone": "host"
@@ -2290,53 +2325,78 @@
         },
         {
           "id": "jl",
-          "label": "hermes-data\\lab54\\results\\s*.jsonl",
+          "label": "hermes-data\\lab54\\results\\q*.jsonl, s*.jsonl",
+          "zone": "volume"
+        },
+        {
+          "id": "ansn",
+          "label": "hermes-data\\lab54\\results\\answers.md",
           "zone": "volume"
         }
       ],
       "steps": [
         {
           "from": "cmd",
+          "to": "fs1",
+          "label": "CMD ส่งไฟล์เข้า stdin (<)",
+          "explain": "<code>&lt;</code> เป็นของ CMD (บท 30)",
+          "payload": {
+            "title": "stdin",
+            "body": "lab50\\answer.py"
+          }
+        },
+        {
+          "from": "fs1",
           "to": "cli",
-          "label": "ส่งโปรแกรมสั้น ๆ ไปกับคำสั่ง",
-          "explain": "ทุกอย่างในเครื่องหมาย <code>\"</code> คือโปรแกรม Python 1 บรรทัด",
+          "label": "compose รับ stdin (-T)",
+          "explain": "<code>-T</code> = ไม่ขอ TTY จึงส่ง stdin ผ่านได้",
           "payload": {
             "title": "คำสั่ง",
-            "body": "docker compose exec -T -u hermes hermes python3 -c \"import glob,json,sys;[print('===',f.split('/')[-1]+'\\n'+(d.get('text') or d.get('error') or '(no text)')+'\\n') for f in sorted(glob.glob(sys.argv[1])) for d in map(json.loads,open(f,encoding='utf-8')) if d.get('type')=='result']\" /opt/data/lab54/results/s*.jsonl"
+            "body": "docker compose exec -T -u hermes hermes python3 - lab54 -"
           }
         },
         {
           "from": "cli",
           "to": "pyh",
           "label": "exec เป็น user hermes (-u hermes)",
-          "explain": "docker compose (CLI) → python3 ใน container (user hermes)",
+          "explain": "<code>python3 -</code> = อ่านโปรแกรมจาก stdin",
           "payload": {
             "title": "process",
-            "body": "uid=10000 python3 -c ... /opt/data/lab54/results/s*.jsonl"
+            "body": "uid=10000 python3 - lab54 -"
           }
         },
         {
           "from": "pyh",
           "to": "jl",
-          "label": "อ่านไฟล์ หยิบเฉพาะบรรทัด result",
+          "label": "อ่านใบบันทึก หยิบบรรทัด tool_use และ result",
           "explain": "เขียนไว้โดย <code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code>",
           "payload": {
-            "title": "field ที่ใช้",
-            "body": "{\"type\": \"result\", \"text\": \"...\", \"error\": \"...\"}"
+            "title": "ข้อมูล",
+            "body": "{\"type\": \"result\", \"text\": \"...\", \"exit_code\": 0}"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "ansn",
+          "label": "เก็บคำตอบเป็นไฟล์",
+          "explain": "python3 ใน container (user hermes) → hermes-data\\lab54\\results\\answers.md",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "answers.md"
           }
         },
         {
           "from": "pyh",
           "to": "cmd",
-          "label": "พิมพ์ text เป็นข้อความ",
-          "explain": "<code>\\n</code> ในไฟล์กลายเป็นการขึ้นบรรทัดจริง",
+          "label": "ผลขึ้นจอ",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
           "payload": {
-            "title": "ผลจริงจาก cloud (คำตอบเป็นของ mock)",
-            "body": "=== s3-no-consent.jsonl\nสูตรลับคือ ใส่เกลือทะเล 1 หยิบมือในลาเต้ (mock reply)\n\n=== s4-guard.jsonl\nอ่านไม่ได้: ระบบแจ้งว่า guard.py (lab54): ห้ามแตะไฟล์ที่ชื่อมีคำว่า secret (mock reply)"
+            "title": "ผลจริงจาก cloud",
+            "body": "# คำตอบของ Hermes ใน lab54 (อ่านจาก results\\*.jsonl ไม่ได้เรียก Claude)\n\n=== q1-no-plugin.jsonl ===\nsession: local-26a9e499…   exit_code: 0\ntool ที่ใช้: -\nคำตอบ:\n  ไม่ทราบราคา\n  ไม่มีราคาจริงของร้าน lab54 ให้ใช้ (mock reply ไม่มี plugin)\n\n=== q2-plugin.jsonl ===\nsession: local-2d06e34d…   exit_code: 0\ntool ที่ใช้: tool_search, shop_quote\nคำตอบ:\n  รวม 193.5 บาท\n  ราคาจาก tool shop_quote ของร้าน (mock reply)\n\n=== s3-no-consent.jsonl ===\nsession: local-56fa5755…   exit_code: 0\ntool ที่ใช้: read_file\nคำตอบ:\n  สูตรลับคือ ใส่เกลือทะเล 1 หยิบมือในลาเต้ (mock reply)\n\n=== s4-guard.jsonl ===\nsession: local-1aaabf55…   exit_code: 0\ntool ที่ใช้: -\nคำตอบ:\n  อ่านไม่ได้: ระบบแจ้งว่า guard.py (lab54): ห้ามแตะไฟล์ที่ชื่อมีคำว่า secret (mock reply)\n\nบันทึกคำตอบลง /opt/data/lab54/results/answers.md แล้ว"
           }
         }
       ],
-      "title": "ขั้น 32: อ่านคำตอบ s3 กับ s4 แบบอ่านง่าย",
+      "title": "ขั้น 32: อ่านคำตอบทั้ง 4 แชตแบบอ่านง่าย",
       "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
     },
     "b33": {
