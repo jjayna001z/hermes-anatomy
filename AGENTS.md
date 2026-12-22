@@ -177,9 +177,8 @@ docker compose run --rm build          # build ไป dist/
 
 | สถานะ | บท |
 |---|---|
-| merge แล้ว | 00-52 (phase 0-4 ครบ, phase 5 บท 50 sessions, 51 memory และ 52 skills) · บท 52 รอผลจาก Windows ถ้าได้มาให้ใส่ใน PR ของบทที่ยังเปิดอยู่ |
-| PR เปิดอยู่ | **บท 53 cron**: [PR #113](https://github.com/jjayna001z/hermes-anatomy/pull/113) / issue #112 รอผลจาก Windows · PR นี้เพิ่มชุดทดลองเสริมท้ายบท 52 ด้วย (`authoring/data52x.py`, `lab52/extra/`) |
-| PR เปิดอยู่ | **บท 54 hooks และ plugins**: [PR #115](https://github.com/jjayna001z/hermes-anatomy/pull/115) / issue #114 รอผลจาก Windows · ต่อจาก PR #113 |
+| merge แล้ว | 00-53 (phase 0-4 ครบ, phase 5 บท 50 sessions, 51 memory, 52 skills และ 53 cron) · บท 52 (รวมชุดทดลองเสริม `authoring/data52x.py`, `lab52/extra/`) และบท 53 รอผลจาก Windows ถ้าได้มาให้ใส่ใน PR ของบทที่ยังเปิดอยู่ |
+| PR เปิดอยู่ | **บท 54 hooks และ plugins**: [PR #115](https://github.com/jjayna001z/hermes-anatomy/pull/115) / issue #114 รอผลจาก Windows |
 | ถัดไป | 55 profiles (phase 5) · 60-64 (phase 6: gateway, messaging, api-server, dashboard-webapp, tui) · 70-75 (phase 7: พื้นฐานสำหรับออกแบบระบบ) |
 | tag | ผู้เรียนติดเอง บางบทยังไม่ได้ติด ให้เช็กด้วย `git tag` |
 
