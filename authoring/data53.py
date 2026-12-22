@@ -144,9 +144,9 @@ B = K.start() + [
            gist="Claude แปล \"ทุกวันศุกร์ 17:00\" เป็น `0 17 * * 5` แล้วตั้งงานเอง",
            out_plain=["`tool_search` = ค้นหา tool ที่ถูกซ่อนไว้ก่อน", "`cronjob_manage` = tool ตั้งเวลา `input` คือสิ่งที่ Claude กรอก", "บรรทัด `result` มีคำตอบและยอด token (mock)"],
            read=[('"name": "cronjob_manage"', "tool ที่สร้างงาน", "`CRONJOB_SCHEMA` `tools/cronjob_tools.py:1145`", "same"), ('"schedule": "0 17 * * 5"', "ศุกร์ 17:00", "ช่องสุดท้าย 5 = วันศุกร์", "same"), ('"type": "result"', "คำตอบและยอด token", "ตัวเลขเป็นของ mock", "diff")]),
-    K.answers("อ่านคำตอบของ Claude แบบอ่านง่าย", "ตรวจคำตอบและวันที่ได้จากข้อความจริง ไม่ต้องไล่หาใน JSON", "c1-friday.jsonl", o("53-answer.out"),
+    K.answers("อ่านคำตอบของ Claude แบบอ่านง่าย", "ตรวจคำตอบและวันที่ได้จากข้อความจริง ไม่ต้องไล่หาใน JSON", "", "c1-friday.jsonl", o("53-answers.out"),
               ["ตรวจ 2 อย่าง: ชื่องานเป็น `lab53-friday` และวันที่ในคำตอบเป็นวันศุกร์ เวลา 17:00", "คำตอบเป็นแค่คำพูดของ Claude หลักฐานว่าตั้งงานจริงคือกล่องถัดไป"],
-              [("lab53-friday", "ชื่องานที่สั่ง", "มาจาก p1-friday.txt", "near"), ("17:00", "เวลาที่ Claude บอก", "เทียบกับ Next run ในกล่องถัดไป", "near")],
+              [("tool ที่ใช้: tool_search, cronjob_manage", "ใช้ tool ตั้งเวลาจริง", "ไม่มี `cronjob_manage` = Claude แค่พูดว่าตั้งแล้ว", "near"), ("lab53-friday", "ชื่องานที่สั่ง", "มาจาก p1-friday.txt", "near"), ("17:00", "เวลาที่ Claude บอก", "เทียบกับ Next run ในกล่องถัดไป", "near")],
               "Claude บอกว่าตั้งงานแล้ว พร้อมวันเวลาของรอบแรก"),
     K.hermes("ดูงานทั้งหมดที่ตั้งไว้", "เทียบ 3 งานในหน้าเดียว และจับผิดวันที่", "cron list", "แสดงงานตามเวลาทุกงานที่เปิดอยู่", "`cron list` = อ่าน jobs.json มาจัดหน้า · " + NOCH, o("53-list.out"), ["ไม่มี lab53-friday = Claude ยังไม่ได้ตั้ง ดู tool ใน c1-friday.jsonl"], JOBS, "อ่านสมุดนัด", "",
              gist="มี 3 งาน: ไม่ใช้ Claude, ใช้ Claude แบบมีตัวเฝ้า และงานที่ Claude ตั้งให้",
@@ -256,7 +256,7 @@ DESIGN = ("<b>(1) ถามก่อนว่าต้องใช้ Claude ไ
           "<b>(3) มีหลักฐานทุกรอบ:</b> executions.db + output ใช้ตรวจย้อนหลังได้ · <b>(4) เผื่อเครื่องปิด:</b> งานควรรันซ้ำได้โดยไม่พัง เพราะรอบชดเชยมาช้ากว่านัด · <b>(5) เครื่องที่รัน cron ต้องเปิดตลอด</b> ระบบจริงจึงควรอยู่บน server")
 CHECKLIST = ["เล่นภาพเดียวจบครบ และเล่าได้ว่านาฬิกาอยู่ที่ไหน", "ตั้งงาน no-agent แล้วเห็นรันเองใน executions.db", "เห็นรอบที่ตัวเฝ้างดปลุก Claude (no_change) และรอบที่ปลุก (diff)", "สั่งตั้งงานในแชต แล้วตรวจวันศุกร์ใน cron list", "ปิดเครื่อง 5 นาที แล้วเห็น missed + รอบชดเชย 1 รอบ", "ลบงาน lab53 ครบ 3 งาน", "กรอก score.md และแปะ 3 ไฟล์กลับ"]
 GOALS = ["รู้ว่า cron ของ Hermes เป็นนาฬิกาใน gateway และเก็บข้อมูลไว้ที่ไหน", "เลือกแบบงานให้เหมาะ: โปรแกรมล้วน, มีตัวเฝ้า หรือปลุก Claude ทุกรอบ", "ตั้งงานได้ทั้งด้วยคำสั่งและด้วยภาษาคนในแชต", "อธิบายได้ว่าเกิดอะไรกับนัดที่พลาดตอนเครื่องปิด", "ตรวจผลจาก executions.db, output และ log แล้วให้คะแนนตัวเอง"]
-PREREQ = "บท 11 (compose up/stop), บท 30 (<code>python3 - &lt; ไฟล์</code>), บท 41 (Tool Search), บท 49 (--query-file, stream-json, เขตเวลา), บท 50 (state.db), บท 52 (SKILL.md)"
+PREREQ = "บท 11 (compose up/stop), บท 30 (<code>python3 - &lt; ไฟล์</code>), บท 41 (Tool Search), บท 49 (--query-file, stream-json, เขตเวลา), บท 50 (state.db และ <code>lab50\\answer.py</code> กล่องที่ 27), บท 52 (SKILL.md)"
 FILES_MD = ["`cron/scheduler_provider.py:480` · `cron/scheduler_tick.py:33` · `cron/jobs.py:791`, `:951`, `:1277`, `:1775`, `:2836`, `:3321`",
             "`cron/scheduler.py:419`, `:1450`, `:1497`, `:2434` · `cron/monitor.py:45`, `:155` · `cron/scheduler_prompt.py:270`, `:310` · `cron/scheduler_script.py:337`",
             "`cron/executions.py:69`, `:255`, `:389` · `cron/missed_runs.py:78` · `tools/cronjob_tools.py:796`, `:1145` · `hermes_cli/config_defaults.py:1743`"]
@@ -300,7 +300,7 @@ AFTER = K.after(
      ("lab53-brief รอบที่ 1 (ครั้งแรก)", f"{_num(_br[0]):,}", "1 รอบ Claude · มี skill + ตาราง ยังไม่มี diff"),
      ("lab53-brief รอบที่ 2 (ไม่เปลี่ยน)", "0", "ตัวเฝ้างดปลุก Claude"),
      ("lab53-low (ทุกรอบ)", "0", "โปรแกรมล้วน ไม่มีห้องใน state.db")],
-    "ตั้งงานด้วยแชตแพงครั้งเดียว ส่วนงานที่รันทุกวันถูกลงมากเมื่อมีตัวเฝ้า · ไฟล์ผลทดลอง: <code>tokens.md</code>, <code>c1-friday.jsonl</code>, <code>agent-cron.log</code>, <code>output\\</code>, <code>score.md</code>, <code>diff.md</code>",
+    "ตั้งงานด้วยแชตแพงครั้งเดียว ส่วนงานที่รันทุกวันถูกลงมากเมื่อมีตัวเฝ้า · ไฟล์ผลทดลอง: <code>tokens.md</code>, <code>c1-friday.jsonl</code>, <code>answers.md</code>, <code>agent-cron.log</code>, <code>output\\</code>, <code>score.md</code>, <code>diff.md</code>",
     [("<code>every 1m</code> รันจริงห่างกันราว 2 นาที", "cloud", "นัดถัดไปนับจากตอนที่รอบก่อนจบ แล้วต้องรอนาฬิกาที่ตื่นทุก 60 วินาทีอีกรอบ (<code>cron/jobs.py:2430</code>, <code>:109</code>)", "งานที่ต้องตรงเวลาใช้ cron expression แทน every เช่น <code>* * * * *</code> = ทุกนาทีตามนาฬิกา"),
      ("<code>cron runs lab53-low</code> ขึ้นว่าไม่มีรอบเลย", "cloud", "คำสั่งนี้กรองด้วย id ตรง ๆ ไม่แปลชื่อให้ (<code>hermes_cli/cron.py:345</code>) ต่างจาก <code>cron run</code> และ <code>cron remove</code>", "ใส่ id หรือไม่ใส่อะไรเลยแล้วใช้ <code>--limit</code>"),
      ("รอบที่งดปลุก Claude ยังสร้างห้องเปล่าใน state.db", "cloud", "Hermes เปิดห้องตอนรับงานเข้าคิว (<code>gateway/session_cron.py:208</code>) ก่อนตรวจตัวเฝ้า", "ห้องนั้น 0 token ไม่เสียเงิน แต่ทำให้รายการห้องยาวขึ้น"),

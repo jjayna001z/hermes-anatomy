@@ -2183,6 +2183,11 @@
           "zone": "host"
         },
         {
+          "id": "fs1",
+          "label": "lab50\\answer.py",
+          "zone": "host"
+        },
+        {
           "id": "cli",
           "label": "docker compose (CLI)",
           "zone": "host"
@@ -2196,47 +2201,72 @@
           "id": "jl",
           "label": "hermes-data\\lab53\\results\\c1-friday.jsonl",
           "zone": "volume"
+        },
+        {
+          "id": "ansn",
+          "label": "hermes-data\\lab53\\results\\answers.md",
+          "zone": "volume"
         }
       ],
       "steps": [
         {
           "from": "cmd",
+          "to": "fs1",
+          "label": "CMD ส่งไฟล์เข้า stdin (<)",
+          "explain": "<code>&lt;</code> เป็นของ CMD (บท 30)",
+          "payload": {
+            "title": "stdin",
+            "body": "lab50\\answer.py"
+          }
+        },
+        {
+          "from": "fs1",
           "to": "cli",
-          "label": "ส่งโปรแกรมสั้น ๆ ไปกับคำสั่ง",
-          "explain": "ทุกอย่างในเครื่องหมาย <code>\"</code> คือโปรแกรม Python 1 บรรทัด",
+          "label": "compose รับ stdin (-T)",
+          "explain": "<code>-T</code> = ไม่ขอ TTY จึงส่ง stdin ผ่านได้",
           "payload": {
             "title": "คำสั่ง",
-            "body": "docker compose exec -T -u hermes hermes python3 -c \"import glob,json,sys;[print('===',f.split('/')[-1]+'\\n'+(d.get('text') or d.get('error') or '(no text)')+'\\n') for f in sorted(glob.glob(sys.argv[1])) for d in map(json.loads,open(f,encoding='utf-8')) if d.get('type')=='result']\" /opt/data/lab53/results/c1-friday.jsonl"
+            "body": "docker compose exec -T -u hermes hermes python3 - lab53"
           }
         },
         {
           "from": "cli",
           "to": "pyh",
           "label": "exec เป็น user hermes (-u hermes)",
-          "explain": "docker compose (CLI) → python3 ใน container (user hermes)",
+          "explain": "<code>python3 -</code> = อ่านโปรแกรมจาก stdin",
           "payload": {
             "title": "process",
-            "body": "uid=10000 python3 -c ... /opt/data/lab53/results/c1-friday.jsonl"
+            "body": "uid=10000 python3 - lab53"
           }
         },
         {
           "from": "pyh",
           "to": "jl",
-          "label": "อ่านไฟล์ หยิบเฉพาะบรรทัด result",
+          "label": "อ่านใบบันทึก หยิบบรรทัด tool_use และ result",
           "explain": "เขียนไว้โดย <code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code>",
           "payload": {
-            "title": "field ที่ใช้",
-            "body": "{\"type\": \"result\", \"text\": \"...\", \"error\": \"...\"}"
+            "title": "ข้อมูล",
+            "body": "{\"type\": \"result\", \"text\": \"...\", \"exit_code\": 0}"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "ansn",
+          "label": "เก็บคำตอบเป็นไฟล์",
+          "explain": "python3 ใน container (user hermes) → hermes-data\\lab53\\results\\answers.md",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "answers.md"
           }
         },
         {
           "from": "pyh",
           "to": "cmd",
-          "label": "พิมพ์ text เป็นข้อความ",
-          "explain": "<code>\\n</code> ในไฟล์กลายเป็นการขึ้นบรรทัดจริง",
+          "label": "ผลขึ้นจอ",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
           "payload": {
-            "title": "ผลจริงจาก cloud (คำตอบเป็นของ mock)",
-            "body": "=== c1-friday.jsonl\nตั้งงาน lab53-friday แล้วครับ รันครั้งถัดไป 2026-12-25T17:00:00 (mock reply)"
+            "title": "ผลจริงจาก cloud",
+            "body": "# คำตอบของ Hermes ใน lab53 (อ่านจาก results\\*.jsonl ไม่ได้เรียก Claude)\n\n=== c1-friday.jsonl ===\nsession: local-ba432f27…   exit_code: 0\ntool ที่ใช้: tool_search, cronjob_manage\nคำตอบ:\n  ตั้งงาน lab53-friday แล้วครับ รันครั้งถัดไป 2026-12-25T17:00:00 (mock reply)\n\nบันทึกคำตอบลง /opt/data/lab53/results/answers.md แล้ว"
           }
         }
       ],
