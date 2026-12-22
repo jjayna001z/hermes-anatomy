@@ -273,6 +273,22 @@
 
 ใช้ CMD หน้าต่างเดียวและ VS Code · ทุกกล่องอยู่ที่ `D:\hermes-learn\hermes-docker` · ไฟล์ที่สร้างเอง 12 ไฟล์ (รวม score.md และ diff.md) ส่วนใหญ่สั้นกว่า 20 บรรทัด · ดูผลจากไฟล์จริงเป็นหลัก ส่วน `lab50\answer.py` เป็นทางลัดที่ข้ามได้ · ผลทดลองอยู่ใน `hermes-data\lab54\results\` · **เรียก Claude จริง 4 ครั้ง** · ต้อง restart 2 ครั้ง ครั้งละราว 1 นาที
 
+### แต่ละส่วนของคำสั่งเรียกว่าอะไร
+
+ตัวอย่าง: `hermes` (program) `cron edit` (subcommand) `lab53-broken` (argument) `--failure-deliver` (option) `bot-chat` (value) · คำว่า "ตัวแปร" ใช้กับ `%LOW%` เท่านั้น ส่วน `--failure-deliver` ไม่ใช่ตัวแปร
+
+| ชื่อเรียก | คืออะไร | ตัวอย่าง |
+|---|---|---|
+| **program (โปรแกรม)** | ตัวที่ถูกสั่ง | `hermes` |
+| **subcommand (คำสั่งย่อย)** | บอกว่าให้โปรแกรมทำเรื่องอะไร | `cron edit`, `config set` |
+| **argument (อาร์กิวเมนต์)** | สิ่งที่ถูกกระทำ พิมพ์ต่อท้ายได้เลย ไม่ต้องมีชื่อนำหน้า | `lab53-broken` |
+| **option หรือ flag (ตัวเลือก)** | ขึ้นต้นด้วย `--` หรือ `-` บอกว่าจะปรับเรื่องไหน | `--failure-deliver`, `-n` |
+| **value (ค่าของตัวเลือก)** | คำที่ตามหลัง option | `bot-chat` ใน `--failure-deliver bot-chat` |
+| **switch (ตัวเลือกแบบสวิตช์)** | option ที่ไม่ต้องมีค่าตาม แค่พิมพ์ก็คือเปิด | `--no-agent`, `--dry-run` |
+| **config key กับ value** | ชื่อค่าใน `config.yaml` และค่าของมัน จุด `.` แปลว่าอยู่ข้างใน | `skills.write_approval` กับ `true` |
+| **variable (ตัวแปร)** | ชื่อสั้น ๆ ที่เก็บค่าไว้ใช้ซ้ำ CMD แทนเป็นค่าจริงให้ | `%LOW%` |
+| **placeholder (ช่องให้แทน)** | คุณต้องแทนเองก่อนรัน | `<id>` |
+
 ### คำสั่ง hermes ที่ใช้ในบทนี้ แปลเป็นภาษาง่าย ๆ
 
 ไม่ต้องจำ กลับมาเปิดดูได้ตลอด · ทุกกล่องมีคำแปลของคำสั่งนั้นอยู่ใต้คำสั่งด้วย · ใน `docker compose exec -T hermes hermes ...` คำว่า hermes ตัวแรก = ชื่อ service ใน compose.yaml (container ที่จะเข้าไป) ตัวที่สอง = โปรแกรม Hermes ที่จะสั่ง
@@ -309,6 +325,40 @@
 | `--plain` | แสดงเป็นข้อความธรรมดา ไม่ตีตาราง | 18 |
 | `lab54-shop` | ชื่อ plugin ของร้านกาแฟสมมติที่บทนี้สร้าง | 19 |
 | `--accept-hooks` | อนุญาตยามทุกตัวที่ตั้งไว้ใน `config.yaml` และจำไว้ใช้ครั้งต่อไป | 31 |
+
+### แต่ละตัวเลือกใส่ค่าอะไรได้บ้าง
+
+รวมค่าที่บทนี้ไม่ได้ใช้ด้วย เผื่อเอาไปปรับเอง · ค่าที่มีคำว่า "ชื่อ" "เลข" หรือ `< >` ให้แทนด้วยของคุณ
+
+| ตัวเลือก | ค่าที่ใส่ได้ | แปลว่า | โค้ด |
+|---|---|---|---|
+| `chat --format` | `text` | คำตอบเป็นข้อความธรรมดา (ค่าเริ่มต้น) | `hermes_cli/_parser.py:277` |
+|  | `stream-json` | ละเอียด 1 บรรทัดต่อ 1 เหตุการณ์ |  |
+| `ช่องของยาม 1 ตัว` | `matcher` | ชื่อ tool ที่ตรวจ คั่นด้วย `\|` = หรือ · ไม่ใส่ = ทุก tool | `agent/shell_hooks.py:411` |
+|  | `command` | โปรแกรมที่ให้รัน |  |
+|  | `timeout` | รอกี่วินาที ใส่ได้ 1-300 (ไม่ใส่ = 60) |  |
+|  | `fail_closed` | `true` = ถ้ายามพัง ให้ห้ามไว้ก่อน · ไม่ใส่ = ปล่อยผ่าน |  |
+| `เหตุการณ์ของ hook` | `pre_tool_call` | ก่อนใช้ tool (แบบเดียวที่ห้ามได้) | `hermes_cli/plugins.py:114` |
+|  | `post_tool_call` | หลังใช้ tool |  |
+|  | `pre_llm_call` | ก่อนส่งข้อความไปหา Claude |  |
+|  | `post_llm_call` | หลัง Claude ตอบ |  |
+|  | `subagent_start, subagent_stop` | ตอนผู้ช่วยย่อยเริ่ม และทำงานจบ |  |
+|  | `pre_verify` | ก่อนจบรอบที่ Claude แก้โค้ด สั่งให้ทำต่อได้ |  |
+|  | `on_session_start, on_session_end, on_session_finalize, on_session_reset, on_session_delete, on_session_open` | ตอนห้องแชตเริ่ม จบ ปิดงาน ล้าง ลบ และเปิด |  |
+|  | `agent_loop_stopped` | ตอนมีคนสั่งหยุดกลางคัน |  |
+|  | `pre_command` | ก่อนรันคำสั่งที่ขึ้นต้นด้วย `/` |  |
+|  | `post_compaction` | หลังย่อประวัติแชตที่ยาวเกิน |  |
+|  | `on_skill_lifecycle` | เมื่อ skill มีการเปลี่ยนแปลง |  |
+|  | `pre_approval_request, post_approval_response, on_human_input_request, on_human_input_resolved, on_session_prompt, on_session_prompt_settled` | ตอน Hermes ถามคน และตอนคนตอบแล้ว |  |
+|  | `transform_terminal_output, transform_tool_result, transform_llm_output` | จุดที่แก้ข้อความหรือผลก่อนใช้ต่อได้ |  |
+|  | `transform_api_error_classification` | ปรับวิธีจัดประเภท error จากโมเดล (ใช้ได้เฉพาะ plugin ใส่ใน `hooks:` ไม่ได้) |  |
+|  | `post_curator_run` | หลังรอบจัดระเบียบ skill (curator) ทำงานจบ |  |
+|  | `pre_api_request, post_api_request, api_request_error, pre_auxiliary_call, post_auxiliary_call` | ก่อน หลัง และตอนพลาดของการเรียกโมเดล (`auxiliary` = งานเสริม เช่น ตั้งชื่อห้อง) |  |
+|  | `on_stream_start, on_stream_delta, on_stream_end, on_interim_message` | ระหว่างคำตอบทยอยออกมา |  |
+|  | `pre_gateway_dispatch, post_gateway_admission, gateway_platform_event` | ตอนข้อความหรือเหตุการณ์เข้ามาจากแอปแชต |  |
+|  | `on_room_member_activity` | ความเคลื่อนไหวของสมาชิกในห้องกลุ่ม |  |
+|  | `pre_transcription` | ก่อนแปลงเสียงเป็นข้อความ |  |
+|  | `kanban_task_claimed, kanban_task_completed, kanban_task_blocked, on_kanban_worker_spawned, on_kanban_worker_exited, on_kanban_worker_stale_claim, on_kanban_task_updated, on_kanban_dispatch_tick` | เหตุการณ์ของกระดานงาน Kanban |  |
 
 **คู่ที่ชวนสับสน**
 
