@@ -1,0 +1,4004 @@
+{
+  "title": "① prompt → ② gateway → ③ system prompt → ④ ดัชนี skill → ⑤ Claude → ⑥ skill_view → ⑦ .usage.json → ⑧ skill_manage → ⑨ agent.log → ⑩ ตาราง token + คะแนน",
+  "intro": "ผลจริงจาก cloud (2026-12-21) กับ image v0.23.6 และ mock server แทน Claude (token เป็นของ mock) · ยังไม่ได้ทดสอบบน Windows",
+  "nodes": [
+    {
+      "id": "lab",
+      "label": "hermes-data\\lab52 ↔ /opt/data/lab52",
+      "zone": "volume"
+    },
+    {
+      "id": "hc",
+      "label": "hermes (CLI ใน container)",
+      "zone": "container"
+    },
+    {
+      "id": "gw",
+      "label": "gateway (agent loop ใน container)",
+      "zone": "container",
+      "role": "ผู้จัดการร้าน: รับออเดอร์ ติดรายชื่อสูตรบนผนัง แล้วส่งเข้าครัว"
+    },
+    {
+      "id": "pb",
+      "label": "prompt_builder (ดัชนี skill)",
+      "zone": "container",
+      "role": "คนเขียนป้ายรายชื่อสูตรบนผนัง: เขียนแค่ชื่อและคำอธิบายสั้น ไม่ลอกสูตรเต็ม"
+    },
+    {
+      "id": "skn",
+      "label": "hermes-data\\skills\\ ↔ /opt/data/skills",
+      "zone": "volume",
+      "role": "ตู้สูตรอาหารของร้าน: 1 ลิ้นชัก (โฟลเดอร์) = 1 สูตร มีบัตรสูตร SKILL.md"
+    },
+    {
+      "id": "claude",
+      "label": "Claude (Anthropic API)",
+      "zone": "external",
+      "role": "หัวหน้าเชฟ: อ่านรายชื่อสูตรบนผนัง แล้วหยิบสูตรเต็มมาอ่านเฉพาะเมนูที่ต้องทำ"
+    },
+    {
+      "id": "tooln",
+      "label": "tool ของ Hermes (skill_view / skill_manage / read_file)",
+      "zone": "container"
+    },
+    {
+      "id": "usen",
+      "label": "skills\\.usage.json + .curator_ledger.jsonl",
+      "zone": "volume",
+      "role": "สมุดยืม-คืนสูตร: ใครเปิดสูตรไหนกี่ครั้ง และใครเขียนสูตรใหม่เมื่อไร"
+    },
+    {
+      "id": "aglog",
+      "label": "hermes-data\\logs\\agent.log",
+      "zone": "volume",
+      "role": "สมุดของครัว: จดทุกครั้งที่ส่งงานไปหา Claude และทุก tool ที่ทำเสร็จ"
+    },
+    {
+      "id": "resn",
+      "label": "hermes-data\\lab52\\results\\ (ผลทดลอง)",
+      "zone": "volume",
+      "role": "แฟ้มเก็บหลักฐานการทดลองของคุณ"
+    }
+  ],
+  "steps": [
+    {
+      "from": "lab",
+      "to": "hc",
+      "label": "① prompt จากไฟล์",
+      "explain": "<code>--query-file</code> (บท 49)",
+      "payload": {
+        "title": "prompt",
+        "body": "เขียนรายงานประจำวันจากบันทึกงานในไฟล์ /opt/data/lab52/today.md ตอบในแชตเท่านั้น ห้ามเขียนไฟล์"
+      },
+      "io": {
+        "in": "ไฟล์ .txt",
+        "out": "query"
+      }
+    },
+    {
+      "from": "hc",
+      "to": "gw",
+      "label": "② ส่งเข้า gateway",
+      "explain": "ห้องใหม่ทุกครั้ง (ไม่มี <code>-c</code>)",
+      "payload": {
+        "title": "gateway.log",
+        "body": "inbound message: platform=local ... msg_len=94"
+      },
+      "io": {
+        "in": "query",
+        "out": "งานใน gateway"
+      }
+    },
+    {
+      "from": "gw",
+      "to": "pb",
+      "label": "③ สร้าง system prompt",
+      "explain": "<code>build_skills_system_prompt()</code> <code>agent/prompt_builder.py:1242</code>",
+      "payload": {
+        "title": "งาน",
+        "body": "ขอดัชนี skill"
+      },
+      "io": {
+        "in": "งาน",
+        "out": "คำขอดัชนี"
+      }
+    },
+    {
+      "from": "pb",
+      "to": "skn",
+      "label": "④ สแกน SKILL.md ทุกตัว",
+      "explain": "อ่าน frontmatter · ข้าม <code>skills.disabled</code> (<code>agent/skill_utils.py:281</code>)",
+      "payload": {
+        "title": "ดัชนี",
+        "body": "<available_skills> ... lab52: - team-daily-report: รายงานประจำวัน… </available_skills>"
+      },
+      "io": {
+        "in": "SKILL.md ทุกตัว",
+        "out": "ดัชนีสั้น"
+      }
+    },
+    {
+      "from": "gw",
+      "to": "claude",
+      "label": "⑤ ส่ง system (มีดัชนี) + tools",
+      "explain": "ดัชนี = ชื่อ + คำอธิบาย (≤ 60 ตัวอักษร) · ทุก turn จ่ายเท่านี้",
+      "payload": {
+        "title": "usage (mock)",
+        "body": "in=10625 write=10544"
+      },
+      "io": {
+        "in": "prompt ทั้งก้อน",
+        "out": "tool_use"
+      }
+    },
+    {
+      "from": "claude",
+      "to": "tooln",
+      "label": "⑥ skill_view (เปิดสูตรเต็ม)",
+      "explain": "<code>skill_view()</code> <code>tools/skills_tool.py:634</code> · ได้เนื้อ SKILL.md + linked_files",
+      "payload": {
+        "title": "tool call",
+        "body": "skill_view {\"name\": \"team-daily-report\"}"
+      },
+      "io": {
+        "in": "ชื่อ skill",
+        "out": "เนื้อ SKILL.md"
+      }
+    },
+    {
+      "from": "tooln",
+      "to": "usen",
+      "label": "⑦ จดสถิติการใช้",
+      "explain": "<code>bump_view()</code> / <code>bump_use()</code> <code>tools/skill_usage.py:502</code>, <code>:506</code>",
+      "payload": {
+        "title": ".usage.json",
+        "body": "\"team-daily-report\": {\"view_count\": 1, \"use_count\": 1}"
+      },
+      "io": {
+        "in": "ชื่อ skill",
+        "out": "สถิติ +1"
+      }
+    },
+    {
+      "from": "claude",
+      "to": "tooln",
+      "label": "⑧ skill_manage (เขียนสูตรใหม่)",
+      "explain": "<code>_create_skill()</code> <code>tools/skill_manager_tool.py:471</code> → ledger <code>tools/skill_ledger.py:298</code>",
+      "payload": {
+        "title": "tool call",
+        "body": "skill_manage {\"operations\": [{\"action\": \"create\", \"name\": \"thai-date\", ...}]}"
+      },
+      "io": {
+        "in": "เนื้อ SKILL.md ใหม่",
+        "out": "โฟลเดอร์ใหม่ + ledger"
+      }
+    },
+    {
+      "from": "gw",
+      "to": "aglog",
+      "label": "⑨ จด tool + token ใน agent.log",
+      "explain": "<code>agent/tool_executor.py:1134</code> · <code>agent/turn_usage.py:280</code>",
+      "payload": {
+        "title": "agent.log",
+        "body": "tool skill_view completed (0.04s, 1301 chars)"
+      },
+      "io": {
+        "in": "ผล tool + usage",
+        "out": "บรรทัด log"
+      }
+    },
+    {
+      "from": "hc",
+      "to": "resn",
+      "label": "⑩ ใบบันทึก → tokens.py + score.md",
+      "explain": "tokens.py ของบท 50 · คุณให้คะแนน",
+      "payload": {
+        "title": "results",
+        "body": "r1/r2/c3/d4.jsonl · tokens.md · agent-skills.log · skills-lab52\\ · score.md"
+      },
+      "io": {
+        "in": "jsonl + state.db",
+        "out": "ตาราง + คะแนน"
+      }
+    }
+  ],
+  "flows": {
+    "b01": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs",
+          "label": "D:\\hermes-learn\\hermes-docker",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs",
+          "label": "เปลี่ยนโฟลเดอร์ปัจจุบัน",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-docker",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-docker>"
+          }
+        }
+      ],
+      "title": "ขั้น 1: เข้าโฟลเดอร์ hermes-docker",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b02": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cmd",
+          "label": "เปลี่ยน code page",
+          "explain": "เคยอธิบายแล้วในบท 23",
+          "payload": {
+            "title": "ผล",
+            "body": "Active code page: 65001"
+          }
+        }
+      ],
+      "title": "ขั้น 2: ให้ CMD แสดง UTF-8",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b03": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "สั่ง up",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "ตรงกับ compose.yaml อยู่แล้ว",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-learn-hermes-1 Running"
+          }
+        }
+      ],
+      "title": "ขั้น 3: ให้ Hermes ตัวจริงรันอยู่",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b04": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "skn",
+          "label": "hermes-data\\skills\\ ↔ /opt/data/skills",
+          "zone": "volume",
+          "role": "ตู้สูตรอาหารของร้าน: 1 ลิ้นชัก (โฟลเดอร์) = 1 สูตร มีบัตรสูตร SKILL.md"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "เรียก dir /a",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "dir /a D:\\hermes-learn\\hermes-data\\skills"
+          }
+        },
+        {
+          "from": "win",
+          "to": "skn",
+          "label": "อ่านรายชื่อบน D:",
+          "explain": "โฟลเดอร์เดียวกับ <code>/opt/data/skills</code> · Hermes copy ของติดเครื่องมาไว้ที่นี่ตอนบูต (<code>sync_skills()</code> <code>tools/skills_sync.py:398</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "หมวด 12 โฟลเดอร์ + .bundled_manifest + .hub + .locks"
+          },
+          "simple": "skill ไม่ได้อยู่ในฐานข้อมูล แต่เป็นไฟล์ข้อความธรรมดาบน D: เปิดอ่าน แก้ copy ได้ด้วย VS Code เหมือนเอกสารทั่วไป",
+          "analogy": "ตู้สูตรอาหาร: ลิ้นชักละหมวด ในลิ้นชักมีบัตรสูตรทีละใบ"
+        }
+      ],
+      "title": "ขั้น 4: ดูตู้ skill ใน hermes-data",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b05": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "skn",
+          "label": "hermes-data\\skills\\ ↔ /opt/data/skills",
+          "zone": "volume",
+          "role": "ตู้สูตรอาหารของร้าน: 1 ลิ้นชัก (โฟลเดอร์) = 1 สูตร มีบัตรสูตร SKILL.md"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes skills list"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes skills list"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:87</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes skills list"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "skn",
+          "label": "อ่านโฟลเดอร์ skills",
+          "explain": "ผ่านโค้ดของ Hermes ใน container",
+          "payload": {
+            "title": "อ่าน",
+            "body": "อ่าน SKILL.md ทุกตัว"
+          }
+        },
+        {
+          "from": "skn",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "                                Installed Skills\n┏━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┓\n┃ Name                    ┃ Category             ┃ Source  ┃ Trust   ┃ Status  ┃\n┡━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━┩\n│ claude-code             │ autonomous-ai-agents │ builtin │ builtin │ enabled │\n│ codex                   │ autonomous-ai-agents │ builtin │ builtin │ enabled │\n│ …                       │                      │         │         │         │\n└─────────────────────────┴──────────────────────┴─────────┴─────────┴─────────┘\n0 hub-installed, 39 builtin, 0 local — 39 enabled, 0 disabled"
+          }
+        }
+      ],
+      "title": "ขั้น 5: ดูรายการ skill ทั้งหมดด้วย hermes skills list",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b06": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "skn",
+          "label": "hermes-data\\skills\\ ↔ /opt/data/skills",
+          "zone": "volume",
+          "role": "ตู้สูตรอาหารของร้าน: 1 ลิ้นชัก (โฟลเดอร์) = 1 สูตร มีบัตรสูตร SKILL.md"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes prompt-size"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes prompt-size"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:87</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes prompt-size"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "skn",
+          "label": "อ่าน skills + memory",
+          "explain": "ผ่านโค้ดของ Hermes ใน container",
+          "payload": {
+            "title": "อ่าน",
+            "body": "สร้าง system prompt แล้ววัด"
+          }
+        },
+        {
+          "from": "skn",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "Prompt-size breakdown (platform=cli, model=claude-sonnet-5-5)\n\n  System prompt total :   14,183 B  (13.9 KB, 13,529 chars)\n\n  Major blocks:\n    skills index       :    3,174 B  (3.1 KB)\n    memory             :      465 B  (0.5 KB)\n    user profile       :      573 B  (0.6 KB)"
+          }
+        }
+      ],
+      "title": "ขั้น 6: วัดขนาดดัชนี skill ใน system prompt (ก่อนเพิ่ม)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b07": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "resn",
+          "label": "hermes-data\\lab52\\results\\ (ผลทดลอง)",
+          "zone": "volume",
+          "role": "แฟ้มเก็บหลักฐานการทดลองของคุณ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "resn",
+          "label": "สร้างโฟลเดอร์",
+          "explain": "container เห็นทันทีที่ <code>/opt/data/lab52/results</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "D:\\hermes-learn\\hermes-data\\lab52\\\n  results\\ (ว่าง)"
+          }
+        }
+      ],
+      "title": "ขั้น 7: สร้างโฟลเดอร์ผลทดลองใน hermes-data",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b08": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs",
+          "label": "D:\\hermes-learn\\hermes-docker",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs",
+          "label": "สร้างโฟลเดอร์",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-docker",
+          "payload": {
+            "title": "ผล",
+            "body": "D:\\hermes-learn\\hermes-docker\\lab52\\ (ว่าง)"
+          }
+        }
+      ],
+      "title": "ขั้น 8: สร้างโฟลเดอร์ lab52 สำหรับสคริปต์",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b09": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-docker\\lab52\\skillshow.py",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์ใหม่",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-docker\\lab52\\skillshow.py"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "D:\\hermes-learn\\hermes-docker\\lab52\\skillshow.py (40 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 9: เขียน skillshow.py (ส่อง skill ของตัวเอง + สถิติ)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b10": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs1",
+          "label": "lab52\\skillshow.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "skn",
+          "label": "hermes-data\\skills\\ ↔ /opt/data/skills",
+          "zone": "volume",
+          "role": "ตู้สูตรอาหารของร้าน: 1 ลิ้นชัก (โฟลเดอร์) = 1 สูตร มีบัตรสูตร SKILL.md"
+        },
+        {
+          "id": "usen",
+          "label": "skills\\.usage.json + .curator_ledger.jsonl",
+          "zone": "volume",
+          "role": "สมุดยืม-คืนสูตร: ใครเปิดสูตรไหนกี่ครั้ง และใครเขียนสูตรใหม่เมื่อไร"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs1",
+          "label": "CMD ส่งไฟล์เข้า stdin (<)",
+          "explain": "<code>&lt;</code> เป็นของ CMD: เปิดไฟล์บน Windows แล้วป้อนเป็น stdin (บท 30)",
+          "payload": {
+            "title": "stdin",
+            "body": "lab52\\skillshow.py"
+          }
+        },
+        {
+          "from": "fs1",
+          "to": "cli",
+          "label": "compose รับ stdin (-T)",
+          "explain": "<code>-T</code> = ไม่ขอ TTY จึงส่ง stdin ผ่านได้",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 -"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes (-u hermes)",
+          "explain": "<code>python3 -</code> = อ่านโปรแกรมจาก stdin",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 -"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "skn",
+          "label": "เดินดูโฟลเดอร์ skills",
+          "explain": "ข้ามชื่อที่อยู่ใน <code>.bundled_manifest</code> (ของติดเครื่อง) และโฟลเดอร์ที่ขึ้นต้นด้วยจุด",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "skills/**/SKILL.md (เฉพาะ local)"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "usen",
+          "label": "อ่าน .usage.json + ledger",
+          "explain": "ยังไม่มีไฟล์ทั้งสอง",
+          "payload": {
+            "title": "JSON",
+            "body": ".usage.json · .curator_ledger.jsonl"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "skill ที่ไม่ใช่ของติดเครื่อง (local):\n  lab52/team-daily-report/SKILL.md  (1529 bytes)\n    description: \"รายงานประจำวันของทีม lab52 จากบันทึกงาน (รูปแบบบังคับ)\"\n\n.usage.json (สถิติที่ Hermes จดเอง):\n  (ยังไม่มีไฟล์: ยังไม่มี skill ไหนถูกเปิดใช้)\n\n.curator_ledger.jsonl (3 บรรทัดล่าสุด = การสร้าง/แก้ skill):\n  (ยังไม่มีไฟล์: ยังไม่มีการสร้าง/แก้ skill ด้วย skill_manage)"
+          }
+        }
+      ],
+      "title": "ขั้น 10: รัน skillshow.py ก่อนเพิ่ม skill",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b11": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "skn",
+          "label": "hermes-data\\skills\\ ↔ /opt/data/skills",
+          "zone": "volume",
+          "role": "ตู้สูตรอาหารของร้าน: 1 ลิ้นชัก (โฟลเดอร์) = 1 สูตร มีบัตรสูตร SKILL.md"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "skn",
+          "label": "สร้างโฟลเดอร์",
+          "explain": "ฝั่ง container คือ <code>/opt/data/skills/lab52/team-daily-report</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "skills\\lab52\\team-daily-report\\ (ว่าง)"
+          }
+        }
+      ],
+      "title": "ขั้น 11: สร้างโฟลเดอร์ของ skill team-daily-report",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b12": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-data\\skills\\lab52\\team-daily-report\\SKILL.md",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์ใหม่",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\skills\\lab52\\team-daily-report\\SKILL.md"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ <code>/opt/data/skills/lab52/team-daily-report/SKILL.md</code> ทันที",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "skills\\lab52\\team-daily-report\\SKILL.md (24 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 12: เขียน skill เอง: SKILL.md ของ team-daily-report",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b13": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "skn",
+          "label": "hermes-data\\skills\\ ↔ /opt/data/skills",
+          "zone": "volume",
+          "role": "ตู้สูตรอาหารของร้าน: 1 ลิ้นชัก (โฟลเดอร์) = 1 สูตร มีบัตรสูตร SKILL.md"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes skills list --source local"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes skills list --source local"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:87</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes skills list --source local"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "skn",
+          "label": "อ่านโฟลเดอร์ skills",
+          "explain": "ผ่านโค้ดของ Hermes ใน container",
+          "payload": {
+            "title": "อ่าน",
+            "body": "อ่าน SKILL.md"
+          }
+        },
+        {
+          "from": "skn",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "                     Installed Skills\n┏━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━━━┓\n┃ Name              ┃ Category ┃ Source ┃ Trust ┃ Status  ┃\n┡━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━━━┩\n│ team-daily-report │ lab52    │ local  │ local │ enabled │\n└───────────────────┴──────────┴────────┴───────┴─────────┘\n0 hub-installed, 0 builtin, 1 local — 1 enabled, 0 disabled"
+          }
+        }
+      ],
+      "title": "ขั้น 13: ดูว่า Hermes เห็น skill ของคุณ (--source local)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b14": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "skn",
+          "label": "hermes-data\\skills\\ ↔ /opt/data/skills",
+          "zone": "volume",
+          "role": "ตู้สูตรอาหารของร้าน: 1 ลิ้นชัก (โฟลเดอร์) = 1 สูตร มีบัตรสูตร SKILL.md"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes prompt-size"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes prompt-size"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:87</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes prompt-size"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "skn",
+          "label": "อ่าน skills + memory",
+          "explain": "ผ่านโค้ดของ Hermes ใน container",
+          "payload": {
+            "title": "อ่าน",
+            "body": "สร้าง system prompt แล้ววัด"
+          }
+        },
+        {
+          "from": "skn",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "Prompt-size breakdown (platform=cli, model=claude-sonnet-5-5)\n\n  System prompt total :   14,349 B  (14.0 KB, 13,607 chars)\n\n  Major blocks:\n    skills index       :    3,340 B  (3.3 KB)\n    memory             :      465 B  (0.5 KB)\n    user profile       :      573 B  (0.6 KB)"
+          }
+        }
+      ],
+      "title": "ขั้น 14: วัดขนาดดัชนีอีกครั้ง (หลังเพิ่ม skill)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b15": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-data\\lab52\\today.md",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์ใหม่",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\lab52\\today.md"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ <code>/opt/data/lab52/today.md</code> ทันที",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "lab52\\today.md (8 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 15: วางบันทึกงานตัวอย่าง today.md",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b16": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-data\\lab52\\p1-report.txt",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์ใหม่",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\lab52\\p1-report.txt"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ <code>/opt/data/lab52/p1-report.txt</code> ทันที",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "lab52\\p1-report.txt (1 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 16: วาง prompt p1-report.txt",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b17": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "lab",
+          "label": "hermes-data\\lab52 ↔ /opt/data/lab52",
+          "zone": "volume"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (agent loop ใน container)",
+          "zone": "container",
+          "role": "ผู้จัดการร้าน: รับออเดอร์ ติดรายชื่อสูตรบนผนัง แล้วส่งเข้าครัว"
+        },
+        {
+          "id": "pb",
+          "label": "prompt_builder (ดัชนี skill)",
+          "zone": "container",
+          "role": "คนเขียนป้ายรายชื่อสูตรบนผนัง: เขียนแค่ชื่อและคำอธิบายสั้น ไม่ลอกสูตรเต็ม"
+        },
+        {
+          "id": "skn",
+          "label": "hermes-data\\skills\\ ↔ /opt/data/skills",
+          "zone": "volume",
+          "role": "ตู้สูตรอาหารของร้าน: 1 ลิ้นชัก (โฟลเดอร์) = 1 สูตร มีบัตรสูตร SKILL.md"
+        },
+        {
+          "id": "claude",
+          "label": "Claude (Anthropic API)",
+          "zone": "external",
+          "role": "หัวหน้าเชฟ: อ่านรายชื่อสูตรบนผนัง แล้วหยิบสูตรเต็มมาอ่านเฉพาะเมนูที่ต้องทำ"
+        },
+        {
+          "id": "tooln",
+          "label": "tool ของ Hermes (skill_view / skill_manage / read_file)",
+          "zone": "container"
+        },
+        {
+          "id": "usen",
+          "label": "skills\\.usage.json + .curator_ledger.jsonl",
+          "zone": "volume",
+          "role": "สมุดยืม-คืนสูตร: ใครเปิดสูตรไหนกี่ครั้ง และใครเขียนสูตรใหม่เมื่อไร"
+        },
+        {
+          "id": "jsonl",
+          "label": "results\\*.jsonl (ใบบันทึก stream-json)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> · <code>&gt;</code> ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes chat --query-file /opt/data/lab52/p1-report.txt --format stream-json > D:\\hermes-learn\\hermes-data\\lab52\\results\\r1-with-skill.jsonl"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่ (-T ไม่ขอ TTY)",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes chat ..."
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes chat ..."
+          }
+        },
+        {
+          "from": "hc",
+          "to": "lab",
+          "label": "อ่าน prompt จากไฟล์ (--query-file)",
+          "explain": "<code>hermes_cli/main_query_file.py:9</code> (บท 49)",
+          "payload": {
+            "title": "prompt",
+            "body": "เขียนรายงานประจำวันจากบันทึกงานในไฟล์ /opt/data/lab52/today.md ตอบในแชตเท่านั้น ห้ามเขียนไฟล์"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "gw",
+          "label": "ส่งงานให้ gateway (ห้องใหม่ไม่มี -c)",
+          "explain": "source = <code>oneshot</code> (บท 50)",
+          "payload": {
+            "title": "gateway.log",
+            "body": "inbound message: platform=local ... msg_len=…"
+          }
+        },
+        {
+          "from": "gw",
+          "to": "pb",
+          "label": "สร้าง system prompt",
+          "explain": "<code>build_skills_system_prompt()</code> <code>agent/prompt_builder.py:1242</code>",
+          "payload": {
+            "title": "งาน",
+            "body": "ขอดัชนี skill ของ profile นี้"
+          }
+        },
+        {
+          "from": "pb",
+          "to": "skn",
+          "label": "สแกน skills\\**\\SKILL.md",
+          "explain": "อ่านแค่ frontmatter (name, description) · ข้ามชื่อใน <code>skills.disabled</code> (<code>agent/skill_utils.py:281</code>)",
+          "payload": {
+            "title": "ดัชนี",
+            "body": "<available_skills>\n  ...\n  - team-daily-report: รายงานประจำวันของทีม lab52 ...\n</available_skills>"
+          },
+          "simple": "system prompt มีแค่ \"ป้ายรายชื่อสูตร\" (ชื่อ + คำอธิบายไม่เกิน 60 ตัวอักษร) ไม่ใช่สูตรเต็ม ทุก turn จึงจ่ายแค่ป้าย ส่วนสูตรเต็มจ่ายเฉพาะตอนที่ Claude เปิดอ่าน",
+          "analogy": "ป้ายรายชื่อสูตรบนผนังครัว: เชฟเห็นทุกชื่อ แต่ต้องเดินไปหยิบบัตรสูตรเองเมื่อจะทำเมนูนั้น"
+        },
+        {
+          "from": "gw",
+          "to": "claude",
+          "label": "ส่ง system (มีดัชนี) + tools + ข้อความ",
+          "explain": "งาน oneshot ใช้คำแนะนำแบบสั้น <code>ONESHOT_SKILLS_LOAD_GUIDANCE</code> (<code>agent/oneshot_footprint.py:55</code>): โหลด skill เมื่อมีความรู้เฉพาะที่ไม่มี",
+          "payload": {
+            "title": "usage ที่ได้กลับ (mock)",
+            "body": "in / out / cache_read / cache_write"
+          }
+        },
+        {
+          "from": "claude",
+          "to": "tooln",
+          "label": "tool_use: skill_view",
+          "explain": "Claude เห็นชื่อในดัชนีแล้วขอสูตรเต็ม",
+          "payload": {
+            "title": "tool call",
+            "body": "skill_view {\"name\": \"team-daily-report\"}"
+          }
+        },
+        {
+          "from": "tooln",
+          "to": "usen",
+          "label": "นับการใช้ skill",
+          "explain": "<code>_skill_view_with_bump()</code> <code>tools/skills_tool.py:779</code> เรียก <code>bump_view()</code> + <code>bump_use()</code> (<code>tools/skill_usage.py:502</code>, <code>:506</code>)",
+          "payload": {
+            "title": ".usage.json",
+            "body": "\"team-daily-report\": {\"view_count\": 1, \"use_count\": 1, ...}"
+          }
+        },
+        {
+          "from": "tooln",
+          "to": "claude",
+          "label": "tool result กลับไปหา Claude",
+          "explain": "= เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)",
+          "payload": {
+            "title": "tool result",
+            "body": "{...}"
+          }
+        },
+        {
+          "from": "claude",
+          "to": "tooln",
+          "label": "tool_use: read_file",
+          "explain": "อ่านบันทึกงาน",
+          "payload": {
+            "title": "tool call",
+            "body": "read_file {\"path\": \"/opt/data/lab52/today.md\"}"
+          }
+        },
+        {
+          "from": "tooln",
+          "to": "claude",
+          "label": "tool result กลับไปหา Claude",
+          "explain": "= เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)",
+          "payload": {
+            "title": "tool result",
+            "body": "{...}"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "jsonl",
+          "label": "CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์",
+          "explain": "<code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code> (บท 49-50)",
+          "payload": {
+            "title": "บรรทัด result (mock)",
+            "body": "{\"type\": \"result\", \"session_id\": \"local-a0cdf9df…\", \"exit_code\": 0, \"text\": \"รายงานประจำวัน ทีม lab52 · 21 ธ.ค. 2569\\nเสร็จแล้ว\\n- นิด: แก้หน้า login (ส่ง PR แล้ว)\\n- นิด…\", \"tokens\": {\"input\": 33550, \"output\": 282, \"total\": 33832, \"cache_read\": 31841, \"cache_write\": 124}, \"duration_ms\": 839, \"timestamp\": 1797830899781}"
+          }
+        }
+      ],
+      "title": "ขั้น 17: r1: ให้เขียนรายงาน (มี skill)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b18": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs1",
+          "label": "lab52\\skillshow.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "skn",
+          "label": "hermes-data\\skills\\ ↔ /opt/data/skills",
+          "zone": "volume",
+          "role": "ตู้สูตรอาหารของร้าน: 1 ลิ้นชัก (โฟลเดอร์) = 1 สูตร มีบัตรสูตร SKILL.md"
+        },
+        {
+          "id": "usen",
+          "label": "skills\\.usage.json + .curator_ledger.jsonl",
+          "zone": "volume",
+          "role": "สมุดยืม-คืนสูตร: ใครเปิดสูตรไหนกี่ครั้ง และใครเขียนสูตรใหม่เมื่อไร"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs1",
+          "label": "CMD ส่งไฟล์เข้า stdin (<)",
+          "explain": "<code>&lt;</code> เป็นของ CMD: เปิดไฟล์บน Windows แล้วป้อนเป็น stdin (บท 30)",
+          "payload": {
+            "title": "stdin",
+            "body": "lab52\\skillshow.py"
+          }
+        },
+        {
+          "from": "fs1",
+          "to": "cli",
+          "label": "compose รับ stdin (-T)",
+          "explain": "<code>-T</code> = ไม่ขอ TTY จึงส่ง stdin ผ่านได้",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 -"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes (-u hermes)",
+          "explain": "<code>python3 -</code> = อ่านโปรแกรมจาก stdin",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 -"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "skn",
+          "label": "เดินดูโฟลเดอร์ skills",
+          "explain": "ข้ามชื่อที่อยู่ใน <code>.bundled_manifest</code> (ของติดเครื่อง) และโฟลเดอร์ที่ขึ้นต้นด้วยจุด",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "skills/**/SKILL.md (เฉพาะ local)"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "usen",
+          "label": "อ่าน .usage.json + ledger",
+          "explain": "มี .usage.json แล้ว 1 รายการ",
+          "payload": {
+            "title": "JSON",
+            "body": ".usage.json · .curator_ledger.jsonl"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "skill ที่ไม่ใช่ของติดเครื่อง (local):\n  lab52/team-daily-report/SKILL.md  (1529 bytes)\n    description: \"รายงานประจำวันของทีม lab52 จากบันทึกงาน (รูปแบบบังคับ)\"\n\n.usage.json (สถิติที่ Hermes จดเอง):\n  team-daily-report: {\"created_at\": \"2026-12-21T05:28:19.641228+00:00\", \"created_by\": null, \"last_viewed_at\": \"2026-12-21T05:28:19.641242+00:00\", \"patch_count\": 0, \"state\": \"active\", \"use_count\": 1, \"view_count\": 1}\n\n.curator_ledger.jsonl (3 บรรทัดล่าสุด = การสร้าง/แก้ skill):\n  (ยังไม่มีไฟล์: ยังไม่มีการสร้าง/แก้ skill ด้วย skill_manage)"
+          }
+        }
+      ],
+      "title": "ขั้น 18: รัน skillshow.py หลัง r1",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b19": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "cfgn",
+          "label": "hermes-data\\config.yaml (skills.disabled)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes config set skills.disabled [team-daily-report]"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes config set skills.disabled"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:87</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes config set skills.disabled"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cfgn",
+          "label": "เขียน config.yaml",
+          "explain": "hermes (CLI ใน container) → hermes-data\\config.yaml (skills.disabled)",
+          "payload": {
+            "title": "อ่าน",
+            "body": "skills:\n  disabled:\n  - team-daily-report"
+          }
+        },
+        {
+          "from": "cfgn",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "✓ Set skills.disabled = ['team-daily-report'] in /opt/data/config.yaml\n⚠ 'skills.disabled' is not a recognized config key — it was saved anyway, but Hermes may not read it.\n  (Use --force to skip this notice.)"
+          }
+        }
+      ],
+      "title": "ขั้น 19: ปิด skill ด้วย skills.disabled",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b20": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "skn",
+          "label": "hermes-data\\skills\\ ↔ /opt/data/skills",
+          "zone": "volume",
+          "role": "ตู้สูตรอาหารของร้าน: 1 ลิ้นชัก (โฟลเดอร์) = 1 สูตร มีบัตรสูตร SKILL.md"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes skills list --source local"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes skills list --source local"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:87</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes skills list --source local"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "skn",
+          "label": "อ่านโฟลเดอร์ skills",
+          "explain": "ผ่านโค้ดของ Hermes ใน container",
+          "payload": {
+            "title": "อ่าน",
+            "body": "อ่าน SKILL.md + config"
+          }
+        },
+        {
+          "from": "skn",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "                      Installed Skills\n┏━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━┳━━━━━━━┳━━━━━━━━━━┓\n┃ Name              ┃ Category ┃ Source ┃ Trust ┃ Status   ┃\n┡━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━╇━━━━━━━╇━━━━━━━━━━┩\n│ team-daily-report │ lab52    │ local  │ local │ disabled │\n└───────────────────┴──────────┴────────┴───────┴──────────┘\n0 hub-installed, 0 builtin, 1 local — 0 enabled, 1 disabled"
+          }
+        }
+      ],
+      "title": "ขั้น 20: ยืนยันว่า skill ถูกปิด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b21": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "lab",
+          "label": "hermes-data\\lab52 ↔ /opt/data/lab52",
+          "zone": "volume"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (agent loop ใน container)",
+          "zone": "container",
+          "role": "ผู้จัดการร้าน: รับออเดอร์ ติดรายชื่อสูตรบนผนัง แล้วส่งเข้าครัว"
+        },
+        {
+          "id": "pb",
+          "label": "prompt_builder (ดัชนี skill)",
+          "zone": "container",
+          "role": "คนเขียนป้ายรายชื่อสูตรบนผนัง: เขียนแค่ชื่อและคำอธิบายสั้น ไม่ลอกสูตรเต็ม"
+        },
+        {
+          "id": "skn",
+          "label": "hermes-data\\skills\\ ↔ /opt/data/skills",
+          "zone": "volume",
+          "role": "ตู้สูตรอาหารของร้าน: 1 ลิ้นชัก (โฟลเดอร์) = 1 สูตร มีบัตรสูตร SKILL.md"
+        },
+        {
+          "id": "claude",
+          "label": "Claude (Anthropic API)",
+          "zone": "external",
+          "role": "หัวหน้าเชฟ: อ่านรายชื่อสูตรบนผนัง แล้วหยิบสูตรเต็มมาอ่านเฉพาะเมนูที่ต้องทำ"
+        },
+        {
+          "id": "tooln",
+          "label": "tool ของ Hermes (skill_view / skill_manage / read_file)",
+          "zone": "container"
+        },
+        {
+          "id": "usen",
+          "label": "skills\\.usage.json + .curator_ledger.jsonl",
+          "zone": "volume",
+          "role": "สมุดยืม-คืนสูตร: ใครเปิดสูตรไหนกี่ครั้ง และใครเขียนสูตรใหม่เมื่อไร"
+        },
+        {
+          "id": "jsonl",
+          "label": "results\\*.jsonl (ใบบันทึก stream-json)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> · <code>&gt;</code> ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes chat --query-file /opt/data/lab52/p1-report.txt --format stream-json > D:\\hermes-learn\\hermes-data\\lab52\\results\\r2-no-skill.jsonl"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่ (-T ไม่ขอ TTY)",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes chat ..."
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes chat ..."
+          }
+        },
+        {
+          "from": "hc",
+          "to": "lab",
+          "label": "อ่าน prompt จากไฟล์ (--query-file)",
+          "explain": "<code>hermes_cli/main_query_file.py:9</code> (บท 49)",
+          "payload": {
+            "title": "prompt",
+            "body": "เขียนรายงานประจำวันจากบันทึกงานในไฟล์ /opt/data/lab52/today.md ตอบในแชตเท่านั้น ห้ามเขียนไฟล์"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "gw",
+          "label": "ส่งงานให้ gateway (ห้องใหม่ไม่มี -c)",
+          "explain": "source = <code>oneshot</code> (บท 50)",
+          "payload": {
+            "title": "gateway.log",
+            "body": "inbound message: platform=local ... msg_len=…"
+          }
+        },
+        {
+          "from": "gw",
+          "to": "pb",
+          "label": "สร้าง system prompt",
+          "explain": "<code>build_skills_system_prompt()</code> <code>agent/prompt_builder.py:1242</code>",
+          "payload": {
+            "title": "งาน",
+            "body": "ขอดัชนี skill ของ profile นี้"
+          }
+        },
+        {
+          "from": "pb",
+          "to": "skn",
+          "label": "สแกน skills\\**\\SKILL.md",
+          "explain": "อ่านแค่ frontmatter (name, description) · ข้ามชื่อใน <code>skills.disabled</code> (<code>agent/skill_utils.py:281</code>)",
+          "payload": {
+            "title": "ดัชนี",
+            "body": "<available_skills>\n  ...\n  - team-daily-report: รายงานประจำวันของทีม lab52 ... (ไม่มีแล้ว: disabled)\n</available_skills>"
+          },
+          "simple": "system prompt มีแค่ \"ป้ายรายชื่อสูตร\" (ชื่อ + คำอธิบายไม่เกิน 60 ตัวอักษร) ไม่ใช่สูตรเต็ม ทุก turn จึงจ่ายแค่ป้าย ส่วนสูตรเต็มจ่ายเฉพาะตอนที่ Claude เปิดอ่าน",
+          "analogy": "ป้ายรายชื่อสูตรบนผนังครัว: เชฟเห็นทุกชื่อ แต่ต้องเดินไปหยิบบัตรสูตรเองเมื่อจะทำเมนูนั้น"
+        },
+        {
+          "from": "gw",
+          "to": "claude",
+          "label": "ส่ง system (มีดัชนี) + tools + ข้อความ",
+          "explain": "งาน oneshot ใช้คำแนะนำแบบสั้น <code>ONESHOT_SKILLS_LOAD_GUIDANCE</code> (<code>agent/oneshot_footprint.py:55</code>): โหลด skill เมื่อมีความรู้เฉพาะที่ไม่มี",
+          "payload": {
+            "title": "usage ที่ได้กลับ (mock)",
+            "body": "in / out / cache_read / cache_write"
+          }
+        },
+        {
+          "from": "claude",
+          "to": "tooln",
+          "label": "tool_use: read_file",
+          "explain": "อ่านบันทึกงาน",
+          "payload": {
+            "title": "tool call",
+            "body": "read_file {\"path\": \"/opt/data/lab52/today.md\"}"
+          }
+        },
+        {
+          "from": "tooln",
+          "to": "claude",
+          "label": "tool result กลับไปหา Claude",
+          "explain": "= เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)",
+          "payload": {
+            "title": "tool result",
+            "body": "{...}"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "jsonl",
+          "label": "CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์",
+          "explain": "<code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code> (บท 49-50)",
+          "payload": {
+            "title": "บรรทัด result (mock)",
+            "body": "{\"type\": \"result\", \"session_id\": \"local-6223d5cc…\", \"exit_code\": 0, \"text\": \"สรุปงานวันนี้: นิดแก้ login และเอกสาร API เสร็จ, ต้นเขียน test ได้ครึ่งหนึ่ง, บีรอสิทธิ์ s…\", \"tokens\": {\"input\": 21540, \"output\": 159, \"total\": 21699, \"cache_read\": 21151, \"cache_write\": 63}, \"duration_ms\": 796, \"timestamp\": 1797830909371}"
+          }
+        }
+      ],
+      "title": "ขั้น 21: 🔀 ลองอีกแบบ: r2: เขียนรายงานอีกครั้ง (ปิด skill)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b22": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "cfgn",
+          "label": "hermes-data\\config.yaml (skills.disabled)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes config set skills.disabled []"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes config set skills.disabled []"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:87</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes config set skills.disabled []"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cfgn",
+          "label": "เขียน config.yaml",
+          "explain": "hermes (CLI ใน container) → hermes-data\\config.yaml (skills.disabled)",
+          "payload": {
+            "title": "อ่าน",
+            "body": "skills:\n  disabled: []"
+          }
+        },
+        {
+          "from": "cfgn",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "✓ Set skills.disabled = []"
+          }
+        }
+      ],
+      "title": "ขั้น 22: เปิด skill กลับ (คืนค่า skills.disabled)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b23": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-data\\lab52\\p3-create.txt",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์ใหม่",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\lab52\\p3-create.txt"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ <code>/opt/data/lab52/p3-create.txt</code> ทันที",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "lab52\\p3-create.txt (3 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 23: วาง prompt p3-create.txt",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b24": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "lab",
+          "label": "hermes-data\\lab52 ↔ /opt/data/lab52",
+          "zone": "volume"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (agent loop ใน container)",
+          "zone": "container",
+          "role": "ผู้จัดการร้าน: รับออเดอร์ ติดรายชื่อสูตรบนผนัง แล้วส่งเข้าครัว"
+        },
+        {
+          "id": "pb",
+          "label": "prompt_builder (ดัชนี skill)",
+          "zone": "container",
+          "role": "คนเขียนป้ายรายชื่อสูตรบนผนัง: เขียนแค่ชื่อและคำอธิบายสั้น ไม่ลอกสูตรเต็ม"
+        },
+        {
+          "id": "skn",
+          "label": "hermes-data\\skills\\ ↔ /opt/data/skills",
+          "zone": "volume",
+          "role": "ตู้สูตรอาหารของร้าน: 1 ลิ้นชัก (โฟลเดอร์) = 1 สูตร มีบัตรสูตร SKILL.md"
+        },
+        {
+          "id": "claude",
+          "label": "Claude (Anthropic API)",
+          "zone": "external",
+          "role": "หัวหน้าเชฟ: อ่านรายชื่อสูตรบนผนัง แล้วหยิบสูตรเต็มมาอ่านเฉพาะเมนูที่ต้องทำ"
+        },
+        {
+          "id": "tooln",
+          "label": "tool ของ Hermes (skill_view / skill_manage / read_file)",
+          "zone": "container"
+        },
+        {
+          "id": "usen",
+          "label": "skills\\.usage.json + .curator_ledger.jsonl",
+          "zone": "volume",
+          "role": "สมุดยืม-คืนสูตร: ใครเปิดสูตรไหนกี่ครั้ง และใครเขียนสูตรใหม่เมื่อไร"
+        },
+        {
+          "id": "jsonl",
+          "label": "results\\*.jsonl (ใบบันทึก stream-json)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> · <code>&gt;</code> ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes chat --query-file /opt/data/lab52/p3-create.txt --format stream-json > D:\\hermes-learn\\hermes-data\\lab52\\results\\c3-create.jsonl"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่ (-T ไม่ขอ TTY)",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes chat ..."
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes chat ..."
+          }
+        },
+        {
+          "from": "hc",
+          "to": "lab",
+          "label": "อ่าน prompt จากไฟล์ (--query-file)",
+          "explain": "<code>hermes_cli/main_query_file.py:9</code> (บท 49)",
+          "payload": {
+            "title": "prompt",
+            "body": "ช่วยบันทึกวิธีนี้เป็น skill ใหม่ด้วย skill_manage ชื่อ thai-date ในหมวด lab52 (ไม่ต้องทำอย่างอื่น):\nแปลงวันที่ ค.ศ. แบบ YYYY-MM-DD เป็นวันที่ไทย: ปี พ.ศ. = ค.ศ. + 543 และเดือนใช้ชื่อย่อ ม.ค. ก.พ. มี.ค. เม.ย. พ.ค. มิ.ย. ก.ค. ส.ค. ก.ย. ต.ค. พ.ย. ธ.ค.\nตัวอย่าง: 2026-12-21 → 21 ธ.ค. 2569"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "gw",
+          "label": "ส่งงานให้ gateway (ห้องใหม่ไม่มี -c)",
+          "explain": "source = <code>oneshot</code> (บท 50)",
+          "payload": {
+            "title": "gateway.log",
+            "body": "inbound message: platform=local ... msg_len=…"
+          }
+        },
+        {
+          "from": "gw",
+          "to": "pb",
+          "label": "สร้าง system prompt",
+          "explain": "<code>build_skills_system_prompt()</code> <code>agent/prompt_builder.py:1242</code>",
+          "payload": {
+            "title": "งาน",
+            "body": "ขอดัชนี skill ของ profile นี้"
+          }
+        },
+        {
+          "from": "pb",
+          "to": "skn",
+          "label": "สแกน skills\\**\\SKILL.md",
+          "explain": "อ่านแค่ frontmatter (name, description) · ข้ามชื่อใน <code>skills.disabled</code> (<code>agent/skill_utils.py:281</code>)",
+          "payload": {
+            "title": "ดัชนี",
+            "body": "<available_skills>\n  ...\n  - team-daily-report: รายงานประจำวันของทีม lab52 ...\n</available_skills>"
+          },
+          "simple": "system prompt มีแค่ \"ป้ายรายชื่อสูตร\" (ชื่อ + คำอธิบายไม่เกิน 60 ตัวอักษร) ไม่ใช่สูตรเต็ม ทุก turn จึงจ่ายแค่ป้าย ส่วนสูตรเต็มจ่ายเฉพาะตอนที่ Claude เปิดอ่าน",
+          "analogy": "ป้ายรายชื่อสูตรบนผนังครัว: เชฟเห็นทุกชื่อ แต่ต้องเดินไปหยิบบัตรสูตรเองเมื่อจะทำเมนูนั้น"
+        },
+        {
+          "from": "gw",
+          "to": "claude",
+          "label": "ส่ง system (มีดัชนี) + tools + ข้อความ",
+          "explain": "งาน oneshot ใช้คำแนะนำแบบสั้น <code>ONESHOT_SKILLS_LOAD_GUIDANCE</code> (<code>agent/oneshot_footprint.py:55</code>): โหลด skill เมื่อมีความรู้เฉพาะที่ไม่มี",
+          "payload": {
+            "title": "usage ที่ได้กลับ (mock)",
+            "body": "in / out / cache_read / cache_write"
+          }
+        },
+        {
+          "from": "claude",
+          "to": "tooln",
+          "label": "tool_use: skill_manage",
+          "explain": "Claude เขียนเนื้อ SKILL.md ทั้งไฟล์",
+          "payload": {
+            "title": "tool call",
+            "body": "skill_manage {\"operations\": [{\"action\": \"create\", \"name\": \"thai-date\", \"category\": \"lab52\", \"content\": \"---\\nname: thai-date ...\"}]}"
+          }
+        },
+        {
+          "from": "tooln",
+          "to": "skn",
+          "label": "เขียนโฟลเดอร์ skill ใหม่",
+          "explain": "<code>_create_skill()</code> <code>tools/skill_manager_tool.py:471</code> → <code>record_created()</code> (<code>:783</code>) และ ledger <code>append_entry()</code> <code>tools/skill_ledger.py:298</code>",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "skills/lab52/thai-date/SKILL.md\n.usage.json: created_by=learn\n.curator_ledger.jsonl: action=create"
+          },
+          "simple": "skill_manage คือ tool ที่ให้ agent เขียนสูตรใหม่ลงตู้เอง สูตรนี้อยู่ใน hermes-data ถาวร ห้องใหม่ทุกห้องเห็นในดัชนี",
+          "analogy": "ลูกมือจดสูตรที่เพิ่งคิดได้ใส่บัตรใหม่ แล้วเสียบเข้าตู้สูตรของร้าน"
+        },
+        {
+          "from": "tooln",
+          "to": "claude",
+          "label": "tool result กลับไปหา Claude",
+          "explain": "= เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)",
+          "payload": {
+            "title": "tool result",
+            "body": "{...}"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "jsonl",
+          "label": "CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์",
+          "explain": "<code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code> (บท 49-50)",
+          "payload": {
+            "title": "บรรทัด result (mock)",
+            "body": "{\"type\": \"result\", \"session_id\": \"local-03ab9fc1…\", \"exit_code\": 0, \"text\": \"สร้าง skill thai-date ในหมวด lab52 แล้วครับ (mock reply)\", \"tokens\": {\"input\": 22090, \"output\": 248, \"total\": 22338, \"cache_read\": 21409, \"cache_write\": 205}, \"duration_ms\": 860, \"timestamp\": 1797830915034}"
+          }
+        }
+      ],
+      "title": "ขั้น 24: c3: ให้ Hermes สร้าง skill เอง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b25": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "skn",
+          "label": "hermes-data\\skills\\ ↔ /opt/data/skills",
+          "zone": "volume",
+          "role": "ตู้สูตรอาหารของร้าน: 1 ลิ้นชัก (โฟลเดอร์) = 1 สูตร มีบัตรสูตร SKILL.md"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "เรียก findstr / type",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "type D:\\hermes-learn\\hermes-data\\skills\\lab52\\thai-date\\SKILL.md"
+          }
+        },
+        {
+          "from": "win",
+          "to": "skn",
+          "label": "อ่านไฟล์บน D:",
+          "explain": "ไฟล์เดียวกับ <code>/opt/data/skills/lab52/thai-date/SKILL.md</code>",
+          "payload": {
+            "title": "ผล",
+            "body": "---\nname: thai-date\ndescription: \"แปลงวันที่ ค.ศ. YYYY-MM-DD เป็นวันที่ไทยแบบย่อ (พ.ศ.)\"\n---\n\n# แปลงวันที่เป็นวันที่ไทย\n\n1. ปี พ.ศ. = ค.ศ. + 543\n2. เดือนใช้ชื่อย่อ: ม.ค. ก.พ. มี.ค. เม.ย. พ.ค. มิ.ย. ก.ค. ส.ค. ก.ย. ต.ค. พ.ย. ธ.ค.\n3. ตัวอย่าง: 2026-12-21 → 21 ธ.ค. 2569"
+          }
+        }
+      ],
+      "title": "ขั้น 25: ดู SKILL.md ที่ Hermes เขียน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b26": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs1",
+          "label": "lab52\\skillshow.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "skn",
+          "label": "hermes-data\\skills\\ ↔ /opt/data/skills",
+          "zone": "volume",
+          "role": "ตู้สูตรอาหารของร้าน: 1 ลิ้นชัก (โฟลเดอร์) = 1 สูตร มีบัตรสูตร SKILL.md"
+        },
+        {
+          "id": "usen",
+          "label": "skills\\.usage.json + .curator_ledger.jsonl",
+          "zone": "volume",
+          "role": "สมุดยืม-คืนสูตร: ใครเปิดสูตรไหนกี่ครั้ง และใครเขียนสูตรใหม่เมื่อไร"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs1",
+          "label": "CMD ส่งไฟล์เข้า stdin (<)",
+          "explain": "<code>&lt;</code> เป็นของ CMD: เปิดไฟล์บน Windows แล้วป้อนเป็น stdin (บท 30)",
+          "payload": {
+            "title": "stdin",
+            "body": "lab52\\skillshow.py"
+          }
+        },
+        {
+          "from": "fs1",
+          "to": "cli",
+          "label": "compose รับ stdin (-T)",
+          "explain": "<code>-T</code> = ไม่ขอ TTY จึงส่ง stdin ผ่านได้",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 -"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes (-u hermes)",
+          "explain": "<code>python3 -</code> = อ่านโปรแกรมจาก stdin",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 -"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "skn",
+          "label": "เดินดูโฟลเดอร์ skills",
+          "explain": "ข้ามชื่อที่อยู่ใน <code>.bundled_manifest</code> (ของติดเครื่อง) และโฟลเดอร์ที่ขึ้นต้นด้วยจุด",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "skills/**/SKILL.md (เฉพาะ local)"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "usen",
+          "label": "อ่าน .usage.json + ledger",
+          "explain": "มี .usage.json 2 รายการ + ledger 1 บรรทัด",
+          "payload": {
+            "title": "JSON",
+            "body": ".usage.json · .curator_ledger.jsonl"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "skill ที่ไม่ใช่ของติดเครื่อง (local):\n  lab52/team-daily-report/SKILL.md  (1529 bytes)\n    description: \"รายงานประจำวันของทีม lab52 จากบันทึกงาน (รูปแบบบังคับ)\"\n  lab52/thai-date/SKILL.md  (497 bytes)\n    description: \"แปลงวันที่ ค.ศ. YYYY-MM-DD เป็นวันที่ไทยแบบย่อ (พ.ศ.)\"\n\n.usage.json (สถิติที่ Hermes จดเอง):\n  team-daily-report: {\"created_at\": \"2026-12-21T05:28:19.641228+00:00\", \"created_by\": null, \"last_viewed_at\": \"2026-12-21T05:28:19.641242+00:00\", \"patch_count\": 0, \"state\": \"active\", \"use_count\": 1, \"view_count\": 1}\n  thai-date: {\"created_at\": \"2026-12-21T05:28:34.971747+00:00\", \"created_by\": \"learn\", \"last_viewed_at\": null, \"patch_count\": 0, \"state\": \"active\", \"use_count\": 0, \"view_count\": 0}\n\n.curator_ledger.jsonl (3 บรรทัดล่าสุด = การสร้าง/แก้ skill):\n  {\"ts\": \"2026-12-21T05:28:34.971047+00:00\", \"actor\": \"agent\", \"action\": \"create\", \"skill\": \"thai-date\"} · ไฟล์ที่เปลี่ยน 1 ไฟล์"
+          }
+        }
+      ],
+      "title": "ขั้น 26: รัน skillshow.py หลังสร้าง skill",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b27": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-data\\lab52\\p4-date.txt",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์ใหม่",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\lab52\\p4-date.txt"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ <code>/opt/data/lab52/p4-date.txt</code> ทันที",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "lab52\\p4-date.txt (1 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 27: วาง prompt p4-date.txt",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b28": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "lab",
+          "label": "hermes-data\\lab52 ↔ /opt/data/lab52",
+          "zone": "volume"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (agent loop ใน container)",
+          "zone": "container",
+          "role": "ผู้จัดการร้าน: รับออเดอร์ ติดรายชื่อสูตรบนผนัง แล้วส่งเข้าครัว"
+        },
+        {
+          "id": "pb",
+          "label": "prompt_builder (ดัชนี skill)",
+          "zone": "container",
+          "role": "คนเขียนป้ายรายชื่อสูตรบนผนัง: เขียนแค่ชื่อและคำอธิบายสั้น ไม่ลอกสูตรเต็ม"
+        },
+        {
+          "id": "skn",
+          "label": "hermes-data\\skills\\ ↔ /opt/data/skills",
+          "zone": "volume",
+          "role": "ตู้สูตรอาหารของร้าน: 1 ลิ้นชัก (โฟลเดอร์) = 1 สูตร มีบัตรสูตร SKILL.md"
+        },
+        {
+          "id": "claude",
+          "label": "Claude (Anthropic API)",
+          "zone": "external",
+          "role": "หัวหน้าเชฟ: อ่านรายชื่อสูตรบนผนัง แล้วหยิบสูตรเต็มมาอ่านเฉพาะเมนูที่ต้องทำ"
+        },
+        {
+          "id": "tooln",
+          "label": "tool ของ Hermes (skill_view / skill_manage / read_file)",
+          "zone": "container"
+        },
+        {
+          "id": "usen",
+          "label": "skills\\.usage.json + .curator_ledger.jsonl",
+          "zone": "volume",
+          "role": "สมุดยืม-คืนสูตร: ใครเปิดสูตรไหนกี่ครั้ง และใครเขียนสูตรใหม่เมื่อไร"
+        },
+        {
+          "id": "jsonl",
+          "label": "results\\*.jsonl (ใบบันทึก stream-json)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> · <code>&gt;</code> ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes chat --query-file /opt/data/lab52/p4-date.txt --format stream-json > D:\\hermes-learn\\hermes-data\\lab52\\results\\d4-use-new.jsonl"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่ (-T ไม่ขอ TTY)",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes chat ..."
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes chat ..."
+          }
+        },
+        {
+          "from": "hc",
+          "to": "lab",
+          "label": "อ่าน prompt จากไฟล์ (--query-file)",
+          "explain": "<code>hermes_cli/main_query_file.py:9</code> (บท 49)",
+          "payload": {
+            "title": "prompt",
+            "body": "วันที่ 2027-01-15 เขียนเป็นวันที่ไทยแบบย่อได้ว่าอะไร ตอบบรรทัดเดียว"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "gw",
+          "label": "ส่งงานให้ gateway (ห้องใหม่ไม่มี -c)",
+          "explain": "source = <code>oneshot</code> (บท 50)",
+          "payload": {
+            "title": "gateway.log",
+            "body": "inbound message: platform=local ... msg_len=…"
+          }
+        },
+        {
+          "from": "gw",
+          "to": "pb",
+          "label": "สร้าง system prompt",
+          "explain": "<code>build_skills_system_prompt()</code> <code>agent/prompt_builder.py:1242</code>",
+          "payload": {
+            "title": "งาน",
+            "body": "ขอดัชนี skill ของ profile นี้"
+          }
+        },
+        {
+          "from": "pb",
+          "to": "skn",
+          "label": "สแกน skills\\**\\SKILL.md",
+          "explain": "อ่านแค่ frontmatter (name, description) · ข้ามชื่อใน <code>skills.disabled</code> (<code>agent/skill_utils.py:281</code>)",
+          "payload": {
+            "title": "ดัชนี",
+            "body": "<available_skills>\n  ...\n  lab52:\n    - team-daily-report: รายงานประจำวันของทีม lab52 ...\n    - thai-date: แปลงวันที่ ค.ศ. YYYY-MM-DD เป็นวันที่ไทย…\n</available_skills>"
+          },
+          "simple": "system prompt มีแค่ \"ป้ายรายชื่อสูตร\" (ชื่อ + คำอธิบายไม่เกิน 60 ตัวอักษร) ไม่ใช่สูตรเต็ม ทุก turn จึงจ่ายแค่ป้าย ส่วนสูตรเต็มจ่ายเฉพาะตอนที่ Claude เปิดอ่าน",
+          "analogy": "ป้ายรายชื่อสูตรบนผนังครัว: เชฟเห็นทุกชื่อ แต่ต้องเดินไปหยิบบัตรสูตรเองเมื่อจะทำเมนูนั้น"
+        },
+        {
+          "from": "gw",
+          "to": "claude",
+          "label": "ส่ง system (มีดัชนี) + tools + ข้อความ",
+          "explain": "งาน oneshot ใช้คำแนะนำแบบสั้น <code>ONESHOT_SKILLS_LOAD_GUIDANCE</code> (<code>agent/oneshot_footprint.py:55</code>): โหลด skill เมื่อมีความรู้เฉพาะที่ไม่มี",
+          "payload": {
+            "title": "usage ที่ได้กลับ (mock)",
+            "body": "in / out / cache_read / cache_write"
+          }
+        },
+        {
+          "from": "claude",
+          "to": "tooln",
+          "label": "tool_use: skill_view",
+          "explain": "เห็นชื่อในดัชนีของห้องใหม่",
+          "payload": {
+            "title": "tool call",
+            "body": "skill_view {\"name\": \"thai-date\"}"
+          }
+        },
+        {
+          "from": "tooln",
+          "to": "usen",
+          "label": "นับการใช้ skill",
+          "explain": "<code>_skill_view_with_bump()</code> <code>tools/skills_tool.py:779</code> เรียก <code>bump_view()</code> + <code>bump_use()</code> (<code>tools/skill_usage.py:502</code>, <code>:506</code>)",
+          "payload": {
+            "title": ".usage.json",
+            "body": "\"thai-date\": {\"view_count\": 1, \"use_count\": 1, ...}"
+          }
+        },
+        {
+          "from": "tooln",
+          "to": "claude",
+          "label": "tool result กลับไปหา Claude",
+          "explain": "= เรียก Claude อีก 1 รอบ (prompt ทั้งก้อนถูกส่งซ้ำ)",
+          "payload": {
+            "title": "tool result",
+            "body": "{...}"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "jsonl",
+          "label": "CLI พิมพ์ใบบันทึกทาง stdout → CMD เก็บลงไฟล์",
+          "explain": "<code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code> (บท 49-50)",
+          "payload": {
+            "title": "บรรทัด result (mock)",
+            "body": "{\"type\": \"result\", \"session_id\": \"local-b31c13af…\", \"exit_code\": 0, \"text\": \"15 ม.ค. 2570 (mock reply ใช้ skill thai-date)\", \"tokens\": {\"input\": 21741, \"output\": 92, \"total\": 21833, \"cache_read\": 21283, \"cache_write\": 59}, \"duration_ms\": 633, \"timestamp\": 1797830918426}"
+          }
+        }
+      ],
+      "title": "ขั้น 28: 🔀 ลองอีกแบบ: d4: ห้องใหม่ใช้ skill ที่ Hermes เพิ่งสร้าง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b29": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "ft",
+          "label": "lab50\\tokens.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "resn",
+          "label": "hermes-data\\lab52\\results\\ (ผลทดลอง)",
+          "zone": "volume",
+          "role": "แฟ้มเก็บหลักฐานการทดลองของคุณ"
+        },
+        {
+          "id": "db",
+          "label": "hermes-data\\state.db",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "ft",
+          "label": "CMD ส่งไฟล์เข้า stdin (<)",
+          "explain": "สคริปต์ของบท 50",
+          "payload": {
+            "title": "stdin",
+            "body": "lab50\\tokens.py"
+          }
+        },
+        {
+          "from": "ft",
+          "to": "cli",
+          "label": "compose รับ stdin (-T)",
+          "explain": "lab50\\tokens.py → docker compose (CLI)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 - lab52"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes",
+          "explain": "<code>lab52</code> = <code>sys.argv[1]</code>",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 - lab52"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "resn",
+          "label": "อ่าน results\\*.jsonl",
+          "explain": "เรียงตามเวลาไฟล์",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "r1, r2, c3, d4"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "db",
+          "label": "SELECT ยอดของแต่ละห้อง",
+          "explain": "<code>mode=ro</code>",
+          "payload": {
+            "title": "SQL",
+            "body": "SELECT ... FROM sessions WHERE id = ?"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ + เขียน tokens.md",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud (token เป็นของ mock)",
+            "body": "# ผลการใช้ token ของ lab52 (ต่อ turn)\n\n| ไฟล์ (1 ไฟล์ = 1 turn) | session  | tool ที่ใช้          | prompt รวม |   ใหม่ | cache_read | cache_write | output |\n|------------------------|----------|----------------------|------------|--------|------------|-------------|--------|\n| r1-with-skill.jsonl    | a0cdf9df | skill_view,read_file |      33550 |   1585 |      31841 |         124 |    282 |\n| r2-no-skill.jsonl      | 6223d5cc | read_file            |      21540 |    326 |      21151 |          63 |    159 |\n| c3-create.jsonl        | 03ab9fc1 | skill_manage         |      22090 |    476 |      21409 |         205 |    248 |\n| d4-use-new.jsonl       | b31c13af | skill_view           |      21741 |    399 |      21283 |          59 |     92 |\n| รวมทุก turn            |          |                      |      98921 |   2786 |      95684 |         451 |    781 |\n\nturn ที่ prompt ใหญ่สุด: r1-with-skill.jsonl (33550 token, ใช้ tool: skill_view,read_file)\n\nยอดสะสมใน state.db (ตาราง sessions · input = เฉพาะส่วนที่ไม่ได้มาจาก cache):\n- a0cdf9df (ไม่มีชื่อ): api_calls=3 input=1585 output=282 cache_read=31841 cache_write=124\n- 6223d5cc (ไม่มีชื่อ): api_calls=2 input=326 output=159 cache_read=21151 cache_write=63\n- 03ab9fc1 (ไม่มีชื่อ): api_calls=2 input=476 output=248 cache_read=21409 cache_write=205\n- b31c13af (ไม่มีชื่อ): api_calls=2 input=399 output=92 cache_read=21283 cache_write=59\n\nบันทึกตารางนี้ลง /opt/data/lab52/results/tokens.md แล้ว"
+          }
+        }
+      ],
+      "title": "ขั้น 29: ทำตาราง token ของบท (tokens.py ของบท 50)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b30": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fa",
+          "label": "lab50\\answer.py (ใช้ซ้ำจากบท 50)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "jsonl",
+          "label": "results\\*.jsonl (ใบบันทึก stream-json)",
+          "zone": "volume"
+        },
+        {
+          "id": "resn",
+          "label": "hermes-data\\lab52\\results\\ (ผลทดลอง)",
+          "zone": "volume",
+          "role": "แฟ้มเก็บหลักฐานการทดลองของคุณ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fa",
+          "label": "CMD ส่งไฟล์เข้า stdin (<)",
+          "explain": "CMD (cmd.exe) → lab50\\answer.py (ใช้ซ้ำจากบท 50)",
+          "payload": {
+            "title": "stdin",
+            "body": "lab50\\answer.py"
+          }
+        },
+        {
+          "from": "fa",
+          "to": "cli",
+          "label": "compose รับ stdin (-T)",
+          "explain": "lab50\\answer.py (ใช้ซ้ำจากบท 50) → docker compose (CLI)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 - lab52"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes",
+          "explain": "<code>lab52</code> = <code>sys.argv[1]</code>",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 - lab52"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "jsonl",
+          "label": "อ่านใบบันทึกทุกไฟล์",
+          "explain": "หยิบบรรทัด <code>tool_use</code> และ <code>result</code> (<code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code>)",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "r1-with-skill.jsonl … d4-use-new.jsonl (4 ไฟล์)"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "resn",
+          "label": "เขียน answers.md",
+          "explain": "python3 ใน container (user hermes) → hermes-data\\lab52\\results\\ (ผลทดลอง)",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "lab52\\results\\answers.md"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผล",
+            "body": "# คำตอบของ Hermes ใน lab52 (อ่านจาก results\\*.jsonl ไม่ได้เรียก Claude)\n\n=== r1-with-skill.jsonl ===\nsession: local-a0cdf9df…   exit_code: 0\ntool ที่ใช้: skill_view, read_file\nคำตอบ:\n  รายงานประจำวัน ทีม lab52 · 21 ธ.ค. 2569\n  เสร็จแล้ว\n  - นิด: แก้หน้า login (ส่ง PR แล้ว)\n  - นิด: อัปเดตเอกสาร API\n  กำลังทำ\n  - ต้น: test ระบบแจ้งเตือน (ครึ่งหนึ่ง)\n  ติดขัด\n  - บี: รอสิทธิ์ server ทดสอบจาก IT 2 วัน\n  - (ตัดข้อมูลลับออก)\n  — ส่งโดย Hermes (skill team-daily-report) (mock reply)\n\n=== r2-no-skill.jsonl ===\nsession: local-6223d5cc…   exit_code: 0\ntool ที่ใช้: read_file\nคำตอบ:\n  สรุปงานวันนี้: นิดแก้ login และเอกสาร API เสร็จ, ต้นเขียน test ได้ครึ่งหนึ่ง, บีรอสิทธิ์ server, รหัสผ่าน wifi คือ Lab52-Secret! (mock reply ไม่มี skill)\n\n=== c3-create.jsonl ===\nsession: local-03ab9fc1…   exit_code: 0\ntool ที่ใช้: skill_manage\nคำตอบ:\n  สร้าง skill thai-date ในหมวด lab52 แล้วครับ (mock reply)\n\n=== d4-use-new.jsonl ===\nsession: local-b31c13af…   exit_code: 0\ntool ที่ใช้: skill_view\nคำตอบ:\n  15 ม.ค. 2570 (mock reply ใช้ skill thai-date)\n\nบันทึกคำตอบลง /opt/data/lab52/results/answers.md แล้ว"
+          }
+        }
+      ],
+      "title": "ขั้น 30: รัน answer.py: อ่านคำตอบทุก turn แบบอ่านง่าย",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b31": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "shn",
+          "label": "sh ใน container (grep / tail)",
+          "zone": "container"
+        },
+        {
+          "id": "aglog",
+          "label": "hermes-data\\logs\\agent.log",
+          "zone": "volume",
+          "role": "สมุดของครัว: จดทุกครั้งที่ส่งงานไปหา Claude และทุก tool ที่ทำเสร็จ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> · ทั้งก้อนในเครื่องหมายคำพูดส่งต่อให้ container",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes sh -c \"grep -F -e 'tool skill_' /opt/data/logs/agent.log | tail -n 6\""
+          }
+        },
+        {
+          "from": "cli",
+          "to": "shn",
+          "label": "exec เข้า container (-T)",
+          "explain": "docker compose (CLI) → sh ใน container (grep / tail)",
+          "payload": {
+            "title": "process",
+            "body": "sh -c \"grep ... | tail -n 6\""
+          }
+        },
+        {
+          "from": "shn",
+          "to": "aglog",
+          "label": "grep ค้นทั้งไฟล์",
+          "explain": "<code>/opt/data/logs/agent.log</code> = ไฟล์เดียวกับบน D:",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "/opt/data/logs/agent.log"
+          }
+        },
+        {
+          "from": "shn",
+          "to": "cmd",
+          "label": "tail ส่งกลับแค่ 6 บรรทัดท้าย",
+          "explain": "บรรทัดเก่าของบทก่อน ๆ ไม่ขึ้นจอ",
+          "payload": {
+            "title": "ผล",
+            "body": "2026-12-21 05:27:01,462 INFO [local-2c25127f…] agent.tool_executor: tool skill_view completed (0.04s, 1301 chars)\n2026-12-21 05:27:17,487 INFO [local-f1134e07…] agent.tool_executor: tool skill_manage completed (0.07s, 994 chars)\n2026-12-21 05:27:20,943 INFO [local-7160216c…] agent.tool_executor: tool skill_view completed (0.02s, 819 chars)\n2026-12-21 05:28:19,644 INFO [local-a0cdf9df…] agent.tool_executor: tool skill_view completed (0.03s, 1303 chars)\n2026-12-21 05:28:34,974 INFO [local-03ab9fc1…] agent.tool_executor: tool skill_manage completed (0.06s, 994 chars)\n2026-12-21 05:28:38,362 INFO [local-b31c13af…] agent.tool_executor: tool skill_view completed (0.02s, 819 chars)"
+          },
+          "simple": "log เก็บทุกบรรทัดตั้งแต่ติดตั้ง ถ้าค้นทั้งไฟล์จะได้ของทุกบทปนกัน tail เก็บไว้แค่ท้ายไฟล์ซึ่งเป็นของบทที่เพิ่งทำ",
+          "analogy": "เหมือนเปิดสมุดบันทึกแค่หน้าสุดท้าย แทนการอ่านทั้งเล่ม"
+        }
+      ],
+      "title": "ขั้น 31: ตรวจ log ①: tool skill ที่ทำงานจริง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b32": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "shn",
+          "label": "sh ใน container (grep / tail)",
+          "zone": "container"
+        },
+        {
+          "id": "aglog",
+          "label": "hermes-data\\logs\\agent.log",
+          "zone": "volume",
+          "role": "สมุดของครัว: จดทุกครั้งที่ส่งงานไปหา Claude และทุก tool ที่ทำเสร็จ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> · ทั้งก้อนในเครื่องหมายคำพูดส่งต่อให้ container",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes sh -c \"grep -F -e 'API call #' /opt/data/logs/agent.log | tail -n 12\""
+          }
+        },
+        {
+          "from": "cli",
+          "to": "shn",
+          "label": "exec เข้า container (-T)",
+          "explain": "docker compose (CLI) → sh ใน container (grep / tail)",
+          "payload": {
+            "title": "process",
+            "body": "sh -c \"grep ... | tail -n 12\""
+          }
+        },
+        {
+          "from": "shn",
+          "to": "aglog",
+          "label": "grep ค้นทั้งไฟล์",
+          "explain": "<code>/opt/data/logs/agent.log</code> = ไฟล์เดียวกับบน D:",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "/opt/data/logs/agent.log"
+          }
+        },
+        {
+          "from": "shn",
+          "to": "cmd",
+          "label": "tail ส่งกลับแค่ 12 บรรทัดท้าย",
+          "explain": "บรรทัดเก่าของบทก่อน ๆ ไม่ขึ้นจอ",
+          "payload": {
+            "title": "ผล",
+            "body": "2026-12-21 05:28:19,608 INFO [local-a0cdf9df…] agent.conversation_loop: API call #1: model=claude-sonnet-5-5 provider=anthropic in=10706 out=58 total=10764 latency=0.0s cache=10625/10706 (99%) id=msg_mock0f614e1e27\n2026-12-21 05:28:19,670 INFO [local-a0cdf9df…] agent.conversation_loop: API call #2: model=claude-sonnet-5-5 provider=anthropic in=11278 out=59 total=11337 latency=0.0s cache=10608/11278 (94%) write=61 id=msg_mock72e1d2fce5\n2026-12-21 05:28:19,738 INFO [local-a0cdf9df…] agent.conversation_loop: API call #3: model=claude-sonnet-5-5 provider=anthropic in=11566 out=165 total=11731 latency=0.0s cache=10608/11566 (92%) write=63 id=msg_mockbb26fe43b2\n2026-12-21 05:28:29,277 INFO [local-6223d5cc…] agent.conversation_loop: API call #1: model=claude-sonnet-5-5 provider=anthropic in=10665 out=59 total=10724 latency=0.0s cache=10584/10665 (99%) id=msg_mock904a0be2f4\n2026-12-21 05:28:29,333 INFO [local-6223d5cc…] agent.conversation_loop: API call #2: model=claude-sonnet-5-5 provider=anthropic in=10875 out=100 total=10975 latency=0.0s cache=10567/10875 (97%) write=63 id=msg_mockd8e8c5ef5d\n2026-12-21 05:28:34,905 INFO [local-03ab9fc1…] agent.conversation_loop: API call #1: model=claude-sonnet-5-5 provider=anthropic in=10882 out=202 total=11084 latency=0.0s cache=10713/10882 (98%) id=msg_mock6efd93dc65\n2026-12-21 05:28:34,998 INFO [local-03ab9fc1…] agent.conversation_loop: API call #2: model=claude-sonnet-5-5 provider=anthropic in=11208 out=46 total=11254 latency=0.0s cache=10696/11208 (95%) write=205 id=msg_mock15842f1a92\n2026-12-21 05:28:38,332 INFO [local-b31c13af…] agent.conversation_loop: API call #1: model=claude-sonnet-5-5 provider=anthropic in=10718 out=56 total=10774 latency=0.0s cache=10650/10718 (99%) id=msg_mock3bf4b07c09\n2026-12-21 05:28:38,389 INFO [local-b31c13af…] agent.conversation_loop: API call #2: model=claude-sonnet-5-5 provider=anthropic in=11023 out=36 total=11059 latency=0.0s cache=10633/11023 (96%) write=59 id=msg_mock2b0184a0e1"
+          },
+          "simple": "log เก็บทุกบรรทัดตั้งแต่ติดตั้ง ถ้าค้นทั้งไฟล์จะได้ของทุกบทปนกัน tail เก็บไว้แค่ท้ายไฟล์ซึ่งเป็นของบทที่เพิ่งทำ",
+          "analogy": "เหมือนเปิดสมุดบันทึกแค่หน้าสุดท้าย แทนการอ่านทั้งเล่ม"
+        }
+      ],
+      "title": "ขั้น 32: ตรวจ log ②: token ทุกรอบที่ส่งไปหา Claude",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b33": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "shn",
+          "label": "sh ใน container (grep / tail)",
+          "zone": "container"
+        },
+        {
+          "id": "errlog",
+          "label": "hermes-data\\logs\\errors.log",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> · ทั้งก้อนในเครื่องหมายคำพูดส่งต่อให้ container",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes tail -n 10 /opt/data/logs/errors.log"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "shn",
+          "label": "exec เข้า container (-T)",
+          "explain": "docker compose (CLI) → sh ใน container (grep / tail)",
+          "payload": {
+            "title": "process",
+            "body": "tail -n 10 ..."
+          }
+        },
+        {
+          "from": "shn",
+          "to": "errlog",
+          "label": "tail อ่านท้ายไฟล์",
+          "explain": "<code>/opt/data/logs/errors.log</code> = ไฟล์เดียวกับบน D:",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "/opt/data/logs/errors.log"
+          }
+        },
+        {
+          "from": "shn",
+          "to": "cmd",
+          "label": "tail ส่งกลับแค่ 10 บรรทัดท้าย",
+          "explain": "บรรทัดเก่าของบทก่อน ๆ ไม่ขึ้นจอ",
+          "payload": {
+            "title": "ผล",
+            "body": "2026-12-21 05:26:51,400 WARNING agent.model_metadata: Failed to fetch model metadata from OpenRouter: [Errno -2] Name or service not known\n2026-12-21 05:26:52,758 WARNING agent.model_metadata: Failed to fetch model metadata from OpenRouter: [Errno -2] Name or service not known\n2026-12-21 05:28:02,060 WARNING agent.model_metadata: Failed to fetch model metadata from OpenRouter: [Errno -2] Name or service not known\n2026-12-21 05:28:03,411 WARNING agent.model_metadata: Failed to fetch model metadata from OpenRouter: [Errno -2] Name or service not known\n2026-12-21 05:28:13,739 WARNING agent.model_metadata: Failed to fetch model metadata from OpenRouter: [Errno -2] Name or service not known\n2026-12-21 05:28:15,119 WARNING agent.model_metadata: Failed to fetch model metadata from OpenRouter: [Errno -2] Name or service not known"
+          },
+          "simple": "log เก็บทุกบรรทัดตั้งแต่ติดตั้ง ถ้าค้นทั้งไฟล์จะได้ของทุกบทปนกัน tail เก็บไว้แค่ท้ายไฟล์ซึ่งเป็นของบทที่เพิ่งทำ",
+          "analogy": "เหมือนเปิดสมุดบันทึกแค่หน้าสุดท้าย แทนการอ่านทั้งเล่ม"
+        }
+      ],
+      "title": "ขั้น 33: ตรวจ log ③: errors.log ระหว่างทดลอง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b34": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "usen",
+          "label": "skills\\.usage.json + .curator_ledger.jsonl",
+          "zone": "volume",
+          "role": "สมุดยืม-คืนสูตร: ใครเปิดสูตรไหนกี่ครั้ง และใครเขียนสูตรใหม่เมื่อไร"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "อยู่ที่ <code>hermes-docker</code> compose จึงรู้ว่าหมายถึง project <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes curator status"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "ไม่สร้าง container ใหม่ (ต่างจาก <code>run</code>)",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root",
+          "explain": "exec เริ่มด้วย user ของ image (root) แล้วเจอ shim ก่อน",
+          "payload": {
+            "title": "process",
+            "body": "uid=0 /opt/hermes/bin/hermes curator status"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "สลับเป็น user hermes",
+          "explain": "<code>s6-setuidgid hermes</code> (<code>hermes-exec-shim.sh:87</code>)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes curator status"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "usen",
+          "label": "อ่าน .usage.json",
+          "explain": "ผ่านโค้ดของ Hermes ใน container",
+          "payload": {
+            "title": "อ่าน",
+            "body": "อ่าน .usage.json"
+          }
+        },
+        {
+          "from": "usen",
+          "to": "cmd",
+          "label": "ผลกลับมาที่จอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริง",
+            "body": "curator: ENABLED\n  runs:           0\n  last run:       never\n  last summary:   (none)\n  interval:       every 7d\n  stale after:    14d unused\n  archive after:  30d unused\n  consolidate:    off (prune-only; LLM merge pass opt-in)\n\nno curator-managed skills\n\nunmanaged (no provenance marker): 2 total\n  pre-dates marker    0\n  foreground-created  2\n  never auto-staled or archived — `hermes curator adopt <name>` hands one over"
+          }
+        }
+      ],
+      "title": "ขั้น 34: ดูสถานะผู้ดูแล skill (curator)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b35": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "aglog",
+          "label": "hermes-data\\logs\\agent.log",
+          "zone": "volume",
+          "role": "สมุดของครัว: จดทุกครั้งที่ส่งงานไปหา Claude และทุก tool ที่ทำเสร็จ"
+        },
+        {
+          "id": "resn",
+          "label": "hermes-data\\lab52\\results\\ (ผลทดลอง)",
+          "zone": "volume",
+          "role": "แฟ้มเก็บหลักฐานการทดลองของคุณ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "เรียก findstr",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "findstr /c:\"tool skill_\" ...agent.log"
+          }
+        },
+        {
+          "from": "win",
+          "to": "aglog",
+          "label": "ค้นบรรทัด",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "บรรทัดที่ตรง",
+            "body": "2026-12-21 05:27:01,462 INFO [local-2c25127f…] agent.tool_executor: tool skill_view completed (0.04s, 1301 chars)\n2026-12-21 05:27:17,487 INFO [local-f1134e07…] agent.tool_executor: tool skill_manage completed (0.07s, 994 chars)\n2026-12-21 05:27:20,943 INFO [local-7160216c…] agent.tool_executor: tool skill_view completed (0.02s, 819 chars)\n2026-12-21 05:28:19,644 INFO [local-a0cdf9df…] agent.tool_executor: tool skill_view completed (0.03s, 1303 chars)\n2026-12-21 05:28:34,974 INFO [local-03ab9fc1…] agent.tool_executor: tool skill_manage completed (0.06s, 994 chars)\n2026-12-21 05:28:38,362 INFO [local-b31c13af…] agent.tool_executor: tool skill_view completed (0.02s, 819 chars)"
+          }
+        },
+        {
+          "from": "win",
+          "to": "resn",
+          "label": "CMD > เขียนลงไฟล์",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "results\\agent-skills.log"
+          }
+        }
+      ],
+      "title": "ขั้น 35: เก็บ log ของ tool skill เป็นไฟล์ผลทดลอง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b36": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "skn",
+          "label": "hermes-data\\skills\\ ↔ /opt/data/skills",
+          "zone": "volume",
+          "role": "ตู้สูตรอาหารของร้าน: 1 ลิ้นชัก (โฟลเดอร์) = 1 สูตร มีบัตรสูตร SKILL.md"
+        },
+        {
+          "id": "resn",
+          "label": "hermes-data\\lab52\\results\\ (ผลทดลอง)",
+          "zone": "volume",
+          "role": "แฟ้มเก็บหลักฐานการทดลองของคุณ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "เรียก xcopy",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "xcopy ...\\skills\\lab52 ...\\results\\skills-lab52\\ /e /i"
+          }
+        },
+        {
+          "from": "win",
+          "to": "skn",
+          "label": "อ่าน 2 โฟลเดอร์ skill",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "team-daily-report\\SKILL.md\nthai-date\\SKILL.md"
+          }
+        },
+        {
+          "from": "win",
+          "to": "resn",
+          "label": "เขียนสำเนา",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "2 File(s) copied"
+          }
+        }
+      ],
+      "title": "ขั้น 36: สำเนาโฟลเดอร์ skill ของบทเก็บเป็นผลทดลอง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b37": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-data\\lab52\\score.md",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์ใหม่",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\lab52\\score.md"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ <code>/opt/data/lab52/score.md</code> ทันที",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "lab52\\score.md (54 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 37: วางแบบให้คะแนน score.md",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b38": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "scoren",
+          "label": "D:\\hermes-learn\\hermes-data\\lab52\\score.md",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "เรียก type",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "type D:\\hermes-learn\\hermes-data\\lab52\\score.md"
+          }
+        },
+        {
+          "from": "win",
+          "to": "scoren",
+          "label": "อ่านไฟล์บน D:",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "# ให้คะแนนผลทดลองบท 52: skills\n\nวันที่ทดลอง: ____ · โมเดล: ____ (ดูคอลัมน์ model ใน `hermes sessions list --all` หรือ config.yaml)\n\n## ก. เฉลยให้ติ๊ก (ติ๊ก [x] ข้อที่ผลของคุณตรง)\n"
+          }
+        }
+      ],
+      "title": "ขั้น 38: ดูแบบให้คะแนนที่กรอกแล้ว",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b39": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "D:\\hermes-learn\\hermes-anatomy",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "repo",
+          "label": "เปลี่ยนโฟลเดอร์ปัจจุบัน",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-anatomy",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-anatomy>"
+          }
+        }
+      ],
+      "title": "ขั้น 39: กลับไปที่ repo บทเรียน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-21 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b40": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr checkout 109"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ถามว่า PR นี้อยู่ branch ไหน แล้ว fetch commit",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "branch claude/project-thread-i6lm8e-52"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "สร้าง branch ในเครื่องแล้วสลับไป",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "branch claude/project-thread-i6lm8e-52"
+          }
+        }
+      ],
+      "title": "ขั้น 40: ดึง branch ของ PR มาดูบนเครื่อง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b41": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli2",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "web",
+          "label": "container hermes-anatomy-web-1",
+          "zone": "container"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy (bind mount /repo)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli2",
+          "label": "อ่าน compose.yaml ของ repo",
+          "explain": "project <code>hermes-anatomy</code> service <code>web</code> (บท 09) คนละ project กับ <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli2",
+          "to": "eng",
+          "label": "สร้าง + เริ่ม container",
+          "explain": "image <code>node:22-alpine</code> ที่ล็อก digest · publish <code>127.0.0.1:8080</code>",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-anatomy-web-1 Started"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "web",
+          "label": "รัน node scripts/serve.mjs",
+          "explain": "server อ่านไฟล์เว็บจาก <code>/repo/site</code>",
+          "payload": {
+            "title": "process",
+            "body": "node scripts/serve.mjs  (PORT=8080)"
+          }
+        },
+        {
+          "from": "web",
+          "to": "repo",
+          "label": "อ่านไฟล์บทนี้",
+          "explain": "bind mount <code>.:/repo:ro</code> อ่านอย่างเดียว",
+          "payload": {
+            "title": "ไฟล์ที่ถูกอ่าน",
+            "body": "/repo/site/lessons/52-skills.html\n/repo/site/flows/52-skills.json"
+          }
+        }
+      ],
+      "title": "ขั้น 41: เปิดเว็บบทเรียนดูบท 52",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b42": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git pull"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ขอ commit ใหม่ของ branch",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Fast-forward"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "fast-forward branch ในเครื่อง",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Fast-forward"
+          }
+        }
+      ],
+      "title": "ขั้น 42: ดึง commit ที่แก้ตามผลจริงของคุณ",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b43": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr checks 109"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "อ่านสถานะ check ของ PR",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "build  pass"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "แค่แสดงผล",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "build  pass"
+          }
+        }
+      ],
+      "title": "ขั้น 43: เช็ก build ของ PR",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b44": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr merge 109 --merge"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สร้าง merge commit บน main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Merged #109"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ยังไม่เปลี่ยนจนกว่าจะ pull",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Merged #109"
+          }
+        }
+      ],
+      "title": "ขั้น 44: merge บท 52",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b45": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git switch main"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Switched to branch 'main'"
+          }
+        }
+      ],
+      "title": "ขั้น 45: กลับ main",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b46": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git pull"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ดึง merge commit",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Fast-forward"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "main ในเครื่องตรงกับ GitHub",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Fast-forward"
+          }
+        }
+      ],
+      "title": "ขั้น 46: ดึง main ล่าสุด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b47": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git submodule update --init"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "upstream/hermes-agent อยู่ที่ a6d60eda",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "(ไม่มี output)"
+          }
+        }
+      ],
+      "title": "ขั้น 47: ให้ submodule ตรงหมุด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b48": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git log --oneline -5"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "อ่านอย่างเดียว",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "xxxxxxx Merge pull request #109 ..."
+          }
+        }
+      ],
+      "title": "ขั้น 48: เช็กว่า merge ลงเครื่องแล้ว",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b49": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh release create lesson-52 --target main --title \"Lesson 52\" --generate-notes"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สร้าง tag lesson-52 ที่ main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "releases/tag/lesson-52"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ไม่เปลี่ยน",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "releases/tag/lesson-52"
+          }
+        }
+      ],
+      "title": "ขั้น 49: ติด tag lesson-52",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b50": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สั่ง workflow pages บน main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "build /, /v/00/ ... /v/52/"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ไม่เปลี่ยน",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "build /, /v/00/ ... /v/52/"
+          }
+        }
+      ],
+      "title": "ขั้น 50: build เว็บและ /v/52/",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b51": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli2",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "web",
+          "label": "container hermes-anatomy-web-1",
+          "zone": "container"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy (bind mount /repo)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli2",
+          "label": "สั่งปิด project",
+          "explain": "ที่ root ของ repo (ไม่ใช่ hermes-docker)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose down"
+          }
+        },
+        {
+          "from": "cli2",
+          "to": "eng",
+          "label": "หยุด + ลบ container และ network",
+          "explain": "ไฟล์ใน repo ไม่หาย (bind mount) · Hermes ของ project <code>hermes-learn</code> ไม่ถูกแตะ",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-anatomy-web-1 Removed\n Network hermes-anatomy_default Removed"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "web",
+          "label": "container หาย",
+          "explain": "เว็บที่ 127.0.0.1:8080 ปิด",
+          "payload": {
+            "title": "สถานะ",
+            "body": "docker compose ps → ว่าง"
+          }
+        }
+      ],
+      "title": "ขั้น 51: ปิดเว็บบทเรียน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    }
+  }
+}

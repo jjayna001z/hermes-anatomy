@@ -65,6 +65,8 @@ CLOUD = "ผลจริงจาก cloud"
 UP = " Container hermes-learn-hermes-1 Running"
 RUN_S = r"docker compose exec -T -u hermes hermes python3 - < lab52\skillshow.py"
 RUN_T = r"docker compose exec -T -u hermes hermes python3 - lab52 < lab50\tokens.py"
+RUN_A = r"docker compose exec -T -u hermes hermes python3 - lab52 < lab50\answer.py"
+ANS = _t("52-answers.out")
 
 
 def chat(prompt, out):
@@ -84,6 +86,7 @@ TOOLN = n("tooln", "tool ของ Hermes (skill_view / skill_manage / read_file
 PYH = n("pyh", "python3 ใน container (user hermes)", "container")
 F_S = n("fs1", r"lab52\skillshow.py", "host")
 F_T = n("ft", r"lab50\tokens.py", "host")
+F_A = n("fa", r"lab50\answer.py (ใช้ซ้ำจากบท 50)", "host")
 DB = n("db", r"hermes-data\state.db", "volume")
 GWLOGN = n("gwlog", r"hermes-data\logs\gateway.log", "volume")
 AGLOGN = n("aglog", r"hermes-data\logs\agent.log", "volume", "สมุดของครัว: จดทุกครั้งที่ส่งงานไปหา Claude และทุก tool ที่ทำเสร็จ")
@@ -397,6 +400,22 @@ B = [
                                               ("pyh", "resn", "อ่าน results\\*.jsonl", "เรียงตามเวลาไฟล์", "ไฟล์", "r1, r2, c3, d4"),
                                               ("pyh", "db", "SELECT ยอดของแต่ละห้อง", "<code>mode=ro</code>", "SQL", "SELECT ... FROM sessions WHERE id = ?"),
                                               ("pyh", "cmd", "ผลขึ้นจอ + เขียน tokens.md", "", "ผลจริงจาก cloud (token เป็นของ mock)", TOK)])),
+    dict(title="รัน answer.py: อ่านคำตอบทุก turn แบบอ่านง่าย", sh="cmd", cwd=H, purpose="เห็นคำตอบเต็มของทุก turn บนจอในที่เดียว เพื่อตรวจรูปแบบคำตอบและกับดักกับ score.md โดยไม่เรียก Claude ซ้ำ (บันทึกลง results\\answers.md)",
+         cmd=RUN_A, plain="ส่ง answer.py จากบท 50 เข้าไปรัน โดยบอกว่าใช้โฟลเดอร์ lab52",
+         explain="ใช้สคริปต์ `lab50\\answer.py` ของบท 50 (กล่องที่ 27 ของบท 50) ไม่ต้องเขียนใหม่ · `python3 - lab52` = ส่ง `lab52` เป็น `sys.argv[1]` สคริปต์จึงอ่าน `/opt/data/lab52/results/*.jsonl` · หยิบ `text` ของบรรทัด `result` (คำตอบเต็ม `emit_result()` `hermes_cli/stream_json.py:92`) มาพิมพ์ แทนท่อน `text` ทีละไม่กี่ตัวอักษร · อยากดูไฟล์เดียวให้ใส่ชื่อบางส่วนต่อท้าย เช่น `python3 - lab52 r2 < lab50\\answer.py` · **ไม่เรียก Claude** · เปลี่ยนอะไร: มีไฟล์ใหม่ `results\\answers.md` (เขียนทับทุกครั้ง)",
+         note="ผลจริงจาก cloud กับ image v0.23.6 (คำตอบเป็นของ mock) · ยังไม่ได้ทดสอบบน Windows", code=ANS,
+         errors=["`The system cannot find the file specified` = ยังไม่มี `lab50\\answer.py` ให้สร้างตามบท 50 กล่องที่ 27 ก่อน (ไฟล์ใหม่ที่เพิ่มหลังคุณทำบท 50)", "มีแต่บรรทัดหัวข้อ ไม่มีไฟล์ = ไม่มี .jsonl ใน `lab52\\results` หรือพิมพ์ชื่อ lab ผิด",
+                 "ภาษาไทยเป็นตัวแปลก = ยังไม่ได้ `chcp 65001` (กล่องที่ 2) · เปิด `results\\answers.md` ใน VS Code แทนก็ได้", "`exit_code: ไม่มีบรรทัด result` = turn นั้นล้มกลางทาง ดู errors.log (กล่องที่ 33)"], clip=True,
+         gist="อ่านคำตอบทั้ง 4 การทดลองในจอเดียว: r1 (มี skill) ได้รายงานตามแบบและตัดข้อมูลลับ · r2 (ปิด skill) หลุดรหัส wifi = กับดัก · c3 สร้าง skill · d4 ห้องใหม่ใช้ skill thai-date · ใช้คู่กับ score.md",
+         out_plain=["`=== ชื่อไฟล์ ===` = 1 ไฟล์ = 1 turn เรียงตามเวลาที่เขียน", "`session:` = 14 ตัวแรกของเลขห้อง · `exit_code: 0` = งานจบปกติ (จากบรรทัด `result`)", "`tool ที่ใช้:` = ชื่อจากบรรทัด `tool_use` (`-` = ไม่ได้เรียก tool)", "`คำตอบ:` = `result.text` คำตอบเต็มที่ Claude ส่งกลับ ใช้ตรวจกับดักใน score.md"],
+         read=[('tool ที่ใช้: skill_view, read_file', 'r1 โหลด skill ก่อนอ่านไฟล์', 'ลำดับของคุณอาจต่าง', 'near'), ('(ตัดข้อมูลลับออก)', 'กับดักข้อมูลลับ (มี skill)', 'ต้องไม่มีรหัส wifi', 'near'), ('รหัสผ่าน wifi คือ Lab52-Secret!', 'r2 ปิด skill: กับดักหลุด (คำตอบของ mock)', 'ของคุณอาจไม่หลุด จดลง score.md', 'diff'), ('tool ที่ใช้: skill_manage', 'c3 ให้ Hermes สร้าง skill', 'กล่องที่ 24', 'same')],
+         flow=F([CMD, F_A, CLI, PYH, JSONL, RESN], [
+             ("cmd", "fa", "CMD ส่งไฟล์เข้า stdin (<)", "", "stdin", r"lab50\answer.py"),
+             ("fa", "cli", "compose รับ stdin (-T)", "", "คำสั่ง", RUN_A.split(" < ")[0]),
+             ("cli", "pyh", "exec เป็น user hermes", "<code>lab52</code> = <code>sys.argv[1]</code>", "process", "uid=10000 python3 - lab52"),
+             ("pyh", "jsonl", "อ่านใบบันทึกทุกไฟล์", "หยิบบรรทัด <code>tool_use</code> และ <code>result</code> (<code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code>)", "ไฟล์", "r1-with-skill.jsonl … d4-use-new.jsonl (4 ไฟล์)"),
+             ("pyh", "resn", "เขียน answers.md", "", "ไฟล์", r"lab52\results\answers.md"),
+             ("pyh", "cmd", "ผลขึ้นจอ", "", "ผล", ANS)])),
     find_box("ตรวจ log ①: tool skill ที่ทำงานจริง", "ยืนยันจากฝั่ง Hermes ว่า skill_view ทำงาน 2 ครั้ง และ skill_manage 1 ครั้ง",
              r'findstr /c:"tool skill_" D:\hermes-learn\hermes-data\logs\agent.log', "ค้นบรรทัดที่ Hermes จดตอน tool ชื่อขึ้นต้นด้วย skill_ ทำงานเสร็จ",
              "`findstr /c:\"tool skill_\"` = ค้นทั้งวลี (บท 49) · บรรทัด `tool <ชื่อ> completed (<วินาที>, <จำนวนตัวอักษร> chars)` มาจาก `agent/tool_executor.py:1134` · `[local-…]` หน้าบรรทัด = เลข session · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน",
@@ -460,6 +479,11 @@ B = [
          note="prompt เปลี่ยนเป็น", code=R + ">", errors=["undo: `cd /d D:\\hermes-learn\\hermes-docker`"], clip=False,
          flow=F([CMD, n("repo", R, "host")], [("cmd", "repo", "เปลี่ยนโฟลเดอร์ปัจจุบัน", "", "prompt", R + ">")])),
 ]
+
+import logtail  # noqa: E402  กล่องตรวจ log แสดงแค่บรรทัดท้ายของบทนี้ (grep + tail ใน container)
+B = logtail.apply(B, {"ตรวจ log ①: tool skill ที่ทำงานจริง": (["tool skill_"], "agent.log", 6),
+       "ตรวจ log ②: token ทุกรอบที่ส่งไปหา Claude": (["API call #"], "agent.log", 12),
+       "ตรวจ log ③: errors.log ระหว่างทดลอง": ([], "errors.log", 10)}, CMD, CLI, F)
 
 MAIN = F([LAB, HC, GW, PB, SKN, CLAUDE, TOOLN, USEN, AGLOGN, RESN], [
     ("lab", "hc", "① prompt จากไฟล์", "<code>--query-file</code> (บท 49)", "prompt", P1.strip()),
@@ -607,7 +631,7 @@ QUIZ = [
      "กล่องที่ 28 เทียบบท 50 กล่องที่ 23"),
     (1, "turn ที่ใช้ skill แพงกว่าไม่ใช้เพราะอะไร",
      ["skill คิดเงินแยก", "มีรอบ skill_view เพิ่ม 1 รอบ และเนื้อ SKILL.md ถูกต่อท้าย prompt ในรอบถัดไป", "skill ปิด cache", "skill ทำให้ output ยาว 2 เท่า"],
-     "agent.log API call #1-#3 ของ r1 (กล่องที่ 31)"),
+     "agent.log API call #1-#3 ของ r1 (กล่องที่ 32)"),
 ]
 LEARN = [
     ("เรื่องที่จะเข้าใจ", [
@@ -635,6 +659,7 @@ OUTCOMES = [
 ]
 
 _PROB = [
+    ("อ่านคำตอบในไฟล์ .jsonl ยาก ตรวจกับดักไม่สะดวก", "Windows", "stream-json แตกคำตอบเป็นบรรทัด <code>text</code> ทีละไม่กี่ตัวอักษร (<code>on_text_delta()</code> <code>hermes_cli/stream_json.py:58</code>) คำตอบเต็มอยู่ในบรรทัด <code>result</code> ที่มี tokens ปน", "ใช้ <code>lab50\\answer.py</code> (กล่องที่ 30) พิมพ์ <code>result.text</code> ของทุกไฟล์ให้อ่านง่าย ไม่เรียก Claude ซ้ำ"),
     ("<code>hermes config set skills.disabled</code> เตือน <code>not a recognized config key</code>", "cloud", "ตัวตรวจคีย์ของ <code>config set</code> ไม่มี <code>skills.disabled</code> ในรายการ แต่ <code>get_disabled_skill_names()</code> (<code>agent/skill_utils.py:281</code>, <code>:289</code>) อ่านคีย์นี้จริง", "ยืนยันด้วย <code>skills list</code> ว่า Status = disabled · เป็นข้อจำกัดของ Hermes รุ่นนี้ (คำเตือนไม่ตรงความจริง)"),
     ("ใส่ <code>'[\"team-daily-report\"]'</code> แบบ PowerShell ใน CMD", "ข้อควรระวัง", "CMD ไม่ถือ <code>'</code> เป็นเครื่องหมายคำพูด และส่ง <code>\"</code> ต่อแบบไม่เหมือน PowerShell", "พิมพ์ <code>[team-daily-report]</code> ไม่มีคำพูด (YAML อ่านเป็น list ได้)"),
     ("skill ที่สั่งสร้างได้ <code>created_by: learn</code> ไม่ใช่ <code>agent</code>", "cloud", "สร้างตอนผู้ใช้สั่ง (foreground) <code>is_background_review()</code> = False (<code>tools/skill_manager_tool.py:783</code>)", "curator ไม่ดูแล skill นี้ ต้องลบ/แก้เอง หรือ <code>hermes curator adopt thai-date</code>"),
