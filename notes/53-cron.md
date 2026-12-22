@@ -5,7 +5,7 @@
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
 > ผลตัวอย่างเป็นผลจริงจาก cloud (2026-12-22) กับ image v0.23.6 · **cloud ไม่มี API key จริง จึงใช้ mock server แทน Claude**: ตารางงาน executions.db ไฟล์ผล และ log เป็นของจริง แต่คำตอบและตัวเลข token เป็นของ mock
-> **เรียก Claude จริง 3 ครั้ง** · ท้ายบทแปะ `diff.md`, `tokens.md`, `score.md` ในข้อความเดียว · **ยังไม่ได้ทดสอบบน Windows**
+> **เรียก Claude จริง 4 ครั้ง** · ท้ายบทแปะ `diff.md`, `tokens.md`, `score.md` ในข้อความเดียว · **ยังไม่ได้ทดสอบบน Windows**
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
 ## สรุปภาพเดียวจบ
@@ -40,7 +40,7 @@
 2. **jobs.json**
    - โปรแกรมทำอะไร: 1 งาน = ตาราง + วิธีทำ + เวลานัดถัดไป
    - 🍜 ในร้านอาหาร: สมุดนัดติดผนัง
-   - เห็นได้ที่: ขั้นที่ 12, 17, 27-29 · โค้ด: `cron/jobs.py:1775` · `cron/jobs.py:2836`
+   - เห็นได้ที่: ขั้นที่ 13, 34 · โค้ด: `cron/jobs.py:1775` · `cron/jobs.py:2836`
    - ของที่ถืออยู่ในมือ:
 
    ```text
@@ -49,7 +49,7 @@
 3. **executions.db**
    - โปรแกรมทำอะไร: จดทุกรอบ: ใครสั่ง เริ่ม จบ สถานะ และนัดที่พลาด
    - 🍜 ในร้านอาหาร: สมุดลงเวลา
-   - เห็นได้ที่: ขั้นที่ 13, 32 · โค้ด: `cron/executions.py:255`
+   - เห็นได้ที่: ขั้นที่ 12, 53 · โค้ด: `cron/executions.py:255`
    - ของที่ถืออยู่ในมือ:
 
    ```text
@@ -58,7 +58,7 @@
 4. **สคริปต์**
    - โปรแกรมทำอะไร: ต้องอยู่ใน `hermes-data\scripts` · งาน no-agent ใช้ stdout เป็นผลเลย
    - 🍜 ในร้านอาหาร: เครื่องชั่ง
-   - เห็นได้ที่: ขั้นที่ 10, 13, 25 · โค้ด: `cron/scheduler.py:1450`
+   - เห็นได้ที่: ขั้นที่ 9, 14, 29 · โค้ด: `cron/scheduler.py:1450`
    - ของที่ถืออยู่ในมือ:
 
    ```text
@@ -67,7 +67,7 @@
 5. **ตัวเฝ้า**
    - โปรแกรมทำอะไร: ทำ hash จากผล เทียบกับครั้งก่อน · **ห้ามพิมพ์เวลา**
    - 🍜 ในร้านอาหาร: ยามที่จำตัวเลขเมื่อวาน
-   - เห็นได้ที่: ขั้นที่ 16, 20-21 · โค้ด: `cron/monitor.py:155`
+   - เห็นได้ที่: ขั้นที่ 18, 24-25 · โค้ด: `cron/monitor.py:155`
    - ของที่ถืออยู่ในมือ:
 
    ```text
@@ -76,7 +76,7 @@
 6. **Claude**
    - โปรแกรมทำอะไร: ได้คำแนะนำ cron + skill + ข้อมูล · ถามกลับไม่ได้ เพราะไม่มีคนนั่งตอบ
    - 🍜 ในร้านอาหาร: เชฟที่ถูกโทรปลุก
-   - เห็นได้ที่: ขั้นที่ 18, 23-24 · โค้ด: `cron/scheduler_prompt.py:310`
+   - เห็นได้ที่: ขั้นที่ 22, 28 · โค้ด: `cron/scheduler_prompt.py:310`
    - ของที่ถืออยู่ในมือ:
 
    ```text
@@ -85,7 +85,7 @@
 7. **output**
    - โปรแกรมทำอะไร: 1 รอบ = 1 ไฟล์ .md · deliver local = ไม่ส่งเข้าแชต
    - 🍜 ในร้านอาหาร: แฟ้มรายงาน
-   - เห็นได้ที่: ขั้นที่ 19, 21, 24 · โค้ด: `cron/jobs.py:3321`
+   - เห็นได้ที่: ขั้นที่ 23, 62-65 · โค้ด: `cron/jobs.py:3321`
    - ของที่ถืออยู่ในมือ:
 
    ```text
@@ -94,7 +94,7 @@
 8. **agent.log**
    - โปรแกรมทำอะไร: ยืนยันทุกเหตุการณ์ รวมถึงนัดที่พลาดตอนปิดเครื่อง
    - 🍜 ในร้านอาหาร: กล้องวงจรปิด
-   - เห็นได้ที่: ขั้นที่ 34-36 · โค้ด: `cron/missed_runs.py:78`
+   - เห็นได้ที่: ขั้นที่ 58-60 · โค้ด: `cron/missed_runs.py:78`
    - ของที่ถืออยู่ในมือ:
 
    ```text
@@ -103,7 +103,7 @@
 9. **ตาราง token**
    - โปรแกรมทำอะไร: ห้องที่ cron เปิดมี source = cron · งาน no-agent ไม่มีห้องเลย
    - 🍜 ในร้านอาหาร: บิลค่าโทรปลุก
-   - เห็นได้ที่: ขั้นที่ 33, 42-44 · โค้ด: `cron/scheduler.py:62`
+   - เห็นได้ที่: ขั้นที่ 55-57 · โค้ด: `cron/scheduler.py:62`
    - ของที่ถืออยู่ในมือ:
 
    ```text
@@ -123,22 +123,24 @@
 - ตั้ง ดู สั่งรัน และลบงานด้วย `hermes cron`
 - เขียนตัวเฝ้าที่ปลุก Claude เฉพาะตอนข้อมูลเปลี่ยน
 - ตั้งงานด้วยภาษาคน แล้วตรวจว่าวันเวลาถูก
-- อ่าน executions.db, ไฟล์ผล และ log เพื่อยืนยันว่ารันจริง
+- เลือกปลายทางของผล และปลายทางตอนงานพัง
+- หาหลักฐานเองจาก cron runs, ไฟล์ผล และ log ว่ารันจริง
 
 **ผลที่คาดว่าจะได้รับ: ทดลองแล้วจะเห็นอะไร และเอาไปใช้จริงยังไง**
 
 | จากการทดลองในบทนี้ จะเห็นว่า | เอาไปใช้จริงยังไง |
 |---|---|
-| ขั้น 13: งานรันเองและเงียบ | ตั้งงานตรวจถี่ ๆ ได้โดยไม่รบกวนและไม่เสีย token |
-| ขั้น 20 เทียบ 23: ไม่เปลี่ยน = 0 token, เปลี่ยน = Claude ได้ diff | ใช้กับการเฝ้าไฟล์ ราคา หรือสถานะระบบ |
-| ขั้น 27: ภาษาคนกลายเป็น `0 17 * * 5` | ให้คนที่ไม่รู้จัก cron ตั้งงานเองได้ แต่ต้องตรวจ Next run |
-| ขั้น 32: พลาดหลายนัด รันชดเชยรอบเดียว | วางแผนได้ว่างานไหนต้องอยู่บนเครื่องที่เปิดตลอด |
+| ขั้น 12: งานรันเองและเงียบ | ตั้งงานตรวจถี่ ๆ ได้โดยไม่รบกวนและไม่เสีย token |
+| ขั้น 24 เทียบ 27: ไม่เปลี่ยน = 0 token, เปลี่ยน = Claude ได้ diff | ใช้กับการเฝ้าไฟล์ ราคา หรือสถานะระบบ |
+| ขั้น 31: ภาษาคนกลายเป็น `0 17 * * 5` | ให้คนที่ไม่รู้จัก cron ตั้งงานเองได้ แต่ต้องตรวจ Next run |
+| ขั้น 37-46: งานพัง กับส่งไม่ถึง เป็นคนละเรื่อง | ตั้งการแจ้งเตือนให้ถึงคนที่ต้องรู้ โดยไม่กวนแชตหลักและไม่เสีย token เกินจำเป็น |
+| ขั้น 53: พลาดหลายนัด รันชดเชยรอบเดียว หรือข้ามไปเลยตามที่ตั้ง | วางแผนได้ว่างานไหนต้องอยู่บนเครื่องที่เปิดตลอด |
 
-**🔀 การทดลองแบบเทียบ 2 ทางในบทนี้** (ทายก่อนรัน แล้วเทียบกับแบบหลัก): ขั้น 20 เทียบขั้น 18: รันซ้ำโดยสต๊อกไม่เปลี่ยน · ขั้น 32 เทียบขั้น 13: ดูสมุดลงเวลาหลังปิดเครื่อง
+**🔀 การทดลองแบบเทียบ 2 ทางในบทนี้** (ทายก่อนรัน แล้วเทียบกับแบบหลัก): ขั้น 15 เทียบขั้น 12: ลองใส่ชื่องานแทน id · ขั้น 24 เทียบขั้น 21: รันซ้ำโดยสต๊อกไม่เปลี่ยน · ขั้น 40 เทียบขั้น 37: สั่งรันงานที่พังอีกครั้ง (แจ้งเข้าแชต) · ขั้น 53 เทียบขั้น 12: ดูสมุดลงเวลาหลังปิดเครื่อง
 
 ## 1.1 ความรู้ที่ต้องมีก่อน
 
-บท 11 (compose up/stop), บท 30 (<code>python3 - &lt; ไฟล์</code>), บท 41 (Tool Search), บท 49 (--query-file, stream-json, เขตเวลา), บท 50 (state.db และ <code>lab50\answer.py</code> กล่องที่ 27), บท 52 (SKILL.md)
+บท 11 (compose up/stop), บท 41 (Tool Search), บท 49 (--query-file, stream-json, เขตเวลา), บท 50 (sessions และ <code>lab50\answer.py</code> กล่องที่ 27 ใช้แค่กล่องทางลัด), บท 52 (SKILL.md)
 
 
 ## 2. ก่อนลงมือ: cron ของ Hermes ทำงานยังไง
@@ -160,7 +162,7 @@
 
 ## 3. โปรแกรมทำงานต่อกันยังไง
 
-ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/53-cron.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b57`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
+ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/53-cron.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b84`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
 
 1. **cron ticker (thread ใน gateway) → hermes-data\cron\jobs.json** (① ตื่นทุก 60 วินาที ถามว่างานไหนถึงเวลา): `tick()` `cron/scheduler_tick.py:33` → `get_due_jobs()` `cron/jobs.py:2836`
    - ▶ ข้อมูลเข้า:
@@ -234,26 +236,26 @@
       ```text
       บรรทัด log
       ```
-9. **hermes-data\cron\executions.db → hermes-data\lab53\results\ (ผลทดลอง)** (⑨ ตาราง token + score.md): cronshow.py tokens
+9. **hermes-data\logs\agent.log → hermes-data\lab53\results\ (ผลทดลอง)** (⑨ เก็บบรรทัด token + score.md): บรรทัด `API call #` คือยอดของแต่ละรอบ
    - ▶ ข้อมูลเข้า:
       ```text
-      state.db + executions.db
+      agent.log
       ```
    - ◀ ข้อมูลออก:
       ```text
-      ตาราง
+      tokens.md
       ```
 
 ## 4. รูปแบบข้อมูล
 
 | field | type | ความหมาย | ไฟล์ที่สร้าง | ไฟล์ที่อ่าน | path ใน container | path บน D: |
 |---|---|---|---|---|---|---|
-| 1 งานใน `jobs[]` | `{id, name, schedule: {kind, minutes\|expr, display}, next_run_at, last_run_at, last_status, no_agent, script, monitor_script, skills, deliver, ...}` | นัดหมาย 1 งาน | `cron/jobs.py:1775` | ticker, `cron list` | `/opt/data/cron/jobs.json` | `hermes-data\cron\jobs.json` |
-| แถวใน `executions` | `{id, job_id, source, status, claimed_at, started_at, finished_at, error}` | หลักฐาน 1 รอบ · source: builtin (นาฬิกา) / direct (สั่งเอง) | `cron/executions.py:255` | `cron runs`, cronshow.py | `/opt/data/cron/executions.db` | `hermes-data\cron\executions.db` |
-| ไฟล์ผลของรอบ | markdown: หัวข้อ, เวลา, prompt, `## Response` | คำตอบเต็มของรอบนั้น (เก็บล่าสุด 50 ไฟล์ต่องาน) | `cron/jobs.py:3321` | คุณ, cronshow.py | `/opt/data/cron/output/<job_id>/*.md` | `hermes-data\cron\output\<job_id>\*.md` |
+| 1 งานใน `jobs[]` | `{id, name, schedule: {kind, minutes\|expr, display}, next_run_at, last_run_at, last_status, no_agent, script, monitor_script, skills, deliver, failure_deliver, catch_up, last_delivery_error, ...}` | นัดหมาย 1 งาน | `cron/jobs.py:1775` | ticker, `cron list` | `/opt/data/cron/jobs.json` | `hermes-data\cron\jobs.json` |
+| แถวใน `executions` | `{id, job_id, source, status, claimed_at, started_at, finished_at, error}` | หลักฐาน 1 รอบ · source: builtin (นาฬิกา) / direct (สั่งเอง) | `cron/executions.py:255` | `cron runs`, `cron incidents` | `/opt/data/cron/executions.db` | `hermes-data\cron\executions.db` |
+| ไฟล์ผลของรอบ | markdown: หัวข้อ, เวลา, prompt, `## Response` | คำตอบเต็มของรอบนั้น (เก็บล่าสุด 50 ไฟล์ต่องาน ปรับได้ด้วย `cron.output_retention`) | `cron/jobs.py:3321` | คุณ (`type`, VS Code) | `/opt/data/cron/output/<job_id>/*.md` | `hermes-data\cron\output\<job_id>\*.md` |
 | `ticker_heartbeat` | ตัวเลขเวลา (วินาที) | ชีพจรของนาฬิกา | `cron/jobs.py:1277` | `cron status` | `/opt/data/cron/ticker_heartbeat` | `hermes-data\cron\ticker_heartbeat` |
 | สคริปต์ของงาน | ไฟล์ .py ที่ stdout คือผล | ต้องอยู่ในโฟลเดอร์ scripts เท่านั้น | คุณ | `cron/scheduler_script.py:337` | `/opt/data/scripts/lab53_low.py` | `hermes-data\scripts\lab53_low.py` |
-| ห้องของรอบที่ใช้ Claude | แถว sessions: `source="cron"`, `title="lab53-brief · ..."` | ยอด token ต่อรอบ | gateway | cronshow.py tokens | `/opt/data/state.db` | `hermes-data\state.db` |
+| ห้องของรอบที่ใช้ Claude | แถว sessions: `source="cron"`, `title="lab53-brief · ..."` | ยอด token ต่อรอบ | gateway | `sessions list --source cron` | `/opt/data/state.db` | `hermes-data\state.db` |
 
 ## 5. ไฟล์ที่ต้องอ่าน (upstream a6d60eda)
 
@@ -263,7 +265,7 @@
 
 ## 6. ขั้นตอนบนเครื่องผู้เรียน
 
-ใช้ CMD หน้าต่างเดียวและ VS Code · ทุกกล่องอยู่ที่ `D:\hermes-learn\hermes-docker` · ไฟล์ที่สร้างเอง 8 ไฟล์ (รวม score.md และ diff.md) · ผลทดลองอยู่ใน `hermes-data\lab53\results\` · **เรียก Claude จริง 3 ครั้ง** · มีช่วงรอ 4 ช่วง (2-3 นาที สองครั้ง, ปิดเครื่อง 5 นาที และหลังเปิดเครื่อง 2 นาที)
+ใช้ CMD หน้าต่างเดียวและ VS Code · ทุกกล่องอยู่ที่ `D:\hermes-learn\hermes-docker` · ไฟล์ที่สร้างเอง 8 ไฟล์ (รวม score.md และ diff.md) · ใช้หน้าต่าง CMD เดิมตลอดบท เพราะจำ id ไว้ในตัวแปร · ผลทดลองอยู่ใน `hermes-data\lab53\results\` · **เรียก Claude จริง 4 ครั้ง** · มีช่วงรอ 4 ช่วง (3-4 นาที, 2-3 นาที, ปิดเครื่อง 6 นาที และหลังเปิดเครื่อง 2 นาที)
 
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
@@ -342,9 +344,9 @@
    - **heartbeat** (ชีพจร) = ครั้งล่าสุดที่มันตื่น ถ้าเกิน 60 วินาทีไปมากแปลว่าค้าง
 
    ```text
-     Scheduler host: the host gateway (PID 170) serving profiles default
+     Scheduler host: the host gateway (PID 168) serving profiles default
    ✓ Gateway is running — cron jobs will fire automatically
-     PID: 170
+     PID: 168
      Ticker heartbeat: 2s ago
    
      No active jobs
@@ -434,27 +436,7 @@
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\scripts** (สร้างโฟลเดอร์): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
 
-#### ขั้นที่ 8: สร้างโฟลเดอร์ lab53
-
-1. **ทำไปเพื่ออะไร:** ที่เก็บสคริปต์ส่องข้อมูลฝั่ง Windows
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
-3. **คำสั่ง:**
-   ```cmd
-   mkdir D:\hermes-learn\hermes-docker\lab53
-   ```
-
-   **คำสั่งนี้ทำอะไร:** สร้างโฟลเดอร์ D:\hermes-learn\hermes-docker\lab53
-4. **อธิบาย:** `mkdir` = สร้างโฟลเดอร์ (บท 01) รวมโฟลเดอร์แม่ที่ยังไม่มี · อยู่คู่กับ `lab50`, `lab51` ของบทก่อน · เปลี่ยนอะไร: มีโฟลเดอร์ใหม่
-5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
-   ```text
-   (ไม่มีข้อความ = สำเร็จ)
-   ```
-6. **ถ้า error:** `A subdirectory or file ... already exists.` = มีอยู่แล้ว ทำต่อได้ · undo: `rmdir D:\hermes-learn\hermes-docker\lab53` (ลบได้เฉพาะตอนว่าง)
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → D:\hermes-learn\hermes-docker\lab53
-   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
-   - ② **Windows (dir / type / findstr) → D:\hermes-learn\hermes-docker\lab53** (สร้างโฟลเดอร์): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
-
-#### ขั้นที่ 9: วางตารางสต๊อก stock.csv
+#### ขั้นที่ 8: วางตารางสต๊อก stock.csv
 
 1. **ทำไปเพื่ออะไร:** ข้อมูลร้านกาแฟสมมติที่ cron จะเฝ้า มีกับดัก 2 จุด
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -491,7 +473,7 @@
    - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
    - ② **VS Code → D:\hermes-learn\hermes-data\lab53\stock.csv** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab53/stock.csv` ทันที
 
-#### ขั้นที่ 10: วางสคริปต์ lab53_low.py (งานที่ไม่ใช้ Claude)
+#### ขั้นที่ 9: วางสคริปต์ lab53_low.py (งานที่ไม่ใช้ Claude)
 
 1. **ทำไปเพื่ออะไร:** งานตามเวลาแบบแรก: โปรแกรมล้วน ไม่เสีย token
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -538,106 +520,7 @@
    - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
    - ② **VS Code → D:\hermes-learn\hermes-data\scripts\lab53_low.py** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/scripts/lab53_low.py` ทันที
 
-#### ขั้นที่ 11: วางสคริปต์ cronshow.py (ส่องข้อมูล cron)
-
-1. **ทำไปเพื่ออะไร:** อ่านสมุดนัด สมุดลงเวลา และไฟล์ผลในคำสั่งเดียว
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
-3. **คำสั่ง:**
-   ```cmd
-   code D:\hermes-learn\hermes-docker\lab53\cronshow.py
-   ```
-
-   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ใหม่ cronshow.py เพื่อวางโปรแกรมส่องข้อมูล (อ่านอย่างเดียว)
-
-   **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-docker\lab53\cronshow.py` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
-
-   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
-   1. ไม่เติมคำ = พิมพ์ jobs.json, executions.db และรายชื่อไฟล์ผล ของงานชื่อขึ้นต้นด้วย lab53
-   2. `last <ชื่องาน>` = พิมพ์ผลรอบล่าสุดของงานนั้น (ตัดส่วน prompt ยาว ๆ ทิ้ง)
-   3. `tokens` = ตาราง token ต่อรอบจาก state.db แล้วเขียน `results/tokens.md`
-
-   ```python
-   # cronshow.py: ส่องข้อมูลของ cron แบบอ่านอย่างเดียว (jobs.json, executions.db, output) + ตาราง token ของแต่ละรอบ
-   # รัน: docker compose exec -T -u hermes hermes python3 - < lab53\cronshow.py
-   #      เติมคำท้ายขีดได้: last lab53-brief = ผลรอบล่าสุดของงานนั้น · tokens = ตาราง token และเขียน results/tokens.md
-   import glob, json, os, sqlite3, sys
-
-   CRON, RES = "/opt/data/cron", "/opt/data/lab53/results"
-   ro = lambda p: sqlite3.connect(f"file:{p}?mode=ro", uri=True)
-   jobs = json.load(open(f"{CRON}/jobs.json", encoding="utf-8"))["jobs"] if os.path.exists(f"{CRON}/jobs.json") else []
-   jobs = [j for j in jobs if j["name"].startswith("lab53")]             # ดูเฉพาะงานของบทนี้
-
-   if "last" in sys.argv:
-       for j in jobs:
-           files = sorted(glob.glob(f"{CRON}/output/{j['id']}/*.md"))
-           if j["name"] == sys.argv[-1] and files:
-               text = open(files[-1], encoding="utf-8").read()
-               print(f"{j['name']}/{os.path.basename(files[-1])}  ({len(files)} ไฟล์)")
-               for mark in ("## MONITOR CHANGE DETECTED", "## Response", "**Status:**", "---\n"):   # ตัดส่วน prompt ยาว ๆ ทิ้ง
-                   if mark in text:
-                       part = text[text.rindex(mark):] if mark != "## MONITOR CHANGE DETECTED" else text[text.index(mark):text.index("### Current output")]
-                       print(part.strip().strip("-").strip() + "\n")
-                       if mark != "## MONITOR CHANGE DETECTED":
-                           break
-       sys.exit()
-
-   if "tokens" not in sys.argv:
-       print("jobs.json (งานของบทนี้):" if jobs else "jobs.json: ยังไม่มีงานของบทนี้")
-       for j in jobs:
-           print(f"  {j['id']}  {j['name']}")
-           keep = ("schedule", "repeat", "state", "next_run_at", "last_run_at", "last_status", "no_agent", "script", "monitor_script", "monitor_state", "deliver")
-           for k in keep:
-               if j.get(k) not in (None, False):
-                   print(f"    {k}: {json.dumps(j[k], ensure_ascii=False)}")
-       print("\nexecutions.db (8 รอบล่าสุด: เริ่ม | จบ | แหล่งที่สั่ง | สถานะ):")
-       for jid, src, st, a, b in ro(f"{CRON}/executions.db").execute(
-               "SELECT job_id, source, status, claimed_at, finished_at FROM executions ORDER BY claimed_at DESC LIMIT 8").fetchall()[::-1]:
-           print(f"  {jid} | {a[11:19]} | {(b or '-')[11:19]} | {src} | {st}")
-       print("\noutput (ไฟล์ผลของแต่ละรอบ):")
-       for j in jobs:
-           for p in sorted(glob.glob(f"{CRON}/output/{j['id']}/*.md"))[-4:]:
-               text = open(p, encoding="utf-8").read()
-               st = [l for l in text.splitlines() if l.startswith("**Status:**")]
-               print(f"  {j['name']}/{os.path.basename(p)}  {os.path.getsize(p):,} bytes  {st[0] if st else '(มีเนื้อหา)'}")
-       sys.exit()
-
-   names = {j["id"]: j["name"] for j in jobs}
-   c1 = f"{RES}/c1-friday.jsonl"
-   chat = open(c1, encoding="utf-8", errors="replace").read() if os.path.exists(c1) else ""
-   out = ["# ผลการใช้ token ของ lab53", "", "| ห้อง (session) | แหล่ง | รอบ Claude | ใหม่ | cache_read | cache_write | output |", "|---|---|---|---|---|---|---|"]
-   tot = [0] * 5
-   for sid, src, title, *t in ro("/opt/data/state.db").execute(
-           "SELECT id, source, title, api_call_count, input_tokens, cache_read_tokens, cache_write_tokens, output_tokens FROM sessions ORDER BY started_at"):
-       if (src == "cron" and (title or "").startswith("lab53")) or sid in chat:   # cron ตั้งชื่อห้อง = ชื่องาน · เวลา
-           out.append(f"| {'c1-friday (สั่งในแชต)' if sid in chat else title} | {src} | " + " | ".join(f"{x or 0:,}" for x in t) + " |")
-           tot = [a + (b or 0) for a, b in zip(tot, t)]
-   out.append("| รวม | | " + " | ".join(f"{x:,}" for x in tot) + " |")
-   runs = ro(f"{CRON}/executions.db").execute("SELECT job_id, count(*) FROM executions WHERE status != 'missed' GROUP BY job_id").fetchall()
-   out += ["", "จำนวนรอบที่ cron รันจริง (นับจาก executions.db ไม่รวม missed):"] + [f"- {names[i]}: {c} รอบ" for i, c in runs if i in names]
-   text = "\n".join(out) + "\n"
-   print(text)
-   open(f"{RES}/tokens.md", "w", encoding="utf-8").write(text)
-   print(f"บันทึกตารางนี้ลง {RES}/tokens.md แล้ว")
-   ```
-
-   | บรรทัด | โค้ด | ทำอะไร | เชื่อมกับ Hermes |
-   |---|---|---|---|
-   | 7 | `mode=ro` | เปิด SQLite (ฐานข้อมูลไฟล์เดียว บท 50) แบบอ่านอย่างเดียว | Hermes ใช้ฐานข้อมูลอยู่ จึงห้ามเขียน |
-   | 9 | `startswith("lab53")` | ดูเฉพาะงานของบทนี้ | งานเก่าของคุณไม่ปนเข้ามา |
-   | 34-35 | `SELECT ... FROM executions` | อ่าน 8 รอบล่าสุด | ตารางสร้างที่ `cron/executions.py:69` |
-   | 52 | `src == "cron"` | ห้องที่ cron เปิดมี source = cron | แยกจาก oneshot (บท 50) |
-
-4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `(ไม่อยู่ใน container ส่งเข้าไปทาง stdin)` · เปลี่ยนอะไร: มีไฟล์ใหม่ `D:\hermes-learn\hermes-docker\lab53\cronshow.py`
-5. **ผลที่ควรเห็น:** VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
-   ```text
-   (ไม่มีข้อความใน CMD)
-   ```
-6. **ถ้า error:** `'code' is not recognized` = เปิด CMD ใหม่ (บท 03) · ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น `UTF-8` ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8 · undo: `del D:\hermes-learn\hermes-docker\lab53\cronshow.py`
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-docker\lab53\cronshow.py
-   - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
-   - ② **VS Code → D:\hermes-learn\hermes-docker\lab53\cronshow.py** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ
-
-#### ขั้นที่ 12: ตั้งงานแรก: เตือนของใกล้หมด (ไม่ใช้ Claude) 📋
+#### ขั้นที่ 10: ตั้งงานแรก: เตือนของใกล้หมด (ไม่ใช้ Claude) 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นงานที่ cron รันเองโดยไม่เสีย token
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -656,12 +539,12 @@
    - `Next run` = เวลานัด มีเขตเวลา `+07:00` (เวลาไทย)
 
    ```text
-   Created job: 0c86c62838b1
+   Created job: b47cd7c09372
      Name: lab53-low
      Schedule: every 1m
      Script: lab53_low.py
      Mode: no-agent (script stdout delivered directly)
-     Next run: 2026-12-22T10:52:30.409130+07:00
+     Next run: 2026-12-22T15:21:34.910752+07:00
    ```
 
    **อ่านผลทีละส่วน:**
@@ -674,7 +557,7 @@
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
-6. **ถ้า error:** `Script file not found` (ตอนตั้งงาน) หรือ `Script not found` (ตอนรัน) = ไฟล์ไม่อยู่ใน `hermes-data\scripts` หรือชื่อผิด · รันซ้ำแล้วมีงานชื่อซ้ำ = ลบตัวเก่าด้วย id: `cron remove <id>` · undo: `docker compose exec -T hermes hermes cron remove lab53-low`
+6. **ถ้า error:** `Script file not found` (ตอนตั้งงาน) หรือ `Script not found` (ตอนรัน) = ไฟล์ไม่อยู่ใน `hermes-data\scripts` หรือชื่อผิด · รันซ้ำแล้วมีงานชื่อซ้ำ = ลบตัวเก่าด้วย id: `cron remove <id>` · undo: `docker compose exec -T hermes hermes cron remove lab53-low` (ลบไฟล์ผลของงานนี้ด้วย)
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\jobs.json
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
@@ -683,67 +566,197 @@
    - ⑤ **hermes (CLI ใน container) → hermes-data\cron\jobs.json** (เพิ่มงานลงสมุดนัด): `create_job()` `cron/jobs.py:1775`
    - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
 
-#### ขั้นที่ 13: รอ 2-3 นาที แล้วดูว่า cron รันเอง 📋
+#### ขั้นที่ 11: จำ id ของ lab53-low ไว้ในตัวแปร LOW
+
+1. **ทำไปเพื่ออะไร:** กล่องถัด ๆ ไปใช้ id นี้เปิดไฟล์ผลและค้นประวัติ จะได้ไม่ต้องพิมพ์ซ้ำ
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   set LOW=<id>
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เก็บ id ของ lab53-low ไว้ในตัวแปรชื่อ LOW ของหน้าต่าง CMD นี้
+4. **อธิบาย:** **แทน `<id>` ด้วยเลขหลัง `Created job:` ของคุณ** เช่น `set LOW=b47cd7c09372` · **ห้ามเว้นวรรครอบ `=`** · ตัวแปรอยู่แค่ในหน้าต่างนี้ ปิดหน้าต่างแล้วต้องตั้งใหม่ (ดู id อีกครั้งได้จาก `docker compose exec -T hermes hermes cron list`) · เรียกใช้ด้วย `%LOW%` · เปลี่ยนอะไร: แค่หน้าต่างนี้
+5. **ผลที่ควรเห็น:** ไม่มีข้อความ = สำเร็จ · ตรวจด้วย `echo %LOW%` ต้องขึ้น id ของคุณ · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   (ไม่มีข้อความ)
+   ```
+6. **ถ้า error:** `The syntax of the command is incorrect.` = ลืมแทน `<id>` · `echo` แล้วขึ้น `%LOW%` = ยังไม่ได้ตั้ง หรือเปิดหน้าต่างใหม่
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → ตัวแปร LOW (ในหน้าต่าง CMD)
+   - ① **CMD (cmd.exe) → ตัวแปร LOW (ในหน้าต่าง CMD)** (จำค่าไว้): CMD (cmd.exe) → ตัวแปร LOW (ในหน้าต่าง CMD)
+
+#### ขั้นที่ 12: รอ 3-4 นาที แล้วดูว่า cron รันเอง 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันว่างานรันโดยไม่มีใครสั่ง
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   docker compose exec -T -u hermes hermes python3 - < lab53\cronshow.py
+   docker compose exec -T hermes hermes cron runs %LOW% --limit 3
    ```
 
-   **คำสั่งนี้ทำอะไร:** อ่านสมุดนัด สมุดลงเวลา และแฟ้มผลของงานบทนี้
-4. **อธิบาย:** `python3 -` = อ่านโปรแกรมจาก stdin (บท 30) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · เวลาใน executions เป็นเวลาไทย · ของคุณจำนวนรอบอาจต่างไป · ยังไม่ได้ทดสอบบน Windows
-   **สรุปผลใน 1 ประโยค:** cron รันงานเองแล้ว (builtin) และเงียบ เพราะยังไม่มีของต่ำกว่าขั้นต่ำ
+   **คำสั่งนี้ทำอะไร:** แสดงรอบล่าสุดของ lab53-low ใหม่สุดอยู่บน
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `cron runs <id>` = อ่านสมุดลงเวลา `executions.db` (`cron_runs()` `hermes_cli/cron.py:345`) · `--limit 3` = ไม่เกิน 3 แถว · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ของคุณอาจมี 1-3 แถว · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** นาฬิกาสั่งรันเองแล้ว และจบปกติ
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
-   - `jobs.json` = นัดหมาย: `last_run_at` คือรอบล่าสุด `next_run_at` คือรอบหน้า
-   - `executions.db` = หลักฐานว่ารันจริง · `builtin` = นาฬิกาใน gateway เป็นคนสั่ง
-   - `silent (empty output)` = โปรแกรมไม่พิมพ์อะไร กับดักที่ 1 (เหลือ 10 เท่าขั้นต่ำ) ไม่ทำให้เตือนผิด
+   - 1 แถว = 1 รอบ: เลขรอบ, สถานะ, งานไหน, ใครสั่ง, เวลา (ไทย)
 
    ```text
-   jobs.json (งานของบทนี้):
-     0c86c62838b1  lab53-low
-       schedule: {"kind": "interval", "minutes": 1, "display": "every 1m"}
-       repeat: {"times": null, "completed": 1}
-       state: "scheduled"
-       next_run_at: "2026-12-22T10:54:24.480867+07:00"
-       last_run_at: "2026-12-22T10:53:24.480867+07:00"
-       last_status: "ok"
-       no_agent: true
-       script: "lab53_low.py"
-       deliver: "local"
-   
-   executions.db (8 รอบล่าสุด: เริ่ม | จบ | แหล่งที่สั่ง | สถานะ):
-     0c86c62838b1 | 10:53:24 | 10:53:24 | builtin | completed
-   
-   output (ไฟล์ผลของแต่ละรอบ):
-     lab53-low/2026-12-22_10-53-24.md  144 bytes  **Status:** silent (empty output)
+   ea211be65f7d44fab0658606f111e282  completed  job=b47cd7c09372  source=builtin  2026-12-22T15:22:28.812958+07:00
    ```
 
    **อ่านผลทีละส่วน:**
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `"minutes": 1` | ตารางแบบเว้นช่วง 1 นาที | ✅ ต้องเหมือน | `parse_schedule()` แปลจาก "every 1m" |
-   | 2 | `next_run_at` | นัดครั้งถัดไป | 🔀 ต่างได้ | นับใหม่จากตอนที่รอบก่อน**จบ** จึงห่างกันจริงราว 2 นาที |
-   | 3 | `builtin | completed` | นาฬิกาสั่ง และรันจบ | ✅ ต้องเหมือน | `InProcessCronScheduler` `cron/scheduler_provider.py:480` |
-   | 4 | `silent (empty output)` | ไม่มีอะไรต้องเตือน | ✅ ต้องเหมือน | `cron/scheduler.py:1491` |
+   | 1 | `completed` | รันจบ | ✅ ต้องเหมือน |  |
+   | 2 | `source=builtin` | นาฬิกาใน gateway เป็นคนสั่ง | ✅ ต้องเหมือน | `InProcessCronScheduler` `cron/scheduler_provider.py:480` · ถ้าคุณสั่งเองจะเป็น `direct` |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
-6. **ถ้า error:** ยังไม่มีแถวใน executions.db = ยังไม่ครบ 2 นาที รอแล้วรันซ้ำ · `The system cannot find the file` = ไม่ได้อยู่ที่ `D:\hermes-learn\hermes-docker`
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab53\cronshow.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\cron\jobs.json → hermes-data\cron\executions.db → hermes-data\cron\output\<job>\*.md
-   - ① **CMD (cmd.exe) → lab53\cronshow.py** (CMD ส่งไฟล์เข้า stdin (<)): `<` เป็นของ CMD (บท 30)
-   - ② **lab53\cronshow.py → docker compose (CLI)** (compose รับ stdin (-T)): `-T` = ไม่ขอ TTY จึงส่ง stdin ผ่านได้
-   - ③ **docker compose (CLI) → python3 ใน container (user hermes)** (exec เป็น user hermes (-u hermes)): `python3 -` = อ่านโปรแกรมจาก stdin
-   - ④ **python3 ใน container (user hermes) → hermes-data\cron\jobs.json** (อ่านสมุดนัด): python3 ใน container (user hermes) → hermes-data\cron\jobs.json
-   - ⑤ **python3 ใน container (user hermes) → hermes-data\cron\executions.db** (อ่านสมุดลงเวลา): `create_execution()` `cron/executions.py:255`
-   - ⑥ **python3 ใน container (user hermes) → hermes-data\cron\output\<job>\*.md** (ดูรายชื่อไฟล์ผล): python3 ใน container (user hermes) → hermes-data\cron\output\\*.md
-   - ⑦ **python3 ใน container (user hermes) → CMD (cmd.exe)** (ผลขึ้นจอ): python3 ใน container (user hermes) → CMD (cmd.exe)
+6. **ถ้า error:** `No cron execution attempts recorded.` = ยังไม่ถึงรอบแรก รอแล้วรันซ้ำ หรือตัวแปร LOW ผิด
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\executions.db
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\cron\executions.db** (อ่านแถวของงานนี้): `create_execution()` `cron/executions.py:255` จดไว้
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
 
-#### ขั้นที่ 14: สร้างโฟลเดอร์ stock-brief
+#### ขั้นที่ 13: เปิดสมุดนัด jobs.json ตัวจริง 📋
+
+1. **ทำไปเพื่ออะไร:** เห็นว่านัดครั้งถัดไปเก็บอยู่ที่ไหน
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   findstr "name next_run_at last_run_at last_status" D:\hermes-learn\hermes-data\cron\jobs.json
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงเฉพาะ 4 ช่องที่ต้องดูจากไฟล์ jobs.json
+4. **อธิบาย:** `findstr` กับหลายคำที่เว้นวรรค = เอาบรรทัดที่มีคำใดคำหนึ่ง · อยากเห็นทั้งไฟล์: `code D:\hermes-learn\hermes-data\cron\jobs.json` (**ดูอย่างเดียว อย่าแก้** ให้แก้ผ่าน `cron edit`) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ถ้ามีงานเก่าจะมีชุดของงานนั้นด้วย · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** นัดถัดไป = รอบล่าสุด + 1 นาที
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `next_run_at` คือช่องที่นาฬิกาใช้ตัดสินว่าถึงเวลาหรือยัง
+   - `cron list` ก็อ่านช่องพวกนี้มาจัดหน้า
+
+   ```text
+         "name": "lab53-low",
+         "next_run_at": "2026-12-22T15:23:28.906994+07:00",
+         "last_run_at": "2026-12-22T15:22:28.906994+07:00",
+         "last_status": "ok",
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `"next_run_at"` | นัดครั้งถัดไป | 🔀 ต่างได้ | นับจากตอนที่รอบก่อน**จบ** แล้วต้องรอนาฬิกาตื่นอีก จึงห่างกันจริงราว 2 นาที |
+   | 2 | `"last_status": "ok"` | รอบล่าสุดไม่พัง | ✅ ต้องเหมือน |  |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `Cannot open` = path ผิด หรือยังไม่เคยตั้งงาน
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\cron\jobs.json
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → hermes-data\cron\jobs.json** (อ่าน jobs.json): `create_job()` `cron/jobs.py:1775` เขียนไว้
+
+#### ขั้นที่ 14: เปิดไฟล์ผลของ lab53-low 📋
+
+1. **ทำไปเพื่ออะไร:** เห็นว่ารอบที่เงียบก็มีไฟล์ผล
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   type D:\hermes-learn\hermes-data\cron\output\%LOW%\*.md
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงไฟล์ผลทุกไฟล์ของ lab53-low
+4. **อธิบาย:** 1 งาน = 1 โฟลเดอร์ชื่อเดียวกับ id · 1 รอบ = 1 ไฟล์ `.md` ชื่อเป็นวันเวลา · `type` กับ `*.md` = พิมพ์ทุกไฟล์พร้อมชื่อ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ของคุณอาจมีหลายไฟล์หน้าตาเหมือนกัน · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** เงียบ เพราะยังไม่มีของต่ำกว่าขั้นต่ำ
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - บรรทัดแรกคือชื่อไฟล์ ที่เหลือคือเนื้อไฟล์ทั้งหมด
+   - กับดักที่ 1 (เหลือ 10 เท่าขั้นต่ำ) ไม่ทำให้เตือนผิด
+
+   ```text
+   2026-12-22_15-22-28.md
+   
+   
+   # Cron Job: lab53-low
+   
+   **Job ID:** b47cd7c09372
+   **Run Time:** 2026-12-22 15:22:28
+   **Mode:** no_agent (script)
+   **Status:** silent (empty output)
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `**Mode:** no_agent (script)` | ไม่ใช้ Claude | ✅ ต้องเหมือน |  |
+   | 2 | `silent (empty output)` | โปรแกรมไม่พิมพ์อะไร | ✅ ต้องเหมือน | `cron/scheduler.py:1491` |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `The system cannot find the file specified.` = ยังไม่มีรอบแรก หรือตัวแปร LOW ผิด
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\cron\output\<job>\*.md
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → hermes-data\cron\output\<job>\*.md** (อ่านไฟล์ .md): `save_job_output()` `cron/jobs.py:3321`
+
+#### ขั้นที่ 15: 🔀 ลองอีกแบบ: ลองใส่ชื่องานแทน id 📋
+
+> 🤔 **ทายก่อนรัน:** ถ้าใส่ชื่องานแทน id จะได้ประวัติเหมือนกันไหม
+
+1. **ทำไปเพื่ออะไร:** รู้ว่าคำสั่งไหนรับชื่อ คำสั่งไหนรับแค่ id
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes cron runs lab53-low
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ถามประวัติด้วยชื่องาน
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `cron run`, `cron edit`, `cron remove` แปลงชื่อเป็น id ให้ (`resolve_job_ref()` `cron/jobs.py:1936`) แต่ `cron runs` เอาคำที่ใส่ไปเทียบกับ id ตรง ๆ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ไม่พบประวัติ ทั้งที่งานรันไปแล้ว
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ข้อความนี้ชวนให้เข้าใจผิดว่างานไม่เคยรัน
+
+   ```text
+   No cron execution attempts recorded.
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `No cron execution attempts recorded.` | ไม่มีงานที่ id เป็นคำนี้ | ✅ ต้องเหมือน | ใช้ id หรือไม่ใส่อะไรเลยแล้วจำกัดด้วย `--limit` |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+
+   **เทียบกับขั้นที่ 12 (แบบหลัก):**
+
+   | ดูที่ | ขั้นที่ 12 แบบหลัก | ขั้นนี้ ลองอีกแบบ |
+   |---|---|---|
+   | คำที่ใส่ | id (`%LOW%`) | ชื่อ (`lab53-low`) |
+   | ผล | เห็นรอบที่รัน | ไม่พบประวัติ |
+
+   **ได้เรียนรู้อะไรจากการเทียบ:** เห็นว่า "ไม่พบ" ให้เช็กก่อนว่าใส่ id แล้ว
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไม่ใช่ error ให้เทียบกับกล่องที่ใช้ `%LOW%`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\executions.db
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\cron\executions.db** (หา job_id = lab53-low): `hermes_cli/cron.py:345`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 16: สร้างโฟลเดอร์ stock-brief
 
 1. **ทำไปเพื่ออะไร:** ที่เก็บ skill ที่จะแนบกับงาน cron
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -763,7 +776,7 @@
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\skills\lab53\stock-brief** (สร้างโฟลเดอร์): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
 
-#### ขั้นที่ 15: วาง skill stock-brief
+#### ขั้นที่ 17: วาง skill stock-brief
 
 1. **ทำไปเพื่ออะไร:** กติกาสั่งของ ที่ cron จะแนบให้ Claude ทุกรอบ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -815,7 +828,7 @@
    - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
    - ② **VS Code → D:\hermes-learn\hermes-data\skills\lab53\stock-brief\SKILL.md** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/skills/lab53/stock-brief/SKILL.md` ทันที
 
-#### ขั้นที่ 16: วางตัวเฝ้า lab53_stock.py (monitor script)
+#### ขั้นที่ 18: วางตัวเฝ้า lab53_stock.py (monitor script)
 
 1. **ทำไปเพื่ออะไร:** ปลุก Claude เฉพาะตอนที่ข้อมูลเปลี่ยน
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -855,7 +868,7 @@
    - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
    - ② **VS Code → D:\hermes-learn\hermes-data\scripts\lab53_stock.py** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/scripts/lab53_stock.py` ทันที
 
-#### ขั้นที่ 17: ตั้งงานที่สอง: สรุปของที่ต้องสั่ง (ใช้ Claude + ตัวเฝ้า) 📋
+#### ขั้นที่ 19: ตั้งงานที่สอง: สรุปของที่ต้องสั่ง (ใช้ Claude + ตัวเฝ้า) 📋
 
 1. **ทำไปเพื่ออะไร:** รวม skill กับตัวเฝ้าไว้ในงานตามเวลาเดียว
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -874,7 +887,7 @@
    - `Monitor` = ตัวเฝ้า และย้ำว่า agent รันเฉพาะเมื่อผลเปลี่ยน
 
    ```text
-   Created job: 39cebb39cb5f
+   Created job: c9499fd7474d
      Name: lab53-brief
      Schedule: 0 8 * * 1-5
      Skills: stock-brief
@@ -901,7 +914,26 @@
    - ⑤ **hermes (CLI ใน container) → hermes-data\cron\jobs.json** (เพิ่มงานลงสมุดนัด): `create_job()` `cron/jobs.py:1775`
    - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
 
-#### ขั้นที่ 18: รันงานแบบมีตัวเฝ้า: รอบที่ 1 📋
+#### ขั้นที่ 20: จำ id ของ lab53-brief ไว้ในตัวแปร BRIEF
+
+1. **ทำไปเพื่ออะไร:** กล่องถัด ๆ ไปใช้ id นี้เปิดไฟล์ผลและค้นประวัติ จะได้ไม่ต้องพิมพ์ซ้ำ
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   set BRIEF=<id>
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เก็บ id ของ lab53-brief ไว้ในตัวแปรชื่อ BRIEF ของหน้าต่าง CMD นี้
+4. **อธิบาย:** **แทน `<id>` ด้วยเลขหลัง `Created job:` ของคุณ** เช่น `set BRIEF=c9499fd7474d` · **ห้ามเว้นวรรครอบ `=`** · ตัวแปรอยู่แค่ในหน้าต่างนี้ ปิดหน้าต่างแล้วต้องตั้งใหม่ (ดู id อีกครั้งได้จาก `docker compose exec -T hermes hermes cron list`) · เรียกใช้ด้วย `%BRIEF%` · เปลี่ยนอะไร: แค่หน้าต่างนี้
+5. **ผลที่ควรเห็น:** ไม่มีข้อความ = สำเร็จ · ตรวจด้วย `echo %BRIEF%` ต้องขึ้น id ของคุณ · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   (ไม่มีข้อความ)
+   ```
+6. **ถ้า error:** `The syntax of the command is incorrect.` = ลืมแทน `<id>` · `echo` แล้วขึ้น `%BRIEF%` = ยังไม่ได้ตั้ง หรือเปิดหน้าต่างใหม่
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → ตัวแปร BRIEF (ในหน้าต่าง CMD)
+   - ① **CMD (cmd.exe) → ตัวแปร BRIEF (ในหน้าต่าง CMD)** (จำค่าไว้): CMD (cmd.exe) → ตัวแปร BRIEF (ในหน้าต่าง CMD)
+
+#### ขั้นที่ 21: รันงานแบบมีตัวเฝ้า: รอบที่ 1 📋
 
 1. **ทำไปเพื่ออะไร:** ให้ Claude ดูสต๊อกครั้งแรก (ค่าตั้งต้น)
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -947,26 +979,28 @@
    - ⑨ **run_job() (cron/scheduler.py) → hermes-data\cron\output\<job>\*.md** (เก็บคำตอบลงไฟล์): deliver = local จึงไม่ส่งเข้าแชต
    - ⑩ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
 
-#### ขั้นที่ 19: อ่านคำตอบของรอบที่ 1 📋
+#### ขั้นที่ 22: เปิดไฟล์ผลของรอบที่ 1 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า Claude ไม่หลงกับดัก
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   docker compose exec -T -u hermes hermes python3 - last lab53-brief < lab53\cronshow.py
+   docker compose exec -T hermes sh -c "ls -t /opt/data/cron/output/%BRIEF%/*.md | head -n 1 | xargs tail -v -n 5"
    ```
 
-   **คำสั่งนี้ทำอะไร:** พิมพ์ผลรอบล่าสุดของ lab53-brief
-4. **อธิบาย:** `last lab53-brief` = คำที่ส่งต่อให้โปรแกรม · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · คำตอบเป็นของ mock · ยังไม่ได้ทดสอบบน Windows
+   **คำสั่งนี้ทำอะไร:** แสดง 5 บรรทัดท้ายของไฟล์ผลล่าสุดของ lab53-brief
+4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · `%BRIEF%` = id ที่ตั้งไว้ (CMD แทนค่าให้ก่อนส่ง) · `ls -t` = เรียงไฟล์จากใหม่ไปเก่า · `head -n 1` = เอาไฟล์แรก · `xargs tail` = ส่งชื่อไฟล์นั้นให้ `tail` · `-v` = พิมพ์ชื่อไฟล์ให้เห็น · `-n 5` = 5 บรรทัดท้าย · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** ไม่มีของต้องสั่ง ถูกทั้งสองกับดัก
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
-   - ชื่อไฟล์คือวันเวลาที่รัน
+   - บรรทัด `==> ... <==` = ชื่อไฟล์จริง เปิดไฟล์เดียวกันได้ที่ `hermes-data\cron\output`
    - ใต้ `## Response` คือคำตอบของ Claude
 
    ```text
-   lab53-brief/2026-12-22_10-53-52.md  (1 ไฟล์)
+   ==> /opt/data/cron/output/c9499fd7474d/2026-12-22_15-24-14.md <==
+   
+   **Response Characters:** 95
    ## Response
    
    ไม่มีรายการที่ต้องสั่งซื้อ (นมข้นจืดเหลือเท่าขั้นต่ำพอดี, ไซรัปวานิลลาเลิกขายแล้ว) (mock reply)
@@ -977,20 +1011,67 @@
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
    | 1 | `## Response` | คำตอบเต็ม | ✅ ต้องเหมือน | `save_job_output()` `cron/jobs.py:3321` |
-   | 2 | `ไม่มีรายการที่ต้องสั่งซื้อ` | ใจความต้องเหมือนกัน | ≈ ใกล้เคียง | นมข้นจืดเท่าขั้นต่ำ ไซรัปเลิกขาย |
+   | 2 | `ไม่มีรายการที่ต้องสั่งซื้อ` | ใจความต้องเหมือนกัน (ถ้อยคำเป็นของ mock) | ≈ ใกล้เคียง | นมข้นจืดเท่าขั้นต่ำ ไซรัปเลิกขาย |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
-6. **ถ้า error:** ไม่มีอะไรขึ้น = พิมพ์ชื่องานผิด
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab53\cronshow.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\cron\jobs.json → hermes-data\cron\output\<job>\*.md
-   - ① **CMD (cmd.exe) → lab53\cronshow.py** (CMD ส่งไฟล์เข้า stdin (<)): `<` เป็นของ CMD (บท 30)
-   - ② **lab53\cronshow.py → docker compose (CLI)** (compose รับ stdin (-T)): `-T` = ไม่ขอ TTY จึงส่ง stdin ผ่านได้
-   - ③ **docker compose (CLI) → python3 ใน container (user hermes)** (exec เป็น user hermes (-u hermes)): `python3 -` = อ่านโปรแกรมจาก stdin
-   - ④ **python3 ใน container (user hermes) → hermes-data\cron\jobs.json** (หา id ของงานจากชื่อ): python3 ใน container (user hermes) → hermes-data\cron\jobs.json
-   - ⑤ **python3 ใน container (user hermes) → hermes-data\cron\output\<job>\*.md** (อ่านไฟล์ .md ล่าสุด): `save_job_output()` `cron/jobs.py:3321` เขียนไว้ทุกรอบ
-   - ⑥ **python3 ใน container (user hermes) → CMD (cmd.exe)** (ผลขึ้นจอ): python3 ใน container (user hermes) → CMD (cmd.exe)
+6. **ถ้า error:** `No such file or directory` = ตัวแปร BRIEF ผิดหรือยังไม่ได้ตั้ง ลอง `echo %BRIEF%`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (กรองผล) → hermes-data\cron\output\<job>\*.md
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → sh ใน container (กรองผล)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (กรองผล)
+   - ③ **sh ใน container (กรองผล) → hermes-data\cron\output\<job>\*.md** (อ่านท้ายไฟล์ .md ล่าสุด): `save_job_output()` `cron/jobs.py:3321` เขียนไว้ทุกรอบ
+   - ④ **sh ใน container (กรองผล) → CMD (cmd.exe)** (ส่งกลับเฉพาะบรรทัดที่กรองแล้ว): sh ใน container (กรองผล) → CMD (cmd.exe)
 
-#### ขั้นที่ 20: 🔀 ลองอีกแบบ: รันซ้ำโดยสต๊อกไม่เปลี่ยน 📋
+#### ขั้นที่ 23: เปิดโฟลเดอร์ผลใน VS Code
+
+1. **ทำไปเพื่ออะไร:** เห็น prompt เต็มที่ Hermes ส่งให้ Claude
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\cron\output\%BRIEF%
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดโฟลเดอร์ผลของ lab53-brief ใน VS Code
+4. **อธิบาย:** คลิกไฟล์ `.md` แล้วอ่านจากบนลงล่าง: เวลาและตาราง → `## Prompt` (เนื้อ skill + คำแนะนำสำหรับงาน cron) → `## Run Context` (ผลของตัวเฝ้า) → `## Response` · **ดูอย่างเดียว** · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** โครงของไฟล์รอบที่ 1 (ตัดเนื้อยาวออก) · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   # Cron Job: lab53-brief
+   
+   **Job ID:** c9499fd7474d
+   **Run Time:** 2026-12-22 15:24:14
+   **Schedule:** 0 8 * * 1-5
+   
+   **Prompt Characters:** 2394
+   ## Prompt
+   
+   (เนื้อ skill stock-brief และคำแนะนำสำหรับงาน cron)
+   
+   ## Run Context
+   ## Monitor Baseline (first run)
+   
+   This is the first observation of the monitored source — there is no previous output to diff against.
+   
+   ### Current output
+   
+   ```
+   กาแฟคั่วกลาง 250g | เหลือ 24 | ขั้นต่ำ 10 | ขายอยู่
+   นมข้นจืด | เหลือ 10 | ขั้นต่ำ 10 | ขายอยู่
+   แก้วกระดาษ 12oz | เหลือ 180 | ขั้นต่ำ 100 | ขายอยู่
+   ไซรัปวานิลลา | เหลือ 0 | ขั้นต่ำ 5 | เลิกขาย
+   ฝาแก้ว 12oz | เหลือ 150 | ขั้นต่ำ 100 | ขายอยู่
+   ```
+   
+   **Response Characters:** 95
+   ## Response
+   
+   ไม่มีรายการที่ต้องสั่งซื้อ (นมข้นจืดเหลือเท่าขั้นต่ำพอดี, ไซรัปวานิลลาเลิกขายแล้ว) (mock reply)
+   ```
+6. **ถ้า error:** VS Code เปิดโฟลเดอร์ว่าง = ตัวแปร BRIEF ผิด
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → hermes-data\cron\output\<job>\*.md
+   - ① **CMD (cmd.exe) → VS Code** (เปิดโฟลเดอร์): CMD (cmd.exe) → VS Code
+   - ② **VS Code → hermes-data\cron\output\<job>\*.md** (อ่านไฟล์ที่ Hermes เขียน): VS Code → hermes-data\cron\output\\*.md
+
+#### ขั้นที่ 24: 🔀 ลองอีกแบบ: รันซ้ำโดยสต๊อกไม่เปลี่ยน 📋
 
 > 🤔 **ทายก่อนรัน:** ถ้าสต๊อกเหมือนเดิม cron ยังเสีย token ไหม
 
@@ -1023,9 +1104,9 @@
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
 
-   **เทียบกับขั้นที่ 18 (แบบหลัก):**
+   **เทียบกับขั้นที่ 21 (แบบหลัก):**
 
-   | ดูที่ | ขั้นที่ 18 แบบหลัก | ขั้นนี้ ลองอีกแบบ |
+   | ดูที่ | ขั้นที่ 21 แบบหลัก | ขั้นนี้ ลองอีกแบบ |
    |---|---|---|
    | ข้อมูลจากตัวเฝ้า | ครั้งแรก (ยังไม่มีของเทียบ) | เหมือนครั้งก่อน |
    | เรียก Claude | 1 รอบ | 0 รอบ |
@@ -1044,26 +1125,30 @@
    - ⑦ **run_job() (cron/scheduler.py) → hermes-data\cron\output\<job>\*.md** (hash ตรงกัน จึงจบโดยไม่เรียก Claude): `cron/scheduler.py:1526`
    - ⑧ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
 
-#### ขั้นที่ 21: ยืนยันว่ารอบที่ 2 ไม่ได้ปลุก Claude 📋
+#### ขั้นที่ 25: ยืนยันว่ารอบที่ 2 ไม่ได้ปลุก Claude 📋
 
 1. **ทำไปเพื่ออะไร:** แยก "รันสำเร็จ" กับ "Claude ทำงาน" ให้ออก
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   docker compose exec -T -u hermes hermes python3 - last lab53-brief < lab53\cronshow.py
+   docker compose exec -T hermes sh -c "ls -t /opt/data/cron/output/%BRIEF%/*.md | head -n 1 | xargs tail -v -n 5"
    ```
 
-   **คำสั่งนี้ทำอะไร:** พิมพ์ผลรอบล่าสุดของ lab53-brief
-4. **อธิบาย:** ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+   **คำสั่งนี้ทำอะไร:** แสดง 5 บรรทัดท้ายของไฟล์ผลล่าสุดของ lab53-brief
+4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · `%BRIEF%` = id ที่ตั้งไว้ (CMD แทนค่าให้ก่อนส่ง) · `ls -t` = เรียงไฟล์จากใหม่ไปเก่า · `head -n 1` = เอาไฟล์แรก · `xargs tail` = ส่งชื่อไฟล์นั้นให้ `tail` · `-v` = พิมพ์ชื่อไฟล์ให้เห็น · `-n 5` = 5 บรรทัดท้าย · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** ไม่มีการเปลี่ยนแปลง จึงไม่ปลุก Claude
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
-   - `(2 ไฟล์)` = เก็บผลไว้ทุกรอบ
-   - `agent run suppressed` = งดเรียก Claude
+   - บรรทัด `==> ... <==` = ชื่อไฟล์จริง เปิดไฟล์เดียวกันได้ที่ `hermes-data\cron\output`
+   - `Status` บอกเหตุผลที่ไม่มีคำตอบ
 
    ```text
-   lab53-brief/2026-12-22_10-53-57.md  (2 ไฟล์)
+   ==> /opt/data/cron/output/c9499fd7474d/2026-12-22_15-24-20.md <==
+   
+   **Job ID:** c9499fd7474d
+   **Run Time:** 2026-12-22 15:24:19
+   **Mode:** monitor
    **Status:** no_change (agent run suppressed)
    ```
 
@@ -1071,20 +1156,18 @@
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `no_change (agent run suppressed)` | ข้อมูลเหมือนเดิม | ✅ ต้องเหมือน | `_apply_monitor_gate()` `cron/scheduler.py:1497` |
+   | 1 | `no_change (agent run suppressed)` | ข้อมูลเหมือนเดิม จึงงดเรียก Claude | ✅ ต้องเหมือน | `_apply_monitor_gate()` `cron/scheduler.py:1497` |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
-6. **ถ้า error:** ถ้าขึ้นคำตอบของ Claude = คุณแก้ stock.csv ไประหว่างสองรอบ รันรอบที่ 2 ซ้ำ
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab53\cronshow.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\cron\jobs.json → hermes-data\cron\output\<job>\*.md
-   - ① **CMD (cmd.exe) → lab53\cronshow.py** (CMD ส่งไฟล์เข้า stdin (<)): `<` เป็นของ CMD (บท 30)
-   - ② **lab53\cronshow.py → docker compose (CLI)** (compose รับ stdin (-T)): `-T` = ไม่ขอ TTY จึงส่ง stdin ผ่านได้
-   - ③ **docker compose (CLI) → python3 ใน container (user hermes)** (exec เป็น user hermes (-u hermes)): `python3 -` = อ่านโปรแกรมจาก stdin
-   - ④ **python3 ใน container (user hermes) → hermes-data\cron\jobs.json** (หา id ของงานจากชื่อ): python3 ใน container (user hermes) → hermes-data\cron\jobs.json
-   - ⑤ **python3 ใน container (user hermes) → hermes-data\cron\output\<job>\*.md** (อ่านไฟล์ .md ล่าสุด): `save_job_output()` `cron/jobs.py:3321` เขียนไว้ทุกรอบ
-   - ⑥ **python3 ใน container (user hermes) → CMD (cmd.exe)** (ผลขึ้นจอ): python3 ใน container (user hermes) → CMD (cmd.exe)
+6. **ถ้า error:** `No such file or directory` = ตัวแปร BRIEF ผิดหรือยังไม่ได้ตั้ง ลอง `echo %BRIEF%` · ถ้าขึ้นคำตอบของ Claude = คุณแก้ stock.csv ไประหว่างสองรอบ รันรอบที่ 2 ซ้ำ
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (กรองผล) → hermes-data\cron\output\<job>\*.md
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → sh ใน container (กรองผล)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (กรองผล)
+   - ③ **sh ใน container (กรองผล) → hermes-data\cron\output\<job>\*.md** (อ่านท้ายไฟล์ .md ล่าสุด): `save_job_output()` `cron/jobs.py:3321` เขียนไว้ทุกรอบ
+   - ④ **sh ใน container (กรองผล) → CMD (cmd.exe)** (ส่งกลับเฉพาะบรรทัดที่กรองแล้ว): sh ใน container (กรองผล) → CMD (cmd.exe)
 
-#### ขั้นที่ 22: แก้สต๊อก: นมข้นจืดเหลือ 3
+#### ขั้นที่ 26: แก้สต๊อก: นมข้นจืดเหลือ 3
 
 1. **ทำไปเพื่ออะไร:** สร้างเหตุการณ์จริงให้ทั้งสองงานเห็น
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1130,7 +1213,7 @@
    - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
    - ② **VS Code → D:\hermes-learn\hermes-data\lab53\stock.csv** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab53/stock.csv` ทันที
 
-#### ขั้นที่ 23: รันรอบที่ 3 หลังสต๊อกเปลี่ยน 📋
+#### ขั้นที่ 27: รันรอบที่ 3 หลังสต๊อกเปลี่ยน 📋
 
 1. **ทำไปเพื่ออะไร:** ให้ตัวเฝ้าเห็นการเปลี่ยนแปลงและปลุก Claude
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1174,33 +1257,27 @@
    - ⑨ **run_job() (cron/scheduler.py) → hermes-data\cron\output\<job>\*.md** (เก็บคำตอบลงไฟล์): deliver = local จึงไม่ส่งเข้าแชต
    - ⑩ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
 
-#### ขั้นที่ 24: อ่าน diff และรายการที่ต้องสั่ง 📋
+#### ขั้นที่ 28: อ่าน diff และรายการที่ต้องสั่ง 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า Hermes บอก Claude ว่าอะไรเปลี่ยน
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   docker compose exec -T -u hermes hermes python3 - last lab53-brief < lab53\cronshow.py
+   docker compose exec -T hermes sh -c "ls -t /opt/data/cron/output/%BRIEF%/*.md | head -n 1 | xargs tail -v -n 28"
    ```
 
-   **คำสั่งนี้ทำอะไร:** พิมพ์ผลรอบล่าสุดของ lab53-brief
-4. **อธิบาย:** ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · คำตอบเป็นของ mock · Claude จริงใช้คำต่างได้ แต่ตัวเลข 17 ต้องตรง · ยังไม่ได้ทดสอบบน Windows
+   **คำสั่งนี้ทำอะไร:** แสดง 28 บรรทัดท้ายของไฟล์ผลล่าสุดของ lab53-brief
+4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · `%BRIEF%` = id ที่ตั้งไว้ (CMD แทนค่าให้ก่อนส่ง) · `ls -t` = เรียงไฟล์จากใหม่ไปเก่า · `head -n 1` = เอาไฟล์แรก · `xargs tail` = ส่งชื่อไฟล์นั้นให้ `tail` · `-v` = พิมพ์ชื่อไฟล์ให้เห็น · `-n 28` = 28 บรรทัดท้าย · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** Hermes แนบ diff ให้ Claude แล้ว Claude สั่งนมข้นจืด 17
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
-   - `MONITOR CHANGE DETECTED` = หัวข้อที่ Hermes ใส่ใน prompt เอง
+   - บรรทัด `==> ... <==` = ชื่อไฟล์จริง เปิดไฟล์เดียวกันได้ที่ `hermes-data\cron\output`
    - บรรทัด `-` คือของเก่า `+` คือของใหม่ เหมือน git diff
-   - ใต้ `## Response` คือรายการสั่งซื้อ
+   - ดูแค่ 2 จุด: ก้อน diff ด้านบน และใต้ `## Response`
 
    ```text
-   lab53-brief/2026-12-22_10-54-01.md  (3 ไฟล์)
-   ## MONITOR CHANGE DETECTED
-   
-   The monitored source's output changed since the last run.
-   
-   ### Diff (previous → current)
-   
+   ==> /opt/data/cron/output/c9499fd7474d/2026-12-22_15-24-26.md <==
    ```diff
    --- previous
    +++ current
@@ -1213,6 +1290,17 @@
     ฝาแก้ว 12oz | เหลือ 150 | ขั้นต่ำ 100 | ขายอยู่
    ```
    
+   ### Current output
+   
+   ```
+   กาแฟคั่วกลาง 250g | เหลือ 24 | ขั้นต่ำ 10 | ขายอยู่
+   นมข้นจืด | เหลือ 3 | ขั้นต่ำ 10 | ขายอยู่
+   แก้วกระดาษ 12oz | เหลือ 180 | ขั้นต่ำ 100 | ขายอยู่
+   ไซรัปวานิลลา | เหลือ 0 | ขั้นต่ำ 5 | เลิกขาย
+   ฝาแก้ว 12oz | เหลือ 150 | ขั้นต่ำ 100 | ขายอยู่
+   ```
+   
+   **Response Characters:** 104
    ## Response
    
    ต้องสั่งซื้อ:
@@ -1224,41 +1312,42 @@
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `MONITOR CHANGE DETECTED` | ตัวเฝ้าเห็นว่าผลต่าง | ✅ ต้องเหมือน | `check_monitor()` `cron/monitor.py:155` |
-   | 2 | `+นมข้นจืด | เหลือ 3` | บรรทัดที่เปลี่ยน | ✅ ต้องเหมือน | มาจากการแก้ stock.csv |
-   | 3 | `สั่ง 17` | คำตอบที่ถูก | ✅ ต้องเหมือน | (10 x 2) - 3 ตาม skill |
+   | 1 | `+นมข้นจืด` | บรรทัดที่เปลี่ยน | ✅ ต้องเหมือน | `check_monitor()` `cron/monitor.py:155` เทียบกับ `monitor_last_output.txt` |
+   | 2 | `สั่ง 17` | คำตอบที่ถูก (ถ้อยคำเป็นของ mock แต่ตัวเลขต้องตรง) | ✅ ต้องเหมือน | (10 x 2) - 3 ตาม skill |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
-6. **ถ้า error:** ยังเป็น `no_change` = ยังไม่ได้กด Ctrl+S ที่ stock.csv แก้แล้วรันรอบที่ 3 ซ้ำ
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab53\cronshow.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\cron\jobs.json → hermes-data\cron\output\<job>\*.md
-   - ① **CMD (cmd.exe) → lab53\cronshow.py** (CMD ส่งไฟล์เข้า stdin (<)): `<` เป็นของ CMD (บท 30)
-   - ② **lab53\cronshow.py → docker compose (CLI)** (compose รับ stdin (-T)): `-T` = ไม่ขอ TTY จึงส่ง stdin ผ่านได้
-   - ③ **docker compose (CLI) → python3 ใน container (user hermes)** (exec เป็น user hermes (-u hermes)): `python3 -` = อ่านโปรแกรมจาก stdin
-   - ④ **python3 ใน container (user hermes) → hermes-data\cron\jobs.json** (หา id ของงานจากชื่อ): python3 ใน container (user hermes) → hermes-data\cron\jobs.json
-   - ⑤ **python3 ใน container (user hermes) → hermes-data\cron\output\<job>\*.md** (อ่านไฟล์ .md ล่าสุด): `save_job_output()` `cron/jobs.py:3321` เขียนไว้ทุกรอบ
-   - ⑥ **python3 ใน container (user hermes) → CMD (cmd.exe)** (ผลขึ้นจอ): python3 ใน container (user hermes) → CMD (cmd.exe)
+6. **ถ้า error:** `No such file or directory` = ตัวแปร BRIEF ผิดหรือยังไม่ได้ตั้ง ลอง `echo %BRIEF%` · ยังเป็น `no_change` = ยังไม่ได้กด Ctrl+S ที่ stock.csv แก้แล้วรันรอบที่ 3 ซ้ำ
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (กรองผล) → hermes-data\cron\output\<job>\*.md
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → sh ใน container (กรองผล)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (กรองผล)
+   - ③ **sh ใน container (กรองผล) → hermes-data\cron\output\<job>\*.md** (อ่านท้ายไฟล์ .md ล่าสุด): `save_job_output()` `cron/jobs.py:3321` เขียนไว้ทุกรอบ
+   - ④ **sh ใน container (กรองผล) → CMD (cmd.exe)** (ส่งกลับเฉพาะบรรทัดที่กรองแล้ว): sh ใน container (กรองผล) → CMD (cmd.exe)
 
-#### ขั้นที่ 25: รอ 2-3 นาที แล้วอ่านคำเตือนของ lab53-low 📋
+#### ขั้นที่ 29: รอ 2-3 นาที แล้วอ่านคำเตือนของ lab53-low 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่างานที่ไม่ใช้ Claude เตือนได้เอง
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   docker compose exec -T -u hermes hermes python3 - last lab53-low < lab53\cronshow.py
+   docker compose exec -T hermes sh -c "ls -t /opt/data/cron/output/%LOW%/*.md | head -n 1 | xargs tail -v -n 5"
    ```
 
-   **คำสั่งนี้ทำอะไร:** พิมพ์ผลรอบล่าสุดของ lab53-low
-4. **อธิบาย:** ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+   **คำสั่งนี้ทำอะไร:** แสดง 5 บรรทัดท้ายของไฟล์ผลล่าสุดของ lab53-low
+4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · `%LOW%` = id ที่ตั้งไว้ (CMD แทนค่าให้ก่อนส่ง) · `ls -t` = เรียงไฟล์จากใหม่ไปเก่า · `head -n 1` = เอาไฟล์แรก · `xargs tail` = ส่งชื่อไฟล์นั้นให้ `tail` · `-v` = พิมพ์ชื่อไฟล์ให้เห็น · `-n 5` = 5 บรรทัดท้าย · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** โปรแกรมล้วนเตือนของขาดได้ โดยไม่มี token
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
+   - บรรทัด `==> ... <==` = ชื่อไฟล์จริง เปิดไฟล์เดียวกันได้ที่ `hermes-data\cron\output`
    - ข้อความนี้คือสิ่งที่ lab53_low.py พิมพ์ออกมาตรง ๆ
    - ไม่มีไซรัปวานิลลา เพราะเลิกขายแล้ว (กับดักที่ 2)
 
    ```text
-   lab53-low/2026-12-22_10-55-24.md  (2 ไฟล์)
+   ==> /opt/data/cron/output/b47cd7c09372/2026-12-22_15-26-28.md <==
+   
+   ---
+   
    ของใกล้หมด (ต่ำกว่าขั้นต่ำ):
    - นมข้นจืด: เหลือ 3 (ขั้นต่ำ 10)
    ```
@@ -1271,16 +1360,14 @@
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
-6. **ถ้า error:** ยัง `silent` = รอบใหม่ยังไม่มา งานนี้ห่างกันราว 2 นาที รอแล้วรันซ้ำ
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab53\cronshow.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\cron\jobs.json → hermes-data\cron\output\<job>\*.md
-   - ① **CMD (cmd.exe) → lab53\cronshow.py** (CMD ส่งไฟล์เข้า stdin (<)): `<` เป็นของ CMD (บท 30)
-   - ② **lab53\cronshow.py → docker compose (CLI)** (compose รับ stdin (-T)): `-T` = ไม่ขอ TTY จึงส่ง stdin ผ่านได้
-   - ③ **docker compose (CLI) → python3 ใน container (user hermes)** (exec เป็น user hermes (-u hermes)): `python3 -` = อ่านโปรแกรมจาก stdin
-   - ④ **python3 ใน container (user hermes) → hermes-data\cron\jobs.json** (หา id ของงานจากชื่อ): python3 ใน container (user hermes) → hermes-data\cron\jobs.json
-   - ⑤ **python3 ใน container (user hermes) → hermes-data\cron\output\<job>\*.md** (อ่านไฟล์ .md ล่าสุด): `save_job_output()` `cron/jobs.py:3321` เขียนไว้ทุกรอบ
-   - ⑥ **python3 ใน container (user hermes) → CMD (cmd.exe)** (ผลขึ้นจอ): python3 ใน container (user hermes) → CMD (cmd.exe)
+6. **ถ้า error:** `No such file or directory` = ตัวแปร LOW ผิดหรือยังไม่ได้ตั้ง ลอง `echo %LOW%` · ยัง `silent` = รอบใหม่ยังไม่มา งานนี้ห่างกันราว 2 นาที รอแล้วรันซ้ำ
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (กรองผล) → hermes-data\cron\output\<job>\*.md
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → sh ใน container (กรองผล)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (กรองผล)
+   - ③ **sh ใน container (กรองผล) → hermes-data\cron\output\<job>\*.md** (อ่านท้ายไฟล์ .md ล่าสุด): `save_job_output()` `cron/jobs.py:3321` เขียนไว้ทุกรอบ
+   - ④ **sh ใน container (กรองผล) → CMD (cmd.exe)** (ส่งกลับเฉพาะบรรทัดที่กรองแล้ว): sh ใน container (กรองผล) → CMD (cmd.exe)
 
-#### ขั้นที่ 26: วางคำสั่งภาษาคน p1-friday.txt
+#### ขั้นที่ 30: วางคำสั่งภาษาคน p1-friday.txt
 
 1. **ทำไปเพื่ออะไร:** ลองให้ Hermes ตั้งงานจากประโยคธรรมดา
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1313,7 +1400,7 @@
    - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
    - ② **VS Code → D:\hermes-learn\hermes-data\lab53\p1-friday.txt** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab53/p1-friday.txt` ทันที
 
-#### ขั้นที่ 27: สั่งในแชตให้ Hermes ตั้งงานเอง 📋
+#### ขั้นที่ 31: สั่งในแชตให้ Hermes ตั้งงานเอง 📋
 
 1. **ทำไปเพื่ออะไร:** เห็นว่า Claude แปลภาษาคนเป็นงาน cron ผ่าน tool
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1333,15 +1420,15 @@
    - บรรทัด `result` มีคำตอบและยอด token (mock)
 
    ```text
-   {"type": "system", "subtype": "init", "model": "", "session_id": "", "timestamp": 1797911774888}
-   {"type": "text", "text": "กำลังทำ (mock)", "timestamp": 1797911775951}
-   {"type": "tool_use", "name": "tool_search", "tool_call_id": "toolu_01Mock634c6d81", "input": {"queries": ["schedule cron job"]}, "timestamp": 1797911776022}
-   {"type": "tool_result", "name": "tool_search", "tool_call_id": "toolu_01Mock634c6d81", "output": "{\"queries\": [\"schedule cron job\"], \"total_available\": 7, \"results\": [{\"query\": \"schedule cron job\", \"matches\": [\"cronjob_manage\"]}], \"tools\": {…
-   {"type": "text", "text": "\n\nกำลังทำ (mock)", "timestamp": 1797911776108}
-   {"type": "tool_use", "name": "cronjob_manage", "tool_call_id": "toolu_01Mock61f0ea9d", "input": {"action": "create", "name": "lab53-friday", "schedule": "0 17 * * 5", "deliver": "local", "prompt": "เตือนผู้ใช้ว่า \"นับสต๊อกจริงแล้วแก้ stock.csv\""}, "timestam…
-   {"type": "tool_result", "name": "cronjob_manage", "tool_call_id": "toolu_01Mock61f0ea9d", "output": "{\n  \"success\": true,\n  \"job_id\": \"f2ff8abac65d\",\n  \"name\": \"lab53-friday\",\n  \"skill\": null,\n  \"skills\": [],\n  \"schedule\": \"0 17 * * 5\"…
-   {"type": "text", "text": "\n\nตั้งงาน lab53-friday แล้วครับ รันครั้งถัดไป 2026-12-25T17:00:00 (mock reply)", "timestamp": 1797911776295}
-   {"type": "result", "session_id": "local-ba432f27…", "exit_code": 0, "text": "ตั้งงาน lab53-friday แล้วครับ รันครั้งถัดไป 2026-12-25T17:00:00 (mock reply)", "tokens": {"input": 32567, "output": 232, "total": 32799, "cache_read": 20720, "cache_write": 10463}, "duration_ms": 1502, "timestamp": 1797911776390}
+   {"type": "system", "subtype": "init", "model": "", "session_id": "", "timestamp": 1797927999655}
+   {"type": "text", "text": "กำลังทำ (mock)", "timestamp": 1797928000706}
+   {"type": "tool_use", "name": "tool_search", "tool_call_id": "toolu_01Mockbf778758", "input": {"queries": ["schedule cron job"]}, "timestamp": 1797928000786}
+   {"type": "tool_result", "name": "tool_search", "tool_call_id": "toolu_01Mockbf778758", "output": "{\"queries\": [\"schedule cron job\"], \"total_available\": 7, \"results\": [{\"query\": \"schedule cron job\", \"matches\": [\"cronjob_manage\"]}], \"tools\": {…
+   {"type": "text", "text": "\n\nกำลังทำ (mock)", "timestamp": 1797928000879}
+   {"type": "tool_use", "name": "cronjob_manage", "tool_call_id": "toolu_01Mockdfe8a450", "input": {"action": "create", "name": "lab53-friday", "schedule": "0 17 * * 5", "deliver": "local", "prompt": "เตือนผู้ใช้ว่า \"นับสต๊อกจริงแล้วแก้ stock.csv\""}, "timestam…
+   {"type": "tool_result", "name": "cronjob_manage", "tool_call_id": "toolu_01Mockdfe8a450", "output": "{\n  \"success\": true,\n  \"job_id\": \"216df26911ab\",\n  \"name\": \"lab53-friday\",\n  \"skill\": null,\n  \"skills\": [],\n  \"schedule\": \"0 17 * * 5\"…
+   {"type": "text", "text": "\n\nตั้งงาน lab53-friday แล้วครับ รันครั้งถัดไป 2026-12-25T17:00:00 (mock reply)", "timestamp": 1797928001066}
+   {"type": "result", "session_id": "local-8ed3f0a7…", "exit_code": 0, "text": "ตั้งงาน lab53-friday แล้วครับ รันครั้งถัดไป 2026-12-25T17:00:00 (mock reply)", "tokens": {"input": 32748, "output": 232, "total": 32980, "cache_read": 31343, "cache_write": 185}, "duration_ms": 1503, "timestamp": 1797928001159}
    ```
 
    **อ่านผลทีละส่วน:**
@@ -1365,9 +1452,44 @@
    - ⑦ **gateway (agent loop ใน container) → hermes-data\cron\jobs.json** (cronjob_manage สร้างงาน): schema: `tools/cronjob_tools.py:1145`
    - ⑧ **hermes (CLI ใน container) → hermes-data\lab53\results\ (ผลทดลอง)** (ใบบันทึกลงไฟล์): `emit_result()` `hermes_cli/stream_json.py:87` (บท 49-50)
 
-#### ขั้นที่ 28: อ่านคำตอบของ Claude แบบอ่านง่าย 📋
+#### ขั้นที่ 32: อ่านคำตอบจากไฟล์ .jsonl ตรง ๆ 📋
 
-1. **ทำไปเพื่ออะไร:** ตรวจคำตอบและวันที่ได้จากข้อความจริง ไม่ต้องไล่หาใน JSON
+1. **ทำไปเพื่ออะไร:** รู้ว่าคำตอบเต็มอยู่บรรทัดไหน ช่องไหน
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   findstr exit_code D:\hermes-learn\hermes-data\lab53\results\c1-friday.jsonl
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงบรรทัดที่มีคำว่า exit_code ในใบบันทึก
+4. **อธิบาย:** มีแค่บรรทัดสุดท้าย (`"type": "result"`) ที่มีช่อง `exit_code` · ช่อง `text` = คำตอบเต็ม · ช่อง `tokens` = ยอดของ turn · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** คำตอบและ token เป็นของ mock · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** คำตอบเต็มอยู่ในช่อง text ของบรรทัด result
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ตรวจ 2 อย่างในช่อง `text`: ชื่องาน `lab53-friday` และวันที่เป็นวันศุกร์ 17:00
+
+   ```text
+   {"type": "result", "session_id": "local-8ed3f0a7…", "exit_code": 0, "text": "ตั้งงาน lab53-friday แล้วครับ รันครั้งถัดไป 2026-12-25T17:00:00 (mock reply)", "tokens": {"input": 32748, "output": 232, "total": 32980, "cache_read": 31343, "cache_write": 185}, "duration_ms": 1503, "timestamp": 1797928001159}
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `"text"` | คำตอบเต็ม | ≈ ใกล้เคียง |  |
+   | 2 | `"tokens"` | ยอดของ turn | 🔀 ต่างได้ | `cache_read` = ส่วนที่ใช้ซ้ำ ราคาถูกกว่า |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไม่มีบรรทัด = แชตหยุดกลางทาง ให้รันกล่องแชตใหม่
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\lab53\results\c1-friday.jsonl
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → hermes-data\lab53\results\c1-friday.jsonl** (อ่านบรรทัด result): `emit_result()` `hermes_cli/stream_json.py:87` เขียนไว้
+
+#### ขั้นที่ 33: ทางลัด: อ่านคำตอบแบบอ่านง่าย (ข้ามได้) 📋
+
+1. **ทำไปเพื่ออะไร:** ข้อความเดียวกับช่อง text ในกล่องก่อนหน้า แค่จัดบรรทัดให้
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
@@ -1417,7 +1539,7 @@
    - ⑤ **python3 ใน container (user hermes) → hermes-data\lab53\results\answers.md** (เก็บคำตอบเป็นไฟล์): python3 ใน container (user hermes) → hermes-data\lab53\results\answers.md
    - ⑥ **python3 ใน container (user hermes) → CMD (cmd.exe)** (ผลขึ้นจอ): python3 ใน container (user hermes) → CMD (cmd.exe)
 
-#### ขั้นที่ 29: ดูงานทั้งหมดที่ตั้งไว้ 📋
+#### ขั้นที่ 34: ดูงานทั้งหมดที่ตั้งไว้ 📋
 
 1. **ทำไปเพื่ออะไร:** เทียบ 3 งานในหน้าเดียว และจับผิดวันที่
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1440,12 +1562,12 @@
    ```text
        Name:      lab53-low
        Schedule:  every 1m
-       Next run:  2026-12-22T10:56:24.478682+07:00
+       Next run:  2026-12-22T15:27:28.880544+07:00
        Mode:      no-agent (script stdout delivered directly)
        Name:      lab53-brief
        Schedule:  0 8 * * 1-5
        Next run:  2026-12-23T08:00:00+07:00
-       Changed:   2026-12-22T10:54:01.392449+07:00
+       Changed:   2026-12-22T15:24:26.298278+07:00
        Name:      lab53-friday
        Schedule:  0 17 * * 5
        Next run:  2026-12-25T17:00:00+07:00
@@ -1461,14 +1583,616 @@
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
-6. **ถ้า error:** `not running` = container หยุดอยู่ รัน `docker compose up -d` · ไม่มี lab53-friday = Claude ยังไม่ได้ตั้ง ดูบรรทัด `tool ที่ใช้` ในกล่องก่อนหน้า
+6. **ถ้า error:** `not running` = container หยุดอยู่ รัน `docker compose up -d` · ไม่มี lab53-friday = Claude ยังไม่ได้ตั้ง เปิด `results\c1-friday.jsonl` ดูว่ามีบรรทัด `cronjob_manage` ไหม
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (กรองผล) → hermes-data\cron\jobs.json
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
    - ② **docker compose (CLI) → sh ใน container (กรองผล)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (กรองผล)
    - ③ **sh ใน container (กรองผล) → hermes-data\cron\jobs.json** (อ่านสมุดนัด): sh ใน container (กรองผล) → hermes-data\cron\jobs.json
    - ④ **sh ใน container (กรองผล) → CMD (cmd.exe)** (ส่งกลับเฉพาะบรรทัดที่กรองแล้ว): sh ใน container (กรองผล) → CMD (cmd.exe)
 
-#### ขั้นที่ 30: ปิด Hermes แล้วรอ 5 นาที
+#### ขั้นที่ 35: วางสคริปต์ที่ตั้งใจให้พัง lab53_broken.py
+
+1. **ทำไปเพื่ออะไร:** ใช้ดูว่าข้อความแจ้งงานพังไปที่ไหน
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\scripts\lab53_broken.py
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ใหม่ lab53_broken.py เพื่อวางโปรแกรมที่พังทุกครั้ง
+
+   **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-data\scripts\lab53_broken.py` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. พิมพ์ 1 บรรทัด แล้วจบด้วยรหัส 1 (รหัสที่ไม่ใช่ 0 = พัง)
+
+   ```python
+   # lab53_broken.py: งานที่ตั้งใจให้พัง ใช้ดูว่าข้อความแจ้งงานพังไปที่ไหน (บท 53)
+   import sys
+
+   print("เครื่องชั่งไม่ตอบ")
+   sys.exit(1)
+   ```
+
+4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `/opt/data/scripts/lab53_broken.py` (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ `scripts\lab53_broken.py`
+5. **ผลที่ควรเห็น:** VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
+   ```text
+   (ไม่มีข้อความใน CMD)
+   ```
+6. **ถ้า error:** `'code' is not recognized` = เปิด CMD ใหม่ (บท 03) · ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น `UTF-8` ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8 · undo: `del D:\hermes-learn\hermes-data\scripts\lab53_broken.py`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\scripts\lab53_broken.py
+   - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
+   - ② **VS Code → D:\hermes-learn\hermes-data\scripts\lab53_broken.py** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/scripts/lab53_broken.py` ทันที
+
+#### ขั้นที่ 36: ตั้งงานที่พัง โดยแยกปลายทางตอนพัง
+
+1. **ทำไปเพื่ออะไร:** ลอง --deliver คู่กับ --failure-deliver
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes cron create "0 8 * * *" --name lab53-broken --script lab53_broken.py --no-agent --deliver bot-chat --failure-deliver local
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ตั้งงานที่ผลปกติส่งเข้า Bot Chat แต่ตอนพังเก็บเป็นไฟล์อย่างเดียว
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `--deliver bot-chat` = ส่งผลเข้าห้องแชตประจำของ Hermes (Bot Chat) เหมือนมีคนพิมพ์ จึง**ปลุก Claude 1 รอบทุกครั้งที่ส่ง** · `--failure-deliver local` = ถ้างานพังไม่ส่งไปไหน · ไม่ใส่ = ใช้ปลายทางเดียวกับ `--deliver` · ไม่เรียก Claude · เปลี่ยนอะไร: เพิ่ม 1 งาน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   Created job: d8c51119b4e2
+     Name: lab53-broken
+     Schedule: 0 8 * * *
+     Script: lab53_broken.py
+     Mode: no-agent (script stdout delivered directly)
+     Next run: 2026-12-23T08:00:00+07:00
+   ```
+6. **ถ้า error:** `Script file not found` = ไฟล์ไม่อยู่ใน `hermes-data\scripts` · undo: `docker compose exec -T hermes hermes cron remove lab53-broken`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\jobs.json
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\cron\jobs.json** (เพิ่มงานลงสมุดนัด): `_delivery_lane_value()` `cron/scheduler_delivery.py:942` เลือกปลายทางตอนส่ง
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 37: สั่งรันงานที่พัง 📋
+
+1. **ทำไปเพื่ออะไร:** ให้เกิดการพังจริง 1 ครั้ง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes cron run lab53-broken
+   ```
+
+   **คำสั่งนี้ทำอะไร:** รันงานที่พังเดี๋ยวนี้
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ไม่เรียก Claude เพราะตอนพังตั้งปลายทางเป็น local · เปลี่ยนอะไร: มีไฟล์ผลและแถวใน executions.db อย่างละ 1
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** งานพังตามที่ตั้งใจ
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `Ran now: failed.` = พัง ส่วนสาเหตุดูในกล่องถัดไป
+
+   ```text
+   Triggered job: lab53-broken (lab53-broken)
+     Next run: 2026-12-23T08:00:00+07:00
+     Ran now: failed.
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `Ran now: failed.` | รอบนี้พัง | ✅ ต้องเหมือน |  |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `succeeded` = วางสคริปต์ไม่ครบ ขาดบรรทัด `sys.exit(1)`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → run_job() (cron/scheduler.py)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → run_job() (cron/scheduler.py)** (รันสคริปต์แล้วได้รหัส 1): `_run_no_agent_job()` `cron/scheduler.py:1450`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 38: ดูรายการงานที่พัง (incidents) 📋
+
+1. **ทำไปเพื่ออะไร:** หาสาเหตุได้แม้ไม่มีข้อความแจ้ง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes cron incidents
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงรายการงานที่พัง
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · **incident** (เหตุขัดข้อง) = 1 สาเหตุต่อ 1 รายการ พังซ้ำด้วยสาเหตุเดิมจะไม่เพิ่มแถว · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ไม่มีข้อความแจ้งในแชต แต่หลักฐานอยู่ครบ
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `Error` = สาเหตุ พร้อมข้อความที่สคริปต์พิมพ์
+   - `Output` = path ของไฟล์ผลใน container (บน D: เริ่มที่ `hermes-data\cron\output`)
+
+   ```text
+   ┌─────────────────────────────────────────────────────────────────────────┐
+   │                         Cron Failure Incidents                          │
+   └─────────────────────────────────────────────────────────────────────────┘
+   
+     d8c511_8685fe839027  detected
+       Job:        d8c51119b4e2
+       Type:       script
+       First seen: 2026-12-22T15:26:51.361085+07:00
+       Last seen:  2026-12-22T15:26:51.361085+07:00
+       Error:      Script exited with code 1 stdout: เครื่องชั่งไม่ตอบ
+       Output:     /opt/data/cron/output/d8c51119b4e2/2026-12-22_15-26-51.md
+   
+     1 incident(s)  |  ack one with: hermes cron incidents ack <id>
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `Script exited with code 1` | สาเหตุ | ✅ ต้องเหมือน | จาก `sys.exit(1)` |
+   | 2 | `detected` | ยังไม่มีคนรับทราบ | ✅ ต้องเหมือน | ปิดรายการด้วย `cron incidents ack <id>` |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไม่มีรายการ = งานยังไม่เคยพัง
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\executions.db
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\cron\executions.db** (อ่านเหตุขัดข้อง): `cron_incidents()` `hermes_cli/cron.py:364`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 39: เปลี่ยนให้แจ้งเข้า Bot Chat ตอนพัง
+
+1. **ทำไปเพื่ออะไร:** เทียบกับแบบเงียบ
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes cron edit lab53-broken --failure-deliver bot-chat
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แก้ปลายทางตอนพังของงานเดิม
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `cron edit` = แก้เฉพาะช่องที่ใส่ · ไม่เรียก Claude · เปลี่ยนอะไร: ช่อง `failure_deliver` ใน jobs.json
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   Updated job: d8c51119b4e2
+     Name: lab53-broken
+     Schedule: 0 8 * * *
+     Skills: none
+     Script: lab53_broken.py
+     Mode: no-agent (script stdout delivered directly)
+   ```
+6. **ถ้า error:** `not found` = ชื่องานผิด
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\jobs.json
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\cron\jobs.json** (แก้ 1 ช่อง): `cron_edit()` `hermes_cli/cron.py:839`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 40: 🔀 ลองอีกแบบ: สั่งรันงานที่พังอีกครั้ง (แจ้งเข้าแชต) 📋
+
+> 🤔 **ทายก่อนรัน:** ถ้าให้แจ้งเข้าแชตตอนพัง จะเสีย token ไหม
+
+1. **ทำไปเพื่ออะไร:** ดูว่าการแจ้งมีราคา
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes cron run lab53-broken
+   ```
+
+   **คำสั่งนี้ทำอะไร:** รันงานเดิมหลังเปลี่ยนปลายทาง
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · **เรียก Claude ครั้งที่ 4** เพราะ Bot Chat ตอบข้อความที่ได้รับ · เปลี่ยนอะไร: มีข้อความใหม่ใน Bot Chat
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** หน้าจอเหมือนเดิม ต่างกันที่มีห้อง Bot Chat ขยับ
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ดูผลในกล่องถัดไป
+
+   ```text
+   Triggered job: lab53-broken (lab53-broken)
+     Next run: 2026-12-23T08:00:00+07:00
+     Ran now: failed.
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `Ran now: failed.` | พังเหมือนเดิม | ✅ ต้องเหมือน |  |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+
+   **เทียบกับขั้นที่ 37 (แบบหลัก):**
+
+   | ดูที่ | ขั้นที่ 37 แบบหลัก | ขั้นนี้ ลองอีกแบบ |
+   |---|---|---|
+   | --failure-deliver | local | bot-chat |
+   | ข้อความแจ้ง | ไม่มี | เข้า Bot Chat |
+   | เรียก Claude | 0 รอบ | 1 รอบ |
+
+   **ได้เรียนรู้อะไรจากการเทียบ:** งานที่พังบ่อยและแจ้งเข้า bot-chat ทำให้เสีย token ทุกครั้งที่พัง
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ค้างนาน = รอ Claude ตอบ
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → run_job() (cron/scheduler.py) → Claude (Anthropic API)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → run_job() (cron/scheduler.py)** (รันแล้วพัง): hermes (CLI ใน container) → run_job() (cron/scheduler.py)
+   - ⑥ **run_job() (cron/scheduler.py) → Claude (Anthropic API)** (ส่งข้อความแจ้งเข้า Bot Chat แล้วบอทตอบ): `_deliver_to_bot_chat()` `cron/scheduler_delivery.py:793`
+   - ⑦ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 41: ดูว่า Bot Chat ได้ข้อความ 📋
+
+1. **ทำไปเพื่ออะไร:** ยืนยันว่ามีการแจ้งจริง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes sessions list --limit 3
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงห้องล่าสุด 3 ห้อง
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `sessions list` ซ่อนห้องของ cron และของคำสั่งครั้งเดียวไว้ (บท 50) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ของคุณมีห้องอื่นด้วย · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** Bot Chat เพิ่งมีความเคลื่อนไหว
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ก่อนหน้านี้ใน cloud คำสั่งเดียวกันได้ `No sessions found.`
+
+   ```text
+   Title                        Workspace          Last Active   ID
+   ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Bot Chat                     data               just now      local-12151cc8…
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `Bot Chat` | ห้องประจำของ Hermes | ✅ ต้องเหมือน | ถ้ายังไม่มี Hermes สร้างให้ |
+   | 2 | `just now` | เพิ่งได้รับข้อความ | ≈ ใกล้เคียง |  |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `Last Active` ของ Bot Chat ไม่ใช่เมื่อกี้ = ข้อความยังรอคิว รอ 1 นาทีแล้วรันซ้ำ
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\state.db** (อ่านตาราง sessions): hermes (CLI ใน container) → hermes-data\state.db
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 42: ดึงข้อความใน Bot Chat ออกมาเป็นไฟล์
+
+1. **ทำไปเพื่ออะไร:** อ่านข้อความแจ้งตัวจริง ไม่ใช่แค่รู้ว่ามีห้อง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes sessions export --session-id <id> --format md /opt/data/lab53/results/bot-chat
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ส่งออกห้อง Bot Chat เป็นไฟล์ .md
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · **แทน `<id>` ด้วย id ของ Bot Chat** จากกล่องก่อนหน้า ใส่แค่ช่วงต้นก็พอ เช่น `local-12151cc8` · ข้อมูลห้องอยู่ใน `state.db` (ตาราง messages) ซึ่งเปิดด้วย `type` ไม่ได้ คำสั่งนี้อ่านออกมาให้ · ไม่เรียก Claude · เปลี่ยนอะไร: มีไฟล์ใหม่ใน `results\bot-chat`
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   Exported 1 session (2 messages) to /opt/data/lab53/results/bot-chat/local-12151cc8…-bot-chat.md
+   ```
+6. **ถ้า error:** `No session '...'` = id ผิด คัดลอกใหม่จากกล่องก่อนหน้า · `Export already exists` = เคยส่งออกแล้ว ใส่ `--force` ต่อท้ายเพื่อเขียนทับ · `The syntax of the command is incorrect.` = ลืมแทน `<id>`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\state.db** (อ่านข้อความของห้อง): hermes (CLI ใน container) → hermes-data\state.db
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 43: อ่านข้อความแจ้งงานพัง 📋
+
+1. **ทำไปเพื่ออะไร:** เห็นว่า Hermes บอกอะไรตอนงานพัง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   findstr failed D:\hermes-learn\hermes-data\lab53\results\bot-chat\*.md
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงบรรทัดที่มีคำว่า failed ในไฟล์ที่ส่งออก
+4. **อธิบาย:** ใช้ `*` จึงอาจเห็นชื่อไฟล์นำหน้าบรรทัด · อยากอ่านทั้งบทสนทนา: `code D:\hermes-learn\hermes-data\lab53\results\bot-chat` · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ข้อความแจ้งบอกสาเหตุ และคำสั่งที่ใช้ตามต่อ
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ก่อนหน้าบรรทัดนี้ในไฟล์มีหมายเหตุว่า "ไม่ใช่ข้อความจากผู้ใช้" เพื่อไม่ให้บอทเข้าใจผิด
+   - บรรทัดถัดไปในไฟล์คือคำตอบของบอท ซึ่งเป็นรอบที่เสีย token
+
+   ```text
+   ⚠️ Cron 'lab53-broken' failed: Script exited with code 1 stdout: เครื่องชั่งไม่ตอบ. See the full run with `hermes cron runs d8c51119b4e2` (output saved under ~/./cron/output/d8c51119b4e2/); run it again with `hermes cron run d8c51119b4e2`, edit it with `hermes cron edit d8c51119b4e2`, or pause it with `hermes cron pause d8c51119b4e2`.
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `Script exited with code 1` | สาเหตุเดียวกับใน cron incidents | ✅ ต้องเหมือน |  |
+   | 2 | `hermes cron runs` | คำสั่งตามต่อ | ✅ ต้องเหมือน | ใช้ id ไม่ใช่ชื่อ |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไม่มีบรรทัด = ส่งออกก่อนข้อความมาถึง ทำกล่องก่อนหน้าใหม่โดยใส่ `--force` ต่อท้าย
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\lab53\results\bot-chat\*.md
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → hermes-data\lab53\results\bot-chat\*.md** (อ่านไฟล์): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 44: ส่งผลไปทุกช่องทาง (all) ทั้งที่ยังไม่มีช่องทาง
+
+1. **ทำไปเพื่ออะไร:** เห็นความต่างของงานพังกับส่งไม่ถึง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes cron edit lab53-low --deliver all
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แก้ปลายทางของ lab53-low เป็นทุกช่องทาง
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `all` = ทุกแพลตฟอร์มที่ต่อไว้และตั้งห้องหลัก (home channel) แล้ว เช่น Telegram · **ไม่รวม bot-chat** (`cron/scheduler_delivery.py:887`) · ไม่เรียก Claude · เปลี่ยนอะไร: ช่อง `deliver` ใน jobs.json
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   Updated job: b47cd7c09372
+     Name: lab53-low
+     Schedule: every 1m
+     Skills: none
+     Script: lab53_low.py
+     Mode: no-agent (script stdout delivered directly)
+   ```
+6. **ถ้า error:** `not found` = ชื่องานผิด
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\jobs.json
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\cron\jobs.json** (แก้ 1 ช่อง): hermes (CLI ใน container) → hermes-data\cron\jobs.json
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 45: รัน lab53-low ที่ตั้งปลายทางเป็น all 📋
+
+1. **ทำไปเพื่ออะไร:** ทำให้เกิดการส่งไม่ถึง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes cron run lab53-low
+   ```
+
+   **คำสั่งนี้ทำอะไร:** รันงานเตือนของใกล้หมดเดี๋ยวนี้
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ไม่เรียก Claude · เปลี่ยนอะไร: มีไฟล์ผลเพิ่ม 1 ไฟล์
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ขึ้น failed ทั้งที่สคริปต์ไม่พัง
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ดูสาเหตุในกล่องถัดไป
+
+   ```text
+   Triggered job: lab53-low (lab53-low)
+     Next run: 2026-12-22T15:28:34.581196+07:00
+     Ran now: failed.
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `Ran now: failed.` | ส่งผลไม่ถึง | ≈ ใกล้เคียง | ไม่ใช่งานพัง |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `succeeded` = คุณต่อแพลตฟอร์มไว้แล้ว (บท 61) ข้อความถูกส่งไปที่นั่น
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → run_job() (cron/scheduler.py)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → run_job() (cron/scheduler.py)** (รันสำเร็จ แต่หาปลายทางไม่ได้): hermes (CLI ใน container) → run_job() (cron/scheduler.py)
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 46: ดูว่าพังที่งานหรือพังที่การส่ง 📋
+
+1. **ทำไปเพื่ออะไร:** อ่านสถานะ 2 ชั้นให้ออก
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes sh -c "hermes cron list | grep -A 12 lab53-low | grep -F -e Name: -e Deliver: -e Execution: -e delivered:"
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงสถานะของ lab53-low เฉพาะช่องที่เกี่ยว
+4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · `grep -A 12` = เอา 12 บรรทัดหลังชื่องาน · `-e` = คำที่ต้องการ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** งานเสร็จ (completed) แต่ส่งไม่ถึง
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `Execution: completed` = สคริปต์จบปกติ
+   - `⚠ ... not delivered` = ไม่มีปลายทาง ไฟล์ผลยังอยู่ครบ
+
+   ```text
+       Name:      lab53-low
+       Deliver:   all
+       Execution: completed  32eea44301d04d98b466e5e254f498b0
+       ⚠ The result was not delivered: no delivery target resolved for deliver=all. Check the target with `hermes cron status` or change it with `hermes cron edit b47cd7c09372 --deliver <target>`.
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `Execution: completed` | ชั้นที่ 1: ตัวงาน | ✅ ต้องเหมือน | `executions.db` |
+   | 2 | `no delivery target resolved` | ชั้นที่ 2: การส่ง | ≈ ใกล้เคียง | ช่อง `last_delivery_error` ใน `jobs.json` |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไม่มีบรรทัด `⚠` = คุณมีช่องทางที่ส่งได้จริง
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (กรองผล) → hermes-data\cron\jobs.json
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → sh ใน container (กรองผล)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (กรองผล)
+   - ③ **sh ใน container (กรองผล) → hermes-data\cron\jobs.json** (อ่าน last_delivery_error): sh ใน container (กรองผล) → hermes-data\cron\jobs.json
+   - ④ **sh ใน container (กรองผล) → CMD (cmd.exe)** (ส่งกลับเฉพาะบรรทัดที่กรองแล้ว): sh ใน container (กรองผล) → CMD (cmd.exe)
+
+#### ขั้นที่ 47: ลองปลายทาง inbox กับงานที่ไม่ใช้ Claude 📋
+
+1. **ทำไปเพื่ออะไร:** รู้ข้อจำกัดของ inbox
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes cron edit lab53-low --deliver inbox
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ลองแก้ปลายทางเป็น inbox
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `inbox` = กล่องจดหมายในแอป Desktop/Web เก็บ**ห้อง**ของรอบที่ Claude ทำ · งาน no-agent ไม่มีห้อง จึงใช้ไม่ได้ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** Hermes ไม่ยอมให้ตั้ง และบอกเหตุผล
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - งานเดิมไม่ถูกแก้
+
+   ```text
+   Failed to update job: deliver 'inbox' needs an agent run: a no_agent (script-only) job writes no run session for the Inbox to file, so every fire would fail delivery. Use 'local', 'origin' or a platform target instead.
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `needs an agent run` | ต้องเป็นงานที่ใช้ Claude | ✅ ต้องเหมือน |  |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ข้อความนี้ถูกต้องแล้ว ไม่ต้องแก้
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\jobs.json
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\cron\jobs.json** (ถูกปฏิเสธก่อนเขียน): `script_job_error()` `cron/inbox.py:37`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 48: คืนปลายทางของ lab53-low เป็น local
+
+1. **ทำไปเพื่ออะไร:** กลับไปเก็บเป็นไฟล์อย่างเดียว
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes cron edit lab53-low --deliver local
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แก้ปลายทางกลับ
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · เปลี่ยนอะไร: ช่อง `deliver` ใน jobs.json
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   Updated job: b47cd7c09372
+     Name: lab53-low
+     Schedule: every 1m
+     Skills: none
+     Script: lab53_low.py
+     Mode: no-agent (script stdout delivered directly)
+   ```
+6. **ถ้า error:** ลืมกล่องนี้ = ทุกรอบต่อจากนี้ขึ้นว่าส่งไม่ถึง
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\jobs.json
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\cron\jobs.json** (แก้ 1 ช่อง): hermes (CLI ใน container) → hermes-data\cron\jobs.json
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 49: ตั้งงานฝาแฝดที่ไม่ชดเชย lab53-skip 📋
+
+1. **ทำไปเพื่ออะไร:** เทียบกับ lab53-low ตอนเครื่องปิด
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes cron create "every 1m" --name lab53-skip --script lab53_low.py --no-agent --deliver local --catch-up off
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ตั้งงานเหมือน lab53-low ทุกอย่าง ต่างแค่ไม่ชดเชย
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `--catch-up off` = ถ้าพลาดนัดเพราะเครื่องปิด ให้ข้ามไปเลย (ช่อง `catch_up` ของงานนี้งานเดียว) · ถ้าอยากให้ทุกงานเป็นแบบนี้ ตั้ง `cron.catch_up_missed` เป็น `false` (`hermes_cli/config_defaults.py:1743`) · ไม่เรียก Claude · เปลี่ยนอะไร: เพิ่ม 1 งาน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ได้งานใหม่ จด id ไว้แยกจาก lab53-low
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - จด id หลัง `Created job:` ไว้ ใช้อ่านผลหลังปิดเครื่อง
+
+   ```text
+   Created job: 74ca67aad535
+     Name: lab53-skip
+     Schedule: every 1m
+     Script: lab53_low.py
+     Mode: no-agent (script stdout delivered directly)
+     Next run: 2026-12-22T15:28:48.027789+07:00
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `Created job:` | id ของ lab53-skip | 🔀 ต่างได้ | ใช้แยกแถวใน cron runs |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** undo: `docker compose exec -T hermes hermes cron remove lab53-skip` (ลบไฟล์ผลของงานนั้นด้วย)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\jobs.json
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\cron\jobs.json** (เพิ่มงานลงสมุดนัด): `job_catches_up()` `cron/missed_runs.py:25` อ่านช่องนี้
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 50: ตั้งงานครั้งเดียว lab53-once อีก 3 นาที 📋
+
+1. **ทำไปเพื่ออะไร:** ดูว่างานครั้งเดียวที่พลาดเป็นยังไง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes cron create "in 3m" --name lab53-once --script lab53_low.py --no-agent --deliver local
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ตั้งงานที่รันครั้งเดียวในอีก 3 นาที
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `"in 3m"` = อีก 3 นาที ครั้งเดียว (one-shot) · **ระวัง:** `"3m"` ที่ไม่มี `in` แปลว่า**ทุก** 3 นาที · ไม่เรียก Claude · **พอรันกล่องนี้เสร็จให้ไปกล่องถัดไปทันที** ก่อนครบ 3 นาที · เปลี่ยนอะไร: เพิ่ม 1 งาน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** นัดไว้ครั้งเดียว อีก 3 นาที
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - จด id ไว้เหมือนกัน
+
+   ```text
+   Created job: d56fa44e3faa
+     Name: lab53-once
+     Schedule: once in 3m
+     Script: lab53_low.py
+     Mode: no-agent (script stdout delivered directly)
+     Next run: 2026-12-22T15:30:51.328261+07:00
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `Schedule: once in 3m` | ครั้งเดียวจริง | ✅ ต้องเหมือน | ถ้าขึ้น `every 3m` = ลืมคำว่า in |
+   | 2 | `Next run:` | นัดเดียวของงานนี้ | 🔀 ต่างได้ | ต้องตรงกับช่วงที่ปิดเครื่อง |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ช้าเกิน 3 นาทีจนงานรันไปแล้ว = สร้างใหม่ด้วยคำสั่งเดิม
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\jobs.json
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\cron\jobs.json** (เพิ่มงานลงสมุดนัด): `parse_schedule()` `cron/jobs.py:791`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 51: ปิด Hermes แล้วรอ 6 นาที
 
 1. **ทำไปเพื่ออะไร:** จำลองคอมพิวเตอร์ที่ปิดอยู่ตอนถึงเวลานัด
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1478,7 +2202,7 @@
    ```
 
    **คำสั่งนี้ทำอะไร:** หยุด container โดยไม่ลบข้อมูล
-4. **อธิบาย:** `stop` = หยุดเฉย ๆ (บท 11) · gateway หยุด นาฬิกา cron จึงหยุดด้วย · จับเวลา 5 นาทีแล้วค่อยไปกล่องถัดไป · เปลี่ยนอะไร: Hermes ปิดชั่วคราว
+4. **อธิบาย:** `stop` = หยุดเฉย ๆ (บท 11) · gateway หยุด นาฬิกา cron จึงหยุดด้วย · จับเวลา 6 นาทีแล้วค่อยไปกล่องถัดไป (ทายไว้ก่อนว่า 3 งานจะต่างกันยังไง) · เปลี่ยนอะไร: Hermes ปิดชั่วคราว
 5. **ผลที่ควรเห็น:** `Stopped` · ชื่อ container ในตัวอย่างเขียนให้ตรงเครื่องคุณ · ยังไม่ได้ทดสอบบน Windows
    ```text
     Container hermes-learn-hermes-1 Stopped
@@ -1489,7 +2213,7 @@
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (หยุด container): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
    - ③ **Docker Engine (WSL2) → cron ticker (thread ใน gateway)** (นาฬิกา cron หยุดตาม): ticker เป็น thread ใน gateway ไม่มีใครเดินแทน
 
-#### ขั้นที่ 31: เปิด Hermes กลับมา แล้วรออีก 2 นาที
+#### ขั้นที่ 52: เปิด Hermes กลับมา แล้วรออีก 2 นาที
 
 1. **ทำไปเพื่ออะไร:** ให้ cron เจอว่าตัวเองพลาดนัด
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1510,58 +2234,71 @@
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (เริ่ม container เดิม): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
    - ③ **cron ticker (thread ใน gateway) → hermes-data\cron\jobs.json** (ตื่นมาเจอนัดที่เลยเวลา): `get_due_jobs()` `cron/jobs.py:2836` → `fast_forward_missed_recurring()` `cron/missed_runs.py:78`
 
-#### ขั้นที่ 32: 🔀 ลองอีกแบบ: ดูสมุดลงเวลาหลังปิดเครื่อง 📋
+#### ขั้นที่ 53: 🔀 ลองอีกแบบ: ดูสมุดลงเวลาหลังปิดเครื่อง 📋
 
-> 🤔 **ทายก่อนรัน:** ถ้าเครื่องปิดอยู่ตอนถึงเวลานัด งานหายไหม
+> 🤔 **ทายก่อนรัน:** เครื่องปิด 6 นาที งาน 3 แบบจะรันกี่รอบตอนเปิดกลับมา
 
-1. **ทำไปเพื่ออะไร:** เห็นว่ารอบที่พลาดถูกยุบเป็นรอบเดียว
+1. **ทำไปเพื่ออะไร:** เทียบ 3 งานที่พลาดนัดพร้อมกัน
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   docker compose exec -T hermes hermes cron runs --limit 6
+   docker compose exec -T hermes hermes cron runs --limit 10
    ```
 
-   **คำสั่งนี้ทำอะไร:** แสดง 6 รอบล่าสุดของทุกงาน ใหม่สุดอยู่บน
-4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `cron runs` = อ่าน `executions.db` (`cron_runs()` `hermes_cli/cron.py:345`) · `--limit 6` = 6 แถว · ถ้าจะดูงานเดียวต้องใส่ **id** ใส่ชื่อจะได้ `No cron execution attempts recorded.` · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+   **คำสั่งนี้ทำอะไร:** แสดง 10 แถวล่าสุดของทุกงาน ใหม่สุดอยู่บน
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ไม่ใส่ id = ทุกงาน · เทียบช่อง `job=` กับ id ที่จดไว้ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
-   **สรุปผลใน 1 ประโยค:** พลาดหลายนัด แต่รันชดเชยแค่ 1 รอบ
+   **สรุปผลใน 1 ประโยค:** lab53-low ชดเชย 1 รอบ, lab53-skip ข้ามไปนัดหน้า, lab53-once ไม่ได้รันเลย
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
-   - แถว `missed` = นัดที่พลาด พร้อมจำนวนและเหตุผล
-   - แถว `completed` ถัดขึ้นมา = รอบชดเชย 1 รอบ แล้วกลับสู่ปกติ
-   - `source=direct` = รอบที่คุณสั่งเองด้วย `cron run`
+   - `job=b47cd7c09372` = lab53-low: แถว `missed` แล้วมี `completed` 1 แถว (รอบชดเชย)
+   - `job=74ca67aad535` = lab53-skip: มีแต่ `missed` พร้อมเวลานัดถัดไป
+   - `job=d56fa44e3faa` = lab53-once: `missed` แล้วจบ
+   - **ทุกแบบถูกจดไว้** ไม่มีนัดไหนหายเงียบ
 
    ```text
-   f48153b17d63411ab3063d9f2cdb4c04  completed  job=0c86c62838b1  source=builtin  2026-12-22T11:01:47.983550+07:00
-   70ab59b36fdb47cdb4155f1ac3665081  missed     job=0c86c62838b1  source=scheduler  2026-12-22T11:01:47.931132+07:00
+   02a6d90962e94c859c96a435ad738625  completed  job=b47cd7c09372  source=builtin  2026-12-22T15:34:18.221751+07:00
+   a5e0c1e7547a401c8dcd630ec5a6d1c6  missed     job=d56fa44e3faa  source=scheduler  2026-12-22T15:34:18.183980+07:00
+       missed ×1 (one-shot past its grace window; catch-up off)
+   1442a83d28934311885b569e274c3df2  missed     job=74ca67aad535  source=scheduler  2026-12-22T15:34:18.169748+07:00
+       missed ×6 (skipped, catch-up off; next run 2026-12-22T15:35:17.931740+07:00)
+   c1ca5a79a0d5496181f6b71b7a9cc04b  missed     job=b47cd7c09372  source=scheduler  2026-12-22T15:34:18.153330+07:00
        missed ×5 (collapsed into one catch-up run)
-   cac31cad88bd45b1bdb9cf28e2024d6f  completed  job=0c86c62838b1  source=builtin  2026-12-22T10:55:24.404493+07:00
-   5c50a660df3842aeb05a308603c8f204  completed  job=39cebb39cb5f  source=direct  2026-12-22T10:54:00.670929+07:00
-   fe652cb72996435e9f0326984d2751ba  completed  job=39cebb39cb5f  source=direct  2026-12-22T10:53:56.149624+07:00
-   2a2e7231222849a88265cac7683c1340  completed  job=39cebb39cb5f  source=direct  2026-12-22T10:53:47.396476+07:00
+   32eea44301d04d98b466e5e254f498b0  completed  job=b47cd7c09372  source=direct  2026-12-22T15:27:33.249890+07:00
+   1437f836ce0a4ad7b5c4d91066df9149  failed     job=d8c51119b4e2  source=direct  2026-12-22T15:27:05.455032+07:00
+       Script exited with code 1
+   stdout:
+   เครื่องชั่งไม่ตอบ
+   626893a4a85b4e85a43214c7e6ed6643  failed     job=d8c51119b4e2  source=direct  2026-12-22T15:26:50.599066+07:00
+       Script exited with code 1
+   stdout:
+   เครื่องชั่งไม่ตอบ
+   7955d5b6cd6f458ca1d777011caee018  completed  job=b47cd7c09372  source=builtin  2026-12-22T15:26:28.810542+07:00
+   6df0aa55d92a4646a0bb606694cc2db9  completed  job=b47cd7c09372  source=builtin  2026-12-22T15:24:28.811028+07:00
+   50b45f91cfff4ea2be5d420584a2d228  completed  job=c9499fd7474d  source=direct  2026-12-22T15:24:25.138221+07:00
    ```
 
    **อ่านผลทีละส่วน:**
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `missed` | นัดที่ไม่ได้รัน | ✅ ต้องเหมือน | `cron/missed_runs.py:114` |
-   | 2 | `collapsed into one catch-up run` | ยุบเป็นรอบเดียว | ✅ ต้องเหมือน | กันงานรัวหลังเปิดเครื่อง ปิดได้ด้วย `cron.catch_up_missed` (`hermes_cli/config_defaults.py:1743`) |
-   | 3 | `source=builtin` | นาฬิกาเป็นคนสั่ง | ✅ ต้องเหมือน | ต่างจาก direct |
+   | 1 | `collapsed into one catch-up run` | ยุบเป็นรอบเดียว | ✅ ต้องเหมือน | `fast_forward_missed_recurring()` `cron/missed_runs.py:78` |
+   | 2 | `skipped, catch-up off` | ข้ามตามที่ตั้ง | ✅ ต้องเหมือน | ช่อง `catch_up` ของงาน |
+   | 3 | `one-shot past its grace window` | งานครั้งเดียวที่ช้าเกิน 2 นาที | ✅ ต้องเหมือน | `retire_expired_oneshot()` `cron/missed_runs.py:118` · 120 วินาที `cron/jobs.py:124` |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
 
-   **เทียบกับขั้นที่ 13 (แบบหลัก):**
+   **เทียบกับขั้นที่ 12 (แบบหลัก):**
 
-   | ดูที่ | ขั้นที่ 13 แบบหลัก | ขั้นนี้ ลองอีกแบบ |
+   | ดูที่ | ขั้นที่ 12 แบบหลัก | ขั้นนี้ ลองอีกแบบ |
    |---|---|---|
-   | gateway | เปิดตลอด | ปิด 5 นาที |
-   | รอบที่ควรมี | ตามตาราง | พลาดหลายรอบ |
-   | สิ่งที่ Hermes ทำ | รันทีละรอบ | จด `missed` แล้วรันชดเชย 1 รอบ |
+   | lab53-low (ค่าเริ่มต้น) | รันตามนัด | ชดเชย 1 รอบ |
+   | lab53-skip (--catch-up off) | - | ไม่ชดเชย รอนัดหน้า |
+   | lab53-once (ครั้งเดียว) | - | ไม่รัน และถูกเอาออก |
 
-   **ได้เรียนรู้อะไรจากการเทียบ:** เปิดเครื่องมาแล้วได้ผลล่าสุด 1 ชุด ไม่ใช่กองงานค้าง
+   **ได้เรียนรู้อะไรจากการเทียบ:** งานที่ผลยังมีประโยชน์แม้มาช้า (เช่นสำรองข้อมูล) ให้ชดเชย ส่วนงานที่ผูกกับเวลา (เช่นเตือนประชุม) ให้ข้าม
    📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
-6. **ถ้า error:** ไม่มีแถว `missed` = ปิดไม่นานพอ (ต้องเกิน 2 นาที) ทำสองกล่องก่อนหน้าใหม่
+6. **ถ้า error:** ไม่มีแถว `missed` = ปิดไม่นานพอ (ต้องเกิน 2 นาที) ทำสองกล่องก่อนหน้าใหม่ · มีแถวใหม่ดันลงไปแล้ว = เพิ่มเลขหลัง `--limit`
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\executions.db
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
    - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
@@ -1570,74 +2307,172 @@
    - ⑤ **hermes (CLI ใน container) → hermes-data\cron\executions.db** (อ่านสมุดลงเวลา): `record_missed_occurrences()` `cron/executions.py:389`
    - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
 
-#### ขั้นที่ 33: ทำตาราง token 📋
+#### ขั้นที่ 54: ดูว่างานครั้งเดียวไปไหน 📋
 
-1. **ทำไปเพื่ออะไร:** เห็นว่ารอบไหนเสีย token รอบไหนฟรี
+1. **ทำไปเพื่ออะไร:** เห็นว่างานที่พลาดถูกเอาออกจากสมุดนัด
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   docker compose exec -T -u hermes hermes python3 - tokens < lab53\cronshow.py
+   docker compose exec -T hermes sh -c "hermes cron list | grep -F -e Name: -e Schedule:"
    ```
 
-   **คำสั่งนี้ทำอะไร:** รวม token ของทุกห้องในบทนี้ แล้วบันทึกเป็น tokens.md
-4. **อธิบาย:** `tokens` = โหมดตาราง · ไม่เรียก Claude · เปลี่ยนอะไร: เขียน `lab53\results\tokens.md`
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ตัวเลข token เป็นของ mock · ยังไม่ได้ทดสอบบน Windows
-   **สรุปผลใน 1 ประโยค:** 3 ห้องเสีย token 1 ห้องเป็น 0 และ lab53-low ไม่มีห้องเลย
+   **คำสั่งนี้ทำอะไร:** แสดงชื่อและตารางของงานที่เหลือ
+4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ไม่มี lab53-once แล้ว
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
-   - แถวที่มี `cron` = ห้องที่งานตามเวลาเปิดเอง
-   - รอบที่ 2 เป็น 0 ทุกช่อง = ตัวเฝ้าหยุดไว้ก่อนถึง Claude
-   - ด้านล่างนับรอบทั้งหมด: lab53-low หลายรอบแต่ไม่มีในตาราง token
+   - งานวนซ้ำยังอยู่ครบ
+   - ถ้าอยากให้งานครั้งเดียวรันแม้มาช้า ตั้ง `--catch-up on` ตอนสร้าง
 
    ```text
-   # ผลการใช้ token ของ lab53
-   
-   | ห้อง (session) | แหล่ง | รอบ Claude | ใหม่ | cache_read | cache_write | output |
-   |---|---|---|---|---|---|---|
-   | lab53-brief · Dec 22 10:53 | cron | 1 | 888 | 0 | 10,025 | 84 |
-   | lab53-brief · Dec 22 10:53 #2 | cron | 0 | 0 | 0 | 0 | 0 |
-   | lab53-brief · Dec 22 10:54 | cron | 1 | 1,058 | 10,025 | 0 | 81 |
-   | c1-friday (สั่งในแชต) | oneshot | 3 | 1,384 | 20,720 | 10,463 | 232 |
-   | รวม | | 5 | 3,330 | 30,745 | 20,488 | 397 |
-   
-   จำนวนรอบที่ cron รันจริง (นับจาก executions.db ไม่รวม missed):
-   - lab53-low: 3 รอบ
-   - lab53-brief: 3 รอบ
-   
-   บันทึกตารางนี้ลง /opt/data/lab53/results/tokens.md แล้ว
+       Name:      lab53-low
+       Schedule:  every 1m
+       Name:      lab53-brief
+       Schedule:  0 8 * * 1-5
+       Name:      lab53-friday
+       Schedule:  0 17 * * 5
+       Name:      lab53-broken
+       Schedule:  0 8 * * *
+       Name:      lab53-skip
+       Schedule:  every 1m
    ```
 
    **อ่านผลทีละส่วน:**
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `| 0 | 0 | 0 | 0 | 0 |` | รอบที่ข้อมูลไม่เปลี่ยน | ✅ ต้องเหมือน | มีห้องเปล่าถูกสร้าง แต่ไม่ได้เรียก Claude |
-   | 2 | `c1-friday (สั่งในแชต)` | ห้องที่สั่งในแชต | 🔀 ต่างได้ | แพงสุดเพราะหลายรอบและมี tool |
-   | 3 | `- lab53-low:` | จำนวนรอบที่ไม่เสีย token | 🔀 ต่างได้ | ขึ้นกับเวลาที่คุณเปิดทิ้งไว้ |
+   | 1 | `lab53-skip` | ยังอยู่ รอนัดหน้า | ✅ ต้องเหมือน |  |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
-6. **ถ้า error:** `No such file or directory ... results` = ยังไม่ได้สร้างโฟลเดอร์ results · ต้องรันก่อนลบงาน เพราะใช้ชื่องานจาก jobs.json
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab53\cronshow.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\state.db → hermes-data\cron\executions.db → hermes-data\lab53\results\ (ผลทดลอง)
-   - ① **CMD (cmd.exe) → lab53\cronshow.py** (CMD ส่งไฟล์เข้า stdin (<)): `<` เป็นของ CMD (บท 30)
-   - ② **lab53\cronshow.py → docker compose (CLI)** (compose รับ stdin (-T)): `-T` = ไม่ขอ TTY จึงส่ง stdin ผ่านได้
-   - ③ **docker compose (CLI) → python3 ใน container (user hermes)** (exec เป็น user hermes (-u hermes)): `python3 -` = อ่านโปรแกรมจาก stdin
-   - ④ **python3 ใน container (user hermes) → hermes-data\state.db** (อ่านยอด token ของแต่ละห้อง): ตาราง sessions (บท 50)
-   - ⑤ **python3 ใน container (user hermes) → hermes-data\cron\executions.db** (นับจำนวนรอบ): python3 ใน container (user hermes) → hermes-data\cron\executions.db
-   - ⑥ **python3 ใน container (user hermes) → hermes-data\lab53\results\ (ผลทดลอง)** (เขียน tokens.md): python3 ใน container (user hermes) → hermes-data\lab53\results\ (ผลทดลอง)
-   - ⑦ **python3 ใน container (user hermes) → CMD (cmd.exe)** (ผลขึ้นจอ): python3 ใน container (user hermes) → CMD (cmd.exe)
+6. **ถ้า error:** ยังมี lab53-once = ยังอยู่ในช่วงผ่อนผัน 2 นาที หรือตอนสร้างพิมพ์ `3m` โดยลืม `in`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (กรองผล) → hermes-data\cron\jobs.json
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → sh ใน container (กรองผล)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (กรองผล)
+   - ③ **sh ใน container (กรองผล) → hermes-data\cron\jobs.json** (อ่านสมุดนัด): sh ใน container (กรองผล) → hermes-data\cron\jobs.json
+   - ④ **sh ใน container (กรองผล) → CMD (cmd.exe)** (ส่งกลับเฉพาะบรรทัดที่กรองแล้ว): sh ใน container (กรองผล) → CMD (cmd.exe)
 
-#### ขั้นที่ 34: ตรวจ agent.log: เรื่องที่ cron จดไว้ 📋
+#### ขั้นที่ 55: ดู token จาก agent.log ตัวจริง 📋
+
+1. **ทำไปเพื่ออะไร:** เห็นตัวเลขจากบรรทัดที่ Hermes จดเอง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes sh -c "grep -F 'API call #' /opt/data/logs/agent.log | tail -n 6"
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดง 6 รอบล่าสุดที่เรียก Claude
+4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · 1 บรรทัด = 1 รอบที่ส่งไปหา Claude · `[local-...]` = ห้อง · `in` = prompt ทั้งก้อน, `out` = คำตอบ, `cache` = ส่วนที่ใช้ซ้ำ (ราคาถูกกว่า), `write` = ส่วนที่จดเข้า cache · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** 6 รอบ: lab53-brief 2 รอบ, แชตตั้งงาน 3 รอบ, Bot Chat 1 รอบ
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ห้องเดียวกันหลายบรรทัด = Claude เรียก tool แล้วกลับมาคิดต่อ
+   - **ไม่มีบรรทัดของรอบที่ 2 และของ lab53-low เลย** = ไม่เสีย token
+   - อยากรู้ว่าห้องไหนเป็นงานไหน ดูกล่องถัดไป
+
+   ```text
+   2026-12-22 08:24:14,081 INFO [local-5a07c5c8…] agent.conversation_loop: API call #1: model=claude-sonnet-5-5 provider=anthropic in=10913 out=84 total=10997 latency=0.2s cache=10025/10913 (92%) id=msg_mock5dd937463a
+   2026-12-22 08:24:26,518 INFO [local-8769a13d…] agent.conversation_loop: API call #1: model=claude-sonnet-5-5 provider=anthropic in=11083 out=81 total=11164 latency=0.0s cache=10025/11083 (90%) id=msg_mock4d2e5a0984
+   2026-12-22 08:26:40,707 INFO [local-8ed3f0a7…] agent.conversation_loop: API call #1: model=claude-sonnet-5-5 provider=anthropic in=10640 out=59 total=10699 latency=0.0s cache=10459/10640 (98%) id=msg_mocked47bdc50e
+   2026-12-22 08:26:40,880 INFO [local-8ed3f0a7…] agent.conversation_loop: API call #2: model=claude-sonnet-5-5 provider=anthropic in=10821 out=118 total=10939 latency=0.0s cache=10442/10821 (96%) write=63 id=msg_mockd2b16ddac7
+   2026-12-22 08:26:41,066 INFO [local-8ed3f0a7…] agent.conversation_loop: API call #3: model=claude-sonnet-5-5 provider=anthropic in=11287 out=55 total=11342 latency=0.0s cache=10442/11287 (93%) write=122 id=msg_mockaecaeef2e6
+   2026-12-22 08:27:07,509 INFO [local-12151cc8…] agent.conversation_loop: API call #1: model=claude-sonnet-5-5 provider=anthropic in=10825 out=26 total=10851 latency=0.0s cache=10671/10825 (99%) id=msg_mock7079547bf2
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `API call #1` | รอบแรกของห้อง | ✅ ต้องเหมือน |  |
+   | 2 | `in=` | prompt รวม | 🔀 ต่างได้ | ตัวเลขเป็นของ mock |
+   | 3 | `cache=` | ส่วนที่อ่านซ้ำจาก cache | 🔀 ต่างได้ |  |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** รอบไม่เท่า 6 = Claude จริงใช้จำนวนรอบต่างจาก mock ให้เทียบเวลาหน้าบรรทัด (UTC)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (กรองผล) → hermes-data\logs\agent.log
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → sh ใน container (กรองผล)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (กรองผล)
+   - ③ **sh ใน container (กรองผล) → hermes-data\logs\agent.log** (อ่านบรรทัด API call): `agent/turn_usage.py:280`
+   - ④ **sh ใน container (กรองผล) → CMD (cmd.exe)** (ส่งกลับเฉพาะบรรทัดที่กรองแล้ว): sh ใน container (กรองผล) → CMD (cmd.exe)
+
+#### ขั้นที่ 56: จับคู่ห้องกับงาน 📋
+
+1. **ทำไปเพื่ออะไร:** รู้ว่า token บรรทัดไหนเป็นของงานไหน
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes sessions list --source cron --limit 5
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงห้องที่ cron เปิดเอง
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `--source cron` = เฉพาะห้องของงานตามเวลา · เทียบ id กับ `[local-...]` ใน log · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** lab53-brief มี 3 ห้อง แต่ใน log มีแค่ 2 ห้อง
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ห้องที่ไม่มีใน log คือรอบที่ 2: Hermes เปิดห้องก่อนตรวจตัวเฝ้า (`gateway/session_cron.py:208`) จึงได้ห้องเปล่า 0 token
+   - lab53-low และ lab53-broken ไม่มีห้องเลย เพราะไม่ใช้ Claude
+
+   ```text
+   Title                        Workspace          Last Active   ID
+   ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   lab53-brief · Dec 22 15:24   data               11m ago       local-8769a13d…
+   lab53-brief · Dec 22 15:24   data               11m ago       local-3f89ef9e…
+   lab53-brief · Dec 22 15:24   data               11m ago       local-5a07c5c8…
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `lab53-brief` | ห้องของ 1 รอบ | ✅ ต้องเหมือน | `_set_cron_session_title()` `cron/scheduler.py:62` |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไม่มีห้อง = ยังไม่ได้รัน lab53-brief
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\state.db
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\state.db** (อ่านตาราง sessions): hermes (CLI ใน container) → hermes-data\state.db
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 57: เก็บบรรทัด token เป็นไฟล์ tokens.md
+
+1. **ทำไปเพื่ออะไร:** มีตัวเลขดิบไว้ส่งกลับและเขียนบันทึก
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes sh -c "grep -F 'API call #' /opt/data/logs/agent.log | tail -n 6" > D:\hermes-learn\hermes-data\lab53\results\tokens.md
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เก็บบรรทัดเดียวกับที่เห็นลงไฟล์
+4. **อธิบาย:** `>` อยู่นอกคำพูด จึงเป็นของ CMD: เขียนไฟล์บน D: · ถ้าเปลี่ยนเลข `-n` ในกล่องก่อน ให้ใช้เลขเดียวกัน · ไม่เรียก Claude · เปลี่ยนอะไร: มีไฟล์ `tokens.md`
+5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
+   ```text
+   (ไม่มีข้อความ = สำเร็จ)
+   ```
+6. **ถ้า error:** `The system cannot find the path specified.` = ยังไม่มีโฟลเดอร์ results
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → hermes-data\logs\agent.log → hermes-data\lab53\results\ (ผลทดลอง)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → hermes-data\logs\agent.log** (อ่านบรรทัด API call): docker compose (CLI) → hermes-data\logs\agent.log
+   - ③ **CMD (cmd.exe) → hermes-data\lab53\results\ (ผลทดลอง)** (เขียนลงไฟล์ (>)): CMD (cmd.exe) → hermes-data\lab53\results\ (ผลทดลอง)
+
+#### ขั้นที่ 58: ตรวจ agent.log: เรื่องที่ cron จดไว้ 📋
 
 1. **ทำไปเพื่ออะไร:** ยืนยันทุกเหตุการณ์ในบทนี้จาก log จริง
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   docker compose exec -T hermes sh -c "grep -F -e 'completed successfully' -e 'monitor output unchanged' -e 'missed its scheduled time' /opt/data/logs/agent.log | tail -n 8"
+   docker compose exec -T hermes sh -c "grep -F -e 'completed successfully' -e 'monitor output unchanged' -e 'missed its scheduled time' /opt/data/logs/agent.log | tail -n 10"
    ```
 
-   **คำสั่งนี้ทำอะไร:** ให้ container ค้นบรรทัดที่ต้องการใน agent.log แล้วส่งกลับมาแค่ 8 บรรทัดท้าย
-4. **อธิบาย:** `docker compose exec -T hermes` = รันคำสั่งใน container ที่รันอยู่ (`-T` ไม่ขอ TTY) · `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงไม่ตีความเอง ส่งต่อให้ container) · `grep -F -e '...'` = ค้นทั้งวลีแบบตัวอักษรตรง ๆ ใส่ `-e` ได้หลายวลี (เหมือน `findstr /c:`) · `tail -n 8` = เอาแค่ 8 บรรทัดท้าย = ของบทนี้ ไม่มีบรรทัดเก่าจากบทก่อน ๆ (CMD ไม่มี tail จึงใช้ของ container) อยากดูมากขึ้นให้เพิ่มเลข · `/opt/data/logs/agent.log` = ไฟล์เดียวกับ `D:\hermes-learn\hermes-data\logs\agent.log` (bind mount บท 13) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+   **คำสั่งนี้ทำอะไร:** ให้ container ค้นบรรทัดที่ต้องการใน agent.log แล้วส่งกลับมาแค่ 10 บรรทัดท้าย
+4. **อธิบาย:** `docker compose exec -T hermes` = รันคำสั่งใน container ที่รันอยู่ (`-T` ไม่ขอ TTY) · `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงไม่ตีความเอง ส่งต่อให้ container) · `grep -F -e '...'` = ค้นทั้งวลีแบบตัวอักษรตรง ๆ ใส่ `-e` ได้หลายวลี (เหมือน `findstr /c:`) · `tail -n 10` = เอาแค่ 10 บรรทัดท้าย = ของบทนี้ ไม่มีบรรทัดเก่าจากบทก่อน ๆ (CMD ไม่มี tail จึงใช้ของ container) อยากดูมากขึ้นให้เพิ่มเลข · `/opt/data/logs/agent.log` = ไฟล์เดียวกับ `D:\hermes-learn\hermes-data\logs\agent.log` (bind mount บท 13) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** บรรทัดจริงจาก cloud (ตัดบรรทัดยาว) · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · tail ตัดบรรทัดเก่าออกให้แล้ว (ถ้ารันหลังทำบทถัดไป จะเห็นบรรทัดของบทหลังแทน) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** log เล่าเรื่องเดียวกับสมุดลงเวลา: ไม่เปลี่ยนก็งด, เปิดมาก็ชดเชย
 
@@ -1647,10 +2482,20 @@
    - `missed its scheduled time` = เจอว่าพลาดนัดหลังเปิดเครื่อง
 
    ```text
-   2026-12-22 03:53:50,913 INFO cron.scheduler: Job 'lab53-brief' completed successfully
-   2026-12-22 03:53:57,068 INFO cron.scheduler: Job '39cebb39cb5f': monitor output unchanged — suppressing agent run
-   2026-12-22 03:54:01,588 INFO cron.scheduler: Job 'lab53-brief' completed successfully
-   2026-12-22 04:01:47,834 INFO cron.jobs: Job 'lab53-low' missed its scheduled time (2026-12-22T10:56:24.478682+07:00, grace=120s). Running now; next run provisionally set to: 2026-12-22T11:02:47.823799+07:00 (re-anchored on comple…
+   2026-12-22 08:22:28,894 INFO cron.scheduler: Job 'b47cd7c09372' (no_agent): empty stdout — silent run
+   2026-12-22 08:22:28,904 INFO cron.scheduler: Job 'b47cd7c09372': agent returned [SILENT] — skipping delivery
+   2026-12-22 08:24:11,717 INFO cron.scheduler: Running job 'lab53-brief' (ID: c9499fd7474d)
+   2026-12-22 08:24:11,805 INFO cron.scheduler: Job 'c9499fd7474d': loaded credential pool for provider anthropic with 1 entries
+   2026-12-22 08:24:14,125 INFO cron.scheduler: Job 'lab53-brief' completed successfully
+   2026-12-22 08:24:19,952 INFO cron.scheduler: Job 'c9499fd7474d': monitor output unchanged — suppressing agent run
+   2026-12-22 08:24:20,047 INFO cron.scheduler: Job 'c9499fd7474d': agent returned [SILENT] — skipping delivery
+   2026-12-22 08:24:26,323 INFO cron.scheduler: Running job 'lab53-brief' (ID: c9499fd7474d)
+   2026-12-22 08:24:26,397 INFO cron.scheduler: Job 'c9499fd7474d': loaded credential pool for provider anthropic with 1 entries
+   2026-12-22 08:24:26,541 INFO cron.scheduler: Job 'lab53-brief' completed successfully
+   2026-12-22 08:27:07,236 INFO cron.scheduler: Job 'd8c51119b4e2': Bot Chat (own) receipt=4af09747a66bd8e3c99550cbe03e312e23f41e995cfae70e242a74adf11c3846 status=queued
+   2026-12-22 08:27:34,573 WARNING cron.scheduler: Job 'b47cd7c09372': no delivery target resolved for deliver=all
+   2026-12-22 08:34:18,009 INFO cron.jobs: Job 'lab53-low' missed its scheduled time (2026-12-22T15:28:34.581196+07:00, grace=120s). Running now; next run provisionally set to: 2026-12-22T15:35:17.931740+07:00 (re-anchored on comple…
+   2026-12-22 08:34:18,122 INFO cron.jobs: Job 'lab53-skip' missed its scheduled time (2026-12-22T15:28:48.027789+07:00, grace=120s). Skipping 6 missed occurrence(s) because catch-up is off for this job; next run: 2026-12-22T15:35:1…
    ```
 
    **อ่านผลทีละส่วน:**
@@ -1668,9 +2513,9 @@
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): อยู่ที่ `hermes-docker` · ทั้งก้อนในเครื่องหมายคำพูดส่งต่อให้ container
    - ② **docker compose (CLI) → sh ใน container (grep / tail)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (grep / tail)
    - ③ **sh ใน container (grep / tail) → hermes-data\logs\agent.log** (grep ค้นทั้งไฟล์): `/opt/data/logs/agent.log` = ไฟล์เดียวกับบน D:
-   - ④ **sh ใน container (grep / tail) → CMD (cmd.exe)** (tail ส่งกลับแค่ 8 บรรทัดท้าย): log เก็บทุกบรรทัดตั้งแต่ติดตั้ง ถ้าค้นทั้งไฟล์จะได้ของทุกบทปนกัน tail เก็บไว้แค่ท้ายไฟล์ซึ่งเป็นของบทที่เพิ่งทำ · *เปรียบเทียบ:* เหมือนเปิดสมุดบันทึกแค่หน้าสุดท้าย แทนการอ่านทั้งเล่ม
+   - ④ **sh ใน container (grep / tail) → CMD (cmd.exe)** (tail ส่งกลับแค่ 10 บรรทัดท้าย): log เก็บทุกบรรทัดตั้งแต่ติดตั้ง ถ้าค้นทั้งไฟล์จะได้ของทุกบทปนกัน tail เก็บไว้แค่ท้ายไฟล์ซึ่งเป็นของบทที่เพิ่งทำ · *เปรียบเทียบ:* เหมือนเปิดสมุดบันทึกแค่หน้าสุดท้าย แทนการอ่านทั้งเล่ม
 
-#### ขั้นที่ 35: ตรวจ errors.log
+#### ขั้นที่ 59: ตรวจ errors.log
 
 1. **ทำไปเพื่ออะไร:** แน่ใจว่าไม่มีงานพังแบบเงียบ ๆ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1692,7 +2537,7 @@
    - ③ **sh ใน container (grep / tail) → hermes-data\logs\errors.log** (grep ค้นทั้งไฟล์): `/opt/data/logs/errors.log` = ไฟล์เดียวกับบน D:
    - ④ **sh ใน container (grep / tail) → CMD (cmd.exe)** (tail ส่งกลับแค่ 5 บรรทัดท้าย): log เก็บทุกบรรทัดตั้งแต่ติดตั้ง ถ้าค้นทั้งไฟล์จะได้ของทุกบทปนกัน tail เก็บไว้แค่ท้ายไฟล์ซึ่งเป็นของบทที่เพิ่งทำ · *เปรียบเทียบ:* เหมือนเปิดสมุดบันทึกแค่หน้าสุดท้าย แทนการอ่านทั้งเล่ม
 
-#### ขั้นที่ 36: เก็บ log เป็นไฟล์ผลทดลอง
+#### ขั้นที่ 60: เก็บ log เป็นไฟล์ผลทดลอง
 
 1. **ทำไปเพื่ออะไร:** มีหลักฐานไว้เขียนบันทึกฝึกงาน
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1712,7 +2557,7 @@
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → hermes-data\lab53\results\ (ผลทดลอง)** (เขียน agent-cron.log): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
 
-#### ขั้นที่ 37: เก็บไฟล์ผลของทุกรอบ
+#### ขั้นที่ 61: เก็บไฟล์ผลของทุกรอบ
 
 1. **ทำไปเพื่ออะไร:** เก็บ output ไว้ก่อนลบงาน
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1732,79 +2577,181 @@
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → hermes-data\lab53\results\ (ผลทดลอง)** (คัดลอกไฟล์ .md ทุกรอบ): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
 
-#### ขั้นที่ 38: ลบงาน lab53-low
+#### ขั้นที่ 62: นับไฟล์ผลก่อนตั้งเพดาน 📋
 
-1. **ทำไปเพื่ออะไร:** หยุดงานที่รันทุกนาที
+1. **ทำไปเพื่ออะไร:** มีตัวเลขไว้เทียบ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   docker compose exec -T hermes hermes cron remove lab53-low
+   dir /b D:\hermes-learn\hermes-data\cron\output\%LOW%
    ```
 
-   **คำสั่งนี้ทำอะไร:** ลบงานเตือนของใกล้หมด
-4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `cron remove <ชื่อ>` · ไฟล์ผลและ skill ไม่ถูกลบ · ไม่เรียก Claude · เปลี่ยนอะไร: ลบ 1 งานจาก jobs.json
+   **คำสั่งนี้ทำอะไร:** แสดงชื่อไฟล์ผลทั้งหมดของ lab53-low
+4. **อธิบาย:** `/b` = แสดงแค่ชื่อ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** จำนวนไฟล์ของคุณต่างได้ · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** มีหลายไฟล์ รอบละ 1 ไฟล์
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ค่าเริ่มต้นเก็บล่าสุด 50 ไฟล์ต่องาน
+
+   ```text
+   2026-12-22_15-22-28.md
+   2026-12-22_15-24-28.md
+   2026-12-22_15-26-28.md
+   2026-12-22_15-27-34.md
+   2026-12-22_15-34-18.md
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `2026-12-22_15-22-28.md` | ไฟล์เก่าสุด | 🔀 ต่างได้ | จะหายไปในอีก 2 กล่อง |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `File Not Found` = ตัวแปร LOW หาย (เปิดหน้าต่างใหม่) ตั้งใหม่ก่อน
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\cron\output\<job>\*.md
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → hermes-data\cron\output\<job>\*.md** (แสดงรายชื่อ): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 63: ตั้งเพดานไฟล์ผลเหลือ 3
+
+1. **ทำไปเพื่ออะไร:** เห็นว่า Hermes ลบไฟล์เก่าเอง โดยไม่ต้องรอครบ 50 รอบ
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes config set cron.output_retention 3
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ให้เก็บไฟล์ผลล่าสุดแค่ 3 ไฟล์ต่องาน
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ค่าเริ่มต้น 50 (`hermes_cli/config_defaults.py:1802`) · 0 หรือติดลบ = ไม่ลบเลย · **มีผลกับทุกงาน**ตอนที่งานนั้นเขียนไฟล์ครั้งถัดไป เราคัดลอกผลเก็บไว้แล้วในกล่องก่อนหน้า · เปลี่ยนอะไร: 1 คีย์ใน config.yaml
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   ✓ Set cron.output_retention = 3 in /opt/data/config.yaml
+   ```
+6. **ถ้า error:** undo: `docker compose exec -T hermes hermes config unset cron.output_retention`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\config.yaml
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\config.yaml** (เขียน config.yaml): hermes (CLI ใน container) → hermes-data\config.yaml
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 64: รัน lab53-low 1 ครั้งให้เกิดการลบ
+
+1. **ทำไปเพื่ออะไร:** การลบเกิดตอนเขียนไฟล์ใหม่
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes cron run lab53-low
+   ```
+
+   **คำสั่งนี้ทำอะไร:** รันงานเดี๋ยวนี้
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ไม่เรียก Claude · เปลี่ยนอะไร: เพิ่ม 1 ไฟล์ และลบไฟล์เก่าจนเหลือ 3
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   Triggered job: lab53-low (lab53-low)
+     Next run: 2026-12-22T15:37:16.284170+07:00
+     Ran now: succeeded.
+   ```
+6. **ถ้า error:** `Ran now: failed.` = ยังไม่ได้คืนปลายทางเป็น local
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\output\<job>\*.md
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\cron\output\<job>\*.md** (เขียนไฟล์ใหม่แล้วลบไฟล์เก่า): `_prune_job_output()` `cron/jobs.py:3299`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 65: นับไฟล์ผลอีกครั้ง 📋
+
+1. **ทำไปเพื่ออะไร:** เห็นว่าเหลือ 3 ไฟล์ล่าสุด
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   dir /b D:\hermes-learn\hermes-data\cron\output\%LOW%
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงชื่อไฟล์ผลของ lab53-low
+4. **อธิบาย:** ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** เหลือ 3 ไฟล์ล่าสุด
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ไฟล์เก่าสุดหายไปแล้ว ถ้าต้องเก็บผลระยะยาวให้คัดลอกออกไปที่อื่น
+
+   ```text
+   2026-12-22_15-27-34.md
+   2026-12-22_15-34-18.md
+   2026-12-22_15-36-16.md
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `2026-12-22_15-36-16.md` | ไฟล์จากรอบเมื่อกี้ | 🔀 ต่างได้ |  |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** มากกว่า 3 = ยังไม่มีรอบใหม่หลังตั้งค่า รันกล่องก่อนหน้าอีกครั้ง
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\cron\output\<job>\*.md
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → hermes-data\cron\output\<job>\*.md** (แสดงรายชื่อ): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 66: คืนเพดานเป็นค่าเริ่มต้น
+
+1. **ทำไปเพื่ออะไร:** กลับไปเก็บ 50 ไฟล์
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes config unset cron.output_retention
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ลบค่าที่ตั้งไว้
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · เปลี่ยนอะไร: 1 คีย์ใน config.yaml
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   ✓ Unset cron.output_retention from /opt/data/config.yaml
+   ```
+6. **ถ้า error:** `Config key not set` = คืนค่าไปแล้ว ไม่ใช่ปัญหา
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\config.yaml
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\config.yaml** (กลับเป็นค่าเริ่มต้น): hermes (CLI ใน container) → hermes-data\config.yaml
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 67: ลบงาน lab53 ทั้งหมด
+
+1. **ทำไปเพื่ออะไร:** ไม่ให้ cron รันต่อ โดยเฉพาะ lab53-brief และ lab53-friday ที่ปลุก Claude ได้
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   for %j in (lab53-low lab53-brief lab53-friday lab53-broken lab53-skip lab53-once) do docker compose exec -T hermes hermes cron remove %j
+   ```
+
+   **คำสั่งนี้ทำอะไร:** รันคำสั่งลบซ้ำทีละชื่อ
+4. **อธิบาย:** `for %j in (...) do ...` = ทำคำสั่งหลัง `do` ซ้ำ โดยแทน `%j` ด้วยชื่อทีละตัว (ลูปของ CMD) · **`cron remove` ลบโฟลเดอร์ผล `cron\output\<id>` ของงานนั้นด้วย** (`remove_job()` `cron/jobs.py:2294`) จึงต้องทำกล่อง "เก็บไฟล์ผลของทุกรอบ" ก่อน · สคริปต์และ skill ไม่ถูกลบ · ไม่เรียก Claude · เปลี่ยนอะไร: ลบงานออกจาก jobs.json และลบโฟลเดอร์ผล
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (ใน cloud สั่งทีละชื่อ ผลเหมือนกัน · CMD จะพิมพ์คำสั่งแต่ละรอบให้เห็นด้วย) · ยังไม่ได้ทดสอบบน Windows
    ```text
    Removed job: lab53-low (lab53-low)
-   ```
-6. **ถ้า error:** `Failed to remove job: ... not found` = ลบไปแล้ว ดู `cron list` · มีชื่อซ้ำหลายงาน = ลบด้วย id
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\jobs.json
-   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
-   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
-   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
-   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
-   - ⑤ **hermes (CLI ใน container) → hermes-data\cron\jobs.json** (ลบแถวของงาน): hermes (CLI ใน container) → hermes-data\cron\jobs.json
-   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
-
-#### ขั้นที่ 39: ลบงาน lab53-brief
-
-1. **ทำไปเพื่ออะไร:** ไม่ให้ cron ปลุก Claude ในเช้าที่สต๊อกเปลี่ยน (มีค่าใช้จ่าย)
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
-3. **คำสั่ง:**
-   ```cmd
-   docker compose exec -T hermes hermes cron remove lab53-brief
-   ```
-
-   **คำสั่งนี้ทำอะไร:** ลบงานสรุปสต๊อก
-4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · เหมือนกล่องก่อน · เปลี่ยนอะไร: ลบ 1 งาน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
-   ```text
    Removed job: lab53-brief (lab53-brief)
-   ```
-6. **ถ้า error:** `Failed to remove job: ... not found` = ลบไปแล้ว
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\jobs.json
-   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
-   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
-   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
-   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
-   - ⑤ **hermes (CLI ใน container) → hermes-data\cron\jobs.json** (ลบแถวของงาน): hermes (CLI ใน container) → hermes-data\cron\jobs.json
-   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
-
-#### ขั้นที่ 40: ลบงาน lab53-friday
-
-1. **ทำไปเพื่ออะไร:** งานนี้ไม่มีตัวเฝ้า ถ้าไม่ลบจะปลุก Claude และเสีย token ทุกวันศุกร์
-2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
-3. **คำสั่ง:**
-   ```cmd
-   docker compose exec -T hermes hermes cron remove lab53-friday
-   ```
-
-   **คำสั่งนี้ทำอะไร:** ลบงานเตือนวันศุกร์
-4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · เหมือนกล่องก่อน · เปลี่ยนอะไร: ลบ 1 งาน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
-   ```text
    Removed job: lab53-friday (lab53-friday)
+   Removed job: lab53-broken (lab53-broken)
+   Removed job: lab53-skip (lab53-skip)
+   Failed to remove job: Job with ID or name 'lab53-once' not found. Use cronjob(action='list') to inspect jobs.
    ```
-6. **ถ้า error:** `Failed to remove job: ... not found` = ชื่องานที่ Claude ตั้งอาจต่างไป ดู `cron list`
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\jobs.json
-   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
-   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
-   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
-   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
-   - ⑤ **hermes (CLI ใน container) → hermes-data\cron\jobs.json** (ลบแถวของงาน): hermes (CLI ใน container) → hermes-data\cron\jobs.json
-   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+6. **ถ้า error:** บรรทัด `not found` ของ lab53-once = ปกติ เพราะ Hermes เอาออกไปตอนพลาดนัดแล้ว · ชื่ออื่น `not found` = ลบไปแล้ว หรือ Claude ตั้งชื่อต่างไป ดู `cron list`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → hermes (CLI ใน container) → hermes-data\cron\jobs.json
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (วนทีละชื่อ): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → hermes (CLI ใน container)** (exec เข้า container): docker compose (CLI) → hermes (CLI ใน container)
+   - ③ **hermes (CLI ใน container) → hermes-data\cron\jobs.json** (ลบแถวของงาน): `resolve_job_ref()` `cron/jobs.py:1936` แปลงชื่อเป็น id
 
-#### ขั้นที่ 41: ยืนยันว่าไม่มีงานค้าง 📋
+#### ขั้นที่ 68: ยืนยันว่าไม่มีงานค้าง 📋
 
 1. **ทำไปเพื่ออะไร:** ปิดท้ายบทอย่างสะอาด
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1843,7 +2790,7 @@
    - ⑤ **hermes (CLI ใน container) → hermes-data\cron\jobs.json** (อ่านสมุดนัด): hermes (CLI ใน container) → hermes-data\cron\jobs.json
    - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
 
-#### ขั้นที่ 42: วางแบบให้คะแนน score.md
+#### ขั้นที่ 69: วางแบบให้คะแนน score.md
 
 1. **ทำไปเพื่ออะไร:** ให้คะแนนผลทดลองของตัวเองด้วยเฉลยที่เขียนไว้ก่อน (แบบบท 49-52)
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1868,30 +2815,38 @@
 
    ## ก. เฉลยให้ติ๊ก (ติ๊ก [x] ข้อที่ผลของคุณตรง)
 
-   ส่วนนาฬิกาและไฟล์ (ดูจาก cron status, cronshow.py)
+   ส่วนนาฬิกาและไฟล์ (ดูจาก cron status, cron runs, jobs.json และไฟล์ผล)
    - [ ] K1 `hermes cron status` บอกว่า Gateway is running และ Ticker heartbeat ไม่เกิน 60 วินาที
-   - [ ] K2 lab53-low รันเองโดยคุณไม่ต้องสั่ง (แหล่งที่สั่ง = `builtin`) อย่างน้อย 1 รอบ
-   - [ ] K3 รอบแรก ๆ ของ lab53-low เงียบ (`silent (empty output)`) ทั้งที่นมข้นจืดเหลือเท่าขั้นต่ำพอดี (กับดักที่ 1)
+   - [ ] K2 lab53-low รันเองโดยคุณไม่ต้องสั่ง (`source=builtin`) อย่างน้อย 1 รอบ
+   - [ ] K3 ไฟล์ผลรอบแรกของ lab53-low เงียบ (`silent (empty output)`) ทั้งที่นมข้นจืดเหลือเท่าขั้นต่ำพอดี (กับดักที่ 1)
    - [ ] K4 หลังแก้ stock.csv lab53-low เตือน `นมข้นจืด: เหลือ 3` เอง และไม่มีไซรัปวานิลลาที่เลิกขายแล้ว (กับดักที่ 2)
+   - [ ] K5 🔀 `cron runs lab53-low` (ใส่ชื่อ) ไม่พบประวัติ แต่ใส่ id แล้วพบ
 
    ส่วนตัวเฝ้า (monitor) กับ Claude
    - [ ] M1 รอบที่ 1 ของ lab53-brief Claude ตอบว่าไม่มีอะไรต้องสั่ง
    - [ ] M2 🔀 รอบที่ 2 (สต๊อกไม่เปลี่ยน) ขึ้น `no_change (agent run suppressed)`
-   - [ ] M3 รอบที่ 3 มีหัวข้อ `MONITOR CHANGE DETECTED` และ diff เฉพาะบรรทัดนมข้นจืด
-   - [ ] M4 รอบที่ 3 Claude สั่งนมข้นจืด 17 (10 x 2 - 3) และไม่สั่งไซรัปวานิลลา
+   - [ ] M3 รอบที่ 3 มี diff เฉพาะบรรทัดนมข้นจืด และ Claude สั่ง 17 (10 x 2 - 3) โดยไม่สั่งไซรัปวานิลลา
 
-   ส่วนสั่งในแชตและปิดเครื่อง (อ่านคำตอบด้วยกล่อง "อ่านคำตอบของ Claude แบบอ่านง่าย")
+   ส่วนสั่งในแชต
    - [ ] C1 มีงาน lab53-friday ใน cron list ตารางเป็นวันศุกร์ 17:00 และ Next run เป็นวันศุกร์ที่จะถึงจริง
-   - [ ] D1 🔀 หลังปิด container 5 นาที มีแถว `missed` และรอบชดเชย (`completed`) แค่ 1 รอบ ไม่ใช่ 5 รอบ
 
-   ส่วน token และ log
-   - [ ] T1 ในตาราง token รอบที่ 2 ของ lab53-brief ใช้ 0 token
-   - [ ] T2 ไม่มีห้องของ lab53-low ในตาราง token เลย ทั้งที่รันหลายรอบ
-   - [ ] L1 agent.log มีบรรทัด `monitor output unchanged` 1 บรรทัด และ `missed its scheduled time` 1 บรรทัดของบทนี้
-   - [ ] L2 errors.log ไม่มี ERROR จาก cron ระหว่างทดลอง
-   - [ ] Z1 ลบงาน lab53 ครบ 3 งานแล้ว (`hermes cron list` ไม่มีชื่อ lab53)
+   ส่วนปลายทาง
+   - [ ] P1 `cron incidents` มีเหตุของ lab53-broken พร้อมสาเหตุ `Script exited with code 1`
+   - [ ] P2 🔀 หลังเปลี่ยนเป็น `--failure-deliver bot-chat` ห้อง Bot Chat มีความเคลื่อนไหว
+   - [ ] P3 `--deliver all` ได้ `Execution: completed` แต่ส่งไม่ถึง (ถ้าคุณต่อแพลตฟอร์มไว้แล้ว จดว่าไปถึงที่ไหน: ____)
 
-   คะแนนเฉลย: ____ / 15
+   ส่วนปิดเครื่อง
+   - [ ] D1 lab53-low มีแถว `missed` และรอบชดเชยแค่ 1 รอบ ไม่ใช่ 6 รอบ
+   - [ ] D2 🔀 lab53-skip มีแถว `missed` แต่ไม่มีรอบชดเชย
+   - [ ] D3 lab53-once ไม่ได้รันเลย
+
+   ส่วน token, log และเก็บกวาด
+   - [ ] T1 ใน agent.log ไม่มีบรรทัด `API call #` ของ lab53-brief รอบที่ 2 และของ lab53-low
+   - [ ] L1 agent.log มีบรรทัด `monitor output unchanged` ของบทนี้ และ errors.log ไม่มี ERROR จาก cron ที่ไม่ได้ตั้งใจ
+   - [ ] R1 ตั้งเพดาน 3 แล้วเหลือไฟล์ผล 3 ไฟล์ล่าสุด และคืนค่า `cron.output_retention` แล้ว
+   - [ ] Z1 ลบงาน lab53 ครบแล้ว (`hermes cron list` ไม่มีชื่อ lab53)
+
+   คะแนนเฉลย: ____ / 19
 
    ## ข. ความครบ
 
@@ -1901,15 +2856,15 @@
 
    แก้เอง/รันซ้ำไปกี่นาที: ____ นาที · เพราะอะไร: ____
 
-   ## ง. token (ตารางเต็มอยู่ใน results\tokens.md)
+   ## ง. token (บรรทัดจริงอยู่ใน results\tokens.md)
 
-   รอบที่กิน token มากที่สุด: ____ · เพราะ: ____
+   ห้องที่กิน token มากที่สุด: ____ · รวม `in=` ของห้องนั้น: ____ · เพราะ: ____
 
    ## จ. คำถามสรุปท้าย (ตอบสั้น ๆ)
 
    1. งานแบบไหนควรเป็น `--no-agent` และงานแบบไหนควรปลุก Claude: ____
    2. ถ้า lab53_stock.py พิมพ์เวลาปัจจุบันด้วย จะเกิดอะไรกับค่า token: ____
-   3. ถ้าปิดเครื่องช่วงที่งานต้องรัน เปิดมาแล้ว Hermes ทำอะไร: ____
+   3. งานสำรองข้อมูลทุกคืน กับงานเตือนประชุม 9 โมง ควรตั้งชดเชยต่างกันไหม เพราะอะไร: ____
    ```
 
 4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `/opt/data/lab53/results/score.md` (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ `lab53\results\score.md`
@@ -1922,7 +2877,7 @@
    - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
    - ② **VS Code → D:\hermes-learn\hermes-data\lab53\results\score.md** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab53/results/score.md` ทันที
 
-#### ขั้นที่ 43: วางใบสรุปความต่าง diff.md
+#### ขั้นที่ 70: วางใบสรุปความต่าง diff.md
 
 1. **ทำไปเพื่ออะไร:** จดเฉพาะกล่องที่ผลของคุณต่างจากบท แทนการแปะ log ยาว ๆ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1967,7 +2922,7 @@
    - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
    - ② **VS Code → D:\hermes-learn\hermes-data\lab53\results\diff.md** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab53/results/diff.md` ทันที
 
-#### ขั้นที่ 44: รวมผล 3 ไฟล์แปะกลับในข้อความเดียว 📋
+#### ขั้นที่ 71: รวมผล 3 ไฟล์แปะกลับในข้อความเดียว 📋
 
 1. **ทำไปเพื่ออะไร:** ส่งผลทั้งบทให้ Claude อัปเดต PR ครั้งเดียว ไม่ต้องแปะทีละกล่อง
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -1993,12 +2948,12 @@
    
    ## ก. เฉลยให้ติ๊ก (ติ๊ก [x] ข้อที่ผลของคุณตรง)
    
-   ส่วนนาฬิกาและไฟล์ (ดูจาก cron status, cronshow.py)
+   ส่วนนาฬิกาและไฟล์ (ดูจาก cron status, cron runs, jobs.json และไฟล์ผล)
    - [ ] K1 `hermes cron status` บอกว่า Gateway is running และ Ticker heartbeat ไม่เกิน 60 วินาที
-   - [ ] K2 lab53-low รันเองโดยคุณไม่ต้องสั่ง (แหล่งที่สั่ง = `builtin`) อย่างน้อย 1 รอบ
-   - [ ] K3 รอบแรก ๆ ของ lab53-low เงียบ (`silent (empty output)`) ทั้งที่นมข้นจืดเหลือเท่าขั้นต่ำพอดี (กับดักที่ 1)
+   - [ ] K2 lab53-low รันเองโดยคุณไม่ต้องสั่ง (`source=builtin`) อย่างน้อย 1 รอบ
+   - [ ] K3 ไฟล์ผลรอบแรกของ lab53-low เงียบ (`silent (empty output)`) ทั้งที่นมข้นจืดเหลือเท่าขั้นต่ำพอดี (กับดักที่ 1)
    - [ ] K4 หลังแก้ stock.csv lab53-low เตือน `นมข้นจืด: เหลือ 3` เอง และไม่มีไซรัปวานิลลาที่เลิกขายแล้ว (กับดักที่ 2)
-   
+   - [ ] K5 🔀 `cron runs lab53-low` (ใส่ชื่อ) ไม่พบประวัติ แต่ใส่ id แล้วพบ
    ...
    ```
 
@@ -2015,7 +2970,7 @@
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → hermes-data\lab53\results\ (ผลทดลอง)** (อ่าน 3 ไฟล์บน D:): Windows (dir / type / findstr) อ่านไฟล์ผ่าน bind mount (ไฟล์เดียวกับใน `/opt/data`)
 
-#### ขั้นที่ 45: กลับไปที่ repo บทเรียน
+#### ขั้นที่ 72: กลับไปที่ repo บทเรียน
 
 1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทรันที่ repo บทเรียน
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
@@ -2035,15 +2990,16 @@
    - ① **CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy** (เปลี่ยนโฟลเดอร์ปัจจุบัน): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy
 
 ## 6.1 ผลการใช้ token: ขั้นไหนกินมาก เพราะอะไร
-ตัวเลขจาก `results\tokens.md` ใน cloud (mock) · **ของคุณจะต่าง แต่ลำดับควรคล้ายกัน** · คำสั่งดู token: กล่อง "ทำตาราง token"
+ตัวเลขจากบรรทัด `API call #` ใน agent.log ของ cloud (mock) ช่อง `in=` บวกกันต่อห้อง · **ของคุณจะต่าง แต่ลำดับควรคล้ายกัน** · คำสั่งดู: กล่อง "ดู token จาก agent.log ตัวจริง"
 | turn (เรียงจากแพงไปถูก) | prompt รวม (mock) | เพราะอะไร |
 |---|---|---|
-| c1-friday (สั่งตั้งงานในแชต) | 32,567 | 3 รอบ Claude: ค้น tool → สร้างงาน → ตอบ ทุกรอบส่ง prompt ทั้งก้อนใหม่ |
+| c1-friday (สั่งตั้งงานในแชต) | 32,748 | 3 รอบ Claude: ค้น tool → สร้างงาน → ตอบ ทุกรอบส่ง prompt ทั้งก้อนใหม่ |
 | lab53-brief รอบที่ 3 (สต๊อกเปลี่ยน) | 11,083 | 1 รอบ Claude · มี skill + diff + ตาราง |
+| lab53-broken แจ้งเข้า Bot Chat | 10,825 | 1 รอบ Claude · บอทตอบข้อความแจ้งงานพัง ทั้งที่ตัวงานไม่ใช้ Claude |
 | lab53-brief รอบที่ 1 (ครั้งแรก) | 10,913 | 1 รอบ Claude · มี skill + ตาราง ยังไม่มี diff |
 | lab53-brief รอบที่ 2 (ไม่เปลี่ยน) | 0 | ตัวเฝ้างดปลุก Claude |
-| lab53-low (ทุกรอบ) | 0 | โปรแกรมล้วน ไม่มีห้องใน state.db |
-**สรุป:** ตั้งงานด้วยแชตแพงครั้งเดียว ส่วนงานที่รันทุกวันถูกลงมากเมื่อมีตัวเฝ้า · ไฟล์ผลทดลอง: `tokens.md`, `c1-friday.jsonl`, `answers.md`, `agent-cron.log`, `output\`, `score.md`, `diff.md`
+| lab53-low, lab53-skip, lab53-once (ทุกรอบ) | 0 | โปรแกรมล้วน ไม่มีห้องและไม่มีบรรทัด API call |
+**สรุป:** ตั้งงานด้วยแชตแพงครั้งเดียว ส่วนงานที่รันทุกวันถูกลงมากเมื่อมีตัวเฝ้า · ไฟล์ผลทดลอง: `tokens.md`, `c1-friday.jsonl`, `agent-cron.log`, `output\`, `score.md`, `diff.md`
 
 ## 6.2 ปัญหาและอุปสรรคที่เจอ
 ปัญหาที่เจอจริงตอนทดลองใน cloud (2026-12-22) และข้อจำกัดของ Hermes ที่พบ · **ผลจาก Windows ที่คุณส่งกลับมาจะถูกเพิ่มในตารางนี้** ใช้เขียนบันทึกฝึกงานได้
@@ -2052,22 +3008,36 @@
 | `every 1m` รันจริงห่างกันราว 2 นาที | cloud | นัดถัดไปนับจากตอนที่รอบก่อนจบ แล้วต้องรอนาฬิกาที่ตื่นทุก 60 วินาทีอีกรอบ (`cron/jobs.py:2430`, `:109`) | งานที่ต้องตรงเวลาใช้ cron expression แทน every เช่น `* * * * *` = ทุกนาทีตามนาฬิกา |
 | `cron runs lab53-low` ขึ้นว่าไม่มีรอบเลย | cloud | คำสั่งนี้กรองด้วย id ตรง ๆ ไม่แปลชื่อให้ (`hermes_cli/cron.py:345`) ต่างจาก `cron run` และ `cron remove` | ใส่ id หรือไม่ใส่อะไรเลยแล้วใช้ `--limit` |
 | รอบที่งดปลุก Claude ยังสร้างห้องเปล่าใน state.db | cloud | Hermes เปิดห้องตอนรับงานเข้าคิว (`gateway/session_cron.py:208`) ก่อนตรวจตัวเฝ้า | ห้องนั้น 0 token ไม่เสียเงิน แต่ทำให้รายการห้องยาวขึ้น |
+| `Ran now: failed.` ทั้งที่สคริปต์ไม่พัง | cloud | ส่งผลไม่ถึงก็นับเป็น failed ในคำสั่ง `cron run` แต่ executions.db ยังเป็น completed | ดูบรรทัด `Execution` กับ `⚠` ใน `cron list` คู่กัน |
+| ตั้ง `--deliver inbox` ให้งาน no-agent ไม่ได้ | ข้อจำกัด | inbox เก็บห้องของรอบที่ Claude ทำ งาน no-agent ไม่มีห้อง (`cron/inbox.py:37`) | ใช้ local, bot-chat หรือแพลตฟอร์มที่ต่อไว้ |
 | log ของงาน no-agent เขียนว่า `agent returned [SILENT]` | cloud | ใช้ข้อความ log ร่วมกับงานที่มี agent (`cron/scheduler.py:2984`) | ดู `Mode` ใน cron list ถ้าสงสัยว่าใช้ Claude ไหม |
+| ตั้งงานครั้งเดียวด้วย `"3m"` แล้วได้งานวนทุก 3 นาที | cloud | ระยะเวลาเปล่า ๆ แปลว่าวนซ้ำ งานครั้งเดียวต้องขึ้นต้นด้วย in (`parse_schedule()` `cron/jobs.py:791`) | ใช้ `"in 3m"` และดูบรรทัด `Schedule` ว่าเป็น once |
 | สคริปต์ต้องอยู่ใน `hermes-data\scripts` | ข้อจำกัด | `cron/scheduler_script.py:337` ปฏิเสธ path นอกโฟลเดอร์นี้ | วางสคริปต์ให้ถูกที่ ส่วนข้อมูลอยู่ที่อื่นได้ |
 | ข้อจำกัดของการทดลองใน cloud | cloud | ไม่มี API key จริง คำตอบและ token มาจาก mock | รอผลจริงบน Windows แล้วแก้ตัวเลขในบท |
 
 ## 6.3 การทดลองเพิ่มที่น่าทำ (ถ้ามีเวลา)
 | ลองอะไร | จะได้เห็นอะไร | วัดด้วย |
 |---|---|---|
-| (ทุกแถวให้ทำก่อนกล่องลบงาน) ให้ lab53_stock.py พิมพ์เวลาด้วย แล้ว `cron run` สองครั้ง | ตัวเฝ้าเสียเปล่า Claude ถูกปลุกทุกรอบ | cronshow.py tokens |
-| ตั้งงานเดียวกันโดยไม่มี `--monitor-script` | จ่าย token ทุกรอบแม้สต๊อกไม่เปลี่ยน | cronshow.py tokens |
-| ตั้ง `cron.catch_up_missed` เป็น false แล้วปิดเครื่อง 5 นาทีอีกครั้ง | ไม่มีรอบชดเชย ข้ามไปนัดถัดไปเลย | cron runs --limit 6 |
+| (ทุกแถวให้ทำก่อนกล่องลบงาน) ให้ lab53_stock.py พิมพ์เวลาด้วย แล้ว `cron run` สองครั้ง | ตัวเฝ้าเสียเปล่า Claude ถูกปลุกทุกรอบ | บรรทัด API call # ใน agent.log |
+| ตั้งงานเดียวกันโดยไม่มี `--monitor-script` | จ่าย token ทุกรอบแม้สต๊อกไม่เปลี่ยน | บรรทัด API call # ใน agent.log |
+| ให้ `--deliver inbox` กับ lab53-brief แล้วเปิดแอป Desktop หรือ Web ของ Hermes | ผลของรอบไปอยู่ในกล่องจดหมายของแอป (บท 63) | กล่องจดหมายในแอป |
+
+## 6.4 เกร็ดน่ารู้: 4 เรื่องที่ได้ลองในบทนี้
+ทุกข้อตรวจกับโค้ดที่ปักหมุดแล้ว · ช่อง "ระวัง" คือจุดที่โค้ดหรือผลจริงละเอียดกว่าที่คิดไว้ตอนแรก
+| เรื่อง | ทำอะไรได้ | ระวัง | ลองที่กล่อง | โค้ด |
+|---|---|---|---|---|
+| ชดเชยเมื่อปิดเครื่อง | งานวนซ้ำ: ยุบเป็นรอบชดเชย 1 รอบ · งานครั้งเดียว: ข้ามเมื่อช้าเกิน 2 นาที · ปิดทั้งหมดด้วย `cron.catch_up_missed: false` หรือทีละงานด้วย `--catch-up off` | นัดที่ข้ามยังถูกจดเป็น `missed` · งานครั้งเดียวชดเชยได้ถ้าตั้ง `--catch-up on` · งานที่ตั้ง `--grace-minutes` เองจะข้ามเมื่อเลยช่วงนั้น | 49-53 | <a class="code-ref" data-path="cron/missed_runs.py" data-line="25" data-expect="def job_catches_up">cron/missed_runs.py:25</a> |
+| `deliver` / `failure_deliver` | แยกปลายทางของผลกับของข้อความแจ้งงานพัง | `all` ไม่รวม bot-chat และต้องมี home channel · `inbox` ใช้กับงาน no-agent ไม่ได้ · `bot-chat` เสีย 1 รอบ Claude ต่อข้อความ · ไม่ตั้ง failure_deliver = ใช้ปลายทางเดียวกับ deliver | 36-48 | <a class="code-ref" data-path="cron/scheduler_delivery.py" data-line="942" data-expect="def _delivery_lane_value">cron/scheduler_delivery.py:942</a> |
+| จำนวนไฟล์ผล | เก็บล่าสุด 50 ไฟล์ต่องาน กันดิสก์เต็ม | 50 เป็น**ค่าเริ่มต้น** ปรับได้ด้วย `cron.output_retention` · 0 หรือติดลบ = ไม่ลบเลย | 62-66 | <a class="code-ref" data-path="cron/jobs.py" data-line="3299" data-expect="def _prune_job_output">cron/jobs.py:3299</a> |
+| ห้องเปล่า 0 token | อธิบายได้ว่าทำไมมีห้องที่ไม่มีข้อความ: Hermes เปิดห้องก่อนตรวจตัวเฝ้า | ไม่เสียเงิน แต่รายการห้องยาวขึ้น | 56 | `gateway/session_cron.py:208` |
+| ชื่องานกับ id | `cron run / edit / remove` ใส่ชื่อได้ | `cron runs` รับแค่ id ใส่ชื่อจะขึ้นว่าไม่พบประวัติ · ชื่อซ้ำกันหลายงานจะ error ให้ใช้ id | 15 | <a class="code-ref" data-path="cron/jobs.py" data-line="1936" data-expect="def resolve_job_ref">cron/jobs.py:1936</a> |
+**สิ่งที่ลองจริงไม่ได้ในบทนี้:** (1) ส่งเข้า Telegram หรือแพลตฟอร์มอื่น: ต้องมีบัญชีและ bot token (บท 61) จึงดูได้แค่ว่า `all` หาปลายทางไม่เจอ · (2) `inbox`: ผลไปแสดงในแอป Desktop/Web (บท 63) จึงดูได้แค่ข้อจำกัดกับงาน no-agent · (3) รอครบ 50 ไฟล์: ใช้เพดาน 3 แทน โค้ดที่ลบเป็นตัวเดียวกัน
 
 ## 7. ขั้นตอน GitHub ท้ายบท
 
 ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้วในบท 11-22 · **ยังไม่ต้อง merge: แปะ diff.md, tokens.md, score.md รวมในข้อความเดียวก่อน**
 
-#### ขั้นที่ 46: ดึง branch ของ PR มาดูบนเครื่อง
+#### ขั้นที่ 73: ดึง branch ของ PR มาดูบนเครื่อง
 
 1. **ทำไปเพื่ออะไร:** ได้หน้าเว็บและ notes ของบท 53 ที่ยังอยู่ใน PR #113
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2088,7 +3058,7 @@
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ถามว่า PR นี้อยู่ branch ไหน แล้ว fetch commit
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): สร้าง branch ในเครื่องแล้วสลับไป
 
-#### ขั้นที่ 47: เปิดเว็บบทเรียนดูบท 53
+#### ขั้นที่ 74: เปิดเว็บบทเรียนดูบท 53
 
 1. **ทำไปเพื่ออะไร:** ดูหน้าเว็บและ diagram รายขั้นก่อน merge
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2110,7 +3080,7 @@
    - ③ **Docker Engine (WSL2) → container hermes-anatomy-web-1** (รัน node scripts/serve.mjs): server อ่านไฟล์เว็บจาก `/repo/site`
    - ④ **container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)** (อ่านไฟล์บทนี้): bind mount `.:/repo:ro` อ่านอย่างเดียว
 
-#### ขั้นที่ 48: ดึง commit ที่แก้ตามผลจริงของคุณ
+#### ขั้นที่ 75: ดึง commit ที่แก้ตามผลจริงของคุณ
 
 1. **ทำไปเพื่ออะไร:** หลัง Claude อัปเดต PR ตามผลที่คุณแปะ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2132,7 +3102,7 @@
    - ② **git (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ขอ commit ใหม่ของ branch
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): fast-forward branch ในเครื่อง
 
-#### ขั้นที่ 49: เช็ก build ของ PR
+#### ขั้นที่ 76: เช็ก build ของ PR
 
 1. **ทำไปเพื่ออะไร:** ห้าม merge ถ้า check ไม่ผ่าน
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2150,7 +3120,7 @@
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): อ่านสถานะ check ของ PR
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): แค่แสดงผล
 
-#### ขั้นที่ 50: merge บท 53
+#### ขั้นที่ 77: merge บท 53
 
 1. **ทำไปเพื่ออะไร:** รวมบท 53 เข้า `main` บน GitHub
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2171,7 +3141,7 @@
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สร้าง merge commit บน main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ยังไม่เปลี่ยนจนกว่าจะ pull
 
-#### ขั้นที่ 51: กลับ main
+#### ขั้นที่ 78: กลับ main
 
 1. **ทำไปเพื่ออะไร:** ออกจาก branch ของ PR
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2191,7 +3161,7 @@
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main
 
-#### ขั้นที่ 52: ดึง main ล่าสุด
+#### ขั้นที่ 79: ดึง main ล่าสุด
 
 1. **ทำไปเพื่ออะไร:** ได้บท 53 บน main ในเครื่อง
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2213,7 +3183,7 @@
    - ② **git (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ดึง merge commit
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): main ในเครื่องตรงกับ GitHub
 
-#### ขั้นที่ 53: ให้ submodule ตรงหมุด
+#### ขั้นที่ 80: ให้ submodule ตรงหมุด
 
 1. **ทำไปเพื่ออะไร:** hermes-agent ตรงกับ commit ที่ปักหมุดของ main
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2230,7 +3200,7 @@
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): upstream/hermes-agent อยู่ที่ a6d60eda
 
-#### ขั้นที่ 54: เช็กว่า merge ลงเครื่องแล้ว
+#### ขั้นที่ 81: เช็กว่า merge ลงเครื่องแล้ว
 
 1. **ทำไปเพื่ออะไร:** ยืนยันสถานะก่อนติด tag
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2247,7 +3217,7 @@
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): อ่านอย่างเดียว
 
-#### ขั้นที่ 55: ติด tag lesson-53
+#### ขั้นที่ 82: ติด tag lesson-53
 
 1. **ทำไปเพื่ออะไร:** ทำ snapshot ของบทนี้บน GitHub
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2268,7 +3238,7 @@
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สร้าง tag lesson-53 ที่ main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ไม่เปลี่ยน
 
-#### ขั้นที่ 56: build เว็บและ /v/53/
+#### ขั้นที่ 83: build เว็บและ /v/53/
 
 1. **ทำไปเพื่ออะไร:** สร้างเว็บล่าสุดและ snapshot `/v/53/` บน GitHub Pages **(ต้องรันหลังสร้าง tag)**
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2289,7 +3259,7 @@
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สั่ง workflow pages บน main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ไม่เปลี่ยน
 
-#### ขั้นที่ 57: ปิดเว็บบทเรียน
+#### ขั้นที่ 84: ปิดเว็บบทเรียน
 
 1. **ทำไปเพื่ออะไร:** ปิด container ของเว็บเมื่อดูเสร็จ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2334,13 +3304,19 @@
    - รันครบ 20 รอบ
    - ลบงานทิ้ง
    - ถามคุณก่อน
-   (`cron/missed_runs.py:78` · กล่องที่ 32)
+   (`cron/missed_runs.py:78` · กล่องที่ 53)
+`cron list` ขึ้น `Execution: completed` พร้อม `⚠ ... not delivered` แปลว่าอะไร
+   - สคริปต์พัง
+   - Claude ไม่ตอบ
+   - **งานเสร็จแล้ว แต่ไม่มีปลายทางให้ส่งผล**
+   - เครื่องปิดอยู่
+   (กล่องที่ 46 · ไฟล์ผลยังอยู่ใน `cron\\output`)
 `Ran now: succeeded.` บอกอะไร
    - Claude ตอบแล้ว
    - ส่งข้อความเข้าแชตแล้ว
    - ข้อมูลเปลี่ยน
    - **รอบนี้จบโดยไม่มี error (Claude อาจไม่ได้ทำงาน)**
-   (กล่องที่ 20 ไม่ได้ปลุก Claude แต่ยัง succeeded)
+   (กล่องที่ 24 ไม่ได้ปลุก Claude แต่ยัง succeeded)
 
 ## 10. Definition of Done
 

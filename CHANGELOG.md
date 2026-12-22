@@ -4,23 +4,25 @@
 
 ## lesson-54: hooks และ plugins (2026-12-22)
 
-issue #114 · PR #115 (ต่อจาก PR #113 ของบท 53 ให้ merge PR #109 และ #113 ก่อน)
+issue #114 · PR #115 (ต่อจาก PR #113 ของบท 53)
 
-- หน้า `site/lessons/54-hooks-plugins.html` และ `notes/54-hooks-plugins.md` 50 กล่อง lab + 12 กล่อง GitHub: จุดเสียบ 3 แบบของ Hermes เทียบเป็นกริ่ง เครื่องคิดเงิน และยาม
+- หน้า `site/lessons/54-hooks-plugins.html` และ `notes/54-hooks-plugins.md` 51 กล่อง lab + 12 กล่อง GitHub: จุดเสียบ 3 แบบของ Hermes เทียบเป็นกริ่ง เครื่องคิดเงิน และยาม
 - gateway hook `lab54-bell` (`HOOK.yaml` + `handler.py`, `HookRegistry` `gateway/hooks.py:66`) จด agent:start / agent:end ลง `events.jsonl`
 - plugin `lab54-shop` เพิ่ม tool `shop_quote` (`register_tool()` `hermes_cli/plugins_context.py:282`) และ hook `post_tool_call` · เทียบก่อน/หลังมี plugin ด้วยคำถามเดียวกัน
 - shell hook `guard.py` ห้ามอ่านไฟล์ลับ (`pre_tool_call`, `agent/shell_hooks.py:647`) · 🔀 กับดัก: ตั้ง hook แล้วแต่ยังไม่อนุญาต ความลับยังหลุด · ทดสอบด้วย `hooks test` โดยไม่เสีย token
-- ตาราง token, ตรวจ log 3 ขั้น, score.md เฉลย 14 ข้อ, กล่องเก็บกวาดครบ, ปัญหาและอุปสรรคที่เจอ (เช่น tool_search ไม่ทำดัชนีคำไทย `tools/tool_search_catalog.py:38`)
+- ดูคำตอบและ token จากบรรทัด `result` ใน `.jsonl` ตรง ๆ ด้วย `findstr exit_code` (`answer.py` เป็นทางลัด), ตรวจ log 3 ขั้น, score.md เฉลย 14 ข้อ, กล่องเก็บกวาดครบ, ปัญหาและอุปสรรคที่เจอ (เช่น tool_search ไม่ทำดัชนีคำไทย `tools/tool_search_catalog.py:38`)
 - ทดสอบคำสั่งทั้งชุดใน cloud กับ image v0.23.6 + mock server แทน Claude (คำตอบและ token เป็นของ mock) · คำศัพท์ 4 คำ · quiz 4 ข้อ · ยังไม่ได้ทดสอบบน Windows
 
 ## lesson-53: cron (2026-12-22)
 
-issue #112 · PR #113 (ต่อจาก PR #109 ของบท 52 ให้ merge PR #109 ก่อน)
+issue #112 · PR #113
 
-- หน้า `site/lessons/53-cron.html` และ `notes/53-cron.md` 45 กล่อง lab + 12 กล่อง GitHub: นาฬิกา cron อยู่ใน gateway (`InProcessCronScheduler` `cron/scheduler_provider.py:480` ตื่นทุก 60 วินาที), สมุดนัด `cron\jobs.json`, สมุดลงเวลา `cron\executions.db`, ไฟล์ผล `cron\output`
+- หน้า `site/lessons/53-cron.html` และ `notes/53-cron.md` 72 กล่อง lab + 12 กล่อง GitHub: นาฬิกา cron อยู่ใน gateway (`InProcessCronScheduler` `cron/scheduler_provider.py:480` ตื่นทุก 60 วินาที), สมุดนัด `cron\jobs.json`, สมุดลงเวลา `cron\executions.db`, ไฟล์ผล `cron\output`
 - งาน 3 แบบกับร้านกาแฟสมมติ (มีกับดัก 2 จุด): `--no-agent` ที่ไม่เสีย token (`cron/scheduler.py:1450`), `--monitor-script` + skill ที่ปลุก Claude เฉพาะตอนสต๊อกเปลี่ยน (`cron/monitor.py:155`) และงานที่สั่งเป็นภาษาคนในแชตผ่าน `cronjob_manage` (`tools/cronjob_tools.py:1145`)
-- 🔀 ลองอีกแบบ 2 แบบ: รันซ้ำโดยข้อมูลไม่เปลี่ยน (0 token) และปิดเครื่อง 5 นาที (นัดที่พลาดยุบเป็นรอบชดเชย 1 รอบ `cron/missed_runs.py:78`)
-- `lab53\cronshow.py` ส่องสมุดนัด สมุดลงเวลา ผลรอบล่าสุด และทำตาราง token · ตรวจ log 3 ขั้น · score.md เฉลย 15 ข้อ · ปัญหาและอุปสรรคที่เจอ · การทดลองเพิ่ม
+- ทดลองเพิ่มตามคำขอผู้เรียน (2026-12-22): ชื่องานเทียบ job id ใน `cron runs`, ปลายทาง `deliver` / `failure_deliver` กับงานที่พังตั้งใจ (`bot-chat`, `all`, `inbox`), การชดเชย 3 แบบตอนปิดเครื่อง 6 นาที (งานวนซ้ำ, `--catch-up off`, งานครั้งเดียว `cron/missed_runs.py:78`) และเพดานไฟล์ผล `cron.output_retention`
+- ดูผลจากต้นทางจริง: คำสั่ง `hermes cron ...`, `type` / `findstr` บน `hermes-data` และบรรทัด `API call #` ใน `agent.log` แทนสคริปต์สรุป (ตัด `cronshow.py` ออก) · เพิ่มเป็นมาตรฐานใน AGENTS.md หัวข้อ 6.6
+- ตรวจ log · score.md เฉลย 19 ข้อ · ปัญหาและอุปสรรคที่เจอ · การทดลองเพิ่ม · เกร็ดน่ารู้และสิ่งที่ลองจริงไม่ได้พร้อมเหตุผล
+- ชุดทดลองเสริมท้ายบท 52 (กล่องที่ 40-85 ทำแยกได้ เลขกล่องเดิม 1-39 ไม่เปลี่ยน): `skills.external_dirs`, `skills.auto_load`, `skills.write_approval`, ledger + `curator rollback <id>`, `curator adopt` / เก็บเข้ากรุ / restore และคืน config ครบ (`authoring/data52x.py`)
 - ท้ายบทแปะแค่ `diff.md`, `tokens.md`, `score.md` ในข้อความเดียว (ตาม AGENTS.md หัวข้อ 11) · เพิ่ม `authoring/labkit.py` ตัวช่วยร่วมของบท 53 ขึ้นไป
 - ทดสอบคำสั่งทั้งชุดใน cloud กับ image v0.23.6 + mock server แทน Claude (คำตอบและ token เป็นของ mock) · คำศัพท์ 4 คำ · quiz 4 ข้อ · ยังไม่ได้ทดสอบบน Windows
 
