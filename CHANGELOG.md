@@ -2,16 +2,27 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-52: skills (2026-12-21)
+
+issue #108 · PR #109 (ต่อจาก PR #107 ของบท 51 ให้ merge PR #106 และ #107 ก่อน)
+
+- หน้า `site/lessons/52-skills.html` และ `notes/52-skills.md` 38 กล่อง lab + 12 กล่อง GitHub: ดูโฟลเดอร์ `hermes-data\skills` (`get_skills_dir()` `hermes_constants.py:1407`, skill ที่มากับ image sync ลงมาพร้อม `.bundled_manifest` `tools/skills_sync.py:398`), `hermes skills list`, `hermes prompt-size` ก่อน/หลังเพิ่ม skill (ดัชนี 3,174 B → 3,340 B)
+- เขียน skill เองด้วย VS Code: `skills\team-daily-report\SKILL.md` (frontmatter name/description + กติกาการสรุปรายงาน + ห้ามใส่รหัสผ่าน) แล้วดูว่า system prompt มีแค่ดัชนีสั้น `<available_skills>` (`build_skills_system_prompt()` `agent/prompt_builder.py:1242`, `_render_skills_index()` `:1305`) และ Claude โหลดเนื้อเต็มด้วย tool `skill_view` (`tools/skills_tool.py:634`)
+- สคริปต์ `lab52\skillshow.py`: พิมพ์ manifest, SKILL.md ของเรา, `.usage.json` (`bump_view` / `bump_use` `tools/skill_usage.py:502`, `:506`) และ 3 บรรทัดท้ายของ `.curator_ledger.jsonl` (`append_entry()` `tools/skill_ledger.py:298`)
+- เทียบ r1 มี skill กับ r2 ปิด skill ด้วย `skills.disabled` (`get_disabled_skill_names()` `agent/skill_utils.py:281`) บน `today.md` ที่มีกับดักรหัสผ่าน wifi · ให้ Hermes สร้าง skill `thai-date` เองด้วย `skill_manage` (`_create_skill()` `tools/skill_manager_tool.py:471`, created_by "learn" + 1 บรรทัดใน ledger) แล้วใช้ skill ใหม่ใน turn ถัดไป · `hermes curator status`
+- ท้ายการทดลองแบบบท 50: ตาราง token ต่อ turn ด้วย `lab50\tokens.py` (turn ที่ใช้ skill มีรอบ `skill_view` เพิ่ม 1 รอบ), ตรวจ log 3 ขั้น (`gateway.log`, `agent.log` `tool skill_view completed` `agent/tool_executor.py:1134`, `errors.log`), เก็บ log + สำเนา skill ไว้ใน `lab52\results`, score.md เฉลย 15 ข้อ, 6.2 ปัญหาและอุปสรรคที่เจอ, 6.3 การทดลองเพิ่ม
+- ทดสอบคำสั่งทั้งชุดใน cloud กับ image v0.23.6 + mock server แทน Claude (ไม่มี API key จึงเป็นคำตอบและตัวเลข token ของ mock) · คำศัพท์ 4 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27 · ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-51: memory (2026-12-21)
 
-issue #105 · PR #107 (ต่อจาก PR #106 ของบท 50 ให้ merge PR #106 ก่อน)
+issue #105 · PR #107 · ยืนยันบน Windows แล้ว (2026-12-21, claude-opus-5-5, score 17/17) และแก้บทตามผลจริง: ห้องใหม่หลังความจำเปลี่ยนยังอ่าน cache ได้ 13,005 token เขียนใหม่แค่ ~2,400 (ความจำอยู่ใน tier volatile ท้าย system prompt `agent/system_prompt.py:821`) ไม่ใช่ 0 แบบใน mock · ปิด user profile ทำให้ schema ของ tool memory เปลี่ยน จึงอ่าน cache ไม่ได้เลย (`tools/memory_tool.py:450`) · ตาราง token ใช้ตัวเลขจริง (รวม 93,045 token)
 
 - หน้า `site/lessons/51-memory.html` และ `notes/51-memory.md` 38 กล่อง lab + 12 กล่อง GitHub: ดูโฟลเดอร์ `hermes-data\memories` (`get_memory_dir()` `tools/memory_tool.py:38`), `hermes config get memory` (เพดาน 2,200 / 1,375 ตัวอักษร, `nudge_interval` 10, `hermes_cli/config_defaults.py:1259`), `hermes prompt-size` ก่อน/หลัง (user profile 0 B → 573 B), สำรองไฟล์ความจำเดิมไว้ใน `results\before` ก่อนทดลอง
 - สคริปต์ `lab51\memshow.py`: โหลดความจำด้วย `MemoryStore.load_from_disk()` ตัวเดียวกับ agent แล้วพิมพ์ไฟล์ดิบ (คั่นด้วย `§` `tools/memory_tool_store.py:26`) คู่กับก้อนที่จะเข้า system prompt (`format_for_system_prompt()` `:655`)
 - ให้ Hermes จดความชอบด้วย tool `memory` (add target=user, `tools/memory_tool.py:222`) แล้วเทียบ: ห้องเดิมไม่เห็นความจำใน system prompt (snapshot แช่แข็ง + ห้องที่คุยต่อใช้ system prompt เดิม `agent/conversation_loop.py:898`) ส่วนห้องใหม่รู้จากก้อน USER PROFILE (`_memory_parts()` `agent/system_prompt.py:548`)
 - 🔀 ลองอีกแบบ 3 แบบ: ห้องใหม่หลังจด (cache_read 0 / cache_write ทั้งก้อน), ใส่รายการอันตรายลง MEMORY.md ด้วยมือ (ด่านตอนโหลดแทนด้วย `[BLOCKED: ... prompt_injection, send_to_url]` + WARNING ใน log แต่ไม่ลบไฟล์ `tools/memory_tool_store.py:223`, `approval/threat_patterns.py:70`, `:124`) และปิด `memory.user_profile_enabled` (ไฟล์ยังอยู่แต่ก้อนหาย `agent/system_prompt.py:555`)
 - ท้ายการทดลองแบบบท 50: ตาราง token ต่อ turn ด้วย `lab50\tokens.py` ซ้ำ (ราคาของความจำ = ก้อนที่ส่งทุก turn + cache miss ครั้งแรกหลังเปลี่ยน), ตรวจ log 3 ขั้น (`gateway.log`, `agent.log` `tool memory completed` / `blocked at load`, `errors.log`), เก็บ log + สำเนาความจำ before/after, score.md เฉลย 17 ข้อ, 6.2 ปัญหาและอุปสรรคที่เจอ, 6.3 การทดลองเพิ่ม
-- ทดสอบคำสั่งทั้งชุดใน cloud กับ image v0.23.6 + mock server แทน Claude (ไม่มี API key จึงเป็นคำตอบและตัวเลข token ของ mock) · คำศัพท์ 4 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27 · ยังไม่ได้ทดสอบบน Windows
+- ทดสอบคำสั่งทั้งชุดใน cloud กับ image v0.23.6 + mock server แทน Claude (ไม่มี API key จึงเป็นคำตอบและตัวเลข token ของ mock) · คำศัพท์ 4 คำ · quiz 5 ข้อ · สรุปภาพเดียวจบแบบบท 27
 
 ## lesson-50: sessions และ state.db (2026-12-21)
 
