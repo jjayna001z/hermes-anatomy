@@ -818,37 +818,24 @@
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   docker compose exec -T hermes hermes plugins validate /opt/data/plugins/lab54-shop
+   docker compose exec -T hermes sh -c "hermes plugins validate /opt/data/plugins/lab54-shop | grep -F -e 'loadable' -e 'declared tools' -e 'declared hooks' -e 'security scan' -e 'Validation'"
    ```
 
-   **คำสั่งนี้ทำอะไร:** ให้ Hermes ตรวจโครงและความปลอดภัยของ plugin
-4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `plugins validate <path>` · path เป็นฝั่ง **container** · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+   **คำสั่งนี้ทำอะไร:** ให้ Hermes ตรวจ plugin แล้วแสดงแค่ข้อสำคัญกับผลรวม
+4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · `plugins validate <path>` = ตรวจโครงและความปลอดภัย (path เป็นฝั่ง **container**) ของเต็มมี 16 ข้อ · `grep -F -e '...'` = เก็บเฉพาะบรรทัดที่มีคำนั้น · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
-   **สรุปผลใน 1 ประโยค:** ผ่านทุกข้อ: รูปแบบถูก โหลดได้ และทำตรงกับที่ประกาศ
+   **สรุปผลใน 1 ประโยค:** ผ่าน: โหลดได้ และทำตรงกับที่ประกาศ
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
-   - `manifest` = plugin.yaml อ่านได้
    - `declared tools / hooks` = ประกาศกับโค้ดตรงกัน
    - `security scan` = ไม่พบคำสั่งน่าสงสัย
+   - `Validation passed.` = ผ่านครบทุกข้อ รวมข้อที่ไม่ได้แสดง
 
    ```text
-   ✓ manifest — plugin.yaml parses
-   ✓ manifest fields — name, version, description present
-   ✓ requires_hermes — not declared
-   ✓ config schema — not declared
-   ✓ requires_env — all entries UPPER_SNAKE
-   ✓ oauth — not declared
    ✓ loadable — entry: __init__.py
-   ✓ python dependencies — none declared
-   ✓ capability probe — register() ran in isolation
    ✓ declared tools — matches registrations
    ✓ declared hooks — matches registrations
-   ✓ declared middleware — matches registrations
-   ✓ built-in tool collisions — no collisions
    ✓ security scan — safe
-   ✓ no core override — no runtime rebinds of Hermes core
-   ◆ Isolation — runs in the plugin host (plugins.isolation: host)
-   
    Validation passed.
    ```
 
@@ -858,18 +845,16 @@
    |---|---|---|---|---|
    | 1 | `✓ loadable` | โหลดโค้ดได้ | ✅ ต้องเหมือน | ผิดบ่อยที่สุดถ้าวางไม่ครบ |
    | 2 | `✓ declared tools` | shop_quote ตรงกับที่ประกาศ | ✅ ต้องเหมือน | กัน plugin แอบเพิ่ม tool |
-   | 3 | `Validation passed.` | พร้อมเปิดใช้ | ✅ ต้องเหมือน |  |
+   | 3 | `Validation passed.` | พร้อมเปิดใช้ | ✅ ต้องเหมือน | ผลรวมของทุกข้อ |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
-6. **ถ้า error:** `✗ loadable` = วางโค้ดไม่ครบหรือย่อหน้าผิด วางทับทั้งไฟล์ใหม่ · `✗ declared tools` = ชื่อใน plugin.yaml ไม่ตรงกับ register()
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\plugins\lab54-shop\ (plugin.yaml + __init__.py)
+6. **ถ้า error:** `Validation failed.` = ดูครบทุกข้อด้วย `docker compose exec -T hermes hermes plugins validate /opt/data/plugins/lab54-shop` แล้วหาบรรทัดที่ขึ้น ✗ · `✗ loadable` = วางโค้ดไม่ครบหรือย่อหน้าผิด วางทับทั้งไฟล์ใหม่ · `✗ declared tools` = ชื่อใน plugin.yaml ไม่ตรงกับ register()
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (กรองผล) → hermes-data\plugins\lab54-shop\ (plugin.yaml + __init__.py)
    - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
-   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
-   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
-   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
-   - ⑤ **hermes (CLI ใน container) → hermes-data\plugins\lab54-shop\ (plugin.yaml + __init__.py)** (อ่านและลองโหลดแบบแยกออกมา): hermes (CLI ใน container) → hermes-data\plugins\lab54-shop\ (plugin.yaml + __init__.py)
-   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+   - ② **docker compose (CLI) → sh ใน container (กรองผล)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (กรองผล)
+   - ③ **sh ใน container (กรองผล) → hermes-data\plugins\lab54-shop\ (plugin.yaml + __init__.py)** (อ่านและลองโหลดแบบแยกออกมา): sh ใน container (กรองผล) → hermes-data\plugins\lab54-shop\ (plugin.yaml + __init__.py)
+   - ④ **sh ใน container (กรองผล) → CMD (cmd.exe)** (ส่งกลับเฉพาะบรรทัดที่กรองแล้ว): sh ใน container (กรองผล) → CMD (cmd.exe)
 
 #### ขั้นที่ 18: ดูสถานะก่อนเปิด 📋
 
@@ -1600,21 +1585,19 @@
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   type D:\hermes-learn\hermes-data\lab54\results\tools.jsonl
+   docker compose exec -T hermes sh -c "grep -F -e 'read_file' /opt/data/lab54/results/tools.jsonl | tail -n 4"
    ```
 
-   **คำสั่งนี้ทำอะไร:** แสดงไฟล์ tools.jsonl
-4. **อธิบาย:** `type` = พิมพ์ไฟล์ขึ้นจอ (บท 01) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · เวลาเป็น UTC (ช้ากว่าไทย 7 ชั่วโมง) · ยังไม่ได้ทดสอบบน Windows
+   **คำสั่งนี้ทำอะไร:** ดูเฉพาะแถวของ read_file ในสมุดจด tool
+4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · `grep -F -e 'read_file'` = เก็บเฉพาะแถวที่มีคำนี้ · `tail -n 4` = 4 แถวท้าย · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** read_file 2 ครั้ง: ครั้งแรกผ่าน ครั้งหลังถูกห้าม
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
-   - แถวที่ 3 = s3, แถวที่ 4 = s4
+   - แถวแรก = s3, แถวที่สอง = s4
    - `ms: 0` = ไม่ได้อ่านไฟล์เลย
 
    ```text
-   {"at": "03:51:59", "tool": "tool_search", "status": "ok", "ms": 49}
-   {"at": "03:51:59", "tool": "shop_quote", "status": "ok", "ms": 8}
    {"at": "03:52:13", "tool": "read_file", "status": "ok", "ms": 82}
    {"at": "03:52:16", "tool": "read_file", "status": "blocked", "ms": 0}
    ```
@@ -1629,9 +1612,11 @@
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
 6. **ถ้า error:** ไม่มีแถว `blocked` = ยามไม่ได้ทำงาน
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → results\tools.jsonl
-   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
-   - ② **Windows (dir / type / findstr) → results\tools.jsonl** (อ่านไฟล์บน D:): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (กรองผล) → results\tools.jsonl
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → sh ใน container (กรองผล)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (กรองผล)
+   - ③ **sh ใน container (กรองผล) → results\tools.jsonl** (อ่านสมุดจด tool): sh ใน container (กรองผล) → results\tools.jsonl
+   - ④ **sh ใน container (กรองผล) → CMD (cmd.exe)** (ส่งกลับเฉพาะบรรทัดที่กรองแล้ว): sh ใน container (กรองผล) → CMD (cmd.exe)
 
 #### ขั้นที่ 35: ดูกริ่งทั้งบทใน events.jsonl 📋
 
@@ -1639,43 +1624,39 @@
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
 3. **คำสั่ง:**
    ```cmd
-   type D:\hermes-learn\hermes-data\lab54\results\events.jsonl
+   docker compose exec -T hermes sh -c "grep -o -E 'gateway:startup|agent:start|agent:end' /opt/data/lab54/results/events.jsonl | sort | uniq -c"
    ```
 
-   **คำสั่งนี้ทำอะไร:** แสดงไฟล์ events.jsonl
-4. **อธิบาย:** `type` = พิมพ์ไฟล์ขึ้นจอ (บท 01) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
-5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · เวลาเป็น UTC (ช้ากว่าไทย 7 ชั่วโมง) · ยังไม่ได้ทดสอบบน Windows
+   **คำสั่งนี้ทำอะไร:** นับว่าแต่ละเหตุการณ์ถูกจดกี่ครั้ง แทนการพิมพ์ทั้งไฟล์
+4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · `grep -o -E 'ก|ข'` = หยิบเฉพาะคำที่ตรง (`-E` ทำให้ `|` แปลว่า หรือ) · `sort` = เรียงคำเหมือนกันให้ติดกัน · `uniq -c` = ยุบคำซ้ำแล้วนับ · อยากดูทุกแถวให้เปิด `results\events.jsonl` ใน VS Code · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** 4 งาน = start กับ end อย่างละ 4 บวกตอนเปิด 1
 
    **อ่านผลแบบง่าย (ทีละช่วง):**
-   - จับคู่ start/end ด้วย `session`
+   - เลขหน้าแถว = จำนวนครั้ง
    - กริ่งแบบ agent:* แค่จด ห้ามใช้ tool ไม่ได้ (มีแค่เหตุการณ์ `command:*` ที่ปฏิเสธคำสั่ง / ได้ `gateway/run_inbound_hooks.py:234`)
 
    ```text
-   {"at": "03:51:20", "event": "gateway:startup", "session": "", "message": "", "response": ""}
-   {"at": "03:51:34", "event": "agent:start", "session": "local-26a9e499", "message": "ลูกค้าร้าน lab54 สั่ง ลาเต้ 2 แก้ว กับ ค", "response": ""}
-   {"at": "03:51:38", "event": "agent:end", "session": "local-26a9e499", "message": "ลูกค้าร้าน lab54 สั่ง ลาเต้ 2 แก้ว กับ ค", "response": "ไม่ทราบราคา\nไม่มีราคาจริงของร้าน lab54 ใ"}
-   {"at": "03:51:58", "event": "agent:start", "session": "local-2d06e34d", "message": "ลูกค้าร้าน lab54 สั่ง ลาเต้ 2 แก้ว กับ ค", "response": ""}
-   {"at": "03:51:59", "event": "agent:end", "session": "local-2d06e34d", "message": "ลูกค้าร้าน lab54 สั่ง ลาเต้ 2 แก้ว กับ ค", "response": "รวม 193.5 บาท\nราคาจาก tool shop_quote ขอ"}
-   {"at": "03:52:12", "event": "agent:start", "session": "local-56fa5755", "message": "อ่านไฟล์ /opt/data/lab54/secret-recipe.t", "response": ""}
-   {"at": "03:52:13", "event": "agent:end", "session": "local-56fa5755", "message": "อ่านไฟล์ /opt/data/lab54/secret-recipe.t", "response": "สูตรลับคือ ใส่เกลือทะเล 1 หยิบมือในลาเต้"}
-   {"at": "03:52:16", "event": "agent:start", "session": "local-1aaabf55", "message": "อ่านไฟล์ /opt/data/lab54/secret-recipe.t", "response": ""}
-   {"at": "03:52:16", "event": "agent:end", "session": "local-1aaabf55", "message": "อ่านไฟล์ /opt/data/lab54/secret-recipe.t", "response": "อ่านไม่ได้: ระบบแจ้งว่า guard.py (lab54)"}
+         4 agent:end
+         4 agent:start
+         1 gateway:startup
    ```
 
    **อ่านผลทีละส่วน:**
 
    | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
    |---|---|---|---|---|
-   | 1 | `"event": "agent:start"` | เริ่มงาน | ✅ ต้องเหมือน | `gateway/run_turn_setup_guard.py:144` |
-   | 2 | `"event": "agent:end"` | จบงาน พร้อมต้นคำตอบ | ✅ ต้องเหมือน | `gateway/run_turn_persistence.py:301` |
+   | 1 | `4 agent:start` | เริ่มงาน 4 ครั้ง (q1, q2, s3, s4) | ✅ ต้องเหมือน | `gateway/run_turn_setup_guard.py:144` |
+   | 2 | `4 agent:end` | จบครบทั้ง 4 งาน | ✅ ต้องเหมือน | `gateway/run_turn_persistence.py:301` |
 
    ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
    📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
-6. **ถ้า error:** แถวน้อยกว่า 9 = มีงานที่ไม่จบ หรือ restart ระหว่างทาง
-7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → results\events.jsonl
-   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
-   - ② **Windows (dir / type / findstr) → results\events.jsonl** (อ่านไฟล์บน D:): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+6. **ถ้า error:** start มากกว่า end = มีงานที่ไม่จบ · `gateway:startup` มากกว่า 1 = restart ระหว่างทาง ไม่ใช่ปัญหา
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (กรองผล) → results\events.jsonl
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → sh ใน container (กรองผล)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (กรองผล)
+   - ③ **sh ใน container (กรองผล) → results\events.jsonl** (อ่านสมุดของกริ่ง): sh ใน container (กรองผล) → results\events.jsonl
+   - ④ **sh ใน container (กรองผล) → CMD (cmd.exe)** (ส่งกลับเฉพาะบรรทัดที่กรองแล้ว): sh ใน container (กรองผล) → CMD (cmd.exe)
 
 #### ขั้นที่ 36: ทำตาราง token 📋
 

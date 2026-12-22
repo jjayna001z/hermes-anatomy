@@ -963,19 +963,8 @@
           "zone": "host"
         },
         {
-          "id": "eng",
-          "label": "Docker Engine (WSL2)",
-          "zone": "vm"
-        },
-        {
-          "id": "shim",
-          "label": "hermes shim (/opt/hermes/bin/hermes)",
-          "zone": "container",
-          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
-        },
-        {
-          "id": "hc",
-          "label": "hermes (CLI ใน container)",
+          "id": "shn",
+          "label": "sh ใน container (กรองผล)",
           "zone": "container"
         },
         {
@@ -992,57 +981,37 @@
           "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
           "payload": {
             "title": "คำสั่ง",
-            "body": "docker compose exec -T hermes hermes plugins validate /opt/data/plugins/lab54-shop"
+            "body": "docker compose exec -T hermes sh -c \"hermes plugins validate /opt/data/plugins/lab54-shop | grep -F -e 'loadable' -e 'declared tools' -e 'declared hooks' -e 'security scan' -e 'Validation'\""
           }
         },
         {
           "from": "cli",
-          "to": "eng",
-          "label": "exec เข้า container ที่รันอยู่",
-          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "to": "shn",
+          "label": "exec เข้า container (-T)",
+          "explain": "docker compose (CLI) → sh ใน container (กรองผล)",
           "payload": {
-            "title": "API",
-            "body": "POST /containers/hermes-learn-hermes-1/exec"
+            "title": "process",
+            "body": "sh -c \"hermes plugins validate /opt/data/plugins/lab54-shop | grep -F -e 'loadable' -e 'declared tools' -e 'declared hooks' -e 'security scan' -e 'Validation'\""
           }
         },
         {
-          "from": "eng",
-          "to": "shim",
-          "label": "เริ่มเป็น root แล้วสลับเป็น user hermes",
-          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "from": "shn",
+          "to": "shopf",
+          "label": "อ่านและลองโหลดแบบแยกออกมา",
+          "explain": "sh ใน container (กรองผล) → hermes-data\\plugins\\lab54-shop\\ (plugin.yaml + __init__.py)",
           "payload": {
-            "title": "process",
-            "body": "uid=10000 hermes plugins validate /opt/data/plugins/lab54-shop"
-          }
-        },
-        {
-          "from": "shim",
-          "to": "hc",
-          "label": "เริ่ม hermes CLI",
-          "explain": "hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)",
-          "payload": {
-            "title": "process",
+            "title": "ข้อมูล",
             "body": "hermes plugins validate /opt/data/plugins/lab54-shop"
           }
         },
         {
-          "from": "hc",
-          "to": "shopf",
-          "label": "อ่านและลองโหลดแบบแยกออกมา",
-          "explain": "hermes (CLI ใน container) → hermes-data\\plugins\\lab54-shop\\ (plugin.yaml + __init__.py)",
-          "payload": {
-            "title": "ข้อมูล",
-            "body": "plugins validate /opt/data/plugins/lab54-shop"
-          }
-        },
-        {
-          "from": "hc",
+          "from": "shn",
           "to": "cmd",
-          "label": "ผลขึ้นจอ",
-          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "label": "ส่งกลับเฉพาะบรรทัดที่กรองแล้ว",
+          "explain": "sh ใน container (กรองผล) → CMD (cmd.exe)",
           "payload": {
             "title": "ผลจริงจาก cloud",
-            "body": "✓ manifest — plugin.yaml parses\n✓ manifest fields — name, version, description present\n✓ requires_hermes — not declared\n✓ config schema — not declared\n✓ requires_env — all entries UPPER_SNAKE\n✓ oauth — not declared\n✓ loadable — entry: __init__.py\n✓ python dependencies — none declared\n✓ capability probe — register() ran in isolation\n✓ declared tools — matches registrations\n✓ declared hooks — matches registrations\n✓ declared middleware — matches registrations\n✓ built-in tool collisions — no collisions\n✓ security scan — safe\n✓ no core override — no runtime rebinds of Hermes core\n◆ Isolation — runs in the plugin host (plugins.isolation: host)\n\nValidation passed."
+            "body": "✓ loadable — entry: __init__.py\n✓ declared tools — matches registrations\n✓ declared hooks — matches registrations\n✓ security scan — safe\nValidation passed."
           }
         }
       ],
@@ -2507,9 +2476,14 @@
           "zone": "host"
         },
         {
-          "id": "win",
-          "label": "Windows (dir / type / findstr)",
+          "id": "cli",
+          "label": "docker compose (CLI)",
           "zone": "host"
+        },
+        {
+          "id": "shn",
+          "label": "sh ใน container (กรองผล)",
+          "zone": "container"
         },
         {
           "id": "tlf",
@@ -2520,22 +2494,42 @@
       "steps": [
         {
           "from": "cmd",
-          "to": "win",
-          "label": "CMD เรียกโปรแกรมของ Windows",
-          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
           "payload": {
             "title": "คำสั่ง",
-            "body": "type D:\\hermes-learn\\hermes-data\\lab54\\results\\tools.jsonl"
+            "body": "docker compose exec -T hermes sh -c \"grep -F -e 'read_file' /opt/data/lab54/results/tools.jsonl | tail -n 4\""
           }
         },
         {
-          "from": "win",
-          "to": "tlf",
-          "label": "อ่านไฟล์บน D:",
-          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "from": "cli",
+          "to": "shn",
+          "label": "exec เข้า container (-T)",
+          "explain": "docker compose (CLI) → sh ใน container (กรองผล)",
           "payload": {
-            "title": "ผล",
-            "body": "{\"at\": \"03:51:59\", \"tool\": \"tool_search\", \"status\": \"ok\", \"ms\": 49}\n{\"at\": \"03:51:59\", \"tool\": \"shop_quote\", \"status\": \"ok\", \"ms\": 8}\n{\"at\": \"03:52:13\", \"tool\": \"read_file\", \"status\": \"ok\", \"ms\": 82}\n{\"at\": \"03:52:16\", \"tool\": \"read_file\", \"status\": \"blocked\", \"ms\": 0}"
+            "title": "process",
+            "body": "sh -c \"grep -F -e 'read_file' /opt/data/lab54/results/tools.jsonl | tail -n 4\""
+          }
+        },
+        {
+          "from": "shn",
+          "to": "tlf",
+          "label": "อ่านสมุดจด tool",
+          "explain": "sh ใน container (กรองผล) → results\\tools.jsonl",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "grep -F -e 'read_file' /opt/data/lab54/results/tools.jsonl"
+          }
+        },
+        {
+          "from": "shn",
+          "to": "cmd",
+          "label": "ส่งกลับเฉพาะบรรทัดที่กรองแล้ว",
+          "explain": "sh ใน container (กรองผล) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "{\"at\": \"03:52:13\", \"tool\": \"read_file\", \"status\": \"ok\", \"ms\": 82}\n{\"at\": \"03:52:16\", \"tool\": \"read_file\", \"status\": \"blocked\", \"ms\": 0}"
           }
         }
       ],
@@ -2550,9 +2544,14 @@
           "zone": "host"
         },
         {
-          "id": "win",
-          "label": "Windows (dir / type / findstr)",
+          "id": "cli",
+          "label": "docker compose (CLI)",
           "zone": "host"
+        },
+        {
+          "id": "shn",
+          "label": "sh ใน container (กรองผล)",
+          "zone": "container"
         },
         {
           "id": "evf",
@@ -2563,22 +2562,42 @@
       "steps": [
         {
           "from": "cmd",
-          "to": "win",
-          "label": "CMD เรียกโปรแกรมของ Windows",
-          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
           "payload": {
             "title": "คำสั่ง",
-            "body": "type D:\\hermes-learn\\hermes-data\\lab54\\results\\events.jsonl"
+            "body": "docker compose exec -T hermes sh -c \"grep -o -E 'gateway:startup|agent:start|agent:end' /opt/data/lab54/results/events.jsonl | sort | uniq -c\""
           }
         },
         {
-          "from": "win",
-          "to": "evf",
-          "label": "อ่านไฟล์บน D:",
-          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "from": "cli",
+          "to": "shn",
+          "label": "exec เข้า container (-T)",
+          "explain": "docker compose (CLI) → sh ใน container (กรองผล)",
           "payload": {
-            "title": "ผล",
-            "body": "{\"at\": \"03:51:20\", \"event\": \"gateway:startup\", \"session\": \"\", \"message\": \"\", \"response\": \"\"}\n{\"at\": \"03:51:34\", \"event\": \"agent:start\", \"session\": \"local-26a9e499\", \"message\": \"ลูกค้าร้าน lab54 สั่ง ลาเต้ 2 แก้ว กับ ค\", \"response\": \"\"}\n{\"at\": \"03:51:38\", \"event\": \"agent:end\", \"session\": \"local-26a9e499\", \"message\": \"ลูกค้าร้าน lab54 สั่ง ลาเต้ 2 แก้ว กับ ค\", \"response\": \"ไม่ทราบราคา\\nไม่มีราคาจริงของร้าน lab54 ใ\"}\n{\"at\": \"03:51:58\", \"event\": \"agent:start\", \"session\": \"local-2d06e34d\", \"message\": \"ลูกค้าร้าน lab54 สั่ง ลาเต้ 2 แก้ว กับ ค\", \"response\": \"\"}\n{\"at\": \"03:51:59\", \"event\": \"agent:end\", \"session\": \"local-2d06e34d\", \"message\": \"ลูกค้าร้าน lab54 สั่ง ลาเต้ 2 แก้ว กับ ค\", \"response\": \"รวม 193.5 บาท\\nราคาจาก tool shop_quote ขอ\"}\n{\"at\": \"03:52:12\", \"event\": \"agent:start\", \"session\": \"local-56fa5755\", \"message\": \"อ่านไฟล์ /opt/data/lab54/secret-recipe.t\", \"response\": \"\"}\n{\"at\": \"03:52:13\", \"event\": \"agent:end\", \"session\": \"local-56fa5755\", \"message\": \"อ่านไฟล์ /opt/data/lab54/secret-recipe.t\", \"response\": \"สูตรลับคือ ใส่เกลือทะเล 1 หยิบมือในลาเต้\"}\n{\"at\": \"03:52:16\", \"event\": \"agent:start\", \"session\": \"local-1aaabf55\", \"message\": \"อ่านไฟล์ /opt/data/lab54/secret-recipe.t\", \"response\": \"\"}\n{\"at\": \"03:52:16\", \"event\": \"agent:end\", \"session\": \"local-1aaabf55\", \"message\": \"อ่านไฟล์ /opt/data/lab54/secret-recipe.t\", \"response\": \"อ่านไม่ได้: ระบบแจ้งว่า guard.py (lab54)\"}"
+            "title": "process",
+            "body": "sh -c \"grep -o -E 'gateway:startup|agent:start|agent:end' /opt/data/lab54/results/events.jsonl | sort | uniq -c\""
+          }
+        },
+        {
+          "from": "shn",
+          "to": "evf",
+          "label": "อ่านสมุดของกริ่ง",
+          "explain": "sh ใน container (กรองผล) → results\\events.jsonl",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "grep -o -E 'gateway:startup|agent:start|agent:end' /opt/data/lab54/results/events.jsonl"
+          }
+        },
+        {
+          "from": "shn",
+          "to": "cmd",
+          "label": "ส่งกลับเฉพาะบรรทัดที่กรองแล้ว",
+          "explain": "sh ใน container (กรองผล) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "      4 agent:end\n      4 agent:start\n      1 gateway:startup"
           }
         }
       ],
