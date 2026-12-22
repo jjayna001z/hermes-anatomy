@@ -147,6 +147,16 @@ class Lab:
                            note="ตัวอย่างคำตอบแบบอ่านง่าย (<b>เป็นคำตอบของ mock</b> ถ้อยคำของ Claude จริงจะต่าง)", gist=gist,
                            out_plain=["`=== ชื่อไฟล์ ===` = 1 แชต เรียงตามเวลาที่เขียนไฟล์", "`exit_code: 0` = งานจบปกติ · `tool ที่ใช้: -` = ไม่ได้ใช้ tool", "ใต้ `คำตอบ:` = `result.text` คำตอบเต็มของ Claude"] + look, read=read, **kw)
 
+    def short(self, title, purpose, inner, plain, explain, code, errors, node, label, detail, **kw):
+        """เรียกดูเท่าที่จำเป็น: รัน inner (คำสั่ง | grep/tail) ด้วย sh ใน container ให้ขึ้นจอแค่บรรทัดที่ต้องตรวจ"""
+        cmd = f'docker compose exec -T hermes sh -c "{inner}"'
+        shn = n("shn", "sh ใน container (กรองผล)", "container")
+        return self.box(title, purpose, cmd, plain,
+                        "`sh -c \"...\"` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · " + explain,
+                        f"{CLOUD} · {UNT}", code, errors, [CMD, CLI, shn, node],
+                        [("cmd", "cli", "พิมพ์คำสั่ง", "", "คำสั่ง", cmd), ("cli", "shn", "exec เข้า container (-T)", "", "process", f"sh -c \"{inner}\""),
+                         ("shn", node["id"], label, detail, "ข้อมูล", inner.split(" | ")[0]), ("shn", "cmd", "ส่งกลับเฉพาะบรรทัดที่กรองแล้ว", "", "ผลจริงจาก cloud", code)], True, **kw)
+
     # ---------- กล่องที่ทุกบทใช้เหมือนกัน ----------
     def start(self):
         return [self.box("เข้าโฟลเดอร์ hermes-docker", "ทุกกล่องในบทนี้รันที่โฟลเดอร์นี้ (Hermes ตัวจริงของคุณ)", r"cd /d D:\hermes-learn\hermes-docker", "ย้ายหน้าต่าง CMD ไปอยู่ที่โฟลเดอร์ hermes-docker",
