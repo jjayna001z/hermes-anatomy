@@ -38,12 +38,105 @@ HERMES = {
     "hooks test": (r"hooks test", "ซ้อมยามด้วยข้อมูลปลอม ดูว่าจะห้ามหรือปล่อย", "ไม่เรียก Claude", ("hermes_cli/hooks.py", 189, "def _cmd_test(")),
     "hooks revoke": (r"hooks revoke", "ถอนใบอนุญาตของยาม ยามจะไม่ถูกเรียกอีก", "ลบแถวใน `shell-hooks-allowlist.json`", ("hermes_cli/hooks.py", 261, "def _cmd_revoke(")),
 }
-# คำสั่งดูไฟล์ทั่วไป (ไม่ใช่ของ Hermes) ที่ใช้คู่กัน
-TOOLS = {
-    "tail -n": (r"\btail (?:-v )?-n (\d+)", "ดูเฉพาะ {0} บรรทัดท้ายของไฟล์ (ของใหม่สุดมักอยู่ท้าย)"),
-    "grep": (r"\bgrep ", "คัดเฉพาะบรรทัดที่มีคำที่หา (ฝั่ง container)"),
-    "findstr": (r"\bfindstr ", "คัดเฉพาะบรรทัดที่มีคำที่หา (ฝั่ง Windows ทำงานแบบเดียวกับ grep)"),
-}
+# ค่าและตัวเลือกที่พิมพ์ต่อท้ายคำสั่ง (ผู้เรียนขอ 2026-12-22): (regex, ชื่อที่แสดง, แปลง่าย ๆ, ขึ้นตารางรวมไหม) · {0} = กลุ่มแรกใน regex
+# ตัวเลือก --xxx ของคำสั่ง hermes ที่ไม่มีในนี้จะหยุดที่ assert ตอน gen
+_J = r"(?<=[ (]){}(?=[ )]|$)"
+VALUES = [
+    # ---------- hermes cron
+    (r'"every 1m"', '"every 1m"', "ทำซ้ำทุก 1 นาที (m = นาที, h = ชั่วโมง)", 1),
+    (r'"in 3m"', '"in 3m"', "ทำครั้งเดียวในอีก 3 นาที (ไม่มีคำว่า in จะกลายเป็นทำซ้ำ)", 1),
+    (r'"0 8 \* \* \*"', '"0 8 * * *"', "ทุกวัน 08:00 · อ่านจากซ้าย: นาที 0, ชั่วโมง 8, `*` = ทุกวันที่ ทุกเดือน ทุกวันในสัปดาห์", 1),
+    (r'"0 8 \* \* 1-5"', '"0 8 * * 1-5"', "จันทร์ถึงศุกร์ 08:00 · ช่องสุดท้ายคือวันในสัปดาห์ 1 = จันทร์, 5 = ศุกร์", 1),
+    (r"--name (\S+)", "--name {0}", "ตั้งชื่องาน ไว้เรียกแทน id ยาว ๆ", 0),
+    (r"--script (\S+)", "--script {0}", "โปรแกรมที่ให้งานนี้รัน (ไฟล์อยู่ใน `hermes-data\\scripts`)", 0),
+    (r"--monitor-script (\S+)", "--monitor-script {0}", "โปรแกรมเฝ้าดูที่รันก่อน ถ้าผลเหมือนเดิมจะไม่ปลุก Claude", 0),
+    (r"--skill (\S+)", "--skill {0}", "คู่มือ (skill) ที่ให้ Claude อ่านก่อนทำงานนี้", 0),
+    (r"--no-agent", "--no-agent", "ไม่ใช้ Claude รันแค่โปรแกรม จึงไม่เสีย token", 1),
+    (r"(?<!failure)(?<!-)--deliver local", "--deliver local", "ผลของงานเก็บเป็นไฟล์ในเครื่องอย่างเดียว ไม่ส่งไปไหน", 1),
+    (r"--deliver bot-chat", "--deliver bot-chat", "ส่งผลเข้าห้องแชตประจำของ Hermes (Bot Chat) บอทจะอ่านแล้วตอบ จึง**เสีย token**", 1),
+    (r"--deliver all", "--deliver all", "ส่งผลไปทุกแอปที่ต่อและตั้งห้องหลักไว้ เช่น Telegram (ไม่รวม Bot Chat)", 1),
+    (r"--deliver inbox", "--deliver inbox", "ส่งผลเข้ากล่องจดหมายในแอป Hermes ใช้ได้เฉพาะงานที่ใช้ Claude", 1),
+    (r"--failure-deliver local", "--failure-deliver local", "**ถ้างานพัง** ไม่ต้องแจ้งใคร แค่จดไว้ให้มาดูเอง", 1),
+    (r"--failure-deliver bot-chat", "--failure-deliver bot-chat", "**ถ้างานพัง** ให้แจ้งเข้าห้อง Bot Chat บอทจะตอบ จึง**เสีย token** ทุกครั้งที่แจ้ง · งานที่สำเร็จยังส่งตาม `--deliver` เหมือนเดิม", 1),
+    (r"--catch-up off", "--catch-up off", "ถ้าพลาดนัดเพราะเครื่องปิด ให้ข้ามไปเลย ไม่ต้องทำย้อนหลัง", 1),
+    (r"--limit (\d+)", "--limit {0}", "แสดงแค่ {0} รายการล่าสุด", 0),
+    # ---------- ชื่อที่บทตั้งเอง
+    (_J.format("lab53-low"), "lab53-low", "ชื่องาน: เตือนของใกล้หมด (โปรแกรมล้วน)", 1),
+    (_J.format("lab53-brief"), "lab53-brief", "ชื่องาน: ให้ Claude สรุปของที่ต้องสั่ง", 1),
+    (_J.format("lab53-friday"), "lab53-friday", "ชื่องาน: งานวันศุกร์ที่สั่ง Claude ตั้งให้ในแชต", 1),
+    (_J.format("lab53-broken"), "lab53-broken", "ชื่องาน: งานที่ตั้งใจเขียนให้พัง ไว้ดูการแจ้งเตือน", 1),
+    (_J.format("lab53-skip"), "lab53-skip", "ชื่องาน: เหมือน lab53-low แต่ไม่ทำย้อนหลัง", 1),
+    (_J.format("lab53-once"), "lab53-once", "ชื่องาน: งานที่ทำครั้งเดียว", 1),
+    (_J.format("shop-note"), "shop-note", "ชื่อ skill ทดลองที่เก็บเบอร์โทรร้าน", 1),
+    (_J.format("lab54-shop"), "lab54-shop", "ชื่อ plugin ของร้านกาแฟสมมติที่บทนี้สร้าง", 1),
+    (r"\[closing-line\]", "[closing-line]", "รายชื่อที่มี 1 ชื่อ คือ skill closing-line · `[ ]` = รายการ ใส่หลายชื่อได้ คั่นด้วย `,`", 0),
+    (r"\[team-daily-report\]", "[team-daily-report]", "รายชื่อที่มี 1 ชื่อ คือ skill team-daily-report · `[ ]` = รายการ", 0),
+    (r"skills\.disabled \[\]", "[]", "รายการว่าง = ไม่มีชื่อไหนเลย", 0),
+    (r"\[/opt/data/lab52/shared\]", "[/opt/data/lab52/shared]", "ที่อยู่ของตู้กลางใน container = `hermes-data\\lab52\\shared` บนเครื่องคุณ", 0),
+    (r"write_approval true", "true", "เปิด (ตรงข้ามคือ `false` = ปิด)", 0),
+    (r"output_retention 3", "3", "เก็บแค่ 3 ไฟล์ล่าสุด ไฟล์เก่ากว่านั้นถูกลบ", 0),
+    (r"%LOW%", "%LOW%", "ตัวแปรของ CMD ที่คุณเก็บ id ของ lab53-low ไว้ CMD จะแทนเป็น id จริงให้", 1),
+    (r"%BRIEF%", "%BRIEF%", "ตัวแปรของ CMD ที่คุณเก็บ id ของ lab53-brief ไว้", 1),
+    (r"^set (\w+)=<id>", "set {0}=<id>", "เก็บ id ไว้ในชื่อสั้น ๆ `{0}` จะได้ไม่ต้องพิมพ์ยาว · อยู่จนปิดหน้าต่าง CMD นี้ · คนละตัวกับ `hermes config set`", 0),
+    (r"<id>", "<id>", "ช่องให้คุณแทนด้วย id ของตัวเองจากกล่องก่อนหน้า (ลบเครื่องหมาย `< >` ออกด้วย)", 1),
+    # ---------- hermes chat / sessions / skills / curator
+    (r"--query-file (?:\S+/)?(\S+)", "--query-file .../{0}", "อ่านคำถามจากไฟล์ `{0}` แทนการพิมพ์ในคำสั่ง", 0),
+    (r"chat -q ", "-q", "พิมพ์ข้อความต่อท้ายได้เลย (q = query) ตอบแล้วจบ", 1),
+    (r"--format stream-json", "--format stream-json", "ขอผลแบบละเอียด: 1 บรรทัดต่อ 1 เหตุการณ์ เช่นเรียก tool, ตอบ, ยอด token", 1),
+    (r"--accept-hooks", "--accept-hooks", "อนุญาตยามทุกตัวที่ตั้งไว้ใน `config.yaml` และจำไว้ใช้ครั้งต่อไป", 1),
+    (r"--session-id", "--session-id", "เลือกห้องแชตด้วย id", 1),
+    (r"--format md", "--format md", "ขอผลเป็นไฟล์ข้อความ Markdown ที่เปิดอ่านได้", 1),
+    (r"--source cron", "--source cron", "เฉพาะห้องที่งานตามเวลาเปิดเอง", 1),
+    (r"--source local", "--source local", "เฉพาะ skill ที่คุณหรือ Hermes สร้างในเครื่องนี้ ไม่รวมที่แถมมา", 1),
+    (r"--dry-run", "--dry-run", "ซ้อม ยังไม่ทำจริง", 1),
+    (r"rollback --list", "--list", "แค่ดูรายการ ไม่ย้อนอะไร", 0),
+    (r"--yes", "--yes", "ตอบตกลงไว้ล่วงหน้า ไม่ต้องถามยืนยัน", 1),
+    # ---------- hermes plugins / hooks
+    (r"--user\b", "--user", "เฉพาะ plugin ที่คุณใส่เอง ไม่รวมที่แถมมา", 1),
+    (r"--plain", "--plain", "แสดงเป็นข้อความธรรมดา ไม่ตีตาราง", 1),
+    (r"hooks test (pre_tool_call)", "pre_tool_call", "จังหวะ \"ก่อนใช้ tool\" คือตอนที่ยามตรวจ", 0),
+    (r"--for-tool (\S+)", "--for-tool {0}", "สมมติว่า Claude กำลังจะใช้ tool `{0}`", 0),
+    (r"--payload-file (?:\S+/)?(\S+)", "--payload-file .../{0}", "ข้อมูลปลอมที่จะยื่นให้ยามตรวจ อยู่ในไฟล์ `{0}`", 0),
+    (r"matcher: '([^']+)'", "matcher", "ยามตรวจเฉพาะ tool ชื่อ `read_file` หรือ `terminal`", 0),
+    (r"command: python3", "command", "โปรแกรมของยามที่จะให้รัน", 0),
+    (r"timeout: 10", "timeout: 10", "รอยามตอบไม่เกิน 10 วินาที", 0),
+    (r'hooks revoke "([^"]+)"', '"python3 .../guard.py"', "คำสั่งของยามที่จะถอนอนุญาต ต้องพิมพ์เหมือนตอนตั้งทุกตัวอักษร", 0),
+    # ---------- docker compose
+    (r"compose up -d", "up -d", "เปิด Hermes ให้ทำงานเบื้องหลัง หน้าต่างไม่ค้าง", 0),
+    (r"compose stop", "stop", "ปิด Hermes ชั่วคราว ข้อมูลอยู่ครบ", 0),
+    (r"compose restart", "restart", "ปิดแล้วเปิดใหม่ ให้ Hermes อ่านไฟล์ใหม่", 0),
+    (r"compose logs --tail (\d+)", "logs --tail {0}", "ดูข้อความ {0} บรรทัดท้ายที่ container พิมพ์ออกมา", 0),
+    (r"-u hermes hermes python3 - ", "python3 -", "รันโปรแกรม Python ที่ส่งเข้าไปทาง `<` (อ่านไฟล์บน D: แต่รันใน container)", 0),
+    # ---------- ดูและกรองไฟล์ใน container
+    (r"\bgrep ", "grep", "คัดเฉพาะบรรทัดที่มีคำที่หา", 1),
+    (r"grep (?:-\w+ )*-F", "-F", "หาคำตรงตัวตามที่พิมพ์", 1),
+    (r"grep (?:-F )?-e", "-e", "ตามด้วยคำที่หา ใส่หลายอันได้ เจออันไหนก็เอา", 1),
+    (r"-A (\d+)", "-A {0}", "เอา {0} บรรทัดถัดจากที่เจอมาด้วย", 0),
+    (r"-o -E", "-o -E", "เอาเฉพาะคำที่ตรง ไม่เอาทั้งบรรทัด และใช้ `|` แปลว่า \"หรือ\" ได้", 0),
+    (r"sort \| uniq -c", "sort | uniq -c", "เรียงแล้วนับว่าแต่ละคำมีกี่ครั้ง", 0),
+    (r"ls -t", "ls -t", "เรียงไฟล์จากใหม่ไปเก่า", 1),
+    (r"head -n 1", "head -n 1", "เอาแค่อันแรก (ไฟล์ใหม่สุด)", 1),
+    (r"xargs", "xargs", "ส่งชื่อไฟล์ที่ได้ไปให้คำสั่งถัดไป", 1),
+    (r"tail (?:-v )?-n (\d+)", "tail -n {0}", "ดูเฉพาะ {0} บรรทัดท้าย (ของใหม่สุดมักอยู่ท้าย)", 0),
+    (r"tail -v", "-v", "พิมพ์ชื่อไฟล์ให้เห็นด้วย", 0),
+    # ---------- คำสั่งของ Windows
+    (r"\bfindstr ", "findstr", "คัดเฉพาะบรรทัดที่มีคำที่หา (แบบเดียวกับ grep แต่เป็นของ Windows)", 1),
+    (r"/c:", '/c:"..."', "หาทั้งวลีที่มีเว้นวรรค", 1),
+    (r"exit_code", "exit_code", "คำที่มีเฉพาะในบรรทัดสรุปผลของแต่ละแชต จึงใช้หาบรรทัดนั้น", 0),
+    (r"^type ", "type", "พิมพ์เนื้อไฟล์ขึ้นจอ", 1),
+    (r"^dir /a", "dir /a", "ดูรายชื่อไฟล์ รวมไฟล์ที่ซ่อนอยู่", 0),
+    (r"^dir /b", "dir /b", "ดูแค่ชื่อไฟล์ ไม่เอาวันที่และขนาด", 0),
+    (r"^mkdir ", "mkdir", "สร้างโฟลเดอร์", 1),
+    (r"^rmdir /s /q", "rmdir /s /q", "ลบโฟลเดอร์พร้อมทุกอย่างข้างใน โดยไม่ถามซ้ำ", 0),
+    (r"^xcopy ", "xcopy", "คัดลอกทั้งโฟลเดอร์", 1),
+    (r"xcopy .*/([se])\b", "/{0}", "รวมโฟลเดอร์ย่อย", 0),
+    (r"xcopy .*/i", "/i", "ปลายทางเป็นโฟลเดอร์ (ไม่ต้องถาม)", 0),
+    (r"xcopy .*/y", "/y", "ทับไฟล์เดิมได้เลย ไม่ต้องถาม", 0),
+    (r"^for %j in", "for %j in (...) do", "ทำคำสั่งหลัง do ซ้ำทีละชื่อในวงเล็บ `%j` = ชื่อของรอบนั้น", 0),
+    (r"\*\.(\w+)", "*.{0}", "ทุกไฟล์ที่ลงท้ายด้วย .{0} (`*` = อะไรก็ได้)", 0),
+    (r'(?<=[\w"]) \| (?=\w)', "|", "ส่งผลของคำสั่งซ้ายไปให้คำสั่งขวากรองต่อ", 1),
+    (r" > (?:\S+\\)?(\S+)", "> ...\\{0}", "เก็บผลลงไฟล์ `{0}` แทนการขึ้นจอ (ทับของเดิม)", 0),
+]
 # ค่าใน config.yaml: (คืออะไร, หลัง unset จะเป็นยังไง)
 KEYS = {
     "skills.disabled": ("รายชื่อ skill ที่สั่งปิด · `[]` = ไม่ปิดตัวไหนเลย", "ไม่ปิดตัวไหน"),
@@ -69,6 +162,10 @@ PAIRS = [
     (("cron run", "cron runs"), "`cron run` กับ `cron runs`", "`run` = สั่งให้ทำเดี๋ยวนี้ · `runs` (มี s) = ดูประวัติที่ทำไปแล้ว ไม่สั่งงานอะไร"),
     (("cron list", "cron runs"), "`cron list` กับ `cron runs`", "`list` = งานที่ตั้งไว้และนัดถัดไป · `runs` = รอบที่ผ่านมาแล้ว"),
     (("plugins disable",), "`disable` กับลบโฟลเดอร์", "`disable` = ปิดสวิตช์ ไฟล์ยังอยู่ · ลบโฟลเดอร์ (`rmdir`) = ของหายจริง"),
+    (("cron edit",), "`--deliver` กับ `--failure-deliver`", "`--deliver` = ส่ง**ผลของงาน**ไปไหน · `--failure-deliver` = ถ้างาน**พัง** ให้แจ้งที่ไหน ถ้าไม่ใส่ จะแจ้งที่เดียวกับ `--deliver`"),
+    (("cron create",), "`--script` กับ `--monitor-script`", "`--script` = ตัวงาน · `--monitor-script` = คนเฝ้าประตู ดูก่อนว่ามีอะไรเปลี่ยนไหม ค่อยปลุก Claude"),
+    (("cron create",), "`\"in 3m\"` กับ `\"every 3m\"`", "`in` = อีก 3 นาที ครั้งเดียว · `every` = ทุก 3 นาทีไปเรื่อย ๆ"),
+    (("chat",), "`/opt/data` กับ `D:\\hermes-learn\\hermes-data`", "โฟลเดอร์เดียวกัน เรียกคนละชื่อ: ใน container เรียก `/opt/data` บนเครื่องคุณเรียก `D:\\...` คำสั่งหลังคำว่า hermes ใช้ชื่อแบบ container"),
     (("hooks revoke",), "`hooks revoke` กับ `config unset hooks...`", "`revoke` = ถอนใบอนุญาต แต่ชื่อยามยังอยู่ใน `config.yaml` · `config unset` = ลบยามออกจาก `config.yaml` จึงต้องทำทั้งสองอย่างถึงจะเกลี้ยง"),
 ]
 
@@ -82,14 +179,37 @@ def explain(b):
     for k, (what, after) in KEYS.items():
         if re.search(r"config (set|unset|get) " + re.escape(k) + r"\b", cmd):
             hs.append((k, what + (f" · หลังกล่องนี้: {after} (ค่าเริ่มต้น)" if f"config unset {k}" in cmd else "")))
-    if not re.search(r"docker compose exec|findstr", cmd):
-        return hs
-    ts = [(k, v) for k, v in FILES.items() if k in cmd or k.replace("/", "\\") in cmd]
-    for k, (rx, txt) in TOOLS.items():
+    hs += [(k, v) for k, v in FILES.items() if k in cmd or k.replace("/", "\\") in cmd]
+    vs = values(cmd)
+    if re.search(r"hermes hermes |\"hermes ", cmd):  # ทุก --ตัวเลือก ของ hermes ต้องมีคำแปล
+        shown = " ".join(l for l, *_ in vs) + " " + " ".join(k for k, _ in hs)
+        for fl in re.findall(r"(?<= )--[a-z][a-z-]*", cmd):
+            assert re.search(re.escape(fl) + r"(?![a-z-])", shown), ("ตัวเลือกยังไม่มีคำแปลใน cmdhelp.VALUES", fl, cmd)
+    names = {k for k, _ in hs}
+    return hs + [(l, t) for l, t, _ in vs if l not in names]
+
+
+def values(cmd):
+    """[(ค่า, แปล, ขึ้นตารางรวมไหม)] เรียงตามลำดับที่เห็นในคำสั่ง"""
+    found = []
+    for rx, label, txt, top in VALUES:
         m = re.search(rx, cmd)
         if m:
-            ts.append((k + (" " + m.group(1) if m.groups() else ""), txt.format(*m.groups())))
-    return hs + ts
+            f = lambda t: t.replace("{0}", m.group(1)) if m.groups() else t
+            found.append((m.start(), f(label), f(txt), top))
+    return [(l, t, top) for _, l, t, top in sorted(found, key=lambda x: x[0])]
+
+
+def used_values(boxes):
+    """ค่าที่ขึ้นตารางรวม: [(ค่า, แปล, กล่องแรกที่เจอ)]"""
+    out = {}
+    for i, b in enumerate(boxes, 1):
+        if b.get("file"):
+            continue
+        for l, t, top in values(b["cmd"]):
+            if top and l not in out:
+                out[l] = (t, i)
+    return [(l, t, i) for l, (t, i) in out.items()]
 
 
 def used(boxes):

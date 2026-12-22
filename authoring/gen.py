@@ -67,10 +67,15 @@ def cmds_html():
     ref = lambda r: f'<a class="code-ref" data-path="{r[0]}" data-line="{r[1]}" data-expect="{E(r[2])}">{r[0]}:{r[1]}</a>'
     rows = "".join(f"<tr><td><code>{E(k)}</code></td><td>{ih(cmdhelp.HERMES[k][1])}</td><td>{ih(cmdhelp.HERMES[k][2])}</td><td><a href=\"#s{cmdhelp.first_box(B, k)}\">{cmdhelp.first_box(B, k)}</a></td><td>{ref(cmdhelp.HERMES[k][3])}</td></tr>" for k in names)
     ps = "".join(f"<li><b>{ih(t)}:</b> {ih(d)}</li>" for t, d in cmdhelp.pairs(names))
+    vrows = "".join(f"<tr><td><code>{E(l)}</code></td><td>{ih(t)}</td><td><a href=\"#s{i}\">{i}</a></td></tr>" for l, t, i in cmdhelp.used_values(B))
+    vals = f'''    <h3 id="values">ค่าและตัวเลือกที่พิมพ์ต่อท้ายคำสั่ง</h3>
+    <p>คำที่ขึ้นต้นด้วย <code>--</code> คือตัวเลือก คำที่ตามมาคือค่าที่เลือก เช่น <code>--limit 3</code> = จำกัดแค่ 3 · <code>-T</code> = ไม่ต้องเปิดหน้าจอโต้ตอบ ใช้ทุกกล่อง</p>
+    <div class="table-wrap"><table class="shape"><tr><th>ค่า</th><th>แปลว่า</th><th>เจอครั้งแรกในขั้นที่</th></tr>{vrows}</table></div>
+'''
     return f'''    <h3 id="commands">คำสั่ง hermes ที่ใช้ในบทนี้ แปลเป็นภาษาง่าย ๆ</h3>
     <p>ไม่ต้องจำ กลับมาเปิดดูได้ตลอด · ทุกกล่องมีคำแปลของคำสั่งนั้นอยู่ใต้คำสั่งด้วย · ใน <code>docker compose exec -T hermes hermes ...</code> คำว่า hermes ตัวแรก = ชื่อ service ใน compose.yaml (container ที่จะเข้าไป) ตัวที่สอง = โปรแกรม Hermes ที่จะสั่ง</p>
     <div class="table-wrap"><table class="shape"><tr><th>คำสั่ง</th><th>แปลว่า</th><th>แก้อะไรไหม</th><th>เจอครั้งแรกในขั้นที่</th><th>โค้ด</th></tr>{rows}</table></div>
-''' + (f"    <p><b>คู่ที่ชวนสับสน</b></p>\n    <ul>{ps}</ul>\n" if ps else "")
+''' + vals + (f"    <p><b>คู่ที่ชวนสับสน</b></p>\n    <ul>{ps}</ul>\n" if ps else "")
 
 
 def cmds_md():
@@ -78,6 +83,9 @@ def cmds_md():
     o = ["### คำสั่ง hermes ที่ใช้ในบทนี้ แปลเป็นภาษาง่าย ๆ", "", "ไม่ต้องจำ กลับมาเปิดดูได้ตลอด · ทุกกล่องมีคำแปลของคำสั่งนั้นอยู่ใต้คำสั่งด้วย · ใน `docker compose exec -T hermes hermes ...` คำว่า hermes ตัวแรก = ชื่อ service ใน compose.yaml (container ที่จะเข้าไป) ตัวที่สอง = โปรแกรม Hermes ที่จะสั่ง", "",
          "| คำสั่ง | แปลว่า | แก้อะไรไหม | เจอครั้งแรกในขั้นที่ | โค้ด |", "|---|---|---|---|---|"]
     o += [f"| `{k}` | {cmdhelp.HERMES[k][1]} | {cmdhelp.HERMES[k][2]} | {cmdhelp.first_box(B, k)} | `{cmdhelp.HERMES[k][3][0]}:{cmdhelp.HERMES[k][3][1]}` |" for k in names]
+    o += ["", "### ค่าและตัวเลือกที่พิมพ์ต่อท้ายคำสั่ง", "", "คำที่ขึ้นต้นด้วย `--` คือตัวเลือก คำที่ตามมาคือค่าที่เลือก เช่น `--limit 3` = จำกัดแค่ 3 · `-T` = ไม่ต้องเปิดหน้าจอโต้ตอบ ใช้ทุกกล่อง", "",
+          "| ค่า | แปลว่า | เจอครั้งแรกในขั้นที่ |", "|---|---|---|"]
+    o += ["| `" + l.replace("|", "\\|") + "` | " + t.replace("|", "\\|") + f" | {i} |" for l, t, i in cmdhelp.used_values(B)]
     ps = cmdhelp.pairs(names)
     return "\n".join(o + (["", "**คู่ที่ชวนสับสน**", ""] + [f"- {t}: {d}" for t, d in ps] if ps else []))
 
