@@ -5,6 +5,7 @@ import html, importlib, json, re, sys, os
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 MOD, ROOT, ISN, PRN, BR = sys.argv[1:6]
+import cmdhelp  # noqa
 import common  # noqa
 common_ns = common.__dict__
 common_ns.update(ISN=ISN, PRN=PRN, BR=BR)
@@ -54,6 +55,31 @@ def ih(t):
     t = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", t)
     t = re.sub(r"`([^`]+)`", r"<code>\1</code>", t)
     return t
+
+
+def easy(b):
+    """แปลคำสั่งของกล่องเป็นภาษาง่าย (cmdhelp.py)"""
+    return [] if b.get("file") or b.get("gh") else cmdhelp.explain(b)
+
+
+def cmds_html():
+    names = cmdhelp.used(B)
+    ref = lambda r: f'<a class="code-ref" data-path="{r[0]}" data-line="{r[1]}" data-expect="{E(r[2])}">{r[0]}:{r[1]}</a>'
+    rows = "".join(f"<tr><td><code>{E(k)}</code></td><td>{ih(cmdhelp.HERMES[k][1])}</td><td>{ih(cmdhelp.HERMES[k][2])}</td><td><a href=\"#s{cmdhelp.first_box(B, k)}\">{cmdhelp.first_box(B, k)}</a></td><td>{ref(cmdhelp.HERMES[k][3])}</td></tr>" for k in names)
+    ps = "".join(f"<li><b>{ih(t)}:</b> {ih(d)}</li>" for t, d in cmdhelp.pairs(names))
+    return f'''    <h3 id="commands">คำสั่ง hermes ที่ใช้ในบทนี้ แปลเป็นภาษาง่าย ๆ</h3>
+    <p>ไม่ต้องจำ กลับมาเปิดดูได้ตลอด · ทุกกล่องมีคำแปลของคำสั่งนั้นอยู่ใต้คำสั่งด้วย · ใน <code>docker compose exec -T hermes hermes ...</code> คำว่า hermes ตัวแรก = ชื่อ service ใน compose.yaml (container ที่จะเข้าไป) ตัวที่สอง = โปรแกรม Hermes ที่จะสั่ง</p>
+    <div class="table-wrap"><table class="shape"><tr><th>คำสั่ง</th><th>แปลว่า</th><th>แก้อะไรไหม</th><th>เจอครั้งแรกในขั้นที่</th><th>โค้ด</th></tr>{rows}</table></div>
+''' + (f"    <p><b>คู่ที่ชวนสับสน</b></p>\n    <ul>{ps}</ul>\n" if ps else "")
+
+
+def cmds_md():
+    names = cmdhelp.used(B)
+    o = ["### คำสั่ง hermes ที่ใช้ในบทนี้ แปลเป็นภาษาง่าย ๆ", "", "ไม่ต้องจำ กลับมาเปิดดูได้ตลอด · ทุกกล่องมีคำแปลของคำสั่งนั้นอยู่ใต้คำสั่งด้วย · ใน `docker compose exec -T hermes hermes ...` คำว่า hermes ตัวแรก = ชื่อ service ใน compose.yaml (container ที่จะเข้าไป) ตัวที่สอง = โปรแกรม Hermes ที่จะสั่ง", "",
+         "| คำสั่ง | แปลว่า | แก้อะไรไหม | เจอครั้งแรกในขั้นที่ | โค้ด |", "|---|---|---|---|---|"]
+    o += [f"| `{k}` | {cmdhelp.HERMES[k][1]} | {cmdhelp.HERMES[k][2]} | {cmdhelp.first_box(B, k)} | `{cmdhelp.HERMES[k][3][0]}:{cmdhelp.HERMES[k][3][1]}` |" for k in names]
+    ps = cmdhelp.pairs(names)
+    return "\n".join(o + (["", "**คู่ที่ชวนสับสน**", ""] + [f"- {t}: {d}" for t, d in ps] if ps else []))
 
 
 ALL = B + G
@@ -162,13 +188,15 @@ def box_html(i, b):
             if b.get("variant") else "")
     er = "".join(f"<li>{ih(e)}</li>" for e in b["errors"])
     fh = file_html(b) if b.get("file") else ""
+    ez = "".join(f"<li><code>{E(k)}</code> = {ih(t)}</li>" for k, t in easy(b))
+    ez = f'      <div class="plain"><b>แปลคำสั่งแบบง่าย:</b><ul>{ez}</ul></div>\n' if ez else ""
     f = FLOWS[b["key"]]
     return f'''    <h3 class="step" id="s{i}">{i}. {E(vtitle(b))}</h3>
     <div class="cmd" data-shell="{b["sh"]}" data-cwd="{E(b["cwd"])}"{"" if b.get("win") or b.get("gh") else " data-untested"}{" data-allow-chain=\"1\"" if "&&" in b["cmd"] else ""}{" data-variant=\"1\"" if b.get("variant") else ""}>
 {pred}      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> {p}</p>
       <pre class="run">{E(b["cmd"])}</pre>
       <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> {ih(b["plain"])}</p>
-{fh}      <div class="explain"><b>อธิบาย:</b> {ih(b["explain"])}</div>
+{ez}{fh}      <div class="explain"><b>อธิบาย:</b> {ih(b["explain"])}</div>
       {exp}
       <details class="error"><summary>ถ้า error</summary><ul>{er}</ul></details>
     </div>
@@ -190,6 +218,8 @@ def box_md(i, b):
          f"1. **ทำไปเพื่ออะไร:** {b['purpose']}",
          f"2. **เปิดที่ไหน:** {lab} อยู่ที่: {cw}" + (" · ยืนยันบน Windows แล้ว" if b.get("win") or b.get("gh") else " · ยังไม่ได้ทดสอบบน Windows"),
          "3. **คำสั่ง:**", "   ```" + ("sh" if b["sh"] == "container" else "text" if b["sh"] == "browser" else "cmd"), *[f"   {l}" for l in b["cmd"].split("\n")], "   ```", "", f"   **คำสั่งนี้ทำอะไร:** {b['plain']}"]
+    if easy(b):
+        o += ["", "   **แปลคำสั่งแบบง่าย:**", *[f"   - `{k}` = {t}" for k, t in easy(b)], ""]
     if b.get("file"):
         o += ["", f"   **ไฟล์ที่ต้องสร้าง/วางทับ:** `{b['file_path']}` ({b['file_ver']}) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S", "",
               "   **โค้ดนี้ทำอะไร (ฉบับย่อ):**", *[f"   {i}. {x}" for i, x in enumerate(b["code_plain"], 1)], "", f"   ```{b.get('lang', 'yaml')}"]
@@ -374,7 +404,7 @@ def page():
 
     <h2 id="handson">6. Hands-on</h2>
     <p>{D.HANDS_P}</p>
-{hands}
+{cmds_html()}{hands}
 {after_html(D)}
     <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
     <p>ทุกกล่องรันที่ <code>D:\\hermes-learn\\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: {PASTE}ก่อน</b> แล้ว Claude จะอัปเดต PR #{PRN} ตามผลจริง{D.GH_EXTRA}</p>
@@ -447,6 +477,8 @@ def notes():
 ## 6. ขั้นตอนบนเครื่องผู้เรียน
 
 {strip(D.HANDS_P)}
+
+{cmds_md()}
 
 {hands}
 

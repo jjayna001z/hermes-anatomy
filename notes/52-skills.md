@@ -284,6 +284,36 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
 ใช้ CMD ธรรมดา (Win+R → `cmd`) หน้าต่างเดียว และ VS Code · ทุกกล่องอยู่ที่ `D:\hermes-learn\hermes-docker` · ไฟล์ที่สร้างเอง 7 ไฟล์: `lab52\skillshow.py`, `skills\lab52\team-daily-report\SKILL.md`, ข้อมูลตัวอย่าง/prompt 4 ไฟล์ และ `score.md` ใน `hermes-data\lab52\` · ใช้ `lab50\tokens.py` จากบท 50 ซ้ำ · ผลทดลองทั้งหมดอยู่ใน `hermes-data\lab52\results\` · **เรียก Claude จริง 4 ครั้ง** · ใช้เวลาประมาณ 45-60 นาที
     **ทำบท 52 ไปแล้ว?** ข้ามไป กล่องที่ 40 ได้เลย: ชุดเสริมลอง auto_load, ตู้ skill กลาง, ด่านอนุมัติ, การย้อนกลับ และ curator · สร้างไฟล์เอง 5 ไฟล์ · เรียก Claude 3 ครั้ง · ราว 40 นาที · คืนค่า config ทุกคีย์ท้ายชุด
 
+### คำสั่ง hermes ที่ใช้ในบทนี้ แปลเป็นภาษาง่าย ๆ
+
+ไม่ต้องจำ กลับมาเปิดดูได้ตลอด · ทุกกล่องมีคำแปลของคำสั่งนั้นอยู่ใต้คำสั่งด้วย · ใน `docker compose exec -T hermes hermes ...` คำว่า hermes ตัวแรก = ชื่อ service ใน compose.yaml (container ที่จะเข้าไป) ตัวที่สอง = โปรแกรม Hermes ที่จะสั่ง
+
+| คำสั่ง | แปลว่า | แก้อะไรไหม | เจอครั้งแรกในขั้นที่ | โค้ด |
+|---|---|---|---|---|
+| `config set` | ตั้งค่า: เขียนค่าที่คุณเลือกลง `config.yaml` ค่านี้จะใช้แทนค่าเริ่มต้น | แก้ `config.yaml` | 19 | `hermes_cli/config.py:3142` |
+| `config unset` | ยกเลิกค่าที่ตั้ง: ลบบรรทัดนั้นออกจาก `config.yaml` Hermes จึงกลับไปใช้ค่าเริ่มต้นของตัวเอง | แก้ `config.yaml` | 54 | `hermes_cli/config.py:3315` |
+| `config get` | ดูค่า: ถามว่าตอนนี้ Hermes ใช้ค่าอะไรอยู่ | ดูอย่างเดียว | 83 | `hermes_cli/config.py:3264` |
+| `chat` | ส่งข้อความไปหา Claude 1 ครั้ง เหมือนพิมพ์ในห้องแชต | เปิดห้องใหม่ และ**เสีย token** | 17 | `hermes_cli/stream_json.py:87` |
+| `/skills pending` | ดูกองคำขอแก้ skill ที่รอคุณตรวจ | ดูอย่างเดียว ไม่เรียก Claude | 61 | `hermes_cli/write_approval_commands.py:35` |
+| `/skills approve` | กดอนุมัติ: ให้คำขอที่รออยู่มีผลจริง · `all` = ทุกใบ ถ้าจะอนุมัติใบเดียวให้ใส่ id แทน | แก้ไฟล์ skill ไม่เรียก Claude | 62 | `hermes_cli/write_approval_commands.py:64` |
+| `prompt-size` | ชั่งน้ำหนักข้อความตั้งต้น (system prompt) ที่ส่งให้ Claude ทุกครั้ง ว่าส่วนไหนใหญ่เท่าไร | ดูอย่างเดียว | 6 | `hermes_cli/prompt_size.py:233` |
+| `skills list` | ดูรายชื่อ skill ที่ติดตั้งอยู่ | ดูอย่างเดียว | 5 | `hermes_cli/skills_hub.py:1032` |
+| `curator status` | ถามผู้ดูแลตู้ skill (curator) ว่าเปิดอยู่ไหม และดูแล skill กี่ตัว | ดูอย่างเดียว | 34 | `hermes_cli/curator.py:104` |
+| `curator run --dry-run` | ซ้อมเก็บกวาด: บอกว่าจะเก็บ skill ไหน แต่ยังไม่เก็บจริง | skill ไม่เปลี่ยน | 74 | `hermes_cli/curator.py:148` |
+| `curator run` | เก็บกวาดจริงเดี๋ยวนี้: skill ที่ไม่ได้ใช้นานถูกย้ายเข้ากรุ | ย้ายโฟลเดอร์ skill ไป `.archive` | 75 | `hermes_cli/curator.py:148` |
+| `curator adopt` | ฝาก skill ให้ผู้ดูแลช่วยเก็บกวาด (ปกติ skill ที่คุณสร้างเองจะไม่ถูกแตะ) | แก้ `.usage.json` | 71 | `hermes_cli/curator.py:293` |
+| `curator ledger` | เปิดสมุดจดว่า skill ถูกแก้เมื่อไร โดยใคร แต่ละครั้งมี id | ดูอย่างเดียว | 66 | `hermes_cli/curator.py:422` |
+| `curator rollback --list` | ดูว่ามีสำเนาทั้งตู้ skill เก็บไว้ให้ย้อนกลับไหม | ดูอย่างเดียว | 67 | `hermes_cli/curator.py:547` |
+| `curator rollback <id>` | ย้อนการแก้ 1 ครั้ง (เหมือนกด Ctrl+Z เฉพาะครั้งที่มี id นี้) | แก้ไฟล์ skill กลับเป็นก่อนแก้ | 68 | `hermes_cli/curator.py:547` |
+| `curator restore` | เอา skill ที่ถูกเก็บเข้ากรุกลับมาใช้ | ย้ายโฟลเดอร์ออกจาก `.archive` | 77 | `hermes_cli/curator.py:344` |
+
+**คู่ที่ชวนสับสน**
+
+- `set` กับ `unset`: `set` = เขียนค่าของคุณทับค่าเริ่มต้น · `unset` = ลบค่าของคุณทิ้ง แล้วกลับไปใช้ค่าเริ่มต้น เหมือนตั้งแอร์ 20 องศา กับกดปุ่มคืนค่าโรงงาน
+- `unset` กับ `set ... false` หรือ `set ... []`: `set ... false` = คุณ**เลือกเอง**ว่าให้ปิด ค่ายังอยู่ใน `config.yaml` · `unset` = ไม่ออกความเห็น ให้ Hermes ใช้ค่าเริ่มต้น ผลจะเหมือนกันเฉพาะตอนที่ค่าเริ่มต้นเป็นปิดหรือว่างอยู่แล้ว
+- `rollback` กับ `restore`: `rollback <id>` = ย้อน**เนื้อหา**ที่ถูกแก้ · `restore` = เอา skill ที่ถูก**เก็บเข้ากรุ**กลับมา
+- `run` กับ `run --dry-run`: `--dry-run` = ซ้อม บอกว่าจะทำอะไร · ไม่ใส่ = ทำจริง
+
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** ทุกกล่องในบทนี้รันที่โฟลเดอร์นี้ (Hermes ตัวจริงของคุณ)
@@ -404,6 +434,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** ให้ Hermes แสดงตาราง skill ที่ติดตั้งอยู่ทั้งหมด
+
+   **แปลคำสั่งแบบง่าย:**
+   - `skills list` = ดูรายชื่อ skill ที่ติดตั้งอยู่
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `skills list` = ตาราง Name / Category / Source / Trust / Status (`hermes_cli/skills_hub.py:1051`) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (ตัดกลางตาราง) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** Hermes มี skill ติดเครื่อง 39 ตัว (builtin) และยังไม่มีของคุณเอง (0 local) · Status บอกว่าตัวไหนจะไปอยู่ในดัชนีของ system prompt
@@ -454,6 +488,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** ให้ Hermes บอกว่า system prompt มีขนาดเท่าไรและแบ่งเป็นก้อนอะไรบ้าง
+
+   **แปลคำสั่งแบบง่าย:**
+   - `prompt-size` = ชั่งน้ำหนักข้อความตั้งต้น (system prompt) ที่ส่งให้ Claude ทุกครั้ง ว่าส่วนไหนใหญ่เท่าไร
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `prompt-size` = สร้าง system prompt แบบเดียวกับตอนคุยจริงแล้ววัดขนาด (บท 51) · `skills index` = ก้อนรายชื่อ skill จาก `build_skills_system_prompt()` (`agent/prompt_builder.py:1242`) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (8 บรรทัดแรก) · ตัวเลขของคุณต่างได้ตาม memory และ skill ที่มี · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** ดัชนีของ skill 39 ตัวกินราว 3.1 KB ของ system prompt 13.9 KB · นี่คือราคาที่ทุก turn ต้องจ่าย แม้ไม่ได้ใช้ skill เลย
@@ -751,6 +789,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** แสดงเฉพาะ skill ที่ไม่ใช่ของติดเครื่อง
+
+   **แปลคำสั่งแบบง่าย:**
+   - `skills list` = ดูรายชื่อ skill ที่ติดตั้งอยู่
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `--source local` = กรองเฉพาะ skill ที่ไม่ได้มากับ image และไม่ได้ติดตั้งจาก registry · ไม่ต้อง restart Hermes เพราะอ่านโฟลเดอร์ใหม่ทุกครั้ง · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** Hermes เห็น skill ของคุณทันที: หมวด lab52, Source local, enabled · ตั้งแต่ turn ถัดไป ชื่อนี้จะอยู่ในดัชนีของทุกห้องใหม่
@@ -798,6 +840,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** วัด system prompt อีกครั้งหลังมี skill ใหม่
+
+   **แปลคำสั่งแบบง่าย:**
+   - `prompt-size` = ชั่งน้ำหนักข้อความตั้งต้น (system prompt) ที่ส่งให้ Claude ทุกครั้ง ว่าส่วนไหนใหญ่เท่าไร
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · คำสั่งเดียวกับกล่องที่ 6 · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** skills index โตจาก 3,174 เป็น 3,340 B (+166 B) ทั้งที่ SKILL.md ยาว ~1,500 B · Hermes ใส่แค่ป้ายรายชื่อ เนื้อเต็มจ่ายเฉพาะตอนเปิดใช้
@@ -916,6 +962,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** สั่ง Hermes อ่านคำสั่งจาก p1-report.txt ในห้องใหม่ แล้วเก็บบันทึกการทำงานลง results\r1-with-skill.jsonl
+
+   **แปลคำสั่งแบบง่าย:**
+   - `chat` = ส่งข้อความไปหา Claude 1 ครั้ง เหมือนพิมพ์ในห้องแชต
+
 4. **อธิบาย:** `hermes chat --query-file ... --format stream-json` = แบบบท 49-50 · ไม่มี `-c` = ห้องใหม่ทุกครั้ง (บท 50) · `> ...\r1-with-skill.jsonl` = **CMD** เก็บ stdout ลงไฟล์ · **เรียก Claude จริง (หลายรอบ)** · เปลี่ยนอะไร: state.db +1 session · `skills\.usage.json` เกิดขึ้น · มีไฟล์ `r1-with-skill.jsonl`
 5. **ผลที่ควรเห็น:** บนจอเห็นแค่ stderr 3 บรรทัด (`⚠ install out of sync`, `Session: local-…`, `session_id: …`) · ด้านล่างคือเนื้อไฟล์ .jsonl (ตัดบรรทัดยาว) เปิดดูด้วย `type D:\hermes-learn\hermes-data\lab52\results\r1-with-skill.jsonl` · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ไฟล์ skill, .usage.json, ledger และ log เป็นของจริง แต่คำตอบและ<b>ตัวเลข token เป็นของ mock</b>) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** Claude เห็น team-daily-report ในดัชนี เรียก skill_view อ่านสูตรเต็ม แล้วค่อย read_file · รายงานตรงรูปแบบ และรหัสผ่านถูกตัดออก · แลกกับรอบเพิ่ม 1 รอบ
@@ -1026,6 +1076,11 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** ตั้งค่าใน config.yaml ให้ Hermes ไม่ใส่ skill ชื่อนี้ในดัชนี
+
+   **แปลคำสั่งแบบง่าย:**
+   - `config set` = ตั้งค่า: เขียนค่าที่คุณเลือกลง `config.yaml` ค่านี้จะใช้แทนค่าเริ่มต้น
+   - `skills.disabled` = รายชื่อ skill ที่สั่งปิด · `[]` = ไม่ปิดตัวไหนเลย
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `config set skills.disabled [team-daily-report]` = เขียนรายการ (list แบบ YAML) ลง `config.yaml` (`get_disabled_skill_names()` `agent/skill_utils.py:281` อ่านคีย์นี้ที่ `:289`) · **ไม่ใส่เครื่องหมายคำพูด**: CMD ส่ง `"` ต่อไปให้โปรแกรมไม่เหมือน PowerShell ถ้าใส่ `'["..."]'` อาจได้ค่าผิด · ไม่เรียก Claude · เปลี่ยนอะไร: `hermes-data\config.yaml`
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · **คำเตือน `not a recognized config key` เป็นข้อจำกัดของ Hermes รุ่นนี้: บันทึกได้และใช้ได้จริง** (ยืนยันด้วยกล่องถัดไป) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** ค่าถูกเขียนลง config.yaml เป็น list 1 ตัว · คำเตือนบอกว่าคีย์นี้ไม่อยู่ในรายการคีย์ที่รู้จัก แต่โค้ดที่สร้างดัชนีอ่านคีย์นี้จริง
@@ -1069,6 +1124,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** แสดง skill ของคุณอีกครั้ง
+
+   **แปลคำสั่งแบบง่าย:**
+   - `skills list` = ดูรายชื่อ skill ที่ติดตั้งอยู่
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · คำสั่งเดียวกับกล่องที่ 13 · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** Status = disabled · ไฟล์ยังอยู่ครบ แต่จะไม่อยู่ในดัชนีของห้องใหม่
@@ -1116,6 +1175,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** สั่งงานเดิมในห้องใหม่ แล้วเก็บบันทึกลง results\r2-no-skill.jsonl
+
+   **แปลคำสั่งแบบง่าย:**
+   - `chat` = ส่งข้อความไปหา Claude 1 ครั้ง เหมือนพิมพ์ในห้องแชต
+
 4. **อธิบาย:** คำสั่งเดียวกับกล่องที่ 17 เปลี่ยนแค่ชื่อไฟล์ผล · **เรียก Claude จริง** · เปลี่ยนอะไร: state.db +1 session · มีไฟล์ `r2-no-skill.jsonl`
 5. **ผลที่ควรเห็น:** ใบบันทึก (ตัดบรรทัดยาว) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ไฟล์ skill, .usage.json, ledger และ log เป็นของจริง แต่คำตอบและ<b>ตัวเลข token เป็นของ mock</b>) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** ไม่มี skill_view · รายงานไม่ตรงรูปแบบทีม และ (ใน mock) รหัสผ่านหลุด · prompt น้อยกว่า r1 เพราะไม่มีรอบ skill_view และไม่มีเนื้อ SKILL.md
@@ -1181,6 +1244,11 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** ตั้ง skills.disabled เป็น list ว่าง
+
+   **แปลคำสั่งแบบง่าย:**
+   - `config set` = ตั้งค่า: เขียนค่าที่คุณเลือกลง `config.yaml` ค่านี้จะใช้แทนค่าเริ่มต้น
+   - `skills.disabled` = รายชื่อ skill ที่สั่งปิด · `[]` = ไม่ปิดตัวไหนเลย
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `[]` = list ว่าง (ไม่มี skill ไหนถูกปิด) · ไม่เรียก Claude · เปลี่ยนอะไร: `config.yaml`
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · มีคำเตือนแบบเดียวกับกล่องที่ 19 · ยังไม่ได้ทดสอบบน Windows
    ```text
@@ -1241,6 +1309,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** สั่ง Hermes สร้าง skill thai-date แล้วเก็บบันทึกลง results\c3-create.jsonl
+
+   **แปลคำสั่งแบบง่าย:**
+   - `chat` = ส่งข้อความไปหา Claude 1 ครั้ง เหมือนพิมพ์ในห้องแชต
+
 4. **อธิบาย:** tool `skill_manage` รับ `operations` เป็นรายการ (`SKILL_MANAGE_SCHEMA` `tools/skill_manager_tool.py:890`) แต่ละตัวมี `action` (create / patch / write_file / remove_file / delete) และ `name` · **เรียก Claude จริง** · เปลี่ยนอะไร: มีโฟลเดอร์ `skills\lab52\thai-date\` · `.usage.json` +1 รายการ · มีไฟล์ `.curator_ledger.jsonl`
 5. **ผลที่ควรเห็น:** ใบบันทึก (ตัดบรรทัดยาว) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ไฟล์ skill, .usage.json, ledger และ log เป็นของจริง แต่คำตอบและ<b>ตัวเลข token เป็นของ mock</b>) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** 1 tool call สร้าง skill สำเร็จ · ผลมี lint_warnings (คำเตือนรูปแบบ เช่นไม่มี version, author, ## When to Use) ที่ไม่ได้ขวางการเขียน
@@ -1428,6 +1500,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** ถามวันที่ไทยในห้องใหม่ แล้วเก็บบันทึกลง results\d4-use-new.jsonl
+
+   **แปลคำสั่งแบบง่าย:**
+   - `chat` = ส่งข้อความไปหา Claude 1 ครั้ง เหมือนพิมพ์ในห้องแชต
+
 4. **อธิบาย:** ไม่มี `-c` = ห้องใหม่ไม่มีประวัติของ c3 · ความรู้มาจากดัชนี skill เท่านั้น · **เรียก Claude จริง** · เปลี่ยนอะไร: state.db +1 session · view_count ของ thai-date +1
 5. **ผลที่ควรเห็น:** ใบบันทึก (ตัดบรรทัดยาว) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ไฟล์ skill, .usage.json, ledger และ log เป็นของจริง แต่คำตอบและ<b>ตัวเลข token เป็นของ mock</b>) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** ห้องใหม่เห็น thai-date ในดัชนี เรียก skill_view แล้วตอบ 15 ม.ค. 2570 · ต่างจากประวัติแชต (บท 50) ที่ไม่ข้ามห้อง
@@ -1633,6 +1709,12 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** ให้ container ค้นบรรทัดที่ต้องการใน agent.log แล้วส่งกลับมาแค่ 6 บรรทัดท้าย
+
+   **แปลคำสั่งแบบง่าย:**
+   - `logs/agent.log` = สมุดบันทึกการทำงานของ Hermes
+   - `tail -n 6` = ดูเฉพาะ 6 บรรทัดท้ายของไฟล์ (ของใหม่สุดมักอยู่ท้าย)
+   - `grep` = คัดเฉพาะบรรทัดที่มีคำที่หา (ฝั่ง container)
+
 4. **อธิบาย:** `docker compose exec -T hermes` = รันคำสั่งใน container ที่รันอยู่ (`-T` ไม่ขอ TTY) · `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงไม่ตีความเอง ส่งต่อให้ container) · `grep -F -e '...'` = ค้นทั้งวลีแบบตัวอักษรตรง ๆ ใส่ `-e` ได้หลายวลี (เหมือน `findstr /c:`) · `tail -n 6` = เอาแค่ 6 บรรทัดท้าย = ของบทนี้ ไม่มีบรรทัดเก่าจากบทก่อน ๆ (CMD ไม่มี tail จึงใช้ของ container) อยากดูมากขึ้นให้เพิ่มเลข · `/opt/data/logs/agent.log` = ไฟล์เดียวกับ `D:\hermes-learn\hermes-data\logs\agent.log` (bind mount บท 13) · บรรทัด `tool <ชื่อ> completed (<วินาที>, <จำนวนตัวอักษร> chars)` มาจาก `agent/tool_executor.py:1134` · `[local-…]` หน้าบรรทัด = เลข session · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (ตัดเลข session ให้สั้น) · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · tail ตัดบรรทัดเก่าออกให้แล้ว (ถ้ารันหลังทำบทถัดไป จะเห็นบรรทัดของบทหลังแทน) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** skill_view 2 บรรทัด (r1, d4) และ skill_manage 1 บรรทัด (c3) แต่ละบรรทัดมีเลข session ต่างกัน = 3 ห้อง · chars = ขนาดผลที่ส่งกลับให้ Claude (เนื้อ SKILL.md)
@@ -1678,6 +1760,12 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** ให้ container ค้นบรรทัดที่ต้องการใน agent.log แล้วส่งกลับมาแค่ 12 บรรทัดท้าย
+
+   **แปลคำสั่งแบบง่าย:**
+   - `logs/agent.log` = สมุดบันทึกการทำงานของ Hermes
+   - `tail -n 12` = ดูเฉพาะ 12 บรรทัดท้ายของไฟล์ (ของใหม่สุดมักอยู่ท้าย)
+   - `grep` = คัดเฉพาะบรรทัดที่มีคำที่หา (ฝั่ง container)
+
 4. **อธิบาย:** `docker compose exec -T hermes` = รันคำสั่งใน container ที่รันอยู่ (`-T` ไม่ขอ TTY) · `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงไม่ตีความเอง ส่งต่อให้ container) · `grep -F -e '...'` = ค้นทั้งวลีแบบตัวอักษรตรง ๆ ใส่ `-e` ได้หลายวลี (เหมือน `findstr /c:`) · `tail -n 12` = เอาแค่ 12 บรรทัดท้าย = ของบทนี้ ไม่มีบรรทัดเก่าจากบทก่อน ๆ (CMD ไม่มี tail จึงใช้ของ container) อยากดูมากขึ้นให้เพิ่มเลข · `/opt/data/logs/agent.log` = ไฟล์เดียวกับ `D:\hermes-learn\hermes-data\logs\agent.log` (bind mount บท 13) · บรรทัด `API call #N` มาจาก `agent/turn_usage.py:280` (บท 50): `in` = prompt ทั้งก้อน, `cache=อ่าน/ทั้งหมด (%)`, `write=` = เขียน cache · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (9 บรรทัดท้าย ตัดท้ายบรรทัด) · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · tail ตัดบรรทัดเก่าออกให้แล้ว (ถ้ารันหลังทำบทถัดไป จะเห็นบรรทัดของบทหลังแทน) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ไฟล์ skill, .usage.json, ledger และ log เป็นของจริง แต่คำตอบและ<b>ตัวเลข token เป็นของ mock</b>) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** ห้อง r1 มี API call #1-#3 · r2, c3, d4 ห้องละ #1-#2 · รอบหลัง tool มี in ใหญ่ขึ้นเพราะผลของ tool ต่อท้าย
@@ -1725,6 +1813,11 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** ให้ container แสดงแค่ 10 บรรทัดท้ายของ errors.log
+
+   **แปลคำสั่งแบบง่าย:**
+   - `logs/errors.log` = สมุดบันทึกเฉพาะคำเตือนและ error
+   - `tail -n 10` = ดูเฉพาะ 10 บรรทัดท้ายของไฟล์ (ของใหม่สุดมักอยู่ท้าย)
+
 4. **อธิบาย:** `docker compose exec -T hermes` = รันคำสั่งใน container ที่รันอยู่ (`-T` ไม่ขอ TTY) · `tail -n 10` = เอาแค่ 10 บรรทัดท้าย = ของบทนี้ ไม่มีบรรทัดเก่าจากบทก่อน ๆ (CMD ไม่มี tail จึงใช้ของ container) อยากดูมากขึ้นให้เพิ่มเลข · `/opt/data/logs/errors.log` = ไฟล์เดียวกับ `D:\hermes-learn\hermes-data\logs\errors.log` (bind mount บท 13) · `errors.log` = Hermes คัดเฉพาะ WARNING/ERROR มาไว้ที่นี่ (`hermes_logging.py:428`) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (6 บรรทัดท้าย) · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · tail ตัดบรรทัดเก่าออกให้แล้ว (ถ้ารันหลังทำบทถัดไป จะเห็นบรรทัดของบทหลังแทน) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** ไม่มี error ของ skill · มีแค่คำเตือนว่าดึงข้อมูลโมเดลจาก OpenRouter ไม่ได้ (cloud ไม่มีอินเทอร์เน็ตทั่วไป) ของคุณอาจไม่มี
@@ -1767,6 +1860,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** ให้ Hermes แสดงสถานะของ curator (ตัวเก็บกวาด skill อัตโนมัติ)
+
+   **แปลคำสั่งแบบง่าย:**
+   - `curator status` = ถามผู้ดูแลตู้ skill (curator) ว่าเปิดอยู่ไหม และดูแล skill กี่ตัว
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `curator` = งานเบื้องหลังที่ทำเครื่องหมาย skill ที่ไม่ได้ใช้นานว่า stale (14 วัน) และย้ายไป `.archive` (30 วัน) (`hermes_cli/config_defaults.py:1445`) · ไม่ลบทิ้ง · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** no curator-managed skills: skill ทั้ง 2 ตัวของบทนี้ไม่ถูก curator แตะ (foreground-created 2) · ถ้าอยากให้ดูแลต้องสั่ง hermes curator adopt เอง
@@ -1822,6 +1919,11 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** ค้นบรรทัด tool skill_ ใน agent.log แล้วเขียนลงไฟล์ใหม่ใน results
+
+   **แปลคำสั่งแบบง่าย:**
+   - `logs/agent.log` = สมุดบันทึกการทำงานของ Hermes
+   - `findstr` = คัดเฉพาะบรรทัดที่มีคำที่หา (ฝั่ง Windows ทำงานแบบเดียวกับ grep)
+
 4. **อธิบาย:** `>` = CMD เขียนผลลงไฟล์แทนจอ (เขียนทับถ้ามีอยู่) · ได้บรรทัดของบทก่อน ๆ ด้วย ให้ดูท้ายไฟล์ · ไม่เรียก Claude · เปลี่ยนอะไร: มีไฟล์ใหม่ `agent-skills.log`
 5. **ผลที่ควรเห็น:** ไม่มีข้อความบนจอถ้าสำเร็จ · ยังไม่ได้ทดสอบบน Windows
    ```text
@@ -2184,6 +2286,11 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** บอก Hermes ว่ามีตู้ skill อีกตู้ที่ lab52/shared
+
+   **แปลคำสั่งแบบง่าย:**
+   - `config set` = ตั้งค่า: เขียนค่าที่คุณเลือกลง `config.yaml` ค่านี้จะใช้แทนค่าเริ่มต้น
+   - `skills.external_dirs` = ตู้ skill เพิ่มเติมนอกโฟลเดอร์ปกติ เช่นตู้กลางของทีม
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `config set <คีย์> <ค่า>` = เขียนลง config.yaml (บท 51) · `[...]` = รายการ (list) ไม่ต้องมีคำพูดใน CMD · **ต้องเป็น path ใน container** (`/opt/data/...`) ไม่ใช่ `D:\...` เพราะคนอ่านคือ Hermes ใน container · โฟลเดอร์นอก hermes-data ต้องเพิ่ม bind mount ใน compose.yaml ก่อน (บท 13) · เปลี่ยนอะไร: 1 คีย์ใน config.yaml
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    ```text
@@ -2208,6 +2315,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** แสดง skill ที่ไม่ใช่ของติดเครื่อง
+
+   **แปลคำสั่งแบบง่าย:**
+   - `skills list` = ดูรายชื่อ skill ที่ติดตั้งอยู่
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `--source local` = เฉพาะที่คุณหรือทีมเขียน · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ของคุณมี skill อื่นจากบท 52 ด้วย และอาจยังไม่มี shop-note · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** closing-line มาจากตู้กลาง (external) โดยไม่มีไฟล์ใน hermes-data\skills
@@ -2253,6 +2364,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** ส่งคำถามให้ Claude แล้วเก็บบันทึกลง a1-index.jsonl
+
+   **แปลคำสั่งแบบง่าย:**
+   - `chat` = ส่งข้อความไปหา Claude 1 ครั้ง เหมือนพิมพ์ในห้องแชต
+
 4. **อธิบาย:** รูปแบบเดียวกับ r1 (กล่องที่ 17) · **เรียก Claude ครั้งที่ 1 ของชุดเสริม** · เปลี่ยนอะไร: มีไฟล์ผล 1 ไฟล์
 5. **ผลที่ควรเห็น:** บนจอมีแค่บรรทัด `Session: ...` ส่วนข้างล่างคือเนื้อในไฟล์ `a1-index.jsonl` (ตัดบรรทัดยาว) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ไฟล์, สถานะ และ log เป็นของจริง แต่คำตอบและ<b>ตัวเลข token เป็นของ mock</b>) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** Claude ตอบโดยไม่เปิด skill
@@ -2295,6 +2410,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** แสดงบรรทัดที่มีคำว่า exit_code ในไฟล์ a1-index.jsonl
+
+   **แปลคำสั่งแบบง่าย:**
+   - `findstr` = คัดเฉพาะบรรทัดที่มีคำที่หา (ฝั่ง Windows ทำงานแบบเดียวกับ grep)
+
 4. **อธิบาย:** `findstr` = ค้นข้อความในไฟล์ (บท 25) · มีแค่บรรทัดสุดท้าย (`"type": "result"`) ที่มีช่อง `exit_code` จึงได้บรรทัดคำตอบพอดี · ช่อง `text` = คำตอบเต็ม · ช่อง `tokens` = ยอดของ turn นี้ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** คำตอบและ token เป็นของ mock · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** ไม่มีบรรทัดปิดท้าย กติกาถูกมองข้าม
@@ -2330,6 +2449,11 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** สั่งให้ใส่เนื้อเต็มของ closing-line ใน system prompt ของทุกห้องใหม่
+
+   **แปลคำสั่งแบบง่าย:**
+   - `config set` = ตั้งค่า: เขียนค่าที่คุณเลือกลง `config.yaml` ค่านี้จะใช้แทนค่าเริ่มต้น
+   - `skills.auto_load` = รายชื่อ skill ที่ให้ Claude อ่านเนื้อเต็มตั้งแต่เริ่มทุกห้อง
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ใส่ได้หลายชื่อ คั่นด้วย `,` ไม่เว้นวรรค · อ่านตอนสร้าง prompt ครั้งแรกของห้อง ห้องที่เปิดอยู่แล้วจึงไม่เปลี่ยน · เปลี่ยนอะไร: 1 คีย์ใน config.yaml
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    ```text
@@ -2356,6 +2480,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** ส่งคำถามเดิมในห้องใหม่ แล้วเก็บลง a2-autoload.jsonl
+
+   **แปลคำสั่งแบบง่าย:**
+   - `chat` = ส่งข้อความไปหา Claude 1 ครั้ง เหมือนพิมพ์ในห้องแชต
+
 4. **อธิบาย:** ห้องใหม่จึงอ่านค่า auto_load · **เรียก Claude ครั้งที่ 2 ของชุดเสริม** · เปลี่ยนอะไร: มีไฟล์ผล 1 ไฟล์
 5. **ผลที่ควรเห็น:** บนจอมีแค่บรรทัด `Session: ...` ส่วนข้างล่างคือเนื้อในไฟล์ `a2-autoload.jsonl` (ตัดบรรทัดยาว) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ไฟล์, สถานะ และ log เป็นของจริง แต่คำตอบและ<b>ตัวเลข token เป็นของ mock</b>) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** ตอบคำถามเดิม แต่มีบรรทัดปิดท้ายแล้ว
@@ -2408,6 +2536,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** แสดงบรรทัดที่มีคำว่า exit_code ในไฟล์ a2-autoload.jsonl
+
+   **แปลคำสั่งแบบง่าย:**
+   - `findstr` = คัดเฉพาะบรรทัดที่มีคำที่หา (ฝั่ง Windows ทำงานแบบเดียวกับ grep)
+
 4. **อธิบาย:** `findstr` = ค้นข้อความในไฟล์ (บท 25) · มีแค่บรรทัดสุดท้าย (`"type": "result"`) ที่มีช่อง `exit_code` จึงได้บรรทัดคำตอบพอดี · ช่อง `text` = คำตอบเต็ม · ช่อง `tokens` = ยอดของ turn นี้ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** คำตอบและ token เป็นของ mock · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** มีบรรทัดปิดท้ายแล้ว
@@ -2442,6 +2574,12 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** แสดง 2 บรรทัดล่าสุดที่ Hermes จดตอนเรียก Claude
+
+   **แปลคำสั่งแบบง่าย:**
+   - `logs/agent.log` = สมุดบันทึกการทำงานของ Hermes
+   - `tail -n 2` = ดูเฉพาะ 2 บรรทัดท้ายของไฟล์ (ของใหม่สุดมักอยู่ท้าย)
+   - `grep` = คัดเฉพาะบรรทัดที่มีคำที่หา (ฝั่ง container)
+
 4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · `grep -F` = หาคำนี้ตรง ๆ · `tail -n 2` = 2 บรรทัดท้าย คือ 2 ครั้งที่เพิ่งถาม · `in=` คือ prompt ทั้งก้อนของครั้งนั้น · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** ช่อง in= ของรอบที่สองมากกว่ารอบแรก ส่วนต่างคือเนื้อเต็มของ closing-line
@@ -2481,6 +2619,11 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** ลบค่า auto_load กลับไปใช้ค่าเริ่มต้น (ว่าง)
+
+   **แปลคำสั่งแบบง่าย:**
+   - `config unset` = ยกเลิกค่าที่ตั้ง: ลบบรรทัดนั้นออกจาก `config.yaml` Hermes จึงกลับไปใช้ค่าเริ่มต้นของตัวเอง
+   - `skills.auto_load` = รายชื่อ skill ที่ให้ Claude อ่านเนื้อเต็มตั้งแต่เริ่มทุกห้อง · หลังกล่องนี้: ไม่โหลดล่วงหน้า (ค่าเริ่มต้น)
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `config unset` = ลบคีย์ออกจาก config.yaml · ถ้าคุณเคยตั้งรายการนี้เองมาก่อน ให้ตั้งกลับแทน · เปลี่ยนอะไร: 1 คีย์
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    ```text
@@ -2505,6 +2648,11 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** ลบค่า external_dirs
+
+   **แปลคำสั่งแบบง่าย:**
+   - `config unset` = ยกเลิกค่าที่ตั้ง: ลบบรรทัดนั้นออกจาก `config.yaml` Hermes จึงกลับไปใช้ค่าเริ่มต้นของตัวเอง
+   - `skills.external_dirs` = ตู้ skill เพิ่มเติมนอกโฟลเดอร์ปกติ เช่นตู้กลางของทีม · หลังกล่องนี้: ใช้แค่ตู้ปกติ (ค่าเริ่มต้น)
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · เหมือนกล่องก่อน · เปลี่ยนอะไร: 1 คีย์
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    ```text
@@ -2600,6 +2748,11 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** เปิดด่านอนุมัติการสร้างและแก้ skill
+
+   **แปลคำสั่งแบบง่าย:**
+   - `config set` = ตั้งค่า: เขียนค่าที่คุณเลือกลง `config.yaml` ค่านี้จะใช้แทนค่าเริ่มต้น
+   - `skills.write_approval` = ด่านตรวจก่อนแก้ skill · `true` = Claude แก้แล้วต้องรอคุณอนุมัติ
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ค่าเริ่มต้นคือ `false` = Claude แก้ได้ทันที · เปลี่ยนอะไร: 1 คีย์ใน config.yaml
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    ```text
@@ -2624,6 +2777,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** ส่งคำสั่งแก้ skill แล้วเก็บบันทึกลง x3-edit.jsonl
+
+   **แปลคำสั่งแบบง่าย:**
+   - `chat` = ส่งข้อความไปหา Claude 1 ครั้ง เหมือนพิมพ์ในห้องแชต
+
 4. **อธิบาย:** **เรียก Claude ครั้งที่ 3 ของชุดเสริม (ครั้งสุดท้าย)** · เปลี่ยนอะไร: มีไฟล์รออนุมัติ 1 ไฟล์ ส่วน SKILL.md ยังไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** บนจอมีแค่บรรทัด `Session: ...` ส่วนข้างล่างคือเนื้อในไฟล์ `x3-edit.jsonl` (ตัดบรรทัดยาว) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ไฟล์, สถานะ และ log เป็นของจริง แต่คำตอบและ<b>ตัวเลข token เป็นของ mock</b>) · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** คำขอแก้ถูกพักไว้ (staged) ยังไม่ได้บันทึก
@@ -2727,6 +2884,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** เปิดแชตสั้น ๆ เพื่อรันคำสั่ง /skills pending แล้วออก
+
+   **แปลคำสั่งแบบง่าย:**
+   - `/skills pending` = ดูกองคำขอแก้ skill ที่รอคุณตรวจ
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `/skills ...` เป็นคำสั่งในแชต (slash command) · `chat -q "..."` = พิมพ์ข้อความเดียวแล้วจบ · Hermes จัดการเองโดย**ไม่เรียก Claude** · เปลี่ยนอะไร: มีห้องว่างเพิ่ม 1 ห้อง
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ตัดท้ายที่เป็นข้อมูลห้องออก · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** มีคำขอค้าง 1 ใบ เลขตรงกับชื่อไฟล์
@@ -2776,6 +2937,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** อนุมัติคำขอแก้ skill ทุกใบที่ค้างอยู่
+
+   **แปลคำสั่งแบบง่าย:**
+   - `/skills approve` = กดอนุมัติ: ให้คำขอที่รออยู่มีผลจริง · `all` = ทุกใบ ถ้าจะอนุมัติใบเดียวให้ใส่ id แทน
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `all` = ทุกใบ ใช้ได้เพราะเมื่อกี้มีใบเดียว ถ้ามีหลายใบให้ใส่เลขแทน · **ต้องมีเลขหรือ all เสมอ** · ไม่เรียก Claude · เปลี่ยนอะไร: SKILL.md ถูกแก้, ไฟล์คำขอหายไป, ledger เพิ่ม 1 แถว
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ใน cloud อนุมัติด้วยเลข ผลเหมือนกัน · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** อนุมัติแล้ว 1 ใบ
@@ -2863,6 +3028,11 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** ลบค่า write_approval
+
+   **แปลคำสั่งแบบง่าย:**
+   - `config unset` = ยกเลิกค่าที่ตั้ง: ลบบรรทัดนั้นออกจาก `config.yaml` Hermes จึงกลับไปใช้ค่าเริ่มต้นของตัวเอง
+   - `skills.write_approval` = ด่านตรวจก่อนแก้ skill · `true` = Claude แก้แล้วต้องรอคุณอนุมัติ · หลังกล่องนี้: ไม่มีด่าน แก้แล้วมีผลทันที (ค่าเริ่มต้น)
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · อยากเปิดใช้จริงต่อก็ข้ามกล่องนี้ได้ · เปลี่ยนอะไร: 1 คีย์
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    ```text
@@ -2887,6 +3057,11 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** แสดงแถวล่าสุดของ ledger
+
+   **แปลคำสั่งแบบง่าย:**
+   - `.curator_ledger.jsonl` = สมุดจดการแก้ skill 1 บรรทัด = แก้ 1 ครั้ง
+   - `tail -n 1` = ดูเฉพาะ 1 บรรทัดท้ายของไฟล์ (ของใหม่สุดมักอยู่ท้าย)
+
 4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · **ledger** (สมุดบัญชี) = ไฟล์ที่เพิ่มบรรทัดอย่างเดียว · 1 บรรทัดต่อ 1 การแก้ · บน D: คือ `hermes-data\skills\.curator_ledger.jsonl` · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** จดว่าใครแก้อะไรเมื่อไร พร้อมลายนิ้วมือของไฟล์ก่อนและหลัง
@@ -2926,6 +3101,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** แสดงรายการแก้ skill ล่าสุด
+
+   **แปลคำสั่งแบบง่าย:**
+   - `curator ledger` = เปิดสมุดจดว่า skill ถูกแก้เมื่อไร โดยใคร แต่ละครั้งมี id
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `curator` = ผู้ดูแลตู้ skill · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ของคุณมีแถว create ของ thai-date จากบท 52 ด้วย · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** แถวบนสุดคือการแก้ shop-note
@@ -2968,6 +3147,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** แสดงรายการ snapshot (ภาพถ่ายทั้งตู้ skill)
+
+   **แปลคำสั่งแบบง่าย:**
+   - `curator rollback --list` = ดูว่ามีสำเนาทั้งตู้ skill เก็บไว้ให้ย้อนกลับไหม
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `rollback` **ไม่ใส่เลข** = ย้อนทั้งตู้จาก snapshot ล่าสุด · `rollback <id>` = ย้อนการแก้ครั้งเดียวจาก ledger · `--list` = ดูอย่างเดียว · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** ยังไม่มี snapshot ดังนั้นถ้าสั่ง rollback เฉย ๆ จะย้อนอะไรไม่ได้
@@ -3006,6 +3189,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** คืนไฟล์ของการแก้ครั้งนั้นเป็นเนื้อเดิม
+
+   **แปลคำสั่งแบบง่าย:**
+   - `curator rollback <id>` = ย้อนการแก้ 1 ครั้ง (เหมือนกด Ctrl+Z เฉพาะครั้งที่มี id นี้)
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · **แทน `<id>` ด้วยเลขของคุณ** เช่น `de284e498d60` · `--yes` = ไม่ต้องถามยืนยัน เพราะ `-T` ไม่มีช่องให้ตอบ · ไม่เรียก Claude · เปลี่ยนอะไร: SKILL.md กลับเป็นเนื้อเดิม และ ledger เพิ่ม 2 แถว (`pre-rollback`, `rollback`)
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** คืนไฟล์ 1 ไฟล์ และจดสภาพก่อนย้อนไว้ให้ย้อนกลับมาได้อีก
@@ -3096,6 +3283,11 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** แสดงแถวของ shop-note จากไฟล์ .usage.json ตัวจริง
+
+   **แปลคำสั่งแบบง่าย:**
+   - `.usage.json` = สมุดจดว่า skill แต่ละตัวถูกใช้กี่ครั้ง ครั้งล่าสุดเมื่อไร
+   - `grep` = คัดเฉพาะบรรทัดที่มีคำที่หา (ฝั่ง container)
+
 4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · `grep -A 14 shop-note` = บรรทัดที่เจอชื่อ และอีก 14 บรรทัดถัดไป (After) · ไฟล์เดียวกันบน D: คือ `hermes-data\skills\.usage.json` · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** ยังไม่มีใครดูแล skill นี้
@@ -3148,6 +3340,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** บอกว่า shop-note ให้ curator ดูแลได้
+
+   **แปลคำสั่งแบบง่าย:**
+   - `curator adopt` = ฝาก skill ให้ผู้ดูแลช่วยเก็บกวาด (ปกติ skill ที่คุณสร้างเองจะไม่ถูกแตะ)
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ใช้กับ skill ที่ `created_by` เป็น `learn` หรือ `null` · skill ติดเครื่อง, จาก hub และจากตู้กลาง adopt ไม่ได้ · ไม่เรียก Claude · เปลี่ยนอะไร: `created_by` ใน .usage.json
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    ```text
@@ -3172,6 +3368,11 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** แสดงแถวของ shop-note จากไฟล์ .usage.json ตัวจริง
+
+   **แปลคำสั่งแบบง่าย:**
+   - `.usage.json` = สมุดจดว่า skill แต่ละตัวถูกใช้กี่ครั้ง ครั้งล่าสุดเมื่อไร
+   - `grep` = คัดเฉพาะบรรทัดที่มีคำที่หา (ฝั่ง container)
+
 4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · `grep -A 14 shop-note` = บรรทัดที่เจอชื่อ และอีก 14 บรรทัดถัดไป (After) · ไฟล์เดียวกันบน D: คือ `hermes-data\skills\.usage.json` · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** created_by เปลี่ยนเป็น agent
@@ -3257,6 +3458,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** ซ้อมเก็บกวาดโดยไม่แตะ skill
+
+   **แปลคำสั่งแบบง่าย:**
+   - `curator run --dry-run` = ซ้อมเก็บกวาด: บอกว่าจะเก็บ skill ไหน แต่ยังไม่เก็บจริง
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `--dry-run` = รายงานอย่างเดียว (skill ไม่เปลี่ยน มีแค่ไฟล์รายงานของ curator เพิ่ม) · การยุบรวม skill (consolidate) ที่ใช้ Claude ปิดอยู่เป็นค่าเริ่มต้น จึงไม่เสีย token · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** มี skill ในความดูแล 1 ตัว ยังไม่มีอะไรเปลี่ยน
@@ -3301,6 +3506,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** เก็บกวาด skill ที่ไม่ได้ใช้นาน
+
+   **แปลคำสั่งแบบง่าย:**
+   - `curator run` = เก็บกวาดจริงเดี๋ยวนี้: skill ที่ไม่ได้ใช้นานถูกย้ายเข้ากรุ
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ปกติทำเองทุก 7 วันตอนที่ Hermes ว่าง · ไม่ใช้ 14 วัน = `stale` (แค่ติดป้าย) · 30 วัน = ย้ายเข้า `.archive` · ไม่เรียก Claude · เปลี่ยนอะไร: ย้ายโฟลเดอร์ shop-note
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** ย้าย 1 ตัวเข้ากรุ ไม่ได้ลบ
@@ -3376,6 +3585,10 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** ย้าย shop-note กลับมาที่ตู้ skill
+
+   **แปลคำสั่งแบบง่าย:**
+   - `curator restore` = เอา skill ที่ถูกเก็บเข้ากรุกลับมาใช้
+
 4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ไม่เรียก Claude · เปลี่ยนอะไร: ย้ายโฟลเดอร์กลับ
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** กลับมาแล้ว แต่อยู่ที่ skills\shop-note ไม่ใช่ skills\lab52\shop-note
@@ -3414,6 +3627,12 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** แสดงบรรทัดที่เรียก Claude และบรรทัดที่แก้ skill
+
+   **แปลคำสั่งแบบง่าย:**
+   - `logs/agent.log` = สมุดบันทึกการทำงานของ Hermes
+   - `tail -n 6` = ดูเฉพาะ 6 บรรทัดท้ายของไฟล์ (ของใหม่สุดมักอยู่ท้าย)
+   - `grep` = คัดเฉพาะบรรทัดที่มีคำที่หา (ฝั่ง container)
+
 4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · `-e '...'` = คำที่หา ใส่ได้หลายคำ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** ถาม 2 ครั้ง และแก้ skill 1 ครั้ง (2 รอบ) รวม 4 บรรทัด API call
@@ -3455,6 +3674,12 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** แสดงบรรทัด ERROR ล่าสุด
+
+   **แปลคำสั่งแบบง่าย:**
+   - `logs/errors.log` = สมุดบันทึกเฉพาะคำเตือนและ error
+   - `tail -n 3` = ดูเฉพาะ 3 บรรทัดท้ายของไฟล์ (ของใหม่สุดมักอยู่ท้าย)
+   - `grep` = คัดเฉพาะบรรทัดที่มีคำที่หา (ฝั่ง container)
+
 4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · ไม่มีผล = ไม่มี ERROR · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** ไม่มี ERROR
@@ -3491,6 +3716,12 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** เก็บ 4 บรรทัด API call ลงไฟล์
+
+   **แปลคำสั่งแบบง่าย:**
+   - `logs/agent.log` = สมุดบันทึกการทำงานของ Hermes
+   - `tail -n 4` = ดูเฉพาะ 4 บรรทัดท้ายของไฟล์ (ของใหม่สุดมักอยู่ท้าย)
+   - `grep` = คัดเฉพาะบรรทัดที่มีคำที่หา (ฝั่ง container)
+
 4. **อธิบาย:** `>` อยู่นอกคำพูด จึงเป็นของ CMD: เขียนไฟล์บน D: · เปลี่ยนอะไร: มีไฟล์ `tokens-extra.md`
 5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
    ```text
@@ -3552,6 +3783,13 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    ```
 
    **คำสั่งนี้ทำอะไร:** พิมพ์ค่าปัจจุบันของ 3 คีย์
+
+   **แปลคำสั่งแบบง่าย:**
+   - `config get` = ดูค่า: ถามว่าตอนนี้ Hermes ใช้ค่าอะไรอยู่
+   - `skills.external_dirs` = ตู้ skill เพิ่มเติมนอกโฟลเดอร์ปกติ เช่นตู้กลางของทีม
+   - `skills.auto_load` = รายชื่อ skill ที่ให้ Claude อ่านเนื้อเต็มตั้งแต่เริ่มทุกห้อง
+   - `skills.write_approval` = ด่านตรวจก่อนแก้ skill · `true` = Claude แก้แล้วต้องรอคุณอนุมัติ
+
 4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · `;` = รันต่อกันทีละคำสั่งใน container · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
 5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
    **สรุปผลใน 1 ประโยค:** ว่าง, ว่าง, false = ค่าเริ่มต้น
