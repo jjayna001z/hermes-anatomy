@@ -223,3 +223,48 @@ def pairs(names):
 
 def first_box(boxes, name):
     return next(i for i, b in enumerate(boxes, 1) if name in dict(explain(b)))
+
+
+# ชื่อเรียกแต่ละส่วนของคำสั่ง (ผู้เรียนถาม 2026-12-22 ว่า "ค่าแบบนี้เรียกว่าอะไร")
+PARTS = [
+    ("program (โปรแกรม)", "ตัวที่ถูกสั่ง", "`hermes`"),
+    ("subcommand (คำสั่งย่อย)", "บอกว่าให้โปรแกรมทำเรื่องอะไร", "`cron edit`, `config set`"),
+    ("argument (อาร์กิวเมนต์)", "สิ่งที่ถูกกระทำ พิมพ์ต่อท้ายได้เลย ไม่ต้องมีชื่อนำหน้า", "`lab53-broken`"),
+    ("option หรือ flag (ตัวเลือก)", "ขึ้นต้นด้วย `--` หรือ `-` บอกว่าจะปรับเรื่องไหน", "`--failure-deliver`, `-n`"),
+    ("value (ค่าของตัวเลือก)", "คำที่ตามหลัง option", "`bot-chat` ใน `--failure-deliver bot-chat`"),
+    ("switch (ตัวเลือกแบบสวิตช์)", "option ที่ไม่ต้องมีค่าตาม แค่พิมพ์ก็คือเปิด", "`--no-agent`, `--dry-run`"),
+    ("config key กับ value", "ชื่อค่าใน `config.yaml` และค่าของมัน จุด `.` แปลว่าอยู่ข้างใน", "`skills.write_approval` กับ `true`"),
+    ("variable (ตัวแปร)", "ชื่อสั้น ๆ ที่เก็บค่าไว้ใช้ซ้ำ CMD แทนเป็นค่าจริงให้", "`%LOW%`"),
+    ("placeholder (ช่องให้แทน)", "คุณต้องแทนเองก่อนรัน", "`<id>`"),
+]
+PARTS_LINE = "ตัวอย่าง: `hermes` (program) `cron edit` (subcommand) `lab53-broken` (argument) `--failure-deliver` (option) `bot-chat` (value) · คำว่า \"ตัวแปร\" ใช้กับ `%LOW%` เท่านั้น ส่วน `--failure-deliver` ไม่ใช่ตัวแปร"
+
+# ค่าทั้งหมดที่ใส่ได้: (regex ที่ต้องเจอในบท, ตัวเลือก, [(ค่า, แปล)], โค้ด)
+_DEST = [("local", "เก็บในเครื่อง ไม่ส่งไปไหน"), ("bot-chat", "ห้องแชตประจำของ Hermes (เสีย token)"), ("bot-chat:<ชื่อ profile>", "ห้องแชตประจำของ Hermes อีกตัวในเครื่องเดียวกัน"),
+         ("origin", "ส่งกลับไปที่แชตซึ่งสั่งตั้งงานนี้"), ("telegram, discord, signal", "ส่งไปห้องหลักของแอปนั้น (ต้องต่อแอปไว้ก่อน)"), ("telegram:<เลขห้อง>", "ส่งไปห้องที่ระบุในแอปนั้น"),
+         ("room:<id ห้อง>", "โพสต์ลงห้องกลุ่ม (Group Chat) ของ Hermes")]
+CHOICES = [
+    (r"cron create ", "เวลาของงาน (schedule)", [
+        ('"every 30m", "every 2h", "every 1d"', "ทำซ้ำทุก 30 นาที, 2 ชั่วโมง, 1 วัน"), ('"30m"', "เหมือน `every 30m` (ทำซ้ำ)"), ('"in 30m"', "ครั้งเดียวในอีก 30 นาที"),
+        ('"every monday 9am"', "ทุกวันจันทร์ 9 โมง"), ('"weekdays at 9am"', "จันทร์ถึงศุกร์ 9 โมง"), ('"2026-12-31T14:00:00"', "ครั้งเดียว ตามวันเวลาที่ระบุ"),
+        ('"0 9 * * *"', "แบบ cron 5 ช่อง: นาที ชั่วโมง วันที่ เดือน วันในสัปดาห์ (0 = อาทิตย์)")], ("cron/jobs.py", 791, "def parse_schedule(")),
+    (r"--deliver ", "--deliver", _DEST + [("all", "ทุกแอปที่ต่อและตั้งห้องหลักไว้ (ไม่รวม bot-chat)"), ("inbox", "กล่องจดหมายในแอป Hermes เฉพาะงานที่ใช้ Claude"), ("หลายที่พร้อมกัน", "คั่นด้วย `,` เช่น `telegram,bot-chat`")],
+     ("cron/scheduler_delivery.py", 968, "def _resolve_delivery_targets(")),
+    (r"--failure-deliver ", "--failure-deliver", [("ใส่ได้เหมือน --deliver", "เช่น `local` = พังแล้วไม่แจ้ง, `bot-chat`, `telegram`"), ("ไม่ใส่เลย", "แจ้งที่เดียวกับ `--deliver`")], ("cron/scheduler_delivery.py", 942, "def _delivery_lane_value(")),
+    (r"--catch-up ", "--catch-up", [("on", "พลาดนัดแล้วทำย้อนหลัง 1 รอบตอนเปิดเครื่อง"), ("off", "พลาดแล้วข้ามไปเลย"), ("ไม่ใส่เลย", "งานทำซ้ำ = ทำย้อนหลัง (ตาม `cron.catch_up_missed`) · งานครั้งเดียว = ข้าม")], ("hermes_cli/subcommands/cron.py", 15, "def _catch_up_flag(")),
+    (r"cron\.output_retention", "cron.output_retention", [("เลขมากกว่า 0", "เก็บไฟล์ล่าสุดเท่านั้นต่อ 1 งาน (ค่าเริ่มต้น 50)"), ("0 หรือเลขติดลบ", "ไม่ลบเลย เก็บทุกไฟล์")], ("cron/jobs.py", 3294, "def ")),
+    (r"--format stream-json", "chat --format", [("text", "คำตอบเป็นข้อความธรรมดา (ค่าเริ่มต้น)"), ("stream-json", "ละเอียด 1 บรรทัดต่อ 1 เหตุการณ์")], ("hermes_cli/_parser.py", 277, '"--format"')),
+    (r"sessions export", "sessions export --format", [("jsonl", "ข้อมูลดิบ 1 บรรทัดต่อ 1 รายการ (ค่าเริ่มต้น)"), ("md", "ข้อความ Markdown"), ("qmd", "Markdown แบบ Quarto"), ("html", "หน้าเว็บ"), ("trace", "ข้อมูลสำหรับโปรแกรมดูการทำงานของ agent")], ("hermes_cli/subcommands/sessions.py", 120, '"--format"')),
+    (r"skills list", "skills list --source", [("all", "ทุกตัว (ค่าเริ่มต้น)"), ("local", "สร้างในเครื่องนี้"), ("builtin", "แถมมากับ Hermes"), ("hub", "ดาวน์โหลดมาจากคลัง skill")], ("hermes_cli/subcommands/skills.py", 70, '"--source"')),
+    (r"skills\.write_approval", "skills.write_approval", [("true", "เปิดด่านตรวจ"), ("false", "ปิดด่านตรวจ (ค่าเริ่มต้น)")], ("hermes_cli/config_defaults.py", 1429, '"write_approval": False')),
+    (r"skills\.(auto_load|disabled)", "skills.auto_load และ skills.disabled", [("[]", "ไม่มีชื่อไหน"), ("[ชื่อ1,ชื่อ2]", "ใส่ชื่อ skill ได้หลายตัว คั่นด้วย `,` ไม่เว้นวรรค")], ("hermes_cli/config_defaults.py", 1410, '"auto_load": []')),
+    (r"skills\.external_dirs", "skills.external_dirs", [("[]", "ใช้แค่ตู้ปกติ (ค่าเริ่มต้น)"), ("[/path1,/path2]", "ที่อยู่ของโฟลเดอร์ใน container ใส่ได้หลายที่")], ("hermes_cli/config_defaults.py", 1397, '"external_dirs": []')),
+    (r"/skills approve", "/skills ...", [("pending", "ดูคำขอที่รอ"), ("diff <id>", "ดูว่าจะแก้อะไร"), ("approve <id> หรือ approve all", "อนุมัติ 1 ใบ หรือทุกใบ"), ("reject <id> หรือ reject all", "ไม่อนุมัติ")], ("hermes_cli/write_approval_commands.py", 35, "def handle_pending_subcommand(")),
+    (r"hooks\.pre_tool_call \"", "ช่องของยาม 1 ตัว", [("matcher", "ชื่อ tool ที่ตรวจ คั่นด้วย `|` = หรือ · ไม่ใส่ = ทุก tool"), ("command", "โปรแกรมที่ให้รัน"), ("timeout", "รอกี่วินาที ใส่ได้ 1-300 (ไม่ใส่ = 60)"), ("fail_closed", "`true` = ถ้ายามพัง ให้ห้ามไว้ก่อน · ไม่ใส่ = ปล่อยผ่าน")], ("agent/shell_hooks.py", 411, "def _parse_single_entry(")),
+    (r"hooks test ", "เหตุการณ์ของ hook", [("pre_tool_call", "ก่อนใช้ tool (แบบเดียวที่ห้ามได้)"), ("post_tool_call", "หลังใช้ tool"), ("pre_llm_call", "ก่อนส่งข้อความไปหา Claude"), ("subagent_stop", "ตอนผู้ช่วยย่อยทำงานจบ")], ("hermes_cli/plugins.py", 114, "VALID_HOOKS")),
+]
+
+
+def choices(boxes):
+    allc = "\n".join(b["cmd"] for b in boxes if not b.get("file"))
+    return [(o, vs, ref) for rx, o, vs, ref in CHOICES if re.search(rx, allc)]

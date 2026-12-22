@@ -284,6 +284,22 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
 ใช้ CMD ธรรมดา (Win+R → `cmd`) หน้าต่างเดียว และ VS Code · ทุกกล่องอยู่ที่ `D:\hermes-learn\hermes-docker` · ไฟล์ที่สร้างเอง 7 ไฟล์: `lab52\skillshow.py`, `skills\lab52\team-daily-report\SKILL.md`, ข้อมูลตัวอย่าง/prompt 4 ไฟล์ และ `score.md` ใน `hermes-data\lab52\` · ใช้ `lab50\tokens.py` จากบท 50 ซ้ำ · ผลทดลองทั้งหมดอยู่ใน `hermes-data\lab52\results\` · **เรียก Claude จริง 4 ครั้ง** · ใช้เวลาประมาณ 45-60 นาที
     **ทำบท 52 ไปแล้ว?** ข้ามไป กล่องที่ 40 ได้เลย: ชุดเสริมลอง auto_load, ตู้ skill กลาง, ด่านอนุมัติ, การย้อนกลับ และ curator · สร้างไฟล์เอง 5 ไฟล์ · เรียก Claude 3 ครั้ง · ราว 40 นาที · คืนค่า config ทุกคีย์ท้ายชุด
 
+### แต่ละส่วนของคำสั่งเรียกว่าอะไร
+
+ตัวอย่าง: `hermes` (program) `cron edit` (subcommand) `lab53-broken` (argument) `--failure-deliver` (option) `bot-chat` (value) · คำว่า "ตัวแปร" ใช้กับ `%LOW%` เท่านั้น ส่วน `--failure-deliver` ไม่ใช่ตัวแปร
+
+| ชื่อเรียก | คืออะไร | ตัวอย่าง |
+|---|---|---|
+| **program (โปรแกรม)** | ตัวที่ถูกสั่ง | `hermes` |
+| **subcommand (คำสั่งย่อย)** | บอกว่าให้โปรแกรมทำเรื่องอะไร | `cron edit`, `config set` |
+| **argument (อาร์กิวเมนต์)** | สิ่งที่ถูกกระทำ พิมพ์ต่อท้ายได้เลย ไม่ต้องมีชื่อนำหน้า | `lab53-broken` |
+| **option หรือ flag (ตัวเลือก)** | ขึ้นต้นด้วย `--` หรือ `-` บอกว่าจะปรับเรื่องไหน | `--failure-deliver`, `-n` |
+| **value (ค่าของตัวเลือก)** | คำที่ตามหลัง option | `bot-chat` ใน `--failure-deliver bot-chat` |
+| **switch (ตัวเลือกแบบสวิตช์)** | option ที่ไม่ต้องมีค่าตาม แค่พิมพ์ก็คือเปิด | `--no-agent`, `--dry-run` |
+| **config key กับ value** | ชื่อค่าใน `config.yaml` และค่าของมัน จุด `.` แปลว่าอยู่ข้างใน | `skills.write_approval` กับ `true` |
+| **variable (ตัวแปร)** | ชื่อสั้น ๆ ที่เก็บค่าไว้ใช้ซ้ำ CMD แทนเป็นค่าจริงให้ | `%LOW%` |
+| **placeholder (ช่องให้แทน)** | คุณต้องแทนเองก่อนรัน | `<id>` |
+
 ### คำสั่ง hermes ที่ใช้ในบทนี้ แปลเป็นภาษาง่าย ๆ
 
 ไม่ต้องจำ กลับมาเปิดดูได้ตลอด · ทุกกล่องมีคำแปลของคำสั่งนั้นอยู่ใต้คำสั่งด้วย · ใน `docker compose exec -T hermes hermes ...` คำว่า hermes ตัวแรก = ชื่อ service ใน compose.yaml (container ที่จะเข้าไป) ตัวที่สอง = โปรแกรม Hermes ที่จะสั่ง
@@ -329,6 +345,29 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
 | `--yes` | ตอบตกลงไว้ล่วงหน้า ไม่ต้องถามยืนยัน | 68 |
 | `shop-note` | ชื่อ skill ทดลองที่เก็บเบอร์โทรร้าน | 70 |
 | `--dry-run` | ซ้อม ยังไม่ทำจริง | 74 |
+
+### แต่ละตัวเลือกใส่ค่าอะไรได้บ้าง
+
+รวมค่าที่บทนี้ไม่ได้ใช้ด้วย เผื่อเอาไปปรับเอง · ค่าที่มีคำว่า "ชื่อ" "เลข" หรือ `< >` ให้แทนด้วยของคุณ
+
+| ตัวเลือก | ค่าที่ใส่ได้ | แปลว่า | โค้ด |
+|---|---|---|---|
+| `chat --format` | `text` | คำตอบเป็นข้อความธรรมดา (ค่าเริ่มต้น) | `hermes_cli/_parser.py:277` |
+|  | `stream-json` | ละเอียด 1 บรรทัดต่อ 1 เหตุการณ์ |  |
+| `skills list --source` | `all` | ทุกตัว (ค่าเริ่มต้น) | `hermes_cli/subcommands/skills.py:70` |
+|  | `local` | สร้างในเครื่องนี้ |  |
+|  | `builtin` | แถมมากับ Hermes |  |
+|  | `hub` | ดาวน์โหลดมาจากคลัง skill |  |
+| `skills.write_approval` | `true` | เปิดด่านตรวจ | `hermes_cli/config_defaults.py:1429` |
+|  | `false` | ปิดด่านตรวจ (ค่าเริ่มต้น) |  |
+| `skills.auto_load และ skills.disabled` | `[]` | ไม่มีชื่อไหน | `hermes_cli/config_defaults.py:1410` |
+|  | `[ชื่อ1,ชื่อ2]` | ใส่ชื่อ skill ได้หลายตัว คั่นด้วย `,` ไม่เว้นวรรค |  |
+| `skills.external_dirs` | `[]` | ใช้แค่ตู้ปกติ (ค่าเริ่มต้น) | `hermes_cli/config_defaults.py:1397` |
+|  | `[/path1,/path2]` | ที่อยู่ของโฟลเดอร์ใน container ใส่ได้หลายที่ |  |
+| `/skills ...` | `pending` | ดูคำขอที่รอ | `hermes_cli/write_approval_commands.py:35` |
+|  | `diff <id>` | ดูว่าจะแก้อะไร |  |
+|  | `approve <id> หรือ approve all` | อนุมัติ 1 ใบ หรือทุกใบ |  |
+|  | `reject <id> หรือ reject all` | ไม่อนุมัติ |  |
 
 **คู่ที่ชวนสับสน**
 

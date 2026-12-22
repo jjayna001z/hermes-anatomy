@@ -72,7 +72,17 @@ def cmds_html():
     <p>คำที่ขึ้นต้นด้วย <code>--</code> คือตัวเลือก คำที่ตามมาคือค่าที่เลือก เช่น <code>--limit 3</code> = จำกัดแค่ 3 · <code>-T</code> = ไม่ต้องเปิดหน้าจอโต้ตอบ ใช้ทุกกล่อง</p>
     <div class="table-wrap"><table class="shape"><tr><th>ค่า</th><th>แปลว่า</th><th>เจอครั้งแรกในขั้นที่</th></tr>{vrows}</table></div>
 '''
-    return f'''    <h3 id="commands">คำสั่ง hermes ที่ใช้ในบทนี้ แปลเป็นภาษาง่าย ๆ</h3>
+    prow = "".join(f"<tr><td><b>{ih(t)}</b></td><td>{ih(d)}</td><td>{ih(x)}</td></tr>" for t, d, x in cmdhelp.PARTS)
+    parts = f'''    <h3 id="parts">แต่ละส่วนของคำสั่งเรียกว่าอะไร</h3>
+    <p>{ih(cmdhelp.PARTS_LINE)}</p>
+    <div class="table-wrap"><table class="shape"><tr><th>ชื่อเรียก</th><th>คืออะไร</th><th>ตัวอย่าง</th></tr>{prow}</table></div>
+'''
+    crow = "".join(f"<tr>{f'<td rowspan={chr(34)}{len(vs)}{chr(34)}><code>{E(o)}</code><br>{ref(r)}</td>' if i == 0 else ''}<td><code>{E(v)}</code></td><td>{ih(t)}</td></tr>" for o, vs, r in cmdhelp.choices(B) for i, (v, t) in enumerate(vs))
+    vals += f'''    <h3 id="choices">แต่ละตัวเลือกใส่ค่าอะไรได้บ้าง</h3>
+    <p>รวมค่าที่บทนี้ไม่ได้ใช้ด้วย เผื่อเอาไปปรับเอง · ค่าที่มีคำว่า "ชื่อ" "เลข" หรือ &lt; &gt; ให้แทนด้วยของคุณ</p>
+    <div class="table-wrap"><table class="shape"><tr><th>ตัวเลือก</th><th>ค่าที่ใส่ได้</th><th>แปลว่า</th></tr>{crow}</table></div>
+'''
+    return parts + f'''    <h3 id="commands">คำสั่ง hermes ที่ใช้ในบทนี้ แปลเป็นภาษาง่าย ๆ</h3>
     <p>ไม่ต้องจำ กลับมาเปิดดูได้ตลอด · ทุกกล่องมีคำแปลของคำสั่งนั้นอยู่ใต้คำสั่งด้วย · ใน <code>docker compose exec -T hermes hermes ...</code> คำว่า hermes ตัวแรก = ชื่อ service ใน compose.yaml (container ที่จะเข้าไป) ตัวที่สอง = โปรแกรม Hermes ที่จะสั่ง</p>
     <div class="table-wrap"><table class="shape"><tr><th>คำสั่ง</th><th>แปลว่า</th><th>แก้อะไรไหม</th><th>เจอครั้งแรกในขั้นที่</th><th>โค้ด</th></tr>{rows}</table></div>
 ''' + vals + (f"    <p><b>คู่ที่ชวนสับสน</b></p>\n    <ul>{ps}</ul>\n" if ps else "")
@@ -86,6 +96,11 @@ def cmds_md():
     o += ["", "### ค่าและตัวเลือกที่พิมพ์ต่อท้ายคำสั่ง", "", "คำที่ขึ้นต้นด้วย `--` คือตัวเลือก คำที่ตามมาคือค่าที่เลือก เช่น `--limit 3` = จำกัดแค่ 3 · `-T` = ไม่ต้องเปิดหน้าจอโต้ตอบ ใช้ทุกกล่อง", "",
           "| ค่า | แปลว่า | เจอครั้งแรกในขั้นที่ |", "|---|---|---|"]
     o += ["| `" + l.replace("|", "\\|") + "` | " + t.replace("|", "\\|") + f" | {i} |" for l, t, i in cmdhelp.used_values(B)]
+    bar = lambda t: t.replace("|", "\\|")
+    o += ["", "### แต่ละตัวเลือกใส่ค่าอะไรได้บ้าง", "", "รวมค่าที่บทนี้ไม่ได้ใช้ด้วย เผื่อเอาไปปรับเอง · ค่าที่มีคำว่า \"ชื่อ\" \"เลข\" หรือ `< >` ให้แทนด้วยของคุณ", "",
+          "| ตัวเลือก | ค่าที่ใส่ได้ | แปลว่า | โค้ด |", "|---|---|---|---|"]
+    o += [f"| {f'`{op}`' if i == 0 else ''} | `{bar(v)}` | {bar(t)} | {f'`{r[0]}:{r[1]}`' if i == 0 else ''} |" for op, vs, r in cmdhelp.choices(B) for i, (v, t) in enumerate(vs)]
+    o = ["### แต่ละส่วนของคำสั่งเรียกว่าอะไร", "", cmdhelp.PARTS_LINE, "", "| ชื่อเรียก | คืออะไร | ตัวอย่าง |", "|---|---|---|"] + [f"| **{t}** | {d} | {x} |" for t, d, x in cmdhelp.PARTS] + [""] + o
     ps = cmdhelp.pairs(names)
     return "\n".join(o + (["", "**คู่ที่ชวนสับสน**", ""] + [f"- {t}: {d}" for t, d in ps] if ps else []))
 
