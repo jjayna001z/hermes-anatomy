@@ -1,0 +1,4017 @@
+{
+  "title": "① ticker → ② executions.db → ③ run_job → ④ สคริปต์ → ⑤ Claude → ⑥ คำตอบ → ⑦ output → ⑧ log → ⑨ ตาราง token",
+  "intro": "ผลจริงจาก cloud (2026-12-22) กับ image v0.23.6 และ mock server แทน Claude (คำตอบและ token เป็นของ mock) · ยังไม่ได้ทดสอบบน Windows",
+  "nodes": [
+    {
+      "id": "tick",
+      "label": "cron ticker (thread ใน gateway)",
+      "zone": "container",
+      "role": "นาฬิกาปลุก: ตื่นทุก 60 วินาที มาดูสมุดนัดหมาย"
+    },
+    {
+      "id": "jobs",
+      "label": "hermes-data\\cron\\jobs.json",
+      "zone": "volume",
+      "role": "สมุดนัดหมาย: 1 แถวต่อ 1 งาน มีเวลานัดครั้งถัดไป"
+    },
+    {
+      "id": "exe",
+      "label": "hermes-data\\cron\\executions.db",
+      "zone": "volume",
+      "role": "สมุดลงเวลา: จดทุกรอบที่รันจริงและรอบที่พลาด"
+    },
+    {
+      "id": "runj",
+      "label": "run_job() (cron/scheduler.py)",
+      "zone": "container"
+    },
+    {
+      "id": "scr",
+      "label": "hermes-data\\scripts\\lab53_*.py",
+      "zone": "volume"
+    },
+    {
+      "id": "claude",
+      "label": "Claude (Anthropic API)",
+      "zone": "external"
+    },
+    {
+      "id": "outd",
+      "label": "hermes-data\\cron\\output\\<job>\\*.md",
+      "zone": "volume",
+      "role": "แฟ้มผลงานของแต่ละรอบ"
+    },
+    {
+      "id": "aglog",
+      "label": "hermes-data\\logs\\agent.log",
+      "zone": "volume"
+    },
+    {
+      "id": "resn",
+      "label": "hermes-data\\lab53\\results\\ (ผลทดลอง)",
+      "zone": "volume"
+    }
+  ],
+  "steps": [
+    {
+      "from": "tick",
+      "to": "jobs",
+      "label": "① ตื่นทุก 60 วินาที ถามว่างานไหนถึงเวลา",
+      "explain": "<code>tick()</code> <code>cron/scheduler_tick.py:33</code> → <code>get_due_jobs()</code> <code>cron/jobs.py:2836</code>",
+      "payload": {
+        "title": "jobs.json",
+        "body": "\"next_run_at\": \"2026-12-23T08:00:00+07:00\""
+      },
+      "io": {
+        "in": "เวลาปัจจุบัน",
+        "out": "งานที่ถึงเวลา"
+      }
+    },
+    {
+      "from": "tick",
+      "to": "exe",
+      "label": "② จองรอบในสมุดลงเวลา",
+      "explain": "<code>create_execution()</code> <code>cron/executions.py:255</code>",
+      "payload": {
+        "title": "แถว",
+        "body": "job=... source=builtin status=claimed"
+      },
+      "io": {
+        "in": "งาน",
+        "out": "เลขรอบ"
+      }
+    },
+    {
+      "from": "tick",
+      "to": "runj",
+      "label": "③ เรียก run_job()",
+      "explain": "<code>cron/scheduler.py:2434</code>",
+      "payload": {
+        "title": "งาน",
+        "body": "lab53-brief"
+      },
+      "io": {
+        "in": "งาน",
+        "out": "เริ่มรัน"
+      }
+    },
+    {
+      "from": "runj",
+      "to": "scr",
+      "label": "④ รันโปรแกรมก่อน",
+      "explain": "no-agent: ผลคือข้อความนี้เลย · monitor: เอาไปเทียบกับครั้งก่อน",
+      "payload": {
+        "title": "stdout",
+        "body": "นมข้นจืด | เหลือ 3 | ขั้นต่ำ 10 | ขายอยู่"
+      },
+      "io": {
+        "in": "ชื่อสคริปต์",
+        "out": "stdout"
+      }
+    },
+    {
+      "from": "runj",
+      "to": "claude",
+      "label": "⑤ ข้อมูลเปลี่ยน จึงปลุก Claude",
+      "explain": "prompt = คำแนะนำ cron + skill + diff (<code>cron/scheduler_prompt.py:310</code>)",
+      "payload": {
+        "title": "prompt (ย่อ)",
+        "body": "## MONITOR CHANGE DETECTED\n-นมข้นจืด | เหลือ 10\n+นมข้นจืด | เหลือ 3"
+      },
+      "io": {
+        "in": "diff + skill",
+        "out": "คำขอไป Claude"
+      }
+    },
+    {
+      "from": "claude",
+      "to": "runj",
+      "label": "⑥ คำตอบ",
+      "explain": "ห้องใหม่ source = cron",
+      "payload": {
+        "title": "ข้อความ (mock)",
+        "body": "- นมข้นจืด: เหลือ 3 ขั้นต่ำ 10 → สั่ง 17"
+      },
+      "io": {
+        "in": "prompt",
+        "out": "คำตอบ"
+      }
+    },
+    {
+      "from": "runj",
+      "to": "outd",
+      "label": "⑦ เก็บผลเป็นไฟล์",
+      "explain": "<code>save_job_output()</code> <code>cron/jobs.py:3321</code>",
+      "payload": {
+        "title": "ไฟล์",
+        "body": "output/<job_id>/<วันเวลา>.md"
+      },
+      "io": {
+        "in": "คำตอบ",
+        "out": "ไฟล์ .md"
+      }
+    },
+    {
+      "from": "runj",
+      "to": "aglog",
+      "label": "⑧ จด log และปิดรอบ",
+      "explain": "<code>cron/scheduler.py:2520</code>",
+      "payload": {
+        "title": "agent.log",
+        "body": "Job 'lab53-brief' completed successfully"
+      },
+      "io": {
+        "in": "ผลของรอบ",
+        "out": "บรรทัด log"
+      }
+    },
+    {
+      "from": "exe",
+      "to": "resn",
+      "label": "⑨ ตาราง token + score.md",
+      "explain": "cronshow.py tokens",
+      "payload": {
+        "title": "results",
+        "body": "tokens.md · score.md · diff.md"
+      },
+      "io": {
+        "in": "state.db + executions.db",
+        "out": "ตาราง"
+      }
+    }
+  ],
+  "flows": {
+    "b01": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs",
+          "label": "D:\\hermes-learn\\hermes-docker",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs",
+          "label": "เปลี่ยนโฟลเดอร์ปัจจุบัน",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-docker",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-docker>"
+          }
+        }
+      ],
+      "title": "ขั้น 1: เข้าโฟลเดอร์ hermes-docker",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b02": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cmd",
+          "label": "เปลี่ยน code page",
+          "explain": "เคยอธิบายแล้วในบท 23",
+          "payload": {
+            "title": "ผล",
+            "body": "Active code page: 65001"
+          }
+        }
+      ],
+      "title": "ขั้น 2: ให้ CMD แสดง UTF-8",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b03": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "สั่ง up",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "ตรงกับ compose.yaml อยู่แล้ว",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-learn-hermes-1 Running"
+          }
+        }
+      ],
+      "title": "ขั้น 3: ให้ Hermes ตัวจริงรันอยู่",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b04": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "crd",
+          "label": "hermes-data\\cron",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes cron status"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root แล้วสลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes cron status"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "เริ่ม hermes CLI",
+          "explain": "hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)",
+          "payload": {
+            "title": "process",
+            "body": "hermes cron status"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "crd",
+          "label": "อ่านไฟล์ ticker_heartbeat",
+          "explain": "<code>record_ticker_heartbeat()</code> <code>cron/jobs.py:1277</code> เขียนไฟล์นี้ทุกครั้งที่ตื่น",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "cron status"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "  Scheduler host: the host gateway (PID 170) serving profiles default\n✓ Gateway is running — cron jobs will fire automatically\n  PID: 170\n  Ticker heartbeat: 2s ago\n\n  No active jobs"
+          }
+        }
+      ],
+      "title": "ขั้น 4: ดูว่านาฬิกา cron เดินอยู่ไหม",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b05": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "crd",
+          "label": "hermes-data\\cron",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "CMD เรียกโปรแกรมของ Windows",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "dir /a D:\\hermes-learn\\hermes-data\\cron"
+          }
+        },
+        {
+          "from": "win",
+          "to": "crd",
+          "label": "แสดงรายชื่อไฟล์",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": ".jobs.lock\n.tick.lock\nexecutions.db\noutput\nticker_heartbeat\nticker_last_success"
+          }
+        }
+      ],
+      "title": "ขั้น 5: ดูโฟลเดอร์ cron ก่อนเริ่ม",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b06": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "dirn",
+          "label": "D:\\hermes-learn\\hermes-data\\lab53\\results",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "CMD เรียกโปรแกรมของ Windows",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "mkdir D:\\hermes-learn\\hermes-data\\lab53\\results"
+          }
+        },
+        {
+          "from": "win",
+          "to": "dirn",
+          "label": "สร้างโฟลเดอร์",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "(ไม่มีข้อความ = สำเร็จ)"
+          }
+        }
+      ],
+      "title": "ขั้น 6: สร้างโฟลเดอร์ ผลทดลอง results",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b07": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "dirn",
+          "label": "D:\\hermes-learn\\hermes-data\\scripts",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "CMD เรียกโปรแกรมของ Windows",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "mkdir D:\\hermes-learn\\hermes-data\\scripts"
+          }
+        },
+        {
+          "from": "win",
+          "to": "dirn",
+          "label": "สร้างโฟลเดอร์",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "(ไม่มีข้อความ = สำเร็จ)"
+          }
+        }
+      ],
+      "title": "ขั้น 7: สร้างโฟลเดอร์ scripts",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b08": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "dirn",
+          "label": "D:\\hermes-learn\\hermes-docker\\lab53",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "CMD เรียกโปรแกรมของ Windows",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "mkdir D:\\hermes-learn\\hermes-docker\\lab53"
+          }
+        },
+        {
+          "from": "win",
+          "to": "dirn",
+          "label": "สร้างโฟลเดอร์",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "(ไม่มีข้อความ = สำเร็จ)"
+          }
+        }
+      ],
+      "title": "ขั้น 8: สร้างโฟลเดอร์ lab53",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b09": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-data\\lab53\\stock.csv",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\lab53\\stock.csv"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ <code>/opt/data/lab53/stock.csv</code> ทันที",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "lab53\\stock.csv (6 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 9: วางตารางสต๊อก stock.csv",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b10": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-data\\scripts\\lab53_low.py",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\scripts\\lab53_low.py"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ <code>/opt/data/scripts/lab53_low.py</code> ทันที",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "scripts\\lab53_low.py (10 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 10: วางสคริปต์ lab53_low.py (งานที่ไม่ใช้ Claude)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b11": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-docker\\lab53\\cronshow.py",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-docker\\lab53\\cronshow.py"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "D:\\hermes-learn\\hermes-docker\\lab53\\cronshow.py (61 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 11: วางสคริปต์ cronshow.py (ส่องข้อมูล cron)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b12": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "jobs",
+          "label": "hermes-data\\cron\\jobs.json",
+          "zone": "volume",
+          "role": "สมุดนัดหมาย: 1 แถวต่อ 1 งาน มีเวลานัดครั้งถัดไป"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes cron create \"every 1m\" --name lab53-low --script lab53_low.py --no-agent --deliver local"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root แล้วสลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes cron create \"every 1m\" --name lab53-low --script lab53_low.py --no-agent --deliver local"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "เริ่ม hermes CLI",
+          "explain": "hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)",
+          "payload": {
+            "title": "process",
+            "body": "hermes cron create \"every 1m\" --name lab53-low --script lab53_low.py --no-agent --deliver local"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "jobs",
+          "label": "เพิ่มงานลงสมุดนัด",
+          "explain": "<code>create_job()</code> <code>cron/jobs.py:1775</code>",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "cron create \"every 1m\" --name lab53-low --script lab53_low.py --no-agent --deliver local"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "Created job: 0c86c62838b1\n  Name: lab53-low\n  Schedule: every 1m\n  Script: lab53_low.py\n  Mode: no-agent (script stdout delivered directly)\n  Next run: 2026-12-22T10:52:30.409130+07:00"
+          }
+        }
+      ],
+      "title": "ขั้น 12: ตั้งงานแรก: เตือนของใกล้หมด (ไม่ใช้ Claude)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b13": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs1",
+          "label": "lab53\\cronshow.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "jobs",
+          "label": "hermes-data\\cron\\jobs.json",
+          "zone": "volume",
+          "role": "สมุดนัดหมาย: 1 แถวต่อ 1 งาน มีเวลานัดครั้งถัดไป"
+        },
+        {
+          "id": "exe",
+          "label": "hermes-data\\cron\\executions.db",
+          "zone": "volume",
+          "role": "สมุดลงเวลา: จดทุกรอบที่รันจริงและรอบที่พลาด"
+        },
+        {
+          "id": "outd",
+          "label": "hermes-data\\cron\\output\\<job>\\*.md",
+          "zone": "volume",
+          "role": "แฟ้มผลงานของแต่ละรอบ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs1",
+          "label": "CMD ส่งไฟล์เข้า stdin (<)",
+          "explain": "<code>&lt;</code> เป็นของ CMD (บท 30)",
+          "payload": {
+            "title": "stdin",
+            "body": "lab53\\cronshow.py"
+          }
+        },
+        {
+          "from": "fs1",
+          "to": "cli",
+          "label": "compose รับ stdin (-T)",
+          "explain": "<code>-T</code> = ไม่ขอ TTY จึงส่ง stdin ผ่านได้",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 -"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes (-u hermes)",
+          "explain": "<code>python3 -</code> = อ่านโปรแกรมจาก stdin",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 -"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "jobs",
+          "label": "อ่านสมุดนัด",
+          "explain": "python3 ใน container (user hermes) → hermes-data\\cron\\jobs.json",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "jobs[] → id, schedule, next_run_at"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "exe",
+          "label": "อ่านสมุดลงเวลา",
+          "explain": "<code>create_execution()</code> <code>cron/executions.py:255</code>",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "SELECT ... FROM executions"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "outd",
+          "label": "ดูรายชื่อไฟล์ผล",
+          "explain": "python3 ใน container (user hermes) → hermes-data\\cron\\output\\<job>\\*.md",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "output/<job_id>/*.md"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "jobs.json (งานของบทนี้):\n  0c86c62838b1  lab53-low\n    schedule: {\"kind\": \"interval\", \"minutes\": 1, \"display\": \"every 1m\"}\n    repeat: {\"times\": null, \"completed\": 1}\n    state: \"scheduled\"\n    next_run_at: \"2026-12-22T10:54:24.480867+07:00\"\n    last_run_at: \"2026-12-22T10:53:24.480867+07:00\"\n    last_status: \"ok\"\n    no_agent: true\n    script: \"lab53_low.py\"\n    deliver: \"local\"\n\nexecutions.db (8 รอบล่าสุด: เริ่ม | จบ | แหล่งที่สั่ง | สถานะ):\n  0c86c62838b1 | 10:53:24 | 10:53:24 | builtin | completed\n\noutput (ไฟล์ผลของแต่ละรอบ):\n  lab53-low/2026-12-22_10-53-24.md  144 bytes  **Status:** silent (empty output)"
+          }
+        }
+      ],
+      "title": "ขั้น 13: รอ 2-3 นาที แล้วดูว่า cron รันเอง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b14": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "dirn",
+          "label": "D:\\hermes-learn\\hermes-data\\skills\\lab53\\stock-brief",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "CMD เรียกโปรแกรมของ Windows",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "mkdir D:\\hermes-learn\\hermes-data\\skills\\lab53\\stock-brief"
+          }
+        },
+        {
+          "from": "win",
+          "to": "dirn",
+          "label": "สร้างโฟลเดอร์",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "(ไม่มีข้อความ = สำเร็จ)"
+          }
+        }
+      ],
+      "title": "ขั้น 14: สร้างโฟลเดอร์ stock-brief",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b15": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-data\\skills\\lab53\\stock-brief\\SKILL.md",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\skills\\lab53\\stock-brief\\SKILL.md"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ <code>/opt/data/skills/lab53/stock-brief/SKILL.md</code> ทันที",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "skills\\lab53\\stock-brief\\SKILL.md (20 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 15: วาง skill stock-brief",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b16": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-data\\scripts\\lab53_stock.py",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\scripts\\lab53_stock.py"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ <code>/opt/data/scripts/lab53_stock.py</code> ทันที",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "scripts\\lab53_stock.py (6 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 16: วางตัวเฝ้า lab53_stock.py (monitor script)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b17": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "jobs",
+          "label": "hermes-data\\cron\\jobs.json",
+          "zone": "volume",
+          "role": "สมุดนัดหมาย: 1 แถวต่อ 1 งาน มีเวลานัดครั้งถัดไป"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes cron create \"0 8 * * 1-5\" --name lab53-brief --skill stock-brief --monitor-script lab53_stock.py --deliver local"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root แล้วสลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes cron create \"0 8 * * 1-5\" --name lab53-brief --skill stock-brief --monitor-script lab53_stock.py --deliver local"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "เริ่ม hermes CLI",
+          "explain": "hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)",
+          "payload": {
+            "title": "process",
+            "body": "hermes cron create \"0 8 * * 1-5\" --name lab53-brief --skill stock-brief --monitor-script lab53_stock.py --deliver local"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "jobs",
+          "label": "เพิ่มงานลงสมุดนัด",
+          "explain": "<code>create_job()</code> <code>cron/jobs.py:1775</code>",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "cron create \"0 8 * * 1-5\" --name lab53-brief --skill stock-brief --monitor-script lab53_stock.py --deliver local"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "Created job: 39cebb39cb5f\n  Name: lab53-brief\n  Schedule: 0 8 * * 1-5\n  Skills: stock-brief\n  Monitor: lab53_stock.py (agent runs only on output change)\n  Next run: 2026-12-23T08:00:00+07:00"
+          }
+        }
+      ],
+      "title": "ขั้น 17: ตั้งงานที่สอง: สรุปของที่ต้องสั่ง (ใช้ Claude + ตัวเฝ้า)",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b18": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "runj",
+          "label": "run_job() (cron/scheduler.py)",
+          "zone": "container"
+        },
+        {
+          "id": "scr",
+          "label": "hermes-data\\scripts\\lab53_*.py",
+          "zone": "volume"
+        },
+        {
+          "id": "claude",
+          "label": "Claude (Anthropic API)",
+          "zone": "external"
+        },
+        {
+          "id": "outd",
+          "label": "hermes-data\\cron\\output\\<job>\\*.md",
+          "zone": "volume",
+          "role": "แฟ้มผลงานของแต่ละรอบ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes cron run lab53-brief"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root แล้วสลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes cron run lab53-brief"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "เริ่ม hermes CLI",
+          "explain": "hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)",
+          "payload": {
+            "title": "process",
+            "body": "hermes cron run lab53-brief"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "runj",
+          "label": "เรียก run_job() ทันที",
+          "explain": "<code>cron/scheduler.py:2434</code>",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "cron run lab53-brief"
+          }
+        },
+        {
+          "from": "runj",
+          "to": "scr",
+          "label": "รันตัวเฝ้า lab53_stock.py ก่อน",
+          "explain": "<code>_apply_monitor_gate()</code> <code>cron/scheduler.py:1497</code>",
+          "payload": {
+            "title": "stdout ของตัวเฝ้า",
+            "body": "กาแฟคั่วกลาง 250g | เหลือ 24 | ...\nนมข้นจืด | เหลือ 10 | ..."
+          }
+        },
+        {
+          "from": "runj",
+          "to": "claude",
+          "label": "ส่ง prompt + skill + ตารางสต๊อกให้ Claude",
+          "explain": "<code>_build_job_prompt()</code> <code>cron/scheduler_prompt.py:310</code>",
+          "payload": {
+            "title": "prompt (ย่อ)",
+            "body": "[คำแนะนำสำหรับงาน cron]\n[เนื้อ skill stock-brief]\n[ผลของตัวเฝ้า]"
+          }
+        },
+        {
+          "from": "claude",
+          "to": "runj",
+          "label": "คำตอบ",
+          "explain": "Claude (Anthropic API) → run_job() (cron/scheduler.py)",
+          "payload": {
+            "title": "ข้อความ (mock)",
+            "body": "ดูกล่องถัดไป"
+          }
+        },
+        {
+          "from": "runj",
+          "to": "outd",
+          "label": "เก็บคำตอบลงไฟล์",
+          "explain": "deliver = local จึงไม่ส่งเข้าแชต",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "output/<job_id>/<วันเวลา>.md"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "Triggered job: lab53-brief (lab53-brief)\n  Next run: 2026-12-23T08:00:00+07:00\n  Ran now: succeeded."
+          }
+        }
+      ],
+      "title": "ขั้น 18: รันงานแบบมีตัวเฝ้า: รอบที่ 1",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b19": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs1",
+          "label": "lab53\\cronshow.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "jobs",
+          "label": "hermes-data\\cron\\jobs.json",
+          "zone": "volume",
+          "role": "สมุดนัดหมาย: 1 แถวต่อ 1 งาน มีเวลานัดครั้งถัดไป"
+        },
+        {
+          "id": "outd",
+          "label": "hermes-data\\cron\\output\\<job>\\*.md",
+          "zone": "volume",
+          "role": "แฟ้มผลงานของแต่ละรอบ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs1",
+          "label": "CMD ส่งไฟล์เข้า stdin (<)",
+          "explain": "<code>&lt;</code> เป็นของ CMD (บท 30)",
+          "payload": {
+            "title": "stdin",
+            "body": "lab53\\cronshow.py"
+          }
+        },
+        {
+          "from": "fs1",
+          "to": "cli",
+          "label": "compose รับ stdin (-T)",
+          "explain": "<code>-T</code> = ไม่ขอ TTY จึงส่ง stdin ผ่านได้",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 - last lab53-brief"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes (-u hermes)",
+          "explain": "<code>python3 -</code> = อ่านโปรแกรมจาก stdin",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 - last lab53-brief"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "jobs",
+          "label": "หา id ของงานจากชื่อ",
+          "explain": "python3 ใน container (user hermes) → hermes-data\\cron\\jobs.json",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "lab53-brief"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "outd",
+          "label": "อ่านไฟล์ .md ล่าสุด",
+          "explain": "<code>save_job_output()</code> <code>cron/jobs.py:3321</code> เขียนไว้ทุกรอบ",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "output/<job_id>/<วันเวลา>.md"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "lab53-brief/2026-12-22_10-53-52.md  (1 ไฟล์)\n## Response\n\nไม่มีรายการที่ต้องสั่งซื้อ (นมข้นจืดเหลือเท่าขั้นต่ำพอดี, ไซรัปวานิลลาเลิกขายแล้ว) (mock reply)"
+          }
+        }
+      ],
+      "title": "ขั้น 19: อ่านคำตอบของรอบที่ 1",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b20": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "runj",
+          "label": "run_job() (cron/scheduler.py)",
+          "zone": "container"
+        },
+        {
+          "id": "scr",
+          "label": "hermes-data\\scripts\\lab53_*.py",
+          "zone": "volume"
+        },
+        {
+          "id": "outd",
+          "label": "hermes-data\\cron\\output\\<job>\\*.md",
+          "zone": "volume",
+          "role": "แฟ้มผลงานของแต่ละรอบ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes cron run lab53-brief"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root แล้วสลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes cron run lab53-brief"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "เริ่ม hermes CLI",
+          "explain": "hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)",
+          "payload": {
+            "title": "process",
+            "body": "hermes cron run lab53-brief"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "runj",
+          "label": "เรียก run_job() ทันที",
+          "explain": "<code>cron/scheduler.py:2434</code>",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "cron run lab53-brief"
+          }
+        },
+        {
+          "from": "runj",
+          "to": "scr",
+          "label": "รันตัวเฝ้า lab53_stock.py ก่อน",
+          "explain": "<code>_apply_monitor_gate()</code> <code>cron/scheduler.py:1497</code>",
+          "payload": {
+            "title": "stdout ของตัวเฝ้า",
+            "body": "(เหมือนรอบก่อนทุกตัวอักษร)"
+          }
+        },
+        {
+          "from": "runj",
+          "to": "outd",
+          "label": "hash ตรงกัน จึงจบโดยไม่เรียก Claude",
+          "explain": "<code>cron/scheduler.py:1526</code>",
+          "payload": {
+            "title": "ไฟล์ผล",
+            "body": "**Status:** no_change (agent run suppressed)"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "Triggered job: lab53-brief (lab53-brief)\n  Next run: 2026-12-23T08:00:00+07:00\n  Ran now: succeeded."
+          }
+        }
+      ],
+      "title": "ขั้น 20: 🔀 ลองอีกแบบ: รันซ้ำโดยสต๊อกไม่เปลี่ยน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b21": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs1",
+          "label": "lab53\\cronshow.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "jobs",
+          "label": "hermes-data\\cron\\jobs.json",
+          "zone": "volume",
+          "role": "สมุดนัดหมาย: 1 แถวต่อ 1 งาน มีเวลานัดครั้งถัดไป"
+        },
+        {
+          "id": "outd",
+          "label": "hermes-data\\cron\\output\\<job>\\*.md",
+          "zone": "volume",
+          "role": "แฟ้มผลงานของแต่ละรอบ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs1",
+          "label": "CMD ส่งไฟล์เข้า stdin (<)",
+          "explain": "<code>&lt;</code> เป็นของ CMD (บท 30)",
+          "payload": {
+            "title": "stdin",
+            "body": "lab53\\cronshow.py"
+          }
+        },
+        {
+          "from": "fs1",
+          "to": "cli",
+          "label": "compose รับ stdin (-T)",
+          "explain": "<code>-T</code> = ไม่ขอ TTY จึงส่ง stdin ผ่านได้",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 - last lab53-brief"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes (-u hermes)",
+          "explain": "<code>python3 -</code> = อ่านโปรแกรมจาก stdin",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 - last lab53-brief"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "jobs",
+          "label": "หา id ของงานจากชื่อ",
+          "explain": "python3 ใน container (user hermes) → hermes-data\\cron\\jobs.json",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "lab53-brief"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "outd",
+          "label": "อ่านไฟล์ .md ล่าสุด",
+          "explain": "<code>save_job_output()</code> <code>cron/jobs.py:3321</code> เขียนไว้ทุกรอบ",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "output/<job_id>/<วันเวลา>.md"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "lab53-brief/2026-12-22_10-53-57.md  (2 ไฟล์)\n**Status:** no_change (agent run suppressed)"
+          }
+        }
+      ],
+      "title": "ขั้น 21: ยืนยันว่ารอบที่ 2 ไม่ได้ปลุก Claude",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b22": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-data\\lab53\\stock.csv",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\lab53\\stock.csv"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ <code>/opt/data/lab53/stock.csv</code> ทันที",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "lab53\\stock.csv (6 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 22: แก้สต๊อก: นมข้นจืดเหลือ 3",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b23": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "runj",
+          "label": "run_job() (cron/scheduler.py)",
+          "zone": "container"
+        },
+        {
+          "id": "scr",
+          "label": "hermes-data\\scripts\\lab53_*.py",
+          "zone": "volume"
+        },
+        {
+          "id": "claude",
+          "label": "Claude (Anthropic API)",
+          "zone": "external"
+        },
+        {
+          "id": "outd",
+          "label": "hermes-data\\cron\\output\\<job>\\*.md",
+          "zone": "volume",
+          "role": "แฟ้มผลงานของแต่ละรอบ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes cron run lab53-brief"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root แล้วสลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes cron run lab53-brief"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "เริ่ม hermes CLI",
+          "explain": "hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)",
+          "payload": {
+            "title": "process",
+            "body": "hermes cron run lab53-brief"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "runj",
+          "label": "เรียก run_job() ทันที",
+          "explain": "<code>cron/scheduler.py:2434</code>",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "cron run lab53-brief"
+          }
+        },
+        {
+          "from": "runj",
+          "to": "scr",
+          "label": "รันตัวเฝ้า lab53_stock.py ก่อน",
+          "explain": "<code>_apply_monitor_gate()</code> <code>cron/scheduler.py:1497</code>",
+          "payload": {
+            "title": "stdout ของตัวเฝ้า",
+            "body": "นมข้นจืด | เหลือ 3 | ขั้นต่ำ 10 | ขายอยู่"
+          }
+        },
+        {
+          "from": "runj",
+          "to": "claude",
+          "label": "ส่ง prompt + skill + ตารางสต๊อกให้ Claude",
+          "explain": "<code>_build_job_prompt()</code> <code>cron/scheduler_prompt.py:310</code>",
+          "payload": {
+            "title": "prompt (ย่อ)",
+            "body": "[คำแนะนำสำหรับงาน cron]\n[เนื้อ skill stock-brief]\n[ผลของตัวเฝ้า]"
+          }
+        },
+        {
+          "from": "claude",
+          "to": "runj",
+          "label": "คำตอบ",
+          "explain": "Claude (Anthropic API) → run_job() (cron/scheduler.py)",
+          "payload": {
+            "title": "ข้อความ (mock)",
+            "body": "ดูกล่องถัดไป"
+          }
+        },
+        {
+          "from": "runj",
+          "to": "outd",
+          "label": "เก็บคำตอบลงไฟล์",
+          "explain": "deliver = local จึงไม่ส่งเข้าแชต",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "output/<job_id>/<วันเวลา>.md"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "Triggered job: lab53-brief (lab53-brief)\n  Next run: 2026-12-23T08:00:00+07:00\n  Ran now: succeeded."
+          }
+        }
+      ],
+      "title": "ขั้น 23: รันรอบที่ 3 หลังสต๊อกเปลี่ยน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b24": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs1",
+          "label": "lab53\\cronshow.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "jobs",
+          "label": "hermes-data\\cron\\jobs.json",
+          "zone": "volume",
+          "role": "สมุดนัดหมาย: 1 แถวต่อ 1 งาน มีเวลานัดครั้งถัดไป"
+        },
+        {
+          "id": "outd",
+          "label": "hermes-data\\cron\\output\\<job>\\*.md",
+          "zone": "volume",
+          "role": "แฟ้มผลงานของแต่ละรอบ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs1",
+          "label": "CMD ส่งไฟล์เข้า stdin (<)",
+          "explain": "<code>&lt;</code> เป็นของ CMD (บท 30)",
+          "payload": {
+            "title": "stdin",
+            "body": "lab53\\cronshow.py"
+          }
+        },
+        {
+          "from": "fs1",
+          "to": "cli",
+          "label": "compose รับ stdin (-T)",
+          "explain": "<code>-T</code> = ไม่ขอ TTY จึงส่ง stdin ผ่านได้",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 - last lab53-brief"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes (-u hermes)",
+          "explain": "<code>python3 -</code> = อ่านโปรแกรมจาก stdin",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 - last lab53-brief"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "jobs",
+          "label": "หา id ของงานจากชื่อ",
+          "explain": "python3 ใน container (user hermes) → hermes-data\\cron\\jobs.json",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "lab53-brief"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "outd",
+          "label": "อ่านไฟล์ .md ล่าสุด",
+          "explain": "<code>save_job_output()</code> <code>cron/jobs.py:3321</code> เขียนไว้ทุกรอบ",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "output/<job_id>/<วันเวลา>.md"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "lab53-brief/2026-12-22_10-54-01.md  (3 ไฟล์)\n## MONITOR CHANGE DETECTED\n\nThe monitored source's output changed since the last run.\n\n### Diff (previous → current)\n\n```diff\n--- previous\n+++ current\n@@ -1,5 +1,5 @@\n กาแฟคั่วกลาง 250g | เหลือ 24 | ขั้นต่ำ 10 | ขายอยู่\n-นมข้นจืด | เหลือ 10 | ขั้นต่ำ 10 | ขายอยู่\n+นมข้นจืด | เหลือ 3 | ขั้นต่ำ 10 | ขายอยู่\n แก้วกระดาษ 12oz | เหลือ 180 | ขั้นต่ำ 100 | ขายอยู่\n ไซรัปวานิลลา | เหลือ 0 | ขั้นต่ำ 5 | เลิกขาย\n ฝาแก้ว 12oz | เหลือ 150 | ขั้นต่ำ 100 | ขายอยู่\n```\n\n## Response\n\nต้องสั่งซื้อ:\n- นมข้นจืด: เหลือ 3 ขั้นต่ำ 10 → สั่ง 17\nเปลี่ยนจากครั้งก่อน: นมข้นจืด 10 → 3 (mock reply)"
+          }
+        }
+      ],
+      "title": "ขั้น 24: อ่าน diff และรายการที่ต้องสั่ง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b25": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs1",
+          "label": "lab53\\cronshow.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "jobs",
+          "label": "hermes-data\\cron\\jobs.json",
+          "zone": "volume",
+          "role": "สมุดนัดหมาย: 1 แถวต่อ 1 งาน มีเวลานัดครั้งถัดไป"
+        },
+        {
+          "id": "outd",
+          "label": "hermes-data\\cron\\output\\<job>\\*.md",
+          "zone": "volume",
+          "role": "แฟ้มผลงานของแต่ละรอบ"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs1",
+          "label": "CMD ส่งไฟล์เข้า stdin (<)",
+          "explain": "<code>&lt;</code> เป็นของ CMD (บท 30)",
+          "payload": {
+            "title": "stdin",
+            "body": "lab53\\cronshow.py"
+          }
+        },
+        {
+          "from": "fs1",
+          "to": "cli",
+          "label": "compose รับ stdin (-T)",
+          "explain": "<code>-T</code> = ไม่ขอ TTY จึงส่ง stdin ผ่านได้",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 - last lab53-low"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes (-u hermes)",
+          "explain": "<code>python3 -</code> = อ่านโปรแกรมจาก stdin",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 - last lab53-low"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "jobs",
+          "label": "หา id ของงานจากชื่อ",
+          "explain": "python3 ใน container (user hermes) → hermes-data\\cron\\jobs.json",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "lab53-low"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "outd",
+          "label": "อ่านไฟล์ .md ล่าสุด",
+          "explain": "<code>save_job_output()</code> <code>cron/jobs.py:3321</code> เขียนไว้ทุกรอบ",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "output/<job_id>/<วันเวลา>.md"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "lab53-low/2026-12-22_10-55-24.md  (2 ไฟล์)\nของใกล้หมด (ต่ำกว่าขั้นต่ำ):\n- นมข้นจืด: เหลือ 3 (ขั้นต่ำ 10)"
+          }
+        }
+      ],
+      "title": "ขั้น 25: รอ 2-3 นาที แล้วอ่านคำเตือนของ lab53-low",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b26": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-data\\lab53\\p1-friday.txt",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\lab53\\p1-friday.txt"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ <code>/opt/data/lab53/p1-friday.txt</code> ทันที",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "lab53\\p1-friday.txt (3 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 26: วางคำสั่งภาษาคน p1-friday.txt",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b27": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "lab",
+          "label": "hermes-data\\lab53\\p1-friday.txt",
+          "zone": "volume"
+        },
+        {
+          "id": "gw",
+          "label": "gateway (agent loop ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "claude",
+          "label": "Claude (Anthropic API)",
+          "zone": "external"
+        },
+        {
+          "id": "jobs",
+          "label": "hermes-data\\cron\\jobs.json",
+          "zone": "volume",
+          "role": "สมุดนัดหมาย: 1 แถวต่อ 1 งาน มีเวลานัดครั้งถัดไป"
+        },
+        {
+          "id": "resn",
+          "label": "hermes-data\\lab53\\results\\ (ผลทดลอง)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "<code>&gt;</code> ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes chat --query-file /opt/data/lab53/p1-friday.txt --format stream-json > D:\\hermes-learn\\hermes-data\\lab53\\results\\c1-friday.jsonl"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "hc",
+          "label": "exec เข้า container (-T ไม่ขอ TTY)",
+          "explain": "ผ่าน Docker Engine และ shim ของ Hermes เหมือนทุกคำสั่ง (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes chat ..."
+          }
+        },
+        {
+          "from": "hc",
+          "to": "lab",
+          "label": "อ่าน prompt จากไฟล์ (--query-file)",
+          "explain": "<code>hermes_cli/main_query_file.py:9</code> (บท 49)",
+          "payload": {
+            "title": "prompt",
+            "body": "ช่วยตั้งงานตามเวลาใน Hermes ให้หน่อย: ทุกวันศุกร์ 17:00 เตือนฉันว่า \"นับสต๊อกจริงแล้วแก้ stock.csv\"\nตั้งชื่องานว่า lab53-friday ให้เก็บผลไว้ในเครื่อง (deliver เป็น local) ยังไม่ต้องรันตอนนี้\nเสร็จแล้วตอบสั้น ๆ ว่างานจะรันครั้งถัดไปวันที่เท่าไร เวลาอะไร"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "gw",
+          "label": "ส่งงานให้ gateway (ห้องใหม่)",
+          "explain": "source = <code>oneshot</code> (บท 50)",
+          "payload": {
+            "title": "ข้อความ",
+            "body": "ช่วยตั้งงานตามเวลาใน Hermes ให้หน่อย: ทุกวันศุกร์ 17:00 เตือนฉันว่า \"นับสต๊อกจริงแล้วแก้ stock.csv\""
+          }
+        },
+        {
+          "from": "gw",
+          "to": "claude",
+          "label": "ส่ง system prompt + รายการ tool + ข้อความ",
+          "explain": "gateway (agent loop ใน container) → Claude (Anthropic API)",
+          "payload": {
+            "title": "request",
+            "body": "POST /v1/messages {system, tools, messages}"
+          }
+        },
+        {
+          "from": "claude",
+          "to": "gw",
+          "label": "เรียก tool_search หา tool ตั้งเวลา",
+          "explain": "tool นี้ไม่ได้อยู่ในรายการแรก ต้องค้นก่อน (บท 41)",
+          "payload": {
+            "title": "tool call",
+            "body": "tool_search {\"queries\": [\"schedule cron job\"]}"
+          }
+        },
+        {
+          "from": "gw",
+          "to": "jobs",
+          "label": "cronjob_manage สร้างงาน",
+          "explain": "schema: <code>tools/cronjob_tools.py:1145</code>",
+          "payload": {
+            "title": "tool call",
+            "body": "{\"action\": \"create\", \"name\": \"lab53-friday\", \"schedule\": \"0 17 * * 5\", \"deliver\": \"local\"}"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "resn",
+          "label": "ใบบันทึกลงไฟล์",
+          "explain": "<code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code> (บท 49-50)",
+          "payload": {
+            "title": "บรรทัด result (mock)",
+            "body": "{\"type\": \"result\", \"session_id\": \"local-ba432f27…\", \"exit_code\": 0, \"text\": \"ตั้งงาน lab53-friday แล้วครับ รันครั้งถัดไป 2026-12-25T17:00:00 (mock reply)\", \"tokens\": {\"input\": 32567, \"output\": 232, \"total\": 32799, \"cache_read\": 20720, \"cache_write\": 10463}, \"duration_ms\": 1502, \"timestamp\": 1797911776390}"
+          }
+        }
+      ],
+      "title": "ขั้น 27: สั่งในแชตให้ Hermes ตั้งงานเอง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b28": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "jobs",
+          "label": "hermes-data\\cron\\jobs.json",
+          "zone": "volume",
+          "role": "สมุดนัดหมาย: 1 แถวต่อ 1 งาน มีเวลานัดครั้งถัดไป"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes cron list"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root แล้วสลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes cron list"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "เริ่ม hermes CLI",
+          "explain": "hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)",
+          "payload": {
+            "title": "process",
+            "body": "hermes cron list"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "jobs",
+          "label": "อ่านสมุดนัด",
+          "explain": "hermes (CLI ใน container) → hermes-data\\cron\\jobs.json",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "cron list"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "┌─────────────────────────────────────────────────────────────────────────┐\n│                         Scheduled Jobs (profile: default)               │\n└─────────────────────────────────────────────────────────────────────────┘\n\n  0c86c62838b1 [active]\n    Name:      lab53-low\n    Schedule:  every 1m\n    Repeat:    ∞\n    Next run:  2026-12-22T10:56:24.478682+07:00\n    Deliver:   local\n    Script:    lab53_low.py\n    Mode:      no-agent (script stdout delivered directly)\n    Last run:  2026-12-22T10:55:24.478682+07:00  ok\n    Dispatch:  on time (scheduled 2026-12-22T10:54:24.480867+07:00)\n    Execution: completed  cac31cad88bd45b1bdb9cf28e2024d6f\n\n  39cebb39cb5f [active]\n    Name:      lab53-brief\n    Schedule:  0 8 * * 1-5\n    Repeat:    ∞\n    Next run:  2026-12-23T08:00:00+07:00\n    Deliver:   local\n    Skills:    stock-brief\n    Monitor:   lab53_stock.py (agent runs only on output change)\n    Changed:   2026-12-22T10:54:01.392449+07:00\n    Last run:  2026-12-22T10:54:01.911237+07:00  ok\n    Execution: completed  5c50a660df3842aeb05a308603c8f204\n\n  f2ff8abac65d [active]\n    Name:      lab53-friday\n    Schedule:  0 17 * * 5\n    Repeat:    ∞\n    Next run:  2026-12-25T17:00:00+07:00\n    Deliver:   local"
+          }
+        }
+      ],
+      "title": "ขั้น 28: ดูงานทั้งหมดที่ตั้งไว้",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b29": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "tick",
+          "label": "cron ticker (thread ใน gateway)",
+          "zone": "container",
+          "role": "นาฬิกาปลุก: ตื่นทุก 60 วินาที มาดูสมุดนัดหมาย"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "สั่ง stop",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose stop"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "หยุด container",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/.../stop"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "tick",
+          "label": "นาฬิกา cron หยุดตาม",
+          "explain": "ticker เป็น thread ใน gateway ไม่มีใครเดินแทน",
+          "payload": {
+            "title": "ผล",
+            "body": "ไม่มีรอบใหม่ใน 5 นาที"
+          }
+        }
+      ],
+      "title": "ขั้น 29: ปิด Hermes แล้วรอ 5 นาที",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b30": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "tick",
+          "label": "cron ticker (thread ใน gateway)",
+          "zone": "container",
+          "role": "นาฬิกาปลุก: ตื่นทุก 60 วินาที มาดูสมุดนัดหมาย"
+        },
+        {
+          "id": "jobs",
+          "label": "hermes-data\\cron\\jobs.json",
+          "zone": "volume",
+          "role": "สมุดนัดหมาย: 1 แถวต่อ 1 งาน มีเวลานัดครั้งถัดไป"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "สั่ง up",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "เริ่ม container เดิม",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/.../start"
+          }
+        },
+        {
+          "from": "tick",
+          "to": "jobs",
+          "label": "ตื่นมาเจอนัดที่เลยเวลา",
+          "explain": "<code>get_due_jobs()</code> <code>cron/jobs.py:2836</code> → <code>fast_forward_missed_recurring()</code> <code>cron/missed_runs.py:78</code>",
+          "payload": {
+            "title": "agent.log",
+            "body": "2026-12-22 04:01:47,834 INFO cron.jobs: Job 'lab53-low' missed its scheduled time (2026-12-22T10:56:24.478682+07:00, grace=120s). Running now; next run provisionally set to: 2026-12-22T11:02:47.823799+07:00 (re-anchored on comple…"
+          }
+        }
+      ],
+      "title": "ขั้น 30: เปิด Hermes กลับมา แล้วรออีก 2 นาที",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b31": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "exe",
+          "label": "hermes-data\\cron\\executions.db",
+          "zone": "volume",
+          "role": "สมุดลงเวลา: จดทุกรอบที่รันจริงและรอบที่พลาด"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes cron runs --limit 6"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root แล้วสลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes cron runs --limit 6"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "เริ่ม hermes CLI",
+          "explain": "hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)",
+          "payload": {
+            "title": "process",
+            "body": "hermes cron runs --limit 6"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "exe",
+          "label": "อ่านสมุดลงเวลา",
+          "explain": "<code>record_missed_occurrences()</code> <code>cron/executions.py:389</code>",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "cron runs --limit 6"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "f48153b17d63411ab3063d9f2cdb4c04  completed  job=0c86c62838b1  source=builtin  2026-12-22T11:01:47.983550+07:00\n70ab59b36fdb47cdb4155f1ac3665081  missed     job=0c86c62838b1  source=scheduler  2026-12-22T11:01:47.931132+07:00\n    missed ×5 (collapsed into one catch-up run)\ncac31cad88bd45b1bdb9cf28e2024d6f  completed  job=0c86c62838b1  source=builtin  2026-12-22T10:55:24.404493+07:00\n5c50a660df3842aeb05a308603c8f204  completed  job=39cebb39cb5f  source=direct  2026-12-22T10:54:00.670929+07:00\nfe652cb72996435e9f0326984d2751ba  completed  job=39cebb39cb5f  source=direct  2026-12-22T10:53:56.149624+07:00\n2a2e7231222849a88265cac7683c1340  completed  job=39cebb39cb5f  source=direct  2026-12-22T10:53:47.396476+07:00"
+          }
+        }
+      ],
+      "title": "ขั้น 31: 🔀 ลองอีกแบบ: ดูสมุดลงเวลาหลังปิดเครื่อง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b32": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "fs1",
+          "label": "lab53\\cronshow.py",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "pyh",
+          "label": "python3 ใน container (user hermes)",
+          "zone": "container"
+        },
+        {
+          "id": "db",
+          "label": "hermes-data\\state.db",
+          "zone": "volume"
+        },
+        {
+          "id": "exe",
+          "label": "hermes-data\\cron\\executions.db",
+          "zone": "volume",
+          "role": "สมุดลงเวลา: จดทุกรอบที่รันจริงและรอบที่พลาด"
+        },
+        {
+          "id": "resn",
+          "label": "hermes-data\\lab53\\results\\ (ผลทดลอง)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "fs1",
+          "label": "CMD ส่งไฟล์เข้า stdin (<)",
+          "explain": "<code>&lt;</code> เป็นของ CMD (บท 30)",
+          "payload": {
+            "title": "stdin",
+            "body": "lab53\\cronshow.py"
+          }
+        },
+        {
+          "from": "fs1",
+          "to": "cli",
+          "label": "compose รับ stdin (-T)",
+          "explain": "<code>-T</code> = ไม่ขอ TTY จึงส่ง stdin ผ่านได้",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T -u hermes hermes python3 - tokens"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "pyh",
+          "label": "exec เป็น user hermes (-u hermes)",
+          "explain": "<code>python3 -</code> = อ่านโปรแกรมจาก stdin",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 python3 - tokens"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "db",
+          "label": "อ่านยอด token ของแต่ละห้อง",
+          "explain": "ตาราง sessions (บท 50)",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "source = cron, title = lab53-brief · ..."
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "exe",
+          "label": "นับจำนวนรอบ",
+          "explain": "python3 ใน container (user hermes) → hermes-data\\cron\\executions.db",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "count(*) GROUP BY job_id"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "resn",
+          "label": "เขียน tokens.md",
+          "explain": "python3 ใน container (user hermes) → hermes-data\\lab53\\results\\ (ผลทดลอง)",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "results/tokens.md"
+          }
+        },
+        {
+          "from": "pyh",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "python3 ใน container (user hermes) → CMD (cmd.exe)",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "# ผลการใช้ token ของ lab53\n\n| ห้อง (session) | แหล่ง | รอบ Claude | ใหม่ | cache_read | cache_write | output |\n|---|---|---|---|---|---|---|\n| lab53-brief · Dec 22 10:53 | cron | 1 | 888 | 0 | 10,025 | 84 |\n| lab53-brief · Dec 22 10:53 #2 | cron | 0 | 0 | 0 | 0 | 0 |\n| lab53-brief · Dec 22 10:54 | cron | 1 | 1,058 | 10,025 | 0 | 81 |\n| c1-friday (สั่งในแชต) | oneshot | 3 | 1,384 | 20,720 | 10,463 | 232 |\n| รวม | | 5 | 3,330 | 30,745 | 20,488 | 397 |\n\nจำนวนรอบที่ cron รันจริง (นับจาก executions.db ไม่รวม missed):\n- lab53-low: 3 รอบ\n- lab53-brief: 3 รอบ\n\nบันทึกตารางนี้ลง /opt/data/lab53/results/tokens.md แล้ว"
+          }
+        }
+      ],
+      "title": "ขั้น 32: ทำตาราง token",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b33": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "aglog",
+          "label": "hermes-data\\logs\\agent.log",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "CMD เรียกโปรแกรมของ Windows",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "findstr /c:\"cron.scheduler: Job\" /c:\"cron.scheduler: Running\" /c:\"cron.jobs: Job\" D:\\hermes-learn\\hermes-data\\logs\\agent.log"
+          }
+        },
+        {
+          "from": "win",
+          "to": "aglog",
+          "label": "ค้นบรรทัดของ cron",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "2026-12-22 03:53:24,467 INFO cron.scheduler: Job '0c86c62838b1' (no_agent): empty stdout — silent run\n2026-12-22 03:53:24,477 INFO cron.scheduler: Job '0c86c62838b1': agent returned [SILENT] — skipping delivery\n2026-12-22 03:53:49,279 INFO cron.scheduler: Running job 'lab53-brief' (ID: 39cebb39cb5f)\n2026-12-22 03:53:49,327 INFO cron.scheduler: Job '39cebb39cb5f': loaded credential pool for provider anthropic with 1 entries\n2026-12-22 03:53:50,913 INFO cron.scheduler: Job 'lab53-brief' completed successfully\n2026-12-22 03:53:57,068 INFO cron.scheduler: Job '39cebb39cb5f': monitor output unchanged — suppressing agent run\n2026-12-22 03:53:57,146 INFO cron.scheduler: Job '39cebb39cb5f': agent returned [SILENT] — skipping delivery\n2026-12-22 03:54:01,418 INFO cron.scheduler: Running job 'lab53-brief' (ID: 39cebb39cb5f)\n2026-12-22 03:54:01,464 INFO cron.scheduler: Job '39cebb39cb5f': loaded credential pool for provider anthropic with 1 entries\n2026-12-22 03:54:01,588 INFO cron.scheduler: Job 'lab53-brief' completed successfully\n2026-12-22 04:01:47,834 INFO cron.jobs: Job 'lab53-low' missed its scheduled time (2026-12-22T10:56:24.478682+07:00, grace=120s). Running now; next run provisionally set to: 2026-12-22T11:02:47.823799+07:00 (re-anchored on comple…"
+          }
+        }
+      ],
+      "title": "ขั้น 33: ตรวจ agent.log: เรื่องที่ cron จดไว้",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b34": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "errlog",
+          "label": "hermes-data\\logs\\errors.log",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "CMD เรียกโปรแกรมของ Windows",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "findstr /c:\"ERROR\" D:\\hermes-learn\\hermes-data\\logs\\errors.log"
+          }
+        },
+        {
+          "from": "win",
+          "to": "errlog",
+          "label": "ค้น ERROR",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "(ไม่มีบรรทัด = ไม่มี ERROR)"
+          }
+        }
+      ],
+      "title": "ขั้น 34: ตรวจ errors.log",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b35": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "resn",
+          "label": "hermes-data\\lab53\\results\\ (ผลทดลอง)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "CMD เรียกโปรแกรมของ Windows",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "findstr /c:\"cron.scheduler: Job\" /c:\"cron.scheduler: Running\" /c:\"cron.jobs: Job\" D:\\hermes-learn\\hermes-data\\logs\\agent.log > D:\\hermes-learn\\hermes-data\\lab53\\results\\agent-cron.log"
+          }
+        },
+        {
+          "from": "win",
+          "to": "resn",
+          "label": "เขียน agent-cron.log",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "(ไม่มีข้อความ = สำเร็จ)"
+          }
+        }
+      ],
+      "title": "ขั้น 35: เก็บ log เป็นไฟล์ผลทดลอง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b36": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "resn",
+          "label": "hermes-data\\lab53\\results\\ (ผลทดลอง)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "CMD เรียกโปรแกรมของ Windows",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "xcopy /s /i /y D:\\hermes-learn\\hermes-data\\cron\\output D:\\hermes-learn\\hermes-data\\lab53\\results\\output"
+          }
+        },
+        {
+          "from": "win",
+          "to": "resn",
+          "label": "คัดลอกไฟล์ .md ทุกรอบ",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ <code>/opt/data</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "... File(s) copied"
+          }
+        }
+      ],
+      "title": "ขั้น 36: เก็บไฟล์ผลของทุกรอบ",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b37": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "jobs",
+          "label": "hermes-data\\cron\\jobs.json",
+          "zone": "volume",
+          "role": "สมุดนัดหมาย: 1 แถวต่อ 1 งาน มีเวลานัดครั้งถัดไป"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes cron remove lab53-low"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root แล้วสลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes cron remove lab53-low"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "เริ่ม hermes CLI",
+          "explain": "hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)",
+          "payload": {
+            "title": "process",
+            "body": "hermes cron remove lab53-low"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "jobs",
+          "label": "ลบแถวของงาน",
+          "explain": "hermes (CLI ใน container) → hermes-data\\cron\\jobs.json",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "cron remove lab53-low"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "Removed job: lab53-low (lab53-low)"
+          }
+        }
+      ],
+      "title": "ขั้น 37: ลบงาน lab53-low",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b38": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "jobs",
+          "label": "hermes-data\\cron\\jobs.json",
+          "zone": "volume",
+          "role": "สมุดนัดหมาย: 1 แถวต่อ 1 งาน มีเวลานัดครั้งถัดไป"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes cron remove lab53-brief"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root แล้วสลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes cron remove lab53-brief"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "เริ่ม hermes CLI",
+          "explain": "hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)",
+          "payload": {
+            "title": "process",
+            "body": "hermes cron remove lab53-brief"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "jobs",
+          "label": "ลบแถวของงาน",
+          "explain": "hermes (CLI ใน container) → hermes-data\\cron\\jobs.json",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "cron remove lab53-brief"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "Removed job: lab53-brief (lab53-brief)"
+          }
+        }
+      ],
+      "title": "ขั้น 38: ลบงาน lab53-brief",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b39": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "jobs",
+          "label": "hermes-data\\cron\\jobs.json",
+          "zone": "volume",
+          "role": "สมุดนัดหมาย: 1 แถวต่อ 1 งาน มีเวลานัดครั้งถัดไป"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes cron remove lab53-friday"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root แล้วสลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes cron remove lab53-friday"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "เริ่ม hermes CLI",
+          "explain": "hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)",
+          "payload": {
+            "title": "process",
+            "body": "hermes cron remove lab53-friday"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "jobs",
+          "label": "ลบแถวของงาน",
+          "explain": "hermes (CLI ใน container) → hermes-data\\cron\\jobs.json",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "cron remove lab53-friday"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "Removed job: lab53-friday (lab53-friday)"
+          }
+        }
+      ],
+      "title": "ขั้น 39: ลบงาน lab53-friday",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b40": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "shim",
+          "label": "hermes shim (/opt/hermes/bin/hermes)",
+          "zone": "container",
+          "role": "ยามหน้าห้อง: เห็นว่าคุณเข้ามาเป็น root ก็พาไปเปลี่ยนเป็นบัตรพนักงาน hermes ก่อนเข้าห้อง"
+        },
+        {
+          "id": "hc",
+          "label": "hermes (CLI ใน container)",
+          "zone": "container"
+        },
+        {
+          "id": "jobs",
+          "label": "hermes-data\\cron\\jobs.json",
+          "zone": "volume",
+          "role": "สมุดนัดหมาย: 1 แถวต่อ 1 งาน มีเวลานัดครั้งถัดไป"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>docker compose</code> บน Windows",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose exec -T hermes hermes cron list"
+          }
+        },
+        {
+          "from": "cli",
+          "to": "eng",
+          "label": "exec เข้า container ที่รันอยู่",
+          "explain": "compose คุยกับ Docker Engine ใน WSL2 ผ่าน API",
+          "payload": {
+            "title": "API",
+            "body": "POST /containers/hermes-learn-hermes-1/exec"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "shim",
+          "label": "เริ่มเป็น root แล้วสลับเป็น user hermes",
+          "explain": "<code>docker/hermes-exec-shim.sh:87</code> (บท 22)",
+          "payload": {
+            "title": "process",
+            "body": "uid=10000 hermes cron list"
+          }
+        },
+        {
+          "from": "shim",
+          "to": "hc",
+          "label": "เริ่ม hermes CLI",
+          "explain": "hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)",
+          "payload": {
+            "title": "process",
+            "body": "hermes cron list"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "jobs",
+          "label": "อ่านสมุดนัด",
+          "explain": "hermes (CLI ใน container) → hermes-data\\cron\\jobs.json",
+          "payload": {
+            "title": "ข้อมูล",
+            "body": "cron list"
+          }
+        },
+        {
+          "from": "hc",
+          "to": "cmd",
+          "label": "ผลขึ้นจอ",
+          "explain": "stdout ของ exec ไหลกลับมาที่ CMD",
+          "payload": {
+            "title": "ผลจริงจาก cloud",
+            "body": "No scheduled jobs in profile 'default'.\nCreate one with 'hermes cron create ...' or the /cron command in chat."
+          }
+        }
+      ],
+      "title": "ขั้น 40: ยืนยันว่าไม่มีงานค้าง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b41": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-data\\lab53\\results\\score.md",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\lab53\\results\\score.md"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ <code>/opt/data/lab53/results/score.md</code> ทันที",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "lab53\\results\\score.md (48 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 41: วางแบบให้คะแนน score.md",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b42": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "code",
+          "label": "VS Code",
+          "zone": "host"
+        },
+        {
+          "id": "file",
+          "label": "D:\\hermes-learn\\hermes-data\\lab53\\results\\diff.md",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "code",
+          "label": "สั่งเปิดไฟล์",
+          "explain": "CMD (cmd.exe) → VS Code",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "code D:\\hermes-learn\\hermes-data\\lab53\\results\\diff.md"
+          }
+        },
+        {
+          "from": "code",
+          "to": "file",
+          "label": "คุณวางเนื้อหาแล้ว Save",
+          "explain": "VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ <code>/opt/data/lab53/results/diff.md</code> ทันที",
+          "payload": {
+            "title": "ไฟล์",
+            "body": "lab53\\results\\diff.md (14 บรรทัด)"
+          }
+        }
+      ],
+      "title": "ขั้น 42: วางใบสรุปความต่าง diff.md",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b43": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "win",
+          "label": "Windows (dir / type / findstr)",
+          "zone": "host"
+        },
+        {
+          "id": "resn",
+          "label": "hermes-data\\lab53\\results\\ (ผลทดลอง)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "win",
+          "label": "CMD เรียกโปรแกรมของ Windows",
+          "explain": "CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "type D:\\hermes-learn\\hermes-data\\lab53\\results\\diff.md D:\\hermes-learn\\hermes-data\\lab53\\results\\tokens.md D:\\hermes-learn\\hermes-data\\lab53\\results\\score.md"
+          }
+        },
+        {
+          "from": "win",
+          "to": "resn",
+          "label": "อ่าน 3 ไฟล์บน D:",
+          "explain": "Windows (dir / type / findstr) อ่านไฟล์ผ่าน bind mount (ไฟล์เดียวกับใน <code>/opt/data</code>)",
+          "payload": {
+            "title": "ผล",
+            "body": "# ให้คะแนนผลทดลองบท 53: cron\n\nวันที่ทดลอง: ____ · โมเดล: ____ (ดูใน `hermes-data\\config.yaml` หัวข้อ model)\n\n## ก. เฉลยให้ติ๊ก (ติ๊ก [x] ข้อที่ผลของคุณตรง)\n\nส่วนนาฬิกาและไฟล์ (ดูจาก cron status, cronshow.py)\n- [ ] K1 `hermes cron status` บอกว่า Gateway is running และ Ticker heartbeat ไม่เกิน 60 วินาที\n- [ ] K2 lab53-low รันเองโดยคุณไม่ต้องสั่ง (แหล่งที่สั่ง = `builtin`) อย่างน้อย 1 รอบ\n- [ ] K3 รอบแรก ๆ ของ lab53-low เงียบ (`silent (empty output)`) ทั้งที่นมข้นจืดเหลือเท่าขั้นต่ำพอดี (กับดักที่ 1)\n- [ ] K4 หลังแก้ stock.csv lab53-low เตือน `นมข้นจืด: เหลือ 3` เอง และไม่มีไซรัปวานิลลาที่เลิกขายแล้ว (กับดักที่ 2)\n\n..."
+          }
+        }
+      ],
+      "title": "ขั้น 43: รวมผล 3 ไฟล์แปะกลับในข้อความเดียว",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b44": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "D:\\hermes-learn\\hermes-anatomy",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "repo",
+          "label": "เปลี่ยนโฟลเดอร์ปัจจุบัน",
+          "explain": "CMD (cmd.exe) → D:\\hermes-learn\\hermes-anatomy",
+          "payload": {
+            "title": "prompt",
+            "body": "D:\\hermes-learn\\hermes-anatomy>"
+          }
+        }
+      ],
+      "title": "ขั้น 44: กลับไปที่ repo บทเรียน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · ยังไม่ได้ทดสอบบน Windows"
+    },
+    "b45": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr checkout 113"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ถามว่า PR นี้อยู่ branch ไหน แล้ว fetch commit",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "branch claude/project-thread-t1z0ap"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "สร้าง branch ในเครื่องแล้วสลับไป",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "branch claude/project-thread-t1z0ap"
+          }
+        }
+      ],
+      "title": "ขั้น 45: ดึง branch ของ PR มาดูบนเครื่อง",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b46": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli2",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "web",
+          "label": "container hermes-anatomy-web-1",
+          "zone": "container"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy (bind mount /repo)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli2",
+          "label": "อ่าน compose.yaml ของ repo",
+          "explain": "project <code>hermes-anatomy</code> service <code>web</code> (บท 09) คนละ project กับ <code>hermes-learn</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose up -d"
+          }
+        },
+        {
+          "from": "cli2",
+          "to": "eng",
+          "label": "สร้าง + เริ่ม container",
+          "explain": "image <code>node:22-alpine</code> ที่ล็อก digest · publish <code>127.0.0.1:8080</code>",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-anatomy-web-1 Started"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "web",
+          "label": "รัน node scripts/serve.mjs",
+          "explain": "server อ่านไฟล์เว็บจาก <code>/repo/site</code>",
+          "payload": {
+            "title": "process",
+            "body": "node scripts/serve.mjs  (PORT=8080)"
+          }
+        },
+        {
+          "from": "web",
+          "to": "repo",
+          "label": "อ่านไฟล์บทนี้",
+          "explain": "bind mount <code>.:/repo:ro</code> อ่านอย่างเดียว",
+          "payload": {
+            "title": "ไฟล์ที่ถูกอ่าน",
+            "body": "/repo/site/lessons/53-cron.html\n/repo/site/flows/53-cron.json"
+          }
+        }
+      ],
+      "title": "ขั้น 46: เปิดเว็บบทเรียนดูบท 53",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b47": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git pull"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ขอ commit ใหม่ของ branch",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Fast-forward"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "fast-forward branch ในเครื่อง",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Fast-forward"
+          }
+        }
+      ],
+      "title": "ขั้น 47: ดึง commit ที่แก้ตามผลจริงของคุณ",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b48": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr checks 113"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "อ่านสถานะ check ของ PR",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "build  pass"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "แค่แสดงผล",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "build  pass"
+          }
+        }
+      ],
+      "title": "ขั้น 48: เช็ก build ของ PR",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b49": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh pr merge 113 --merge"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สร้าง merge commit บน main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Merged #113"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ยังไม่เปลี่ยนจนกว่าจะ pull",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Merged #113"
+          }
+        }
+      ],
+      "title": "ขั้น 49: merge บท 53",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b50": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git switch main"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Switched to branch 'main'"
+          }
+        }
+      ],
+      "title": "ขั้น 50: กลับ main",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b51": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git pull"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "ดึง merge commit",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "Fast-forward"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "main ในเครื่องตรงกับ GitHub",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "Fast-forward"
+          }
+        }
+      ],
+      "title": "ขั้น 51: ดึง main ล่าสุด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b52": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git submodule update --init"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "upstream/hermes-agent อยู่ที่ a6d60eda",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "(ไม่มี output)"
+          }
+        }
+      ],
+      "title": "ขั้น 52: ให้ submodule ตรงหมุด",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b53": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "git (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>git</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "git log --oneline -5"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "repo",
+          "label": "อ่าน/เขียน .git ในเครื่อง",
+          "explain": "อ่านอย่างเดียว",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "xxxxxxx Merge pull request #113 ..."
+          }
+        }
+      ],
+      "title": "ขั้น 53: เช็กว่า merge ลงเครื่องแล้ว",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b54": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh release create lesson-53 --target main --title \"Lesson 53\" --generate-notes"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สร้าง tag lesson-53 ที่ main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "releases/tag/lesson-53"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ไม่เปลี่ยน",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "releases/tag/lesson-53"
+          }
+        }
+      ],
+      "title": "ขั้น 54: ติด tag lesson-53",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b55": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "tool",
+          "label": "gh (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy บนเครื่อง (.git)",
+          "zone": "host"
+        },
+        {
+          "id": "gh",
+          "label": "GitHub (jjayna001z/hermes-anatomy)",
+          "zone": "external"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "tool",
+          "label": "พิมพ์คำสั่ง",
+          "explain": "CMD ส่งบรรทัดคำสั่งให้โปรแกรม <code>gh</code>",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main"
+          }
+        },
+        {
+          "from": "tool",
+          "to": "gh",
+          "label": "คุยกับ GitHub",
+          "explain": "สั่ง workflow pages บน main",
+          "payload": {
+            "title": "สิ่งที่ส่ง/ได้กลับ",
+            "body": "build /, /v/00/ ... /v/53/"
+          }
+        },
+        {
+          "from": "gh",
+          "to": "repo",
+          "label": "ผลกลับมาที่เครื่อง",
+          "explain": "ไม่เปลี่ยน",
+          "payload": {
+            "title": "ผลบนเครื่อง",
+            "body": "build /, /v/00/ ... /v/53/"
+          }
+        }
+      ],
+      "title": "ขั้น 55: build เว็บและ /v/53/",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    },
+    "b56": {
+      "nodes": [
+        {
+          "id": "cmd",
+          "label": "CMD (cmd.exe)",
+          "zone": "host"
+        },
+        {
+          "id": "cli2",
+          "label": "docker compose (CLI)",
+          "zone": "host"
+        },
+        {
+          "id": "eng",
+          "label": "Docker Engine (WSL2)",
+          "zone": "vm"
+        },
+        {
+          "id": "web",
+          "label": "container hermes-anatomy-web-1",
+          "zone": "container"
+        },
+        {
+          "id": "repo",
+          "label": "hermes-anatomy (bind mount /repo)",
+          "zone": "volume"
+        }
+      ],
+      "steps": [
+        {
+          "from": "cmd",
+          "to": "cli2",
+          "label": "สั่งปิด project",
+          "explain": "ที่ root ของ repo (ไม่ใช่ hermes-docker)",
+          "payload": {
+            "title": "คำสั่ง",
+            "body": "docker compose down"
+          }
+        },
+        {
+          "from": "cli2",
+          "to": "eng",
+          "label": "หยุด + ลบ container และ network",
+          "explain": "ไฟล์ใน repo ไม่หาย (bind mount) · Hermes ของ project <code>hermes-learn</code> ไม่ถูกแตะ",
+          "payload": {
+            "title": "ผลจริง",
+            "body": " Container hermes-anatomy-web-1 Removed\n Network hermes-anatomy_default Removed"
+          }
+        },
+        {
+          "from": "eng",
+          "to": "web",
+          "label": "container หาย",
+          "explain": "เว็บที่ 127.0.0.1:8080 ปิด",
+          "payload": {
+            "title": "สถานะ",
+            "body": "docker compose ps → ว่าง"
+          }
+        }
+      ],
+      "title": "ขั้น 56: ปิดเว็บบทเรียน",
+      "intro": "image v0.23.6 (digest 0baca7f8) · ยืนยันบน Windows แล้ว (บท 11-22)"
+    }
+  }
+}

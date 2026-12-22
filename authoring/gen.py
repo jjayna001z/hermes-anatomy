@@ -21,6 +21,13 @@ NOTES_BR = f"{REPO}/blob/{BR}/notes/{SLUG}.md"
 NOTES_MAIN = f"{REPO}/blob/main/notes/{SLUG}.md"
 NUM = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳"
 B = D.B
+PASTE = getattr(D, "PASTE", "แปะผล 📋 ทั้งหมดในข้อความเดียว")   # บท 53 ขึ้นไป: แปะแค่ diff.md / tokens.md / score.md
+
+
+def clip_text(b):
+    return b.get("clip_text") or "📋 แปะผลนี้"
+
+
 G = common.gh_boxes(NN, SLUG, ISN, PRN, BR)
 GH_PLAIN = ["ดาวน์โหลด branch ของ PR บทนี้จาก GitHub มาไว้บนเครื่อง แล้วสลับไปใช้ branch นั้น",
             "เปิดเว็บบทเรียนใน Docker เพื่อดูหน้าบทนี้ในเบราว์เซอร์ก่อน merge",
@@ -150,7 +157,7 @@ def variant_html(b):
 def box_html(i, b):
     p = ih(b["purpose"]) + (' <span class="badge">📋</span>' if b["clip"] else "")
     exp = (f"<details class=\"expect\"><summary>ผลที่ควรเห็น</summary>" + (f"<p>{ih(b['note'])}</p>" if b["note"] else "")
-           + (hl_html(b) if b["code"] else "") + (variant_html(b) if b.get("variant") else "") + ("<p>📋 แปะผลนี้</p>" if b["clip"] else "") + "</details>")
+           + (hl_html(b) if b["code"] else "") + (variant_html(b) if b.get("variant") else "") + (f"<p>{clip_text(b)}</p>" if b["clip"] else "") + "</details>")
     pred = (f'      <p class="predict"><b>🤔 ทายก่อนรัน:</b> {b["variant"]["ask"]} (เดาไว้ในใจก่อน แล้วค่อยเปิด "ผลที่ควรเห็น" ดูเฉลยและตารางเทียบ)</p>\n'
             if b.get("variant") else "")
     er = "".join(f"<li>{ih(e)}</li>" for e in b["errors"])
@@ -218,9 +225,9 @@ def box_md(i, b):
             o += [f"   | {strip(a)} | {strip(m).replace('|', '/')} | {strip(t).replace('|', '/')} |" for a, m, t in v["vs"]]
             o += ["", f"   **ได้เรียนรู้อะไรจากการเทียบ:** {strip(v['take'])}"]
         if b["clip"]:
-            o.append("   📋 แปะผลนี้")
+            o.append("   " + clip_text(b))
     else:
-        o.append(f"5. **ผลที่ควรเห็น:** {b['note']}" + (" · 📋 แปะผลนี้" if b["clip"] else ""))
+        o.append(f"5. **ผลที่ควรเห็น:** {b['note']}" + (" · " + clip_text(b) if b["clip"] else ""))
     o.append("6. **ถ้า error:** " + " · ".join(b["errors"]))
     F = FLOWS[b["key"]]
     L = {x["id"]: x["label"] for x in F["nodes"]}
@@ -313,7 +320,7 @@ def page():
       <p class="why">{why}</p>
     </div>''' for a, q, opts, why in D.QUIZ)
     checklist = "\n".join(f'      <li data-id="c{j}">{t}</li>' for j, t in enumerate(D.CHECKLIST + [
-        "ตอบ quiz ครบ", f"แปะผล 📋 ทั้งหมดในข้อความเดียว → Claude อัปเดต PR → merge PR #{PRN}, ติด tag <code>lesson-{NN}</code>, รัน <code>gh workflow run pages.yml</code>"], 1))
+        "ตอบ quiz ครบ", f"{PASTE} → Claude อัปเดต PR → merge PR #{PRN}, ติด tag <code>lesson-{NN}</code>, รัน <code>gh workflow run pages.yml</code>"], 1))
     return f'''<!DOCTYPE html>
 <html lang="th">
 <head>
@@ -370,7 +377,7 @@ def page():
 {hands}
 {after_html(D)}
     <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
-    <p>ทุกกล่องรันที่ <code>D:\\hermes-learn\\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #{PRN} ตามผลจริง{D.GH_EXTRA}</p>
+    <p>ทุกกล่องรันที่ <code>D:\\hermes-learn\\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: {PASTE}ก่อน</b> แล้ว Claude จะอัปเดต PR #{PRN} ตามผลจริง{D.GH_EXTRA}</p>
 {gh}
     <h2 id="design">8. ใช้ต่อยอดตอนออกแบบระบบยังไง</h2>
     <p>{D.DESIGN}</p>
@@ -445,7 +452,7 @@ def notes():
 
 {after_md(D)}## 7. ขั้นตอน GitHub ท้ายบท
 
-ทุกขั้นรันที่ [CMD] `{R}` · ยืนยันบน Windows แล้วในบท 11-22 · **ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน**{strip(D.GH_EXTRA)}
+ทุกขั้นรันที่ [CMD] `{R}` · ยืนยันบน Windows แล้วในบท 11-22 · **ยังไม่ต้อง merge: {PASTE}ก่อน**{strip(D.GH_EXTRA)}
 
 {gh}
 

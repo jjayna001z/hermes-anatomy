@@ -9,6 +9,7 @@
 | `gen.py` | สร้าง `site/lessons/NN-slug.html`, `notes/NN-slug.md`, `site/flows/NN-slug.json` และ `/tmp/gen/issueNN.md` จาก data module |
 | `common.py` | ตัวละคร (node) ใน diagram, helper ของกล่องคำสั่ง และกล่อง GitHub ท้ายบท (`gh_boxes`) |
 | `summary.py` | สรุปภาพเดียวแบบบท 27 (แผนที่สถานี + การ์ด) |
+| `labkit.py` | ตัวช่วยร่วมของบท 53 ขึ้นไป: กล่องที่ใช้ซ้ำ (hermes, สคริปต์, วางไฟล์, แชต, เปิดบท, ปิดบทด้วย score.md / diff.md) |
 | `gdump.py`, `g_part_tpl.py` | ตัวช่วยเขียน glossary.json และ template บางส่วน |
 | `dataNN.py` | เนื้อหาบท NN: กล่องคำสั่ง (`B`), diagram หลัก (`MAIN`), ตาราง data shape, quiz, ตารางปัญหา/token ฯลฯ · `TESTED` = ยืนยันบน Windows แล้ว |
 | `sumNN.py` | ข้อมูลสรุปภาพเดียวของบท NN |
@@ -33,6 +34,7 @@ docker compose run --rm build
 ## ทดลองใน cloud (ไม่มี API key จริง)
 
 1. รัน mock server: `python3 cloud-test/mock52.py` (ฟังที่ port 8765 และจด request ทุกตัวลง `/tmp/mock/requests.jsonl`)
+   บท 53-54 ใช้ `cloud-test/mock5354.py` แทน และรันด้วย `run53.sh <โฟลเดอร์ทดลอง> <โฟลเดอร์ผล>`
 2. สคริปต์ `run5051.sh` / `run52.sh` สร้าง hermes-data ใหม่ ตั้งค่า model ให้ชี้ไปที่ mock ด้วย key ปลอมที่สร้างตอนรัน แล้วรันทุกกล่องของบทและเก็บผล
 3. path ในสคริปต์ (`/tmp/t50`, `/home/user/w/...`) เป็นของ cloud ที่ใช้เขียนบทครั้งแรก ให้ปรับก่อนใช้
 

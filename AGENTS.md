@@ -163,13 +163,14 @@ docker compose run --rm build          # build ไป dist/
 
 ## 9. ความคืบหน้า (อัปเดตทุกครั้งที่บทเปลี่ยนสถานะ)
 
-ข้อมูล ณ วันที่ 2026-12-21 (ดูของจริงล่าสุดที่ `site/data/lessons.json` และ PR ที่เปิดอยู่)
+ข้อมูล ณ วันที่ 2026-12-22 (ดูของจริงล่าสุดที่ `site/data/lessons.json` และ PR ที่เปิดอยู่)
 
 | สถานะ | บท |
 |---|---|
 | merge แล้ว | 00-51 (phase 0-4 ครบ, phase 5 บท 50 sessions และ 51 memory) |
 | PR เปิดอยู่ | **บท 52 skills**: [PR #109](https://github.com/jjayna001z/hermes-anatomy/pull/109) / issue #108 รอผลจาก Windows (ส่งเป็น `diff.md` / `tokens.md` / `score.md` ตามหัวข้อ 11) · PR นี้มีการแก้บท 51 ตามผลจริงบน Windows ที่ push ไม่ทันก่อน PR #107 merge |
-| ถัดไป | 53 cron, 54 hooks-plugins, 55 profiles (phase 5) · 60-64 (phase 6: gateway, messaging, api-server, dashboard-webapp, tui) · 70-75 (phase 7: พื้นฐานสำหรับออกแบบระบบ) |
+| PR เปิดอยู่ | **บท 53 cron**: [PR #113](https://github.com/jjayna001z/hermes-anatomy/pull/113) / issue #112 รอผลจาก Windows · ต่อจาก PR #109 ให้ merge #109 ก่อน |
+| ถัดไป | 54 hooks-plugins, 55 profiles (phase 5) · 60-64 (phase 6: gateway, messaging, api-server, dashboard-webapp, tui) · 70-75 (phase 7: พื้นฐานสำหรับออกแบบระบบ) |
 | tag | ผู้เรียนติดเอง บางบทยังไม่ได้ติด ให้เช็กด้วย `git tag` |
 
 ## 10. เรื่องที่เจอบ่อย (บทเรียนจากบทก่อน ๆ)

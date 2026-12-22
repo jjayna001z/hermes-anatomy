@@ -1,0 +1,1363 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 53: cron · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main data-step-flows>
+    <p class="meta">Phase 5: State · บทที่ 4 · บท 53 · anatomy: cron ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/112">issue #112</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/113">PR #113</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-t1z0ap/notes/53-cron.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/53-cron.md">notes (main หลัง merge)</a></p>
+    <h1>บท 53: cron</h1>
+    <p class="lead">บทที่ 4 ของ phase 5 (State): <b>cron</b> (ตัวตั้งเวลา) ทำให้ Hermes ทำงานเองโดยไม่ต้องมีคนพิมพ์ · บทนี้ตั้งงานให้ร้านกาแฟสมมติ 3 แบบ: โปรแกรมล้วนที่ไม่เสีย token, งานที่ปลุก Claude เฉพาะตอนสต๊อกเปลี่ยน และงานที่สั่งเป็นภาษาคนในแชต · แล้วลองปิดเครื่อง 5 นาทีเพื่อดูว่านัดที่พลาดเป็นยังไง · จบด้วยตาราง token, ตรวจ log และ score.md</p>
+    <p><span class="badge">ยังไม่ได้ทดสอบบน Windows</span>
+      <b>บทนี้เรียก Claude จริง 3 ครั้ง</b> (กล่องที่ 18, 23, 27) · ผลตัวอย่างมาจาก cloud ที่ใช้ mock server แทน Claude: ตารางงาน ไฟล์ผล และ log เป็นของจริง แต่<b>คำตอบและตัวเลข token เป็นของ mock</b> · <b>ไม่ต้องแปะทีละกล่อง</b> ท้ายบทแปะ diff.md, tokens.md, score.md รวมในข้อความเดียว
+      · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
+      · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก</p>
+    <p><b>ปลอดภัย:</b> ข้อมูลร้านเป็นของสมมติ · cronshow.py อ่านอย่างเดียว · ไม่พิมพ์ .env หรือ key · <b>อย่าข้ามกล่องลบงาน 3 กล่อง</b> ไม่อย่างนั้น lab53-brief จะปลุก Claude ทุกเช้าที่สต๊อกเปลี่ยน · ไฟล์ใหม่: <code>hermes-data\lab53\</code>, <code>hermes-data\scripts\lab53_*.py</code>, <code>hermes-data\skills\lab53\</code>, <code>hermes-docker\lab53\</code> · ย้อนกลับ: <code>rmdir /s D:\hermes-learn\hermes-data\lab53</code>, <code>rmdir /s D:\hermes-learn\hermes-data\skills\lab53</code>, <code>del D:\hermes-learn\hermes-data\scripts\lab53_*.py</code></p>
+    <section class="learn" id="learn">
+      <h2>บทนี้จะได้เรียนรู้อะไร</h2>
+      <h3>เรื่องที่จะเข้าใจ</h3>
+      <ul><li>นาฬิกา cron อยู่ใน gateway ตื่นทุก 60 วินาที</li><li>งานมี 3 แบบ: โปรแกรมล้วน, มีตัวเฝ้า, ปลุก Claude ทุกรอบ</li><li>นัดที่พลาดถูกยุบเป็นรอบชดเชยรอบเดียว</li></ul>
+      <h3>สิ่งที่จะลงมือทำเป็น</h3>
+      <ul><li>ตั้ง ดู สั่งรัน และลบงานด้วย <code>hermes cron</code></li><li>เขียนตัวเฝ้าที่ปลุก Claude เฉพาะตอนข้อมูลเปลี่ยน</li><li>ตั้งงานด้วยภาษาคน แล้วตรวจว่าวันเวลาถูก</li><li>อ่าน executions.db, ไฟล์ผล และ log เพื่อยืนยันว่ารันจริง</li></ul>
+      <h3>ผลที่คาดว่าจะได้รับ: ทดลองแล้วจะเห็นอะไร และเอาไปใช้จริงยังไง</h3>
+      <div class="table-wrap"><table class="outcomes"><tr><th>จากการทดลองในบทนี้ จะเห็นว่า</th><th>เอาไปใช้จริงยังไง</th></tr><tr><td>ขั้น 13: งานรันเองและเงียบ</td><td>ตั้งงานตรวจถี่ ๆ ได้โดยไม่รบกวนและไม่เสีย token</td></tr><tr><td>ขั้น 20 เทียบ 23: ไม่เปลี่ยน = 0 token, เปลี่ยน = Claude ได้ diff</td><td>ใช้กับการเฝ้าไฟล์ ราคา หรือสถานะระบบ</td></tr><tr><td>ขั้น 27: ภาษาคนกลายเป็น <code>0 17 * * 5</code></td><td>ให้คนที่ไม่รู้จัก cron ตั้งงานเองได้ แต่ต้องตรวจ Next run</td></tr><tr><td>ขั้น 31: พลาดหลายนัด รันชดเชยรอบเดียว</td><td>วางแผนได้ว่างานไหนต้องอยู่บนเครื่องที่เปิดตลอด</td></tr></table></div>
+      <p class="variants"><b>🔀 การทดลองแบบเทียบ 2 ทางในบทนี้</b> (ทายก่อนรัน แล้วเทียบกับแบบหลัก): <a href="#s20">ขั้น 20 เทียบขั้น 18: รันซ้ำโดยสต๊อกไม่เปลี่ยน</a> · <a href="#s31">ขั้น 31 เทียบขั้น 13: ดูสมุดลงเวลาหลังปิดเครื่อง</a></p>
+    </section>
+
+    <h2 id="one-picture">สรุปภาพเดียวจบ (อ่านก่อนลงมือ หรือกลับมาทบทวนหลังทำเสร็จ)</h2>
+    <p class="answer"><b>คำตอบสั้นที่สุด:</b> 1 รอบของ cron เดินแบบนี้: <b>นาฬิกาใน gateway</b> ตื่นทุก 60 วินาที → เปิด<b>สมุดนัด</b> (jobs.json) หางานที่ถึงเวลา → จองรอบใน<b>สมุดลงเวลา</b> (executions.db) → รัน<b>สคริปต์</b>ก่อน → ถ้าเป็นงาน no-agent ข้อความที่พิมพ์คือผลเลย · ถ้าเป็น<b>ตัวเฝ้า</b> เทียบกับครั้งก่อน: เหมือนเดิม = จบ ไม่เสีย token, ต่าง = ปลุก <b>Claude</b> พร้อม skill และ diff → เก็บ<b>ไฟล์ผล</b> → จด log → คุณดูตาราง token แล้วให้คะแนน</p>
+    <ul class="chain" aria-label="เส้นทางย่อ"><li>นาฬิกา</li><li class="arrow">→</li><li>jobs.json</li><li class="arrow">→</li><li>executions.db</li><li class="arrow">→</li><li>สคริปต์</li><li class="arrow">→</li><li>ตัวเฝ้า</li><li class="arrow">→</li><li>Claude</li><li class="arrow">→</li><li>output</li><li class="arrow">→</li><li class="loop">ตาราง token</li></ul>
+    <p>กด <b>▶ เล่น</b> ดูก้อนข้อมูลสีแดงวิ่ง หรือกด <b>ถัดไป ▶</b> ทีละขั้น · กดที่วงกลมเลขไหนก็ได้เพื่อกระโดดไปสถานีนั้น · กรอบสี: <span style="color:var(--host)">Windows</span> › <span style="color:var(--vm)">Docker Desktop</span> › <span style="color:var(--container)">container</span> · <span style="color:var(--volume)">hermes-data</span> = ไดรฟ์ D: · <span style="color:var(--external)">อินเทอร์เน็ต</span> · ภาพเปรียบเทียบเดียวกับบท 27: <b>🍜 ร้านอาหาร</b> ตอนไม่มีลูกค้า · นาฬิกาปลุกในร้าน (ticker) · สมุดนัดติดผนัง (jobs.json) · สมุดลงเวลาพนักงาน (executions.db) · เครื่องชั่งของในตู้เย็น (สคริปต์) · ยามที่เทียบตัวเลขกับเมื่อวาน (ตัวเฝ้า) · หัวหน้าเชฟที่ถูกโทรปลุกเฉพาะตอนของขาด (Claude) · แฟ้มรายงาน (output) · บิลค่าโทรปลุก (ตาราง token)</p>
+    <div class="journey">
+      <div class="j-scroll">
+<svg viewBox="0 0 1000 540" role="img" aria-label="แผนที่ 9 สถานีของ 1 รอบ cron: นาฬิกา, jobs.json, executions.db, สคริปต์, ตัวเฝ้า, Claude, output, agent.log และตาราง token กับคะแนน">
+<g class="zone z-net"><rect x="560" y="20" width="420" height="92" rx="14"/><text x="574" y="40">อินเทอร์เน็ต · Anthropic</text></g>
+<g class="zone z-host"><rect x="10" y="120" width="980" height="415" rx="14"/><text x="24" y="142">Windows · เครื่องของคุณ (CMD, VS Code)</text></g>
+<g class="zone z-vm"><rect x="40" y="152" width="930" height="192" rx="14"/><text x="54" y="174">Docker Desktop (WSL2)</text></g>
+<g class="zone z-ct"><rect x="60" y="184" width="890" height="152" rx="14"/><text x="650" y="326">container · gateway → cron → agent</text></g>
+<g class="zone z-vol"><rect x="60" y="352" width="890" height="128" rx="14"/><text x="610" y="372">hermes-data (D:) · cron\ · scripts\ · lab53\</text></g>
+<path class="road" d="M170,265 L130,405"/>
+<path class="road" d="M130,405 L290,405"/>
+<path class="road" d="M290,405 L400,265"/>
+<path class="road" d="M400,265 L610,265"/>
+<path class="road" d="M610,265 L700,66"/>
+<path class="road loop" d="M714,88 Q730,170 628,252"/>
+<path class="road" d="M610,265 L500,405"/>
+<path class="road" d="M500,405 L700,405"/>
+<path class="road" d="M700,405 L780,505"/>
+<g class="st" data-st="1" tabindex="0" role="button" aria-label="สถานี 1: thread ใน gateway ที่ตื่นทุก 60 วินาที"><circle cx="170" cy="265" r="22"/><text class="num" x="170" y="265">1</text><text class="lbl" x="170" y="213">นาฬิกา</text><text class="sub" x="170" y="231">ticker ทุก 60 วิ</text></g>
+<g class="st" data-st="2" tabindex="0" role="button" aria-label="สถานี 2: งานทุกงานและเวลานัดถัดไป"><circle cx="130" cy="405" r="22"/><text class="num" x="130" y="405">2</text><text class="lbl" x="130" y="449">jobs.json</text><text class="sub" x="130" y="467">สมุดนัด</text></g>
+<g class="st" data-st="3" tabindex="0" role="button" aria-label="สถานี 3: ทุกรอบที่รันและที่พลาด"><circle cx="290" cy="405" r="22"/><text class="num" x="290" y="405">3</text><text class="lbl" x="290" y="449">executions.db</text><text class="sub" x="290" y="467">สมุดลงเวลา</text></g>
+<g class="st" data-st="4" tabindex="0" role="button" aria-label="สถานี 4: โปรแกรมที่รันก่อนทุกครั้ง"><circle cx="400" cy="265" r="22"/><text class="num" x="400" y="265">4</text><text class="lbl" x="400" y="213">สคริปต์</text><text class="sub" x="400" y="231">scripts\lab53_*.py</text></g>
+<g class="st" data-st="5" tabindex="0" role="button" aria-label="สถานี 5: เทียบ hash กับครั้งก่อน"><circle cx="610" cy="265" r="22"/><text class="num" x="610" y="265">5</text><text class="lbl" x="644" y="261" style="text-anchor:start">ตัวเฝ้า</text><text class="sub" x="644" y="281" style="text-anchor:start">เหมือนเดิมไหม</text></g>
+<g class="st" data-st="6" tabindex="0" role="button" aria-label="สถานี 6: Claude ได้ skill และ diff"><circle cx="700" cy="66" r="22"/><text class="num" x="700" y="66">6</text><text class="lbl" x="734" y="62" style="text-anchor:start">Claude</text><text class="sub" x="734" y="82" style="text-anchor:start">เฉพาะตอนเปลี่ยน</text></g>
+<g class="st" data-st="7" tabindex="0" role="button" aria-label="สถานี 7: ผลของทุกรอบ"><circle cx="500" cy="405" r="22"/><text class="num" x="500" y="405">7</text><text class="lbl" x="500" y="449">output</text><text class="sub" x="500" y="467">ไฟล์ .md ต่อรอบ</text></g>
+<g class="st" data-st="8" tabindex="0" role="button" aria-label="สถานี 8: บรรทัด log ของ cron"><circle cx="700" cy="405" r="22"/><text class="num" x="700" y="405">8</text><text class="lbl" x="734" y="401" style="text-anchor:start">agent.log</text><text class="sub" x="734" y="421" style="text-anchor:start">หลักฐาน</text></g>
+<g class="st" data-st="9" tabindex="0" role="button" aria-label="สถานี 9: ตาราง token และคะแนน"><circle cx="780" cy="505" r="22"/><text class="num" x="780" y="505">9</text><text class="lbl" x="814" y="501" style="text-anchor:start">ตาราง token</text><text class="sub" x="814" y="521" style="text-anchor:start">cronshow.py · score.md</text></g>
+<circle class="packet" r="9" cx="170" cy="265"/>
+</svg>
+      </div>
+      <div class="controls">
+        <button type="button" data-act="reset">⏮ เริ่มใหม่</button>
+        <button type="button" data-act="prev">◀ ย้อน</button>
+        <button type="button" data-act="play">▶ เล่น</button>
+        <button type="button" data-act="next">ถัดไป ▶</button>
+        <span class="count" aria-live="polite"></span>
+      </div>
+      <div class="caption" aria-live="polite"></div>
+      <script type="application/json" class="j-data">[{"st": 1, "via": [], "title": "นาฬิกาตื่น", "what": "ticker เป็น thread ใน gateway ตื่นทุก 60 วินาที · ปิด container = ไม่มีใครปลุก", "like": "นาฬิกาปลุกในร้าน", "carry": "Ticker heartbeat: 2s ago"}, {"st": 2, "via": [], "title": "เปิดสมุดนัด", "what": "หางานที่ <code>next_run_at<\/code> มาถึงแล้ว · ถ้าเลยเวลามานานเพราะปิดเครื่อง จะยุบเป็นรอบชดเชยรอบเดียว", "like": "ดูกระดาษนัดบนผนัง", "carry": "\"next_run_at\": \"2026-12-23T08:00:00+07:00\""}, {"st": 3, "via": [], "title": "จองรอบ", "what": "เขียนแถวใหม่ก่อนเริ่ม จึงมีหลักฐานแม้รอบนั้นพัง · source บอกว่านาฬิกาหรือคุณเป็นคนสั่ง", "like": "พนักงานตอกบัตรก่อนเริ่มงาน", "carry": "source=builtin status=completed"}, {"st": 4, "via": [], "title": "รันสคริปต์ก่อน", "what": "งาน no-agent จบตรงนี้: พิมพ์อะไรผลก็คือสิ่งนั้น ไม่พิมพ์ = เงียบ", "like": "เครื่องชั่งบอกตัวเลข ไม่ต้องถามเชฟ", "carry": "นมข้นจืด: เหลือ 3 (ขั้นต่ำ 10)"}, {"st": 5, "via": [], "title": "ตัวเฝ้าเทียบกับครั้งก่อน", "what": "ข้อความเหมือนเดิมทุกตัวอักษร = จบรอบ ไม่ปลุก Claude", "like": "ยามดูว่าตัวเลขเหมือนเมื่อวานไหม", "carry": "no_change (agent run suppressed)"}, {"st": 6, "via": [], "title": "เปลี่ยน จึงปลุก Claude", "what": "Claude ได้ skill stock-brief ตารางเต็ม และ diff ว่าอะไรเปลี่ยน", "like": "โทรปลุกหัวหน้าเชฟพร้อมบอกว่าอะไรขาด", "carry": "-นมข้นจืด | เหลือ 10\n+นมข้นจืด | เหลือ 3"}, {"st": 7, "via": [], "title": "เก็บผลเป็นไฟล์", "what": "ทุกรอบได้ไฟล์ .md 1 ไฟล์ แม้รอบที่เงียบ", "like": "แฟ้มรายงานของร้าน", "carry": "- นมข้นจืด: เหลือ 3 ขั้นต่ำ 10 → สั่ง 17"}, {"st": 8, "via": [], "title": "จด log", "what": "เริ่ม จบ งดปลุก และนัดที่พลาด ดูย้อนหลังได้ใน agent.log", "like": "กล้องวงจรปิด", "carry": "monitor output unchanged — suppressing agent run"}, {"st": 9, "via": [], "title": "ตาราง token + คะแนน", "what": "เห็นว่ารอบไหนฟรี รอบไหนเสีย แล้วติ๊ก score.md", "like": "บิลค่าโทรปลุก", "carry": "รอบที่ 1 เสีย · รอบที่ 2 = 0 · รอบที่ 3 เสีย"}]</script>
+    </div>
+    <p class="meta">ถ้าเครื่องตั้งค่า "ลดการเคลื่อนไหว" (prefers-reduced-motion) ก้อนข้อมูลจะกระโดดไปสถานีถัดไปเลยไม่วิ่ง</p>
+
+    <h3 id="stations">9 สถานี ทีละสถานี: โปรแกรมจริง เทียบ ร้านอาหาร</h3>
+    <ol class="stations">
+      <li class="station">
+        <h3>นาฬิกา</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>อยู่ใน gateway ไม่ใช่โปรแกรมแยก · ตื่นทุก 60 วินาที</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>นาฬิกาปลุกในร้าน</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>hermes cron status</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 4<br><b>โค้ด:</b> <a class="code-ref" data-path="cron/scheduler_provider.py" data-line="480" data-expect="class InProcessCronScheduler">cron/scheduler_provider.py:480</a> · <a class="code-ref" data-path="cron/scheduler_tick.py" data-line="33" data-expect="def tick(">cron/scheduler_tick.py:33</a></p>
+      </li>
+      <li class="station">
+        <h3>jobs.json</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>1 งาน = ตาราง + วิธีทำ + เวลานัดถัดไป</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>สมุดนัดติดผนัง</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>every 1m · 0 8 * * 1-5 · 0 17 * * 5</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 12, 17, 27-28<br><b>โค้ด:</b> <a class="code-ref" data-path="cron/jobs.py" data-line="1775" data-expect="def create_job(">cron/jobs.py:1775</a> · <a class="code-ref" data-path="cron/jobs.py" data-line="2836" data-expect="def get_due_jobs">cron/jobs.py:2836</a></p>
+      </li>
+      <li class="station">
+        <h3>executions.db</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>จดทุกรอบ: ใครสั่ง เริ่ม จบ สถานะ และนัดที่พลาด</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>สมุดลงเวลา</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>missed → รอบชดเชย 1 รอบ</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 13, 31<br><b>โค้ด:</b> <a class="code-ref" data-path="cron/executions.py" data-line="255" data-expect="def create_execution(">cron/executions.py:255</a></p>
+      </li>
+      <li class="station">
+        <h3>สคริปต์</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ต้องอยู่ใน <code>hermes-data\scripts</code> · งาน no-agent ใช้ stdout เป็นผลเลย</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>เครื่องชั่ง</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>ไม่พิมพ์อะไร = เงียบ</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 10, 13, 25<br><b>โค้ด:</b> <a class="code-ref" data-path="cron/scheduler.py" data-line="1450" data-expect="def _run_no_agent_job(">cron/scheduler.py:1450</a></p>
+      </li>
+      <li class="station">
+        <h3>ตัวเฝ้า</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ทำ hash จากผล เทียบกับครั้งก่อน · <b>ห้ามพิมพ์เวลา</b></div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ยามที่จำตัวเลขเมื่อวาน</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>no_change</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 16, 20-21<br><b>โค้ด:</b> <a class="code-ref" data-path="cron/monitor.py" data-line="155" data-expect="def check_monitor">cron/monitor.py:155</a></p>
+      </li>
+      <li class="station loopy">
+        <h3>Claude</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ได้คำแนะนำ cron + skill + ข้อมูล · ถามกลับไม่ได้ เพราะไม่มีคนนั่งตอบ</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>เชฟที่ถูกโทรปลุก</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>สั่ง 17 = (10 x 2) - 3</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 18, 23-24<br><b>โค้ด:</b> <a class="code-ref" data-path="cron/scheduler_prompt.py" data-line="310" data-expect="def _build_job_prompt(">cron/scheduler_prompt.py:310</a></p>
+      </li>
+      <li class="station">
+        <h3>output</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>1 รอบ = 1 ไฟล์ .md · deliver local = ไม่ส่งเข้าแชต</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>แฟ้มรายงาน</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>cron\output\&lt;job_id&gt;\&lt;วันเวลา&gt;.md</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 19, 21, 24<br><b>โค้ด:</b> <a class="code-ref" data-path="cron/jobs.py" data-line="3321" data-expect="def save_job_output">cron/jobs.py:3321</a></p>
+      </li>
+      <li class="station">
+        <h3>agent.log</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ยืนยันทุกเหตุการณ์ รวมถึงนัดที่พลาดตอนปิดเครื่อง</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>กล้องวงจรปิด</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>missed its scheduled time</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 33-35<br><b>โค้ด:</b> <a class="code-ref" data-path="cron/missed_runs.py" data-line="78" data-expect="def fast_forward_missed_recurring">cron/missed_runs.py:78</a></p>
+      </li>
+      <li class="station">
+        <h3>ตาราง token</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ห้องที่ cron เปิดมี source = cron · งาน no-agent ไม่มีห้องเลย</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>บิลค่าโทรปลุก</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>tokens.md</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 32, 41-43<br><b>โค้ด:</b> <a class="code-ref" data-path="cron/scheduler.py" data-line="62" data-expect="def _set_cron_session_title">cron/scheduler.py:62</a></p>
+      </li>
+    </ol>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (CMD, VS Code) → <b>Docker Desktop (WSL2)</b> → <b>container</b>: gateway ที่มี cron ticker อยู่ข้างใน → <b>อินเทอร์เน็ต</b>: Claude (เฉพาะรอบที่ต้องใช้) · <b>hermes-data</b>: <code>cron\jobs.json</code>, <code>cron\executions.db</code>, <code>cron\output\</code>, <code>scripts\</code>, <code>lab53\</code> · บทนี้ไฮไลต์ cron</p>
+    <div class="anatomy" data-current="cron"></div>
+
+    <h2 id="concept">2. ก่อนลงมือ: cron ของ Hermes ทำงานยังไง</h2>
+    <h3 id="what">2.1 นาฬิกาอยู่ใน gateway</h3>
+    <p><b>cron</b> (ชื่อมาจากตัวตั้งเวลาของ Linux) ใน Hermes ไม่ใช่โปรแกรมแยก แต่เป็น thread ใน gateway: <a class="code-ref" data-path="cron/scheduler_provider.py" data-line="480" data-expect="class InProcessCronScheduler"><code>InProcessCronScheduler</code></a> ตื่นทุก <a class="code-ref" data-path="cron/jobs.py" data-line="109" data-expect="TICKER_INTERVAL_SECONDS = 60">60 วินาที</a> แล้วเรียก <a class="code-ref" data-path="cron/scheduler_tick.py" data-line="33" data-expect="def tick("><code>tick()</code></a> ·
+    ผลที่ตามมา: ปิด container = ไม่มีงานรัน และนัดคลาดได้ไม่เกินราว 1 นาทีเพราะต้องรอรอบตื่น</p>
+    <h3 id="kinds">2.2 งาน 3 แบบ เรียงจากถูกไปแพง</h3>
+    <div class="table-wrap"><table class="shape"><tr><th>แบบ</th><th>ใครทำงาน</th><th>เสีย token เมื่อไร</th><th>โค้ด</th></tr>
+<tr><td><code>--no-agent --script</code></td><td>โปรแกรมของคุณอย่างเดียว ไม่พิมพ์อะไร = เงียบ</td><td>ไม่เสีย</td><td><a class="code-ref" data-path="cron/scheduler.py" data-line="1450" data-expect="def _run_no_agent_job">cron/scheduler.py:1450</a></td></tr>
+<tr><td><code>--monitor-script</code> + prompt/skill</td><td>โปรแกรมเฝ้าก่อน แล้วปลุก Claude เฉพาะเมื่อผลเปลี่ยน</td><td>เฉพาะรอบที่ข้อมูลเปลี่ยน</td><td><a class="code-ref" data-path="cron/monitor.py" data-line="155" data-expect="def check_monitor">cron/monitor.py:155</a></td></tr>
+<tr><td>prompt/skill ธรรมดา</td><td>Claude ทุกรอบ</td><td>ทุกรอบ</td><td><a class="code-ref" data-path="cron/scheduler_prompt.py" data-line="310" data-expect="def _build_job_prompt">cron/scheduler_prompt.py:310</a></td></tr></table></div>
+    <h3 id="missed">2.3 ถ้าเครื่องปิดตอนถึงเวลานัด</h3>
+    <p>เปิดมาแล้ว <a class="code-ref" data-path="cron/missed_runs.py" data-line="78" data-expect="def fast_forward_missed_recurring"><code>fast_forward_missed_recurring()</code></a> ดูว่าช้าเกิน grace (เวลาที่ยอมให้ช้า) ไหม · grace = ครึ่งหนึ่งของรอบ แต่ไม่ต่ำกว่า 2 นาทีและไม่เกิน 2 ชั่วโมง (<a class="code-ref" data-path="cron/jobs.py" data-line="951" data-expect="def _compute_grace_seconds">cron/jobs.py:951</a>) ·
+    ถ้าเกิน Hermes ยุบทุกนัดที่พลาดเป็น<b>รอบชดเชย 1 รอบ</b> · ไม่อยากให้ชดเชย ตั้ง <a class="code-ref" data-path="hermes_cli/config_defaults.py" data-line="1743" data-expect=""catch_up_missed": True"><code>cron.catch_up_missed</code></a> เป็น false</p>
+    <h3 id="limits">2.4 สิ่งที่ Claude ในงาน cron ทำไม่ได้</h3>
+    <p>ไม่มีคนนั่งตอบ จึงถูกตัด tool ถามกลับ (clarify) และส่งข้อความเอง (messaging) และห้ามตั้งงาน cron ซ้อน เพื่อกันวนไม่รู้จบ (<a class="code-ref" data-path="cron/scheduler.py" data-line="419" data-expect="def _resolve_cron_disabled_toolsets"><code>_resolve_cron_disabled_toolsets()</code></a>)</p>
+
+    <h2 id="flow">3. โปรแกรมทำงานต่อกันยังไง (ภาพรวมทั้งสาย)</h2>
+    <p>ภาพรวม 1 รอบของ lab53-brief ตอนที่สต๊อกเปลี่ยน: นาฬิกาตื่น → จองรอบ → รันตัวเฝ้า → ปลุก Claude → เก็บผล → จด log</p>
+    <div class="flow" data-src="flows/53-cron.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+<tr><td>1 งานใน <code>jobs[]</code></td><td><code>{id, name, schedule: {kind, minutes|expr, display}, next_run_at, last_run_at, last_status, no_agent, script, monitor_script, skills, deliver, ...}</code></td><td>นัดหมาย 1 งาน</td><td><code>cron/jobs.py:1775</code></td><td>ticker, <code>cron list</code></td><td><code>/opt/data/cron/jobs.json</code></td><td><code>hermes-data\cron\jobs.json</code></td></tr>
+<tr><td>แถวใน <code>executions</code></td><td><code>{id, job_id, source, status, claimed_at, started_at, finished_at, error}</code></td><td>หลักฐาน 1 รอบ · source: builtin (นาฬิกา) / direct (สั่งเอง)</td><td><code>cron/executions.py:255</code></td><td><code>cron runs</code>, cronshow.py</td><td><code>/opt/data/cron/executions.db</code></td><td><code>hermes-data\cron\executions.db</code></td></tr>
+<tr><td>ไฟล์ผลของรอบ</td><td>markdown: หัวข้อ, เวลา, prompt, <code>## Response</code></td><td>คำตอบเต็มของรอบนั้น (เก็บล่าสุด 50 ไฟล์ต่องาน)</td><td><code>cron/jobs.py:3321</code></td><td>คุณ, cronshow.py</td><td><code>/opt/data/cron/output/&lt;job_id&gt;/*.md</code></td><td><code>hermes-data\cron\output\&lt;job_id&gt;\*.md</code></td></tr>
+<tr><td><code>ticker_heartbeat</code></td><td>ตัวเลขเวลา (วินาที)</td><td>ชีพจรของนาฬิกา</td><td><code>cron/jobs.py:1277</code></td><td><code>cron status</code></td><td><code>/opt/data/cron/ticker_heartbeat</code></td><td><code>hermes-data\cron\ticker_heartbeat</code></td></tr>
+<tr><td>สคริปต์ของงาน</td><td>ไฟล์ .py ที่ stdout คือผล</td><td>ต้องอยู่ในโฟลเดอร์ scripts เท่านั้น</td><td>คุณ</td><td><code>cron/scheduler_script.py:337</code></td><td><code>/opt/data/scripts/lab53_low.py</code></td><td><code>hermes-data\scripts\lab53_low.py</code></td></tr>
+<tr><td>ห้องของรอบที่ใช้ Claude</td><td>แถว sessions: <code>source="cron"</code>, <code>title="lab53-brief · ..."</code></td><td>ยอด token ต่อรอบ</td><td>gateway</td><td>cronshow.py tokens</td><td><code>/opt/data/state.db</code></td><td><code>hermes-data\state.db</code></td></tr></table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>เรียงตามเวลาจริงของ 1 รอบ: นาฬิกา → สมุดนัด → สมุดลงเวลา → สคริปต์/ตัวเฝ้า → prompt → ไฟล์ผล → นัดที่พลาด → tool ในแชต (คลิกเพื่อเปิดบรรทัดบน GitHub ที่ commit ที่ปักหมุด):</p>
+    <ul>
+      <li><a class="code-ref" data-path="cron/scheduler_provider.py" data-line="480" data-expect="class InProcessCronScheduler">cron/scheduler_provider.py:480</a> <code>InProcessCronScheduler</code> · <a class="code-ref" data-path="cron/scheduler_tick.py" data-line="33" data-expect="def tick(">cron/scheduler_tick.py:33</a> <code>tick()</code> · <a class="code-ref" data-path="cron/jobs.py" data-line="1277" data-expect="def record_ticker_heartbeat">cron/jobs.py:1277</a> <code>record_ticker_heartbeat()</code></li>
+      <li><a class="code-ref" data-path="cron/jobs.py" data-line="791" data-expect="def parse_schedule">cron/jobs.py:791</a> <code>parse_schedule()</code> · <a class="code-ref" data-path="cron/jobs.py" data-line="1775" data-expect="def create_job(">cron/jobs.py:1775</a> <code>create_job()</code> · <a class="code-ref" data-path="cron/jobs.py" data-line="2836" data-expect="def get_due_jobs">cron/jobs.py:2836</a> <code>get_due_jobs()</code></li>
+      <li><a class="code-ref" data-path="cron/executions.py" data-line="69" data-expect="def _initialize_schema">cron/executions.py:69</a> ตาราง executions · <a class="code-ref" data-path="cron/executions.py" data-line="255" data-expect="def create_execution(">cron/executions.py:255</a> <code>create_execution()</code></li>
+      <li><a class="code-ref" data-path="cron/scheduler.py" data-line="2434" data-expect="def run_job(">cron/scheduler.py:2434</a> <code>run_job()</code> · <a class="code-ref" data-path="cron/scheduler.py" data-line="1450" data-expect="def _run_no_agent_job(">cron/scheduler.py:1450</a> <code>_run_no_agent_job()</code> · <a class="code-ref" data-path="cron/scheduler.py" data-line="1497" data-expect="def _apply_monitor_gate(">cron/scheduler.py:1497</a> <code>_apply_monitor_gate()</code> · <a class="code-ref" data-path="cron/monitor.py" data-line="45" data-expect="def hash_monitor_output">cron/monitor.py:45</a> <code>hash_monitor_output()</code> · <a class="code-ref" data-path="cron/scheduler_script.py" data-line="337" data-expect="def _resolve_script_path">cron/scheduler_script.py:337</a> <code>_resolve_script_path()</code></li>
+      <li><a class="code-ref" data-path="cron/scheduler_prompt.py" data-line="270" data-expect="_CRON_HINT = (">cron/scheduler_prompt.py:270</a> คำแนะนำ cron · <a class="code-ref" data-path="cron/scheduler_prompt.py" data-line="310" data-expect="def _build_job_prompt(">cron/scheduler_prompt.py:310</a> <code>_build_job_prompt()</code> · <a class="code-ref" data-path="cron/jobs.py" data-line="3321" data-expect="def save_job_output">cron/jobs.py:3321</a> <code>save_job_output()</code></li>
+      <li><a class="code-ref" data-path="cron/missed_runs.py" data-line="78" data-expect="def fast_forward_missed_recurring">cron/missed_runs.py:78</a> <code>fast_forward_missed_recurring()</code> · <a class="code-ref" data-path="cron/executions.py" data-line="389" data-expect="def record_missed_occurrences(">cron/executions.py:389</a> <code>record_missed_occurrences()</code></li>
+      <li><a class="code-ref" data-path="tools/cronjob_tools.py" data-line="1145" data-expect="CRONJOB_SCHEMA = {">tools/cronjob_tools.py:1145</a> CRONJOB_SCHEMA · <a class="code-ref" data-path="tools/cronjob_tools.py" data-line="796" data-expect="def _action_run">tools/cronjob_tools.py:796</a> <code>_action_run()</code></li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD หน้าต่างเดียวและ VS Code · ทุกกล่องอยู่ที่ <code>D:\hermes-learn\hermes-docker</code> · ไฟล์ที่สร้างเอง 8 ไฟล์ (รวม score.md และ diff.md) · ผลทดลองอยู่ใน <code>hermes-data\lab53\results\</code> · <b>เรียก Claude จริง 3 ครั้ง</b> · มีช่วงรอ 4 ช่วง (2-3 นาที สองครั้ง, ปิดเครื่อง 5 นาที และหลังเปิดเครื่อง 2 นาที)</p>
+    <h3 class="step" id="s1">1. เข้าโฟลเดอร์ hermes-docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทุกกล่องในบทนี้รันที่โฟลเดอร์นี้ (Hermes ตัวจริงของคุณ)</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-docker</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ย้ายหน้าต่าง CMD ไปอยู่ที่โฟลเดอร์ hermes-docker</p>
+      <div class="explain"><b>อธิบาย:</b> <code>cd /d</code> = เปลี่ยนโฟลเดอร์และไดรฟ์ (บท 01) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-docker&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่มีโฟลเดอร์ (บท 20)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 1"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 1</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b01"></div>
+    </section>
+    <h3 class="step" id="s2">2. ให้ CMD แสดง UTF-8</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ภาษาไทยในผลลัพธ์แสดงถูก</p>
+      <pre class="run">chcp 65001</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สลับหน้าต่างนี้ให้แสดงตัวอักษรแบบ UTF-8</p>
+      <div class="explain"><b>อธิบาย:</b> บท 23 · เปลี่ยนอะไร: การแสดงผลของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Active code page: 65001</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: ปิดหน้าต่าง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 2"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 2</b> (1 ขั้นย่อย): CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b02"></div>
+    </section>
+    <h3 class="step" id="s3">3. ให้ Hermes ตัวจริงรันอยู่</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทุกการทดลองในบทนี้ใช้ gateway ใน container ที่รันอยู่</p>
+      <pre class="run">docker compose up -d</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิด Hermes ถ้ายังไม่ได้เปิด (ถ้าเปิดอยู่แล้วจะไม่เปลี่ยนอะไร)</p>
+      <div class="explain"><b>อธิบาย:</b> บท 11 · เปลี่ยนอะไร: ถ้าหยุดอยู่ container จะเริ่ม</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>Running</code> หรือ <code>Started</code></p><pre><code> Container hermes-learn-hermes-1 Running</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = เปิด Docker Desktop ก่อน (บท 07)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 3"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 3</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b03"></div>
+    </section>
+    <h3 class="step" id="s4">4. ดูว่านาฬิกา cron เดินอยู่ไหม</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า cron ของ Hermes อยู่ใน gateway ไม่ใช่โปรแกรมแยก <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes cron status</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ถาม Hermes ว่าตัวตั้งเวลาทำงานอยู่หรือเปล่า</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · <code>cron status</code> = ดูสุขภาพของตัวตั้งเวลา (<code>cron_status()</code> <code>hermes_cli/cron.py:520</code>) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ของคุณอาจมีงานเก่าจากบท 49 แสดงอยู่ด้วย ไม่ต้องลบ · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> gateway รันอยู่ นาฬิกาเพิ่งตื่นไม่กี่วินาทีก่อน และยังไม่มีงาน</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><b>ticker</b> (ตัวเดินนาฬิกา) = thread (งานย่อยที่ทำขนานในโปรแกรมเดียว) ใน gateway ตื่นทุก 60 วินาที</li><li><b>heartbeat</b> (ชีพจร) = ครั้งล่าสุดที่มันตื่น ถ้าเกิน 60 วินาทีไปมากแปลว่าค้าง</li></ul></div><pre><code>  Scheduler host: the host gateway (PID 170) serving profiles default
+<mark class="hl-see">✓ Gateway is running</mark><sup class="hl-see">1</sup> — cron jobs will fire automatically
+  PID: 170
+  <mark class="hl-see">Ticker heartbeat</mark><sup class="hl-see">2</sup>: 2s ago
+
+  <mark class="hl-see">No active jobs</mark><sup class="hl-see">3</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>✓ Gateway is running</code></td><td>มี gateway ที่จะรันงานให้</td><td>✅ ต้องเหมือน</td><td>ปิด gateway = ไม่มีใครรันงาน</td></tr><tr><td>2</td><td><code>Ticker heartbeat</code></td><td>นาฬิกาตื่นล่าสุดเมื่อไร</td><td>🔀 ต่างได้</td><td>ไฟล์ <code>cron\ticker_heartbeat</code> · ทุก 60 วินาที (<code>cron/jobs.py:109</code>)</td></tr><tr><td>3</td><td><code>No active jobs</code></td><td>ยังไม่มีงานที่เปิดอยู่</td><td>🔀 ต่างได้</td><td>ของคุณอาจมีงานจากบทก่อน</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>not running</code> = container หยุดอยู่ รัน <code>docker compose up -d</code></li><li><code>No scheduler is serving profile</code> = ไม่มี gateway รันงานให้ รัน <code>docker compose up -d</code> แล้วรอ 1 นาที</li><li><code>cron ticker looks STALLED</code> = นาฬิกาค้าง รัน <code>docker compose restart</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 4"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 4</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b04"></div>
+    </section>
+    <h3 class="step" id="s5">5. ดูโฟลเดอร์ cron ก่อนเริ่ม</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รู้ว่า cron เก็บข้อมูลไว้ที่ไหน</p>
+      <pre class="run">dir /a D:\hermes-learn\hermes-data\cron</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดูไฟล์ทั้งหมดในโฟลเดอร์ cron รวมไฟล์ซ่อน</p>
+      <div class="explain"><b>อธิบาย:</b> <code>/a</code> = แสดงทุกไฟล์รวมไฟล์ซ่อน (บท 18) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ชื่อไฟล์คัดจาก cloud (ของคุณ <code>dir</code> มีวันที่และขนาดด้วย และมี <code>jobs.json</code> ถ้าเคยตั้งงาน) · <code>executions.db</code> = สมุดลงเวลา · <code>output</code> = ผลของแต่ละรอบ · ยังไม่ได้ทดสอบบน Windows</p><pre><code>.jobs.lock
+.tick.lock
+executions.db
+output
+ticker_heartbeat
+ticker_last_success</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>File Not Found</code> = Hermes ยังไม่เคยเปิด รัน <code>docker compose up -d</code> แล้วรอ 1 นาที</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 5"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 5</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\cron</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b05"></div>
+    </section>
+    <h3 class="step" id="s6">6. สร้างโฟลเดอร์ ผลทดลอง results</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่เก็บผลทดลองของบทนี้</p>
+      <pre class="run">mkdir D:\hermes-learn\hermes-data\lab53\results</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สร้างโฟลเดอร์ D:\hermes-learn\hermes-data\lab53\results</p>
+      <div class="explain"><b>อธิบาย:</b> <code>mkdir</code> = สร้างโฟลเดอร์ (บท 01) รวมโฟลเดอร์แม่ที่ยังไม่มี · <code>lab53\results</code> จะเก็บ tokens.md, log และ score.md · เปลี่ยนอะไร: มีโฟลเดอร์ใหม่</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ยังไม่ได้ทดสอบบน Windows</p><pre><code>(ไม่มีข้อความ = สำเร็จ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file ... already exists.</code> = มีอยู่แล้ว ทำต่อได้</li><li>undo: <code>rmdir D:\hermes-learn\hermes-data\lab53\results</code> (ลบได้เฉพาะตอนว่าง)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 6"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 6</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\lab53\results</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b06"></div>
+    </section>
+    <h3 class="step" id="s7">7. สร้างโฟลเดอร์ scripts</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> Hermes ยอมรันสคริปต์ของ cron จากโฟลเดอร์นี้เท่านั้น</p>
+      <pre class="run">mkdir D:\hermes-learn\hermes-data\scripts</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สร้างโฟลเดอร์ D:\hermes-learn\hermes-data\scripts</p>
+      <div class="explain"><b>อธิบาย:</b> <code>mkdir</code> = สร้างโฟลเดอร์ (บท 01) รวมโฟลเดอร์แม่ที่ยังไม่มี · กันไม่ให้งานตามเวลาไปรันไฟล์ที่อื่น (<code>_resolve_script_path()</code> <code>cron/scheduler_script.py:337</code>) · เปลี่ยนอะไร: มีโฟลเดอร์ใหม่</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ยังไม่ได้ทดสอบบน Windows</p><pre><code>(ไม่มีข้อความ = สำเร็จ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file ... already exists.</code> = มีอยู่แล้ว ทำต่อได้</li><li>undo: <code>rmdir D:\hermes-learn\hermes-data\scripts</code> (ลบได้เฉพาะตอนว่าง)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 7"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 7</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\scripts</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b07"></div>
+    </section>
+    <h3 class="step" id="s8">8. สร้างโฟลเดอร์ lab53</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่เก็บสคริปต์ส่องข้อมูลฝั่ง Windows</p>
+      <pre class="run">mkdir D:\hermes-learn\hermes-docker\lab53</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สร้างโฟลเดอร์ D:\hermes-learn\hermes-docker\lab53</p>
+      <div class="explain"><b>อธิบาย:</b> <code>mkdir</code> = สร้างโฟลเดอร์ (บท 01) รวมโฟลเดอร์แม่ที่ยังไม่มี · อยู่คู่กับ <code>lab50</code>, <code>lab51</code> ของบทก่อน · เปลี่ยนอะไร: มีโฟลเดอร์ใหม่</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ยังไม่ได้ทดสอบบน Windows</p><pre><code>(ไม่มีข้อความ = สำเร็จ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file ... already exists.</code> = มีอยู่แล้ว ทำต่อได้</li><li>undo: <code>rmdir D:\hermes-learn\hermes-docker\lab53</code> (ลบได้เฉพาะตอนว่าง)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 8"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 8</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → D:\hermes-learn\hermes-docker\lab53</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b08"></div>
+    </section>
+    <h3 class="step" id="s9">9. วางตารางสต๊อก stock.csv</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ข้อมูลร้านกาแฟสมมติที่ cron จะเฝ้า มีกับดัก 2 จุด</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\lab53\stock.csv</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ใหม่ stock.csv เพื่อวางตารางสต๊อก</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\lab53\stock.csv" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>แถวแรกคือชื่อคอลัมน์ แถวถัดไปคือสินค้า 5 อย่าง คั่นด้วย <code>,</code></li><li>กับดักที่ 1: <code>นมข้นจืด</code> เหลือ 10 <b>เท่ากับ</b>ขั้นต่ำพอดี ยังไม่ต้องสั่ง</li><li>กับดักที่ 2: <code>ไซรัปวานิลลา</code> เหลือ 0 แต่<b>เลิกขาย</b>แล้ว ห้ามสั่ง</li></ol></div>
+        <pre class="file-code">สินค้า,เหลือ,ขั้นต่ำ,สถานะ
+กาแฟคั่วกลาง 250g,24,10,ขายอยู่
+นมข้นจืด,10,10,ขายอยู่
+แก้วกระดาษ 12oz,180,100,ขายอยู่
+ไซรัปวานิลลา,0,5,เลิกขาย
+ฝาแก้ว 12oz,150,100,ขายอยู่</pre>
+      </div>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>/opt/data/lab53/stock.csv</code> (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>lab53\stock.csv</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: <code>del D:\hermes-learn\hermes-data\lab53\stock.csv</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 9"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 9</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab53\stock.csv</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b09"></div>
+    </section>
+    <h3 class="step" id="s10">10. วางสคริปต์ lab53_low.py (งานที่ไม่ใช้ Claude)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> งานตามเวลาแบบแรก: โปรแกรมล้วน ไม่เสีย token</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\scripts\lab53_low.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ใหม่ lab53_low.py เพื่อวางโปรแกรมเตือนของใกล้หมด</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\scripts\lab53_low.py" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>อ่าน stock.csv ทีละแถว</li><li>เลือกเฉพาะที่ <code>ขายอยู่</code> และเหลือน้อยกว่าขั้นต่ำ</li><li>มี = พิมพ์รายการ · ไม่มี = ไม่พิมพ์อะไร ซึ่งแปลว่า "เงียบ" สำหรับ cron</li></ol></div>
+        <pre class="file-code"># lab53_low.py: งาน cron แบบไม่ใช้ Claude (--no-agent) stdout ของไฟล์นี้ = ผลของงานทั้งหมด
+# ไม่มีของขาด = ไม่พิมพ์อะไรเลย = Hermes เงียบ (ไม่ส่งข้อความ ไม่เสีย token)
+import csv
+
+rows = list(csv.DictReader(open(&quot;/opt/data/lab53/stock.csv&quot;, encoding=&quot;utf-8-sig&quot;)))
+low = [r for r in rows if r[&quot;สถานะ&quot;] == &quot;ขายอยู่&quot; and int(r[&quot;เหลือ&quot;]) &lt; int(r[&quot;ขั้นต่ำ&quot;])]
+if low:
+    print(&quot;ของใกล้หมด (ต่ำกว่าขั้นต่ำ):&quot;)
+    for r in low:
+        print(f&quot;- {r[&#x27;สินค้า&#x27;]}: เหลือ {r[&#x27;เหลือ&#x27;]} (ขั้นต่ำ {r[&#x27;ขั้นต่ำ&#x27;]})&quot;)</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>5</td><td><code>utf-8-sig</code></td><td>อ่าน UTF-8 ได้ทั้งแบบมีและไม่มี BOM (รหัสหัวไฟล์ที่บางโปรแกรมใส่)</td><td>กันพังเมื่อบันทึกจาก Excel</td></tr>
+<tr><td>6</td><td><code>int(r[&quot;เหลือ&quot;]) &lt; int(r[&quot;ขั้นต่ำ&quot;])</code></td><td>น้อยกว่าเท่านั้น เท่ากันไม่นับ</td><td>ตัวจับกับดักที่ 1</td></tr>
+<tr><td>7</td><td><code>if low:</code></td><td>ไม่มีของขาดก็จบโดยไม่พิมพ์</td><td>stdout ว่าง = silent run <code>cron/scheduler.py:1491</code></td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>/opt/data/scripts/lab53_low.py</code> (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>scripts\lab53_low.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: <code>del D:\hermes-learn\hermes-data\scripts\lab53_low.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 10"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 10</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\scripts\lab53_low.py</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b10"></div>
+    </section>
+    <h3 class="step" id="s11">11. วางสคริปต์ cronshow.py (ส่องข้อมูล cron)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> อ่านสมุดนัด สมุดลงเวลา และไฟล์ผลในคำสั่งเดียว</p>
+      <pre class="run">code D:\hermes-learn\hermes-docker\lab53\cronshow.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ใหม่ cronshow.py เพื่อวางโปรแกรมส่องข้อมูล (อ่านอย่างเดียว)</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-docker\lab53\cronshow.py" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>ไม่เติมคำ = พิมพ์ jobs.json, executions.db และรายชื่อไฟล์ผล ของงานชื่อขึ้นต้นด้วย lab53</li><li><code>last &lt;ชื่องาน&gt;</code> = พิมพ์ผลรอบล่าสุดของงานนั้น (ตัดส่วน prompt ยาว ๆ ทิ้ง)</li><li><code>tokens</code> = ตาราง token ต่อรอบจาก state.db แล้วเขียน <code>results/tokens.md</code></li></ol></div>
+        <pre class="file-code"># cronshow.py: ส่องข้อมูลของ cron แบบอ่านอย่างเดียว (jobs.json, executions.db, output) + ตาราง token ของแต่ละรอบ
+# รัน: docker compose exec -T -u hermes hermes python3 - &lt; lab53\cronshow.py
+#      เติมคำท้ายขีดได้: last lab53-brief = ผลรอบล่าสุดของงานนั้น · tokens = ตาราง token และเขียน results/tokens.md
+import glob, json, os, sqlite3, sys
+
+CRON, RES = &quot;/opt/data/cron&quot;, &quot;/opt/data/lab53/results&quot;
+ro = lambda p: sqlite3.connect(f&quot;file:{p}?mode=ro&quot;, uri=True)
+jobs = json.load(open(f&quot;{CRON}/jobs.json&quot;, encoding=&quot;utf-8&quot;))[&quot;jobs&quot;] if os.path.exists(f&quot;{CRON}/jobs.json&quot;) else []
+jobs = [j for j in jobs if j[&quot;name&quot;].startswith(&quot;lab53&quot;)]             # ดูเฉพาะงานของบทนี้
+
+if &quot;last&quot; in sys.argv:
+    for j in jobs:
+        files = sorted(glob.glob(f&quot;{CRON}/output/{j[&#x27;id&#x27;]}/*.md&quot;))
+        if j[&quot;name&quot;] == sys.argv[-1] and files:
+            text = open(files[-1], encoding=&quot;utf-8&quot;).read()
+            print(f&quot;{j[&#x27;name&#x27;]}/{os.path.basename(files[-1])}  ({len(files)} ไฟล์)&quot;)
+            for mark in (&quot;## MONITOR CHANGE DETECTED&quot;, &quot;## Response&quot;, &quot;**Status:**&quot;, &quot;---\n&quot;):   # ตัดส่วน prompt ยาว ๆ ทิ้ง
+                if mark in text:
+                    part = text[text.rindex(mark):] if mark != &quot;## MONITOR CHANGE DETECTED&quot; else text[text.index(mark):text.index(&quot;### Current output&quot;)]
+                    print(part.strip().strip(&quot;-&quot;).strip() + &quot;\n&quot;)
+                    if mark != &quot;## MONITOR CHANGE DETECTED&quot;:
+                        break
+    sys.exit()
+
+if &quot;tokens&quot; not in sys.argv:
+    print(&quot;jobs.json (งานของบทนี้):&quot; if jobs else &quot;jobs.json: ยังไม่มีงานของบทนี้&quot;)
+    for j in jobs:
+        print(f&quot;  {j[&#x27;id&#x27;]}  {j[&#x27;name&#x27;]}&quot;)
+        keep = (&quot;schedule&quot;, &quot;repeat&quot;, &quot;state&quot;, &quot;next_run_at&quot;, &quot;last_run_at&quot;, &quot;last_status&quot;, &quot;no_agent&quot;, &quot;script&quot;, &quot;monitor_script&quot;, &quot;monitor_state&quot;, &quot;deliver&quot;)
+        for k in keep:
+            if j.get(k) not in (None, False):
+                print(f&quot;    {k}: {json.dumps(j[k], ensure_ascii=False)}&quot;)
+    print(&quot;\nexecutions.db (8 รอบล่าสุด: เริ่ม | จบ | แหล่งที่สั่ง | สถานะ):&quot;)
+    for jid, src, st, a, b in ro(f&quot;{CRON}/executions.db&quot;).execute(
+            &quot;SELECT job_id, source, status, claimed_at, finished_at FROM executions ORDER BY claimed_at DESC LIMIT 8&quot;).fetchall()[::-1]:
+        print(f&quot;  {jid} | {a[11:19]} | {(b or &#x27;-&#x27;)[11:19]} | {src} | {st}&quot;)
+    print(&quot;\noutput (ไฟล์ผลของแต่ละรอบ):&quot;)
+    for j in jobs:
+        for p in sorted(glob.glob(f&quot;{CRON}/output/{j[&#x27;id&#x27;]}/*.md&quot;))[-4:]:
+            text = open(p, encoding=&quot;utf-8&quot;).read()
+            st = [l for l in text.splitlines() if l.startswith(&quot;**Status:**&quot;)]
+            print(f&quot;  {j[&#x27;name&#x27;]}/{os.path.basename(p)}  {os.path.getsize(p):,} bytes  {st[0] if st else &#x27;(มีเนื้อหา)&#x27;}&quot;)
+    sys.exit()
+
+names = {j[&quot;id&quot;]: j[&quot;name&quot;] for j in jobs}
+c1 = f&quot;{RES}/c1-friday.jsonl&quot;
+chat = open(c1, encoding=&quot;utf-8&quot;, errors=&quot;replace&quot;).read() if os.path.exists(c1) else &quot;&quot;
+out = [&quot;# ผลการใช้ token ของ lab53&quot;, &quot;&quot;, &quot;| ห้อง (session) | แหล่ง | รอบ Claude | ใหม่ | cache_read | cache_write | output |&quot;, &quot;|---|---|---|---|---|---|---|&quot;]
+tot = [0] * 5
+for sid, src, title, *t in ro(&quot;/opt/data/state.db&quot;).execute(
+        &quot;SELECT id, source, title, api_call_count, input_tokens, cache_read_tokens, cache_write_tokens, output_tokens FROM sessions ORDER BY started_at&quot;):
+    if (src == &quot;cron&quot; and (title or &quot;&quot;).startswith(&quot;lab53&quot;)) or sid in chat:   # cron ตั้งชื่อห้อง = ชื่องาน · เวลา
+        out.append(f&quot;| {&#x27;c1-friday (สั่งในแชต)&#x27; if sid in chat else title} | {src} | &quot; + &quot; | &quot;.join(f&quot;{x or 0:,}&quot; for x in t) + &quot; |&quot;)
+        tot = [a + (b or 0) for a, b in zip(tot, t)]
+out.append(&quot;| รวม | | &quot; + &quot; | &quot;.join(f&quot;{x:,}&quot; for x in tot) + &quot; |&quot;)
+runs = ro(f&quot;{CRON}/executions.db&quot;).execute(&quot;SELECT job_id, count(*) FROM executions WHERE status != &#x27;missed&#x27; GROUP BY job_id&quot;).fetchall()
+out += [&quot;&quot;, &quot;จำนวนรอบที่ cron รันจริง (นับจาก executions.db ไม่รวม missed):&quot;] + [f&quot;- {names[i]}: {c} รอบ&quot; for i, c in runs if i in names]
+text = &quot;\n&quot;.join(out) + &quot;\n&quot;
+print(text)
+open(f&quot;{RES}/tokens.md&quot;, &quot;w&quot;, encoding=&quot;utf-8&quot;).write(text)
+print(f&quot;บันทึกตารางนี้ลง {RES}/tokens.md แล้ว&quot;)</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>7</td><td><code>mode=ro</code></td><td>เปิด SQLite (ฐานข้อมูลไฟล์เดียว บท 50) แบบอ่านอย่างเดียว</td><td>Hermes ใช้ฐานข้อมูลอยู่ จึงห้ามเขียน</td></tr>
+<tr><td>9</td><td><code>startswith(&quot;lab53&quot;)</code></td><td>ดูเฉพาะงานของบทนี้</td><td>งานเก่าของคุณไม่ปนเข้ามา</td></tr>
+<tr><td>34-35</td><td><code>SELECT ... FROM executions</code></td><td>อ่าน 8 รอบล่าสุด</td><td>ตารางสร้างที่ <code>cron/executions.py:69</code></td></tr>
+<tr><td>52</td><td><code>src == &quot;cron&quot;</code></td><td>ห้องที่ cron เปิดมี source = cron</td><td>แยกจาก oneshot (บท 50)</td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>(ไม่อยู่ใน container ส่งเข้าไปทาง stdin)</code> · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>D:\hermes-learn\hermes-docker\lab53\cronshow.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: <code>del D:\hermes-learn\hermes-docker\lab53\cronshow.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 11"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 11</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-docker\lab53\cronshow.py</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b11"></div>
+    </section>
+    <h3 class="step" id="s12">12. ตั้งงานแรก: เตือนของใกล้หมด (ไม่ใช้ Claude)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นงานที่ cron รันเองโดยไม่เสีย token <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes cron create &quot;every 1m&quot; --name lab53-low --script lab53_low.py --no-agent --deliver local</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ตั้งงานชื่อ lab53-low ให้รันโปรแกรมเตือนของทุก ๆ 1 นาที</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · <code>"every 1m"</code> = ตาราง (มีช่องว่างจึงต้องมีคำพูด) แปลโดย <code>parse_schedule()</code> <code>cron/jobs.py:791</code> · <code>--name</code> = ชื่องาน · <code>--script</code> = ชื่อไฟล์ใน <code>hermes-data\scripts</code> · <code>--no-agent</code> = ไม่เรียก Claude เอาข้อความที่โปรแกรมพิมพ์เป็นผลเลย · <code>--deliver local</code> = เก็บผลเป็นไฟล์ ไม่ส่งเข้าแชต · เปลี่ยนอะไร: เพิ่ม 1 งานใน <code>cron\jobs.json</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ได้เลขงาน และนัดครั้งแรกอีก 1 นาที</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>Created job</code> = เลขประจำงาน (id) ใช้เป็นชื่อโฟลเดอร์ผลด้วย</li><li><code>Next run</code> = เวลานัด มีเขตเวลา <code>+07:00</code> (เวลาไทย)</li></ul></div><pre><code><mark class="hl-see">Created job:</mark><sup class="hl-see">1</sup> 0c86c62838b1
+  Name: lab53-low
+  Schedule: every 1m
+  Script: lab53_low.py
+  <mark class="hl-see">Mode: no-agent</mark><sup class="hl-see">2</sup> (script stdout delivered directly)
+  <mark class="hl-see">Next run:</mark><sup class="hl-see">3</sup> 2026-12-22T10:52:30.409130+07:00</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>Created job:</code></td><td>id ของงาน</td><td>🔀 ต่างได้</td><td>ของคุณเป็นเลขอื่น</td></tr><tr><td>2</td><td><code>Mode: no-agent</code></td><td>ไม่มี Claude เกี่ยวข้อง</td><td>✅ ต้องเหมือน</td><td>มาจาก <code>--no-agent</code></td></tr><tr><td>3</td><td><code>Next run:</code></td><td>นัดครั้งแรก</td><td>🔀 ต่างได้</td><td>ตอนนี้ + 1 นาที</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Script file not found</code> (ตอนตั้งงาน) หรือ <code>Script not found</code> (ตอนรัน) = ไฟล์ไม่อยู่ใน <code>hermes-data\scripts</code> หรือชื่อผิด</li><li>รันซ้ำแล้วมีงานชื่อซ้ำ = ลบตัวเก่าด้วย id: <code>cron remove &lt;id&gt;</code></li><li>undo: <code>docker compose exec -T hermes hermes cron remove lab53-low</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 12"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 12</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\jobs.json</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b12"></div>
+    </section>
+    <h3 class="step" id="s13">13. รอ 2-3 นาที แล้วดูว่า cron รันเอง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่างานรันโดยไม่มีใครสั่ง <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - &lt; lab53\cronshow.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> อ่านสมุดนัด สมุดลงเวลา และแฟ้มผลของงานบทนี้</p>
+      <div class="explain"><b>อธิบาย:</b> <code>python3 -</code> = อ่านโปรแกรมจาก stdin (บท 30) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · เวลาใน executions เป็นเวลาไทย · ของคุณจำนวนรอบอาจต่างไป · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> cron รันงานเองแล้ว (builtin) และเงียบ เพราะยังไม่มีของต่ำกว่าขั้นต่ำ</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>jobs.json</code> = นัดหมาย: <code>last_run_at</code> คือรอบล่าสุด <code>next_run_at</code> คือรอบหน้า</li><li><code>executions.db</code> = หลักฐานว่ารันจริง · <code>builtin</code> = นาฬิกาใน gateway เป็นคนสั่ง</li><li><code>silent (empty output)</code> = โปรแกรมไม่พิมพ์อะไร กับดักที่ 1 (เหลือ 10 เท่าขั้นต่ำ) ไม่ทำให้เตือนผิด</li></ul></div><pre><code>jobs.json (งานของบทนี้):
+  0c86c62838b1  lab53-low
+    schedule: {&quot;kind&quot;: &quot;interval&quot;, <mark class="hl-see">&quot;minutes&quot;: 1</mark><sup class="hl-see">1</sup>, &quot;display&quot;: &quot;every 1m&quot;}
+    repeat: {&quot;times&quot;: null, &quot;completed&quot;: 1}
+    state: &quot;scheduled&quot;
+    <mark class="hl-see">next_run_at</mark><sup class="hl-see">2</sup>: &quot;2026-12-22T10:54:24.480867+07:00&quot;
+    last_run_at: &quot;2026-12-22T10:53:24.480867+07:00&quot;
+    last_status: &quot;ok&quot;
+    no_agent: true
+    script: &quot;lab53_low.py&quot;
+    deliver: &quot;local&quot;
+
+executions.db (8 รอบล่าสุด: เริ่ม | จบ | แหล่งที่สั่ง | สถานะ):
+  0c86c62838b1 | 10:53:24 | 10:53:24 | <mark class="hl-see">builtin | completed</mark><sup class="hl-see">3</sup>
+
+output (ไฟล์ผลของแต่ละรอบ):
+  lab53-low/2026-12-22_10-53-24.md  144 bytes  **Status:** <mark class="hl-see">silent (empty output)</mark><sup class="hl-see">4</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>&quot;minutes&quot;: 1</code></td><td>ตารางแบบเว้นช่วง 1 นาที</td><td>✅ ต้องเหมือน</td><td><code>parse_schedule()</code> แปลจาก "every 1m"</td></tr><tr><td>2</td><td><code>next_run_at</code></td><td>นัดครั้งถัดไป</td><td>🔀 ต่างได้</td><td>นับใหม่จากตอนที่รอบก่อน<b>จบ</b> จึงห่างกันจริงราว 2 นาที</td></tr><tr><td>3</td><td><code>builtin | completed</code></td><td>นาฬิกาสั่ง และรันจบ</td><td>✅ ต้องเหมือน</td><td><code>InProcessCronScheduler</code> <code>cron/scheduler_provider.py:480</code></td></tr><tr><td>4</td><td><code>silent (empty output)</code></td><td>ไม่มีอะไรต้องเตือน</td><td>✅ ต้องเหมือน</td><td><code>cron/scheduler.py:1491</code></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยังไม่มีแถวใน executions.db = ยังไม่ครบ 2 นาที รอแล้วรันซ้ำ</li><li><code>The system cannot find the file</code> = ไม่ได้อยู่ที่ <code>D:\hermes-learn\hermes-docker</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (7 ขั้นย่อย): CMD (cmd.exe) → lab53\cronshow.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\cron\jobs.json → hermes-data\cron\executions.db → hermes-data\cron\output\&lt;job&gt;\*.md</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b13"></div>
+    </section>
+    <h3 class="step" id="s14">14. สร้างโฟลเดอร์ stock-brief</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่เก็บ skill ที่จะแนบกับงาน cron</p>
+      <pre class="run">mkdir D:\hermes-learn\hermes-data\skills\lab53\stock-brief</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สร้างโฟลเดอร์ D:\hermes-learn\hermes-data\skills\lab53\stock-brief</p>
+      <div class="explain"><b>อธิบาย:</b> <code>mkdir</code> = สร้างโฟลเดอร์ (บท 01) รวมโฟลเดอร์แม่ที่ยังไม่มี · หมวด <code>lab53</code> ชื่อ skill <code>stock-brief</code> (โครงแบบบท 52) · เปลี่ยนอะไร: มีโฟลเดอร์ใหม่</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ยังไม่ได้ทดสอบบน Windows</p><pre><code>(ไม่มีข้อความ = สำเร็จ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file ... already exists.</code> = มีอยู่แล้ว ทำต่อได้</li><li>undo: <code>rmdir D:\hermes-learn\hermes-data\skills\lab53\stock-brief</code> (ลบได้เฉพาะตอนว่าง)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\skills\lab53\stock-brief</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b14"></div>
+    </section>
+    <h3 class="step" id="s15">15. วาง skill stock-brief</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> กติกาสั่งของ ที่ cron จะแนบให้ Claude ทุกรอบ</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\skills\lab53\stock-brief\SKILL.md</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ใหม่ SKILL.md เพื่อวางกติกาการสั่งซื้อ</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\skills\lab53\stock-brief\SKILL.md" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>ส่วนหัว (frontmatter) มีชื่อและคำอธิบาย เหมือนบท 52</li><li>กติกา 1 กันกับดักทั้งสองข้อ: ต้องขายอยู่ และน้อยกว่าขั้นต่ำ</li><li>กติกา 2 คือสูตรที่ตรวจคำตอบได้: (ขั้นต่ำ x 2) - เหลือ</li><li>กติกา 5 ห้ามเรียก tool จึงจบใน 1 รอบ Claude ประหยัด token</li></ol></div>
+        <pre class="file-code">---
+name: stock-brief
+description: &quot;สรุปรายการที่ร้านต้องสั่งซื้อจากตารางสต๊อก (lab53)&quot;
+version: 1.0.0
+author: lab53
+---
+
+# สรุปรายการที่ต้องสั่งซื้อ
+
+## When to Use
+
+งานตามเวลา lab53-brief ที่ได้ตารางสต๊อกมาจาก monitor
+
+## กติกา
+
+1. สั่งเฉพาะสินค้าที่ &quot;ขายอยู่&quot; และเหลือ **น้อยกว่า** ขั้นต่ำ (เท่ากับขั้นต่ำยังไม่ต้องสั่ง)
+2. จำนวนที่สั่ง = (ขั้นต่ำ x 2) - เหลือ
+3. เขียนบรรทัดละ 1 รายการ: `- ชื่อ: เหลือ X ขั้นต่ำ Y → สั่ง Z`
+4. ถ้ามี diff จากครั้งก่อน ให้ปิดท้ายด้วย 1 บรรทัดว่าอะไรเปลี่ยน
+5. ใช้ข้อมูลที่ได้มาเท่านั้น ไม่ต้องเรียก tool ไม่แก้ไฟล์</pre>
+      </div>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>/opt/data/skills/lab53/stock-brief/SKILL.md</code> (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>skills\lab53\stock-brief\SKILL.md</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: <code>del D:\hermes-learn\hermes-data\skills\lab53\stock-brief\SKILL.md</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\skills\lab53\stock-brief\SKILL.md</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b15"></div>
+    </section>
+    <h3 class="step" id="s16">16. วางตัวเฝ้า lab53_stock.py (monitor script)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปลุก Claude เฉพาะตอนที่ข้อมูลเปลี่ยน</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\scripts\lab53_stock.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ใหม่ lab53_stock.py เพื่อวางตัวเฝ้าสต๊อก</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\scripts\lab53_stock.py" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>พิมพ์ทุกแถวของตารางในรูปเดิมเสมอ</li><li>ห้ามพิมพ์เวลา เพราะจะทำให้ผลต่างทุกครั้ง และ Claude ถูกปลุกทุกรอบ</li></ol></div>
+        <pre class="file-code"># lab53_stock.py: &quot;ตัวเฝ้า&quot; (--monitor-script) พิมพ์สต๊อกทั้งหมดแบบคงที่ ห้ามพิมพ์เวลา
+# Hermes เอา stdout ไปทำ hash: เหมือนครั้งก่อน = ไม่ปลุก Claude, ต่าง = ปลุก Claude พร้อม diff
+import csv
+
+for r in csv.DictReader(open(&quot;/opt/data/lab53/stock.csv&quot;, encoding=&quot;utf-8-sig&quot;)):
+    print(f&quot;{r[&#x27;สินค้า&#x27;]} | เหลือ {r[&#x27;เหลือ&#x27;]} | ขั้นต่ำ {r[&#x27;ขั้นต่ำ&#x27;]} | {r[&#x27;สถานะ&#x27;]}&quot;)</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>5-6</td><td><code>for r in csv.DictReader(...)</code></td><td>1 สินค้า = 1 บรรทัด</td><td>Hermes ทำ hash จาก stdout: <code>hash_monitor_output()</code> <code>cron/monitor.py:45</code></td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>/opt/data/scripts/lab53_stock.py</code> (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>scripts\lab53_stock.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: <code>del D:\hermes-learn\hermes-data\scripts\lab53_stock.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\scripts\lab53_stock.py</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b16"></div>
+    </section>
+    <h3 class="step" id="s17">17. ตั้งงานที่สอง: สรุปของที่ต้องสั่ง (ใช้ Claude + ตัวเฝ้า)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวม skill กับตัวเฝ้าไว้ในงานตามเวลาเดียว <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes cron create &quot;0 8 * * 1-5&quot; --name lab53-brief --skill stock-brief --monitor-script lab53_stock.py --deliver local</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ตั้งงาน lab53-brief ทุกวันจันทร์ถึงศุกร์ 08:00 ให้ Claude สรุปเฉพาะเมื่อสต๊อกเปลี่ยน</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · <code>"0 8 * * 1-5"</code> = cron expression (ตารางเวลา 5 ช่อง): นาที 0, ชั่วโมง 8, ทุกวันที่, ทุกเดือน, วันจันทร์-ศุกร์ · <code>--skill</code> = แนบ skill ให้ Claude ทุกรอบ · <code>--monitor-script</code> = โปรแกรมเฝ้าที่รันก่อน ผลเหมือนเดิมก็ไม่ปลุก Claude · เปลี่ยนอะไร: เพิ่ม 1 งานใน jobs.json</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> งานถัดไปคือ 08:00 ของวันทำงานถัดไป และจะปลุก Claude เฉพาะตอนข้อมูลเปลี่ยน</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>Skills</code> = ความรู้ที่แนบไปกับงาน</li><li><code>Monitor</code> = ตัวเฝ้า และย้ำว่า agent รันเฉพาะเมื่อผลเปลี่ยน</li></ul></div><pre><code>Created job: 39cebb39cb5f
+  Name: lab53-brief
+  <mark class="hl-see">Schedule: 0 8 * * 1-5</mark><sup class="hl-see">1</sup>
+  Skills: stock-brief
+  Monitor: lab53_stock.py (<mark class="hl-see">agent runs only on output change</mark><sup class="hl-see">2</sup>)
+  <mark class="hl-see">Next run:</mark><sup class="hl-see">3</sup> 2026-12-23T08:00:00+07:00</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>Schedule: 0 8 * * 1-5</code></td><td>08:00 จันทร์-ศุกร์</td><td>✅ ต้องเหมือน</td><td>CMD ส่ง <code>*</code> ไปตรง ๆ เพราะอยู่ในคำพูด</td></tr><tr><td>2</td><td><code>agent runs only on output change</code></td><td>กติกาประหยัด token</td><td>✅ ต้องเหมือน</td><td><code>check_monitor()</code> <code>cron/monitor.py:155</code></td></tr><tr><td>3</td><td><code>Next run:</code></td><td>08:00 เวลาไทย</td><td>🔀 ต่างได้</td><td><code>+07:00</code> มาจากเขตเวลาของ container (บท 49)</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Script file not found</code> = ไม่มี <code>lab53_stock.py</code> ใน <code>hermes-data\scripts</code></li><li>พิมพ์ชื่อ skill ผิดจะไม่ error ตอนนี้ แต่คำตอบของรอบแรกจะขึ้นต้นด้วย <code>Skill(s) not found and skipped</code> ให้ตรวจ path ของ SKILL.md</li><li>undo: <code>docker compose exec -T hermes hermes cron remove lab53-brief</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\jobs.json</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b17"></div>
+    </section>
+    <h3 class="step" id="s18">18. รันงานแบบมีตัวเฝ้า: รอบที่ 1</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ Claude ดูสต๊อกครั้งแรก (ค่าตั้งต้น) <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes cron run lab53-brief</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สั่งงาน lab53-brief ให้รันเดี๋ยวนี้ ไม่ต้องรอ 08:00</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · <code>cron run &lt;ชื่อหรือ id&gt;</code> = รันทันทีแล้วรอจนจบ (<code>_execute_job_now()</code> <code>tools/cronjob_tools.py:266</code>) ตารางเดิมไม่เปลี่ยน · <b>เรียก Claude ครั้งที่ 1</b> · เปลี่ยนอะไร: มีไฟล์ผล 1 ไฟล์และห้องใหม่ 1 ห้อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> รันสำเร็จ แต่บนจอไม่มีคำตอบ เพราะ deliver เป็น local</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>Triggered job</code> = สั่งแล้ว</li><li><code>Ran now: succeeded.</code> = จบโดยไม่มี error ส่วนคำตอบอยู่ในไฟล์</li></ul></div><pre><code>Triggered job: lab53-brief (lab53-brief)
+  <mark class="hl-see">Next run:</mark><sup class="hl-see">1</sup> 2026-12-23T08:00:00+07:00
+  <mark class="hl-see">Ran now: succeeded.</mark><sup class="hl-see">2</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>Next run:</code></td><td>นัดเดิมไม่ขยับ</td><td>🔀 ต่างได้</td><td>สั่งรันเองไม่กระทบตาราง</td></tr><tr><td>2</td><td><code>Ran now: succeeded.</code></td><td>รันจบ</td><td>✅ ต้องเหมือน</td><td><code>_action_run()</code> <code>tools/cronjob_tools.py:796</code></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>not running</code> = container หยุดอยู่ รัน <code>docker compose up -d</code></li><li>ค้างนาน = Claude กำลังทำงาน รอได้ถึง 1-2 นาที</li><li><code>Ran now: failed</code> = ดูสาเหตุด้วย <code>cron runs --limit 3</code> และ <code>errors.log</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (10 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → run_job() (cron/scheduler.py) → hermes-data\scripts\lab53_*.py → Claude (Anthropic API) → hermes-data\cron\output\&lt;job&gt;\*.md</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b18"></div>
+    </section>
+    <h3 class="step" id="s19">19. อ่านคำตอบของรอบที่ 1</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า Claude ไม่หลงกับดัก <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - last lab53-brief &lt; lab53\cronshow.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> พิมพ์ผลรอบล่าสุดของ lab53-brief</p>
+      <div class="explain"><b>อธิบาย:</b> <code>last lab53-brief</code> = คำที่ส่งต่อให้โปรแกรม · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · คำตอบเป็นของ mock · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ไม่มีของต้องสั่ง ถูกทั้งสองกับดัก</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>ชื่อไฟล์คือวันเวลาที่รัน</li><li>ใต้ <code>## Response</code> คือคำตอบของ Claude</li></ul></div><pre><code>lab53-brief/2026-12-22_10-53-52.md  (1 ไฟล์)
+<mark class="hl-see">## Response</mark><sup class="hl-see">1</sup>
+
+<mark class="hl-see">ไม่มีรายการที่ต้องสั่งซื้อ</mark><sup class="hl-see">2</sup> (นมข้นจืดเหลือเท่าขั้นต่ำพอดี, ไซรัปวานิลลาเลิกขายแล้ว) (mock reply)</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>## Response</code></td><td>คำตอบเต็ม</td><td>✅ ต้องเหมือน</td><td><code>save_job_output()</code> <code>cron/jobs.py:3321</code></td></tr><tr><td>2</td><td><code>ไม่มีรายการที่ต้องสั่งซื้อ</code></td><td>ใจความต้องเหมือนกัน</td><td>≈ ใกล้เคียง</td><td>นมข้นจืดเท่าขั้นต่ำ ไซรัปเลิกขาย</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีอะไรขึ้น = พิมพ์ชื่องานผิด</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (6 ขั้นย่อย): CMD (cmd.exe) → lab53\cronshow.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\cron\jobs.json → hermes-data\cron\output\&lt;job&gt;\*.md</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b19"></div>
+    </section>
+    <h3 class="step" id="s20">20. 🔀 ลองอีกแบบ: รันซ้ำโดยสต๊อกไม่เปลี่ยน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested data-variant="1">
+      <p class="predict"><b>🤔 ทายก่อนรัน:</b> ถ้าสต๊อกเหมือนเดิม cron ยังเสีย token ไหม (เดาไว้ในใจก่อน แล้วค่อยเปิด "ผลที่ควรเห็น" ดูเฉลยและตารางเทียบ)</p>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> วัดว่าตัวเฝ้าประหยัด token ได้จริง <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes cron run lab53-brief</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สั่งงาน lab53-brief ให้รันเดี๋ยวนี้ ไม่ต้องรอ 08:00</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · <code>cron run &lt;ชื่อหรือ id&gt;</code> = รันทันทีแล้วรอจนจบ (<code>_execute_job_now()</code> <code>tools/cronjob_tools.py:266</code>) ตารางเดิมไม่เปลี่ยน · รอบนี้<b>ไม่เรียก Claude</b> · เปลี่ยนอะไร: มีไฟล์ผลเพิ่ม 1 ไฟล์</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> หน้าจอเหมือนรอบที่ 1 ทุกบรรทัด ต้องเปิดไฟล์ผลจึงรู้ว่า Claude ไม่ได้ทำงาน</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>succeeded</code> แปลว่ารันจบ ไม่ได้แปลว่า Claude ทำงาน</li></ul></div><pre><code>Triggered job: lab53-brief (lab53-brief)
+  Next run: 2026-12-23T08:00:00+07:00
+  <mark class="hl-see">Ran now: succeeded.</mark><sup class="hl-see">1</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>Ran now: succeeded.</code></td><td>จบแบบไม่มี error</td><td>✅ ต้องเหมือน</td><td>รอบเงียบก็นับว่าสำเร็จ</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><div class="table-wrap"><table class="vs"><caption>เทียบกับขั้นที่ 18 (แบบหลัก)</caption><tr><th>ดูที่</th><th>ขั้นที่ 18 แบบหลัก</th><th>ขั้นนี้ ลองอีกแบบ</th></tr><tr><td>ข้อมูลจากตัวเฝ้า</td><td>ครั้งแรก (ยังไม่มีของเทียบ)</td><td>เหมือนครั้งก่อน</td></tr><tr><td>เรียก Claude</td><td>1 รอบ</td><td>0 รอบ</td></tr><tr><td>ไฟล์ผล</td><td>มีคำตอบ</td><td>`no_change (agent run suppressed)`</td></tr></table></div><p class="take"><b>ได้เรียนรู้อะไรจากการเทียบ:</b> ตัวเฝ้าทำให้ตั้งงานถี่ได้โดยไม่เสีย token ตอนที่ไม่มีอะไรเปลี่ยน</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>not running</code> = container หยุดอยู่ รัน <code>docker compose up -d</code></li><li>ค้างนาน = Claude กำลังทำงาน รอได้ถึง 1-2 นาที</li><li><code>Ran now: failed</code> = ดูสาเหตุด้วย <code>cron runs --limit 3</code> และ <code>errors.log</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (8 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → run_job() (cron/scheduler.py) → hermes-data\scripts\lab53_*.py → hermes-data\cron\output\&lt;job&gt;\*.md</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b20"></div>
+    </section>
+    <h3 class="step" id="s21">21. ยืนยันว่ารอบที่ 2 ไม่ได้ปลุก Claude</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> แยก "รันสำเร็จ" กับ "Claude ทำงาน" ให้ออก <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - last lab53-brief &lt; lab53\cronshow.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> พิมพ์ผลรอบล่าสุดของ lab53-brief</p>
+      <div class="explain"><b>อธิบาย:</b> ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ไม่มีการเปลี่ยนแปลง จึงไม่ปลุก Claude</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>(2 ไฟล์)</code> = เก็บผลไว้ทุกรอบ</li><li><code>agent run suppressed</code> = งดเรียก Claude</li></ul></div><pre><code>lab53-brief/2026-12-22_10-53-57.md  (2 ไฟล์)
+**Status:** <mark class="hl-see">no_change (agent run suppressed)</mark><sup class="hl-see">1</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>no_change (agent run suppressed)</code></td><td>ข้อมูลเหมือนเดิม</td><td>✅ ต้องเหมือน</td><td><code>_apply_monitor_gate()</code> <code>cron/scheduler.py:1497</code></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ถ้าขึ้นคำตอบของ Claude = คุณแก้ stock.csv ไประหว่างสองรอบ รันรอบที่ 2 ซ้ำ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (6 ขั้นย่อย): CMD (cmd.exe) → lab53\cronshow.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\cron\jobs.json → hermes-data\cron\output\&lt;job&gt;\*.md</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b21"></div>
+    </section>
+    <h3 class="step" id="s22">22. แก้สต๊อก: นมข้นจืดเหลือ 3</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเหตุการณ์จริงให้ทั้งสองงานเห็น</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\lab53\stock.csv</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิด stock.csv เดิมเพื่อแก้ตัวเลขนมข้นจืดจาก 10 เป็น 3</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\lab53\stock.csv" data-version="v2">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>มีแค่บรรทัดนมข้นจืดที่เปลี่ยน</li><li>3 ต่ำกว่าขั้นต่ำ 10 จึงต้องสั่ง (10 x 2) - 3 = 17</li></ol></div>
+        <pre class="file-code">สินค้า,เหลือ,ขั้นต่ำ,สถานะ
+กาแฟคั่วกลาง 250g,24,10,ขายอยู่
+นมข้นจืด,3,10,ขายอยู่
+แก้วกระดาษ 12oz,180,100,ขายอยู่
+ไซรัปวานิลลา,0,5,เลิกขาย
+ฝาแก้ว 12oz,150,100,ขายอยู่</pre>
+      </div>
+      <p><b>ส่วนที่เปลี่ยน (เขียว = เพิ่ม, แดง = ลบ):</b></p>
+      <pre class="diff"><span class="same">  กาแฟคั่วกลาง 250g,24,10,ขายอยู่</span>
+<span class="del">- นมข้นจืด,10,10,ขายอยู่</span>
+<span class="add">+ นมข้นจืด,3,10,ขายอยู่</span>
+<span class="same">  แก้วกระดาษ 12oz,180,100,ขายอยู่</span></pre>
+      <p><b>ต่างจากเวอร์ชันเก่ายังไง:</b> เปลี่ยนตัวเลขเดียว: เหลือ 10 → 3 · ผลคือ lab53-low จะเริ่มเตือน และตัวเฝ้าจะเห็นว่าข้อมูลเปลี่ยน</p>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>/opt/data/lab53/stock.csv</code> (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: แก้ไฟล์ <code>lab53\stock.csv</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ มีเนื้อหาเดิมอยู่ ให้แก้เฉพาะส่วนที่ไฮไลต์หรือวางทับทั้งไฟล์ หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: กด Ctrl+Z ใน VS Code แล้ว Save</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 22"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 22</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab53\stock.csv</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b22"></div>
+    </section>
+    <h3 class="step" id="s23">23. รันรอบที่ 3 หลังสต๊อกเปลี่ยน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ตัวเฝ้าเห็นการเปลี่ยนแปลงและปลุก Claude <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes cron run lab53-brief</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สั่งงาน lab53-brief ให้รันเดี๋ยวนี้ ไม่ต้องรอ 08:00</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · <code>cron run &lt;ชื่อหรือ id&gt;</code> = รันทันทีแล้วรอจนจบ (<code>_execute_job_now()</code> <code>tools/cronjob_tools.py:266</code>) ตารางเดิมไม่เปลี่ยน · <b>เรียก Claude ครั้งที่ 2</b> · เปลี่ยนอะไร: มีไฟล์ผลและห้องเพิ่มอย่างละ 1</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> หน้าจอเหมือนเดิมอีกครั้ง แต่รอบนี้ Claude ทำงานจริง</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>ดูผลในกล่องถัดไป</li></ul></div><pre><code>Triggered job: lab53-brief (lab53-brief)
+  Next run: 2026-12-23T08:00:00+07:00
+  <mark class="hl-see">Ran now: succeeded.</mark><sup class="hl-see">1</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>Ran now: succeeded.</code></td><td>รันจบ</td><td>✅ ต้องเหมือน</td><td>ดูไฟล์ผลเพื่อรู้ว่าเกิดอะไร</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>not running</code> = container หยุดอยู่ รัน <code>docker compose up -d</code></li><li>ค้างนาน = Claude กำลังทำงาน รอได้ถึง 1-2 นาที</li><li><code>Ran now: failed</code> = ดูสาเหตุด้วย <code>cron runs --limit 3</code> และ <code>errors.log</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 23"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 23</b> (10 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → run_job() (cron/scheduler.py) → hermes-data\scripts\lab53_*.py → Claude (Anthropic API) → hermes-data\cron\output\&lt;job&gt;\*.md</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b23"></div>
+    </section>
+    <h3 class="step" id="s24">24. อ่าน diff และรายการที่ต้องสั่ง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า Hermes บอก Claude ว่าอะไรเปลี่ยน <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - last lab53-brief &lt; lab53\cronshow.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> พิมพ์ผลรอบล่าสุดของ lab53-brief</p>
+      <div class="explain"><b>อธิบาย:</b> ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · คำตอบเป็นของ mock · Claude จริงใช้คำต่างได้ แต่ตัวเลข 17 ต้องตรง · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> Hermes แนบ diff ให้ Claude แล้ว Claude สั่งนมข้นจืด 17</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>MONITOR CHANGE DETECTED</code> = หัวข้อที่ Hermes ใส่ใน prompt เอง</li><li>บรรทัด <code>-</code> คือของเก่า <code>+</code> คือของใหม่ เหมือน git diff</li><li>ใต้ <code>## Response</code> คือรายการสั่งซื้อ</li></ul></div><pre><code>lab53-brief/2026-12-22_10-54-01.md  (3 ไฟล์)
+## <mark class="hl-see">MONITOR CHANGE DETECTED</mark><sup class="hl-see">1</sup>
+
+The monitored source&#x27;s output changed since the last run.
+
+### Diff (previous → current)
+
+```diff
+--- previous
++++ current
+@@ -1,5 +1,5 @@
+ กาแฟคั่วกลาง 250g | เหลือ 24 | ขั้นต่ำ 10 | ขายอยู่
+-นมข้นจืด | เหลือ 10 | ขั้นต่ำ 10 | ขายอยู่
+<mark class="hl-see">+นมข้นจืด | เหลือ 3</mark><sup class="hl-see">2</sup> | ขั้นต่ำ 10 | ขายอยู่
+ แก้วกระดาษ 12oz | เหลือ 180 | ขั้นต่ำ 100 | ขายอยู่
+ ไซรัปวานิลลา | เหลือ 0 | ขั้นต่ำ 5 | เลิกขาย
+ ฝาแก้ว 12oz | เหลือ 150 | ขั้นต่ำ 100 | ขายอยู่
+```
+
+## Response
+
+ต้องสั่งซื้อ:
+- นมข้นจืด: เหลือ 3 ขั้นต่ำ 10 → <mark class="hl-see">สั่ง 17</mark><sup class="hl-see">3</sup>
+เปลี่ยนจากครั้งก่อน: นมข้นจืด 10 → 3 (mock reply)</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>MONITOR CHANGE DETECTED</code></td><td>ตัวเฝ้าเห็นว่าผลต่าง</td><td>✅ ต้องเหมือน</td><td><code>check_monitor()</code> <code>cron/monitor.py:155</code></td></tr><tr><td>2</td><td><code>+นมข้นจืด | เหลือ 3</code></td><td>บรรทัดที่เปลี่ยน</td><td>✅ ต้องเหมือน</td><td>มาจากการแก้ stock.csv</td></tr><tr><td>3</td><td><code>สั่ง 17</code></td><td>คำตอบที่ถูก</td><td>✅ ต้องเหมือน</td><td>(10 x 2) - 3 ตาม skill</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยังเป็น <code>no_change</code> = ยังไม่ได้กด Ctrl+S ที่ stock.csv แก้แล้วรันรอบที่ 3 ซ้ำ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 24"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 24</b> (6 ขั้นย่อย): CMD (cmd.exe) → lab53\cronshow.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\cron\jobs.json → hermes-data\cron\output\&lt;job&gt;\*.md</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b24"></div>
+    </section>
+    <h3 class="step" id="s25">25. รอ 2-3 นาที แล้วอ่านคำเตือนของ lab53-low</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่างานที่ไม่ใช้ Claude เตือนได้เอง <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - last lab53-low &lt; lab53\cronshow.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> พิมพ์ผลรอบล่าสุดของ lab53-low</p>
+      <div class="explain"><b>อธิบาย:</b> ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> โปรแกรมล้วนเตือนของขาดได้ โดยไม่มี token</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>ข้อความนี้คือสิ่งที่ lab53_low.py พิมพ์ออกมาตรง ๆ</li><li>ไม่มีไซรัปวานิลลา เพราะเลิกขายแล้ว (กับดักที่ 2)</li></ul></div><pre><code>lab53-low/2026-12-22_10-55-24.md  (2 ไฟล์)
+ของใกล้หมด (ต่ำกว่าขั้นต่ำ):
+<mark class="hl-see">- นมข้นจืด: เหลือ 3 (ขั้นต่ำ 10)</mark><sup class="hl-see">1</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>- นมข้นจืด: เหลือ 3 (ขั้นต่ำ 10)</code></td><td>ของที่ต้องเตือน</td><td>✅ ต้องเหมือน</td><td><code>_run_no_agent_job()</code> <code>cron/scheduler.py:1450</code></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยัง <code>silent</code> = รอบใหม่ยังไม่มา งานนี้ห่างกันราว 2 นาที รอแล้วรันซ้ำ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 25"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 25</b> (6 ขั้นย่อย): CMD (cmd.exe) → lab53\cronshow.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\cron\jobs.json → hermes-data\cron\output\&lt;job&gt;\*.md</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b25"></div>
+    </section>
+    <h3 class="step" id="s26">26. วางคำสั่งภาษาคน p1-friday.txt</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ลองให้ Hermes ตั้งงานจากประโยคธรรมดา</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\lab53\p1-friday.txt</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ใหม่ p1-friday.txt เพื่อวางคำสั่ง</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\lab53\p1-friday.txt" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>บอกวันเวลา ข้อความ ชื่องาน และที่เก็บผล</li><li>สั่งชัดว่ายังไม่ต้องรัน และให้ตอบวันที่ครั้งถัดไป เพื่อตรวจได้</li></ol></div>
+        <pre class="file-code">ช่วยตั้งงานตามเวลาใน Hermes ให้หน่อย: ทุกวันศุกร์ 17:00 เตือนฉันว่า &quot;นับสต๊อกจริงแล้วแก้ stock.csv&quot;
+ตั้งชื่องานว่า lab53-friday ให้เก็บผลไว้ในเครื่อง (deliver เป็น local) ยังไม่ต้องรันตอนนี้
+เสร็จแล้วตอบสั้น ๆ ว่างานจะรันครั้งถัดไปวันที่เท่าไร เวลาอะไร</pre>
+      </div>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>/opt/data/lab53/p1-friday.txt</code> (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>lab53\p1-friday.txt</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: <code>del D:\hermes-learn\hermes-data\lab53\p1-friday.txt</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 26"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 26</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab53\p1-friday.txt</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b26"></div>
+    </section>
+    <h3 class="step" id="s27">27. สั่งในแชตให้ Hermes ตั้งงานเอง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า Claude แปลภาษาคนเป็นงาน cron ผ่าน tool <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes chat --query-file /opt/data/lab53/p1-friday.txt --format stream-json &gt; D:\hermes-learn\hermes-data\lab53\results\c1-friday.jsonl</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ส่งคำสั่งในไฟล์ให้ Claude แล้วเก็บบันทึกลง c1-friday.jsonl</p>
+      <div class="explain"><b>อธิบาย:</b> <code>chat --query-file</code> = คุยแบบถามครั้งเดียว (บท 49) · <code>--format stream-json</code> = 1 เหตุการณ์ต่อบรรทัด · <b>เรียก Claude ครั้งที่ 3</b> · เปลี่ยนอะไร: เพิ่มงาน lab53-friday และไฟล์ผล 1 ไฟล์</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บนจอมีแค่บรรทัด <code>Session: ...</code> ส่วนข้างล่างคือเนื้อในไฟล์ <code>c1-friday.jsonl</code> (ตัดบรรทัดยาว) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ไฟล์, สถานะ และ log เป็นของจริง แต่คำตอบและ<b>ตัวเลข token เป็นของ mock</b>) · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> Claude แปล "ทุกวันศุกร์ 17:00" เป็น <code>0 17 * * 5</code> แล้วตั้งงานเอง</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>tool_search</code> = ค้นหา tool ที่ถูกซ่อนไว้ก่อน</li><li><code>cronjob_manage</code> = tool ตั้งเวลา <code>input</code> คือสิ่งที่ Claude กรอก</li><li>บรรทัด <code>result</code> มีคำตอบและยอด token (mock)</li></ul></div><pre><code>{&quot;type&quot;: &quot;system&quot;, &quot;subtype&quot;: &quot;init&quot;, &quot;model&quot;: &quot;&quot;, &quot;session_id&quot;: &quot;&quot;, &quot;timestamp&quot;: 1797911774888}
+{&quot;type&quot;: &quot;text&quot;, &quot;text&quot;: &quot;กำลังทำ (mock)&quot;, &quot;timestamp&quot;: 1797911775951}
+{&quot;type&quot;: &quot;tool_use&quot;, &quot;name&quot;: &quot;tool_search&quot;, &quot;tool_call_id&quot;: &quot;toolu_01Mock634c6d81&quot;, &quot;input&quot;: {&quot;queries&quot;: [&quot;schedule cron job&quot;]}, &quot;timestamp&quot;: 1797911776022}
+{&quot;type&quot;: &quot;tool_result&quot;, &quot;name&quot;: &quot;tool_search&quot;, &quot;tool_call_id&quot;: &quot;toolu_01Mock634c6d81&quot;, &quot;output&quot;: &quot;{\&quot;queries\&quot;: [\&quot;schedule cron job\&quot;], \&quot;total_available\&quot;: 7, \&quot;results\&quot;: [{\&quot;query\&quot;: \&quot;schedule cron job\&quot;, \&quot;matches\&quot;: [\&quot;cronjob_manage\&quot;]}], \&quot;tools\&quot;: {…
+{&quot;type&quot;: &quot;text&quot;, &quot;text&quot;: &quot;\n\nกำลังทำ (mock)&quot;, &quot;timestamp&quot;: 1797911776108}
+{&quot;type&quot;: &quot;tool_use&quot;, <mark class="hl-see">&quot;name&quot;: &quot;cronjob_manage&quot;</mark><sup class="hl-see">1</sup>, &quot;tool_call_id&quot;: &quot;toolu_01Mock61f0ea9d&quot;, &quot;input&quot;: {&quot;action&quot;: &quot;create&quot;, &quot;name&quot;: &quot;lab53-friday&quot;, <mark class="hl-see">&quot;schedule&quot;: &quot;0 17 * * 5&quot;</mark><sup class="hl-see">2</sup>, &quot;deliver&quot;: &quot;local&quot;, &quot;prompt&quot;: &quot;เตือนผู้ใช้ว่า \&quot;นับสต๊อกจริงแล้วแก้ stock.csv\&quot;&quot;}, &quot;timestam…
+{&quot;type&quot;: &quot;tool_result&quot;, &quot;name&quot;: &quot;cronjob_manage&quot;, &quot;tool_call_id&quot;: &quot;toolu_01Mock61f0ea9d&quot;, &quot;output&quot;: &quot;{\n  \&quot;success\&quot;: true,\n  \&quot;job_id\&quot;: \&quot;f2ff8abac65d\&quot;,\n  \&quot;name\&quot;: \&quot;lab53-friday\&quot;,\n  \&quot;skill\&quot;: null,\n  \&quot;skills\&quot;: [],\n  \&quot;schedule\&quot;: \&quot;0 17 * * 5\&quot;…
+{&quot;type&quot;: &quot;text&quot;, &quot;text&quot;: &quot;\n\nตั้งงาน lab53-friday แล้วครับ รันครั้งถัดไป 2026-12-25T17:00:00 (mock reply)&quot;, &quot;timestamp&quot;: 1797911776295}
+{<mark class="hl-see">&quot;type&quot;: &quot;result&quot;</mark><sup class="hl-see">3</sup>, &quot;session_id&quot;: &quot;local-ba432f27…&quot;, &quot;exit_code&quot;: 0, &quot;text&quot;: &quot;ตั้งงาน lab53-friday แล้วครับ รันครั้งถัดไป 2026-12-25T17:00:00 (mock reply)&quot;, &quot;tokens&quot;: {&quot;input&quot;: 32567, &quot;output&quot;: 232, &quot;total&quot;: 32799, &quot;cache_read&quot;: 20720, &quot;cache_write&quot;: 10463}, &quot;duration_ms&quot;: 1502, &quot;timestamp&quot;: 1797911776390}</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>&quot;name&quot;: &quot;cronjob_manage&quot;</code></td><td>tool ที่สร้างงาน</td><td>✅ ต้องเหมือน</td><td><code>CRONJOB_SCHEMA</code> <code>tools/cronjob_tools.py:1145</code></td></tr><tr><td>2</td><td><code>&quot;schedule&quot;: &quot;0 17 * * 5&quot;</code></td><td>ศุกร์ 17:00</td><td>✅ ต้องเหมือน</td><td>ช่องสุดท้าย 5 = วันศุกร์</td></tr><tr><td>3</td><td><code>&quot;type&quot;: &quot;result&quot;</code></td><td>คำตอบและยอด token</td><td>🔀 ต่างได้</td><td>ตัวเลขเป็นของ mock</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไฟล์ว่าง = ดูข้อความบนจอ มักเป็น API key (บท 21)</li><li>Claude ถามกลับแทนที่จะตั้งงาน = จดลง diff.md แล้วสั่งซ้ำ</li><li>undo: <code>docker compose exec -T hermes hermes cron remove lab53-friday</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 27"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 27</b> (8 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes (CLI ใน container) → hermes-data\lab53\p1-friday.txt → gateway (agent loop ใน container) → Claude (Anthropic API) → hermes-data\cron\jobs.json → hermes-data\lab53\results\ (ผลทดลอง)</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b27"></div>
+    </section>
+    <h3 class="step" id="s28">28. ดูงานทั้งหมดที่ตั้งไว้</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบ 3 งานในหน้าเดียว และจับผิดวันที่ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes cron list</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> แสดงงานตามเวลาทุกงานที่เปิดอยู่</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · <code>cron list</code> = อ่าน jobs.json มาจัดหน้า · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> มี 3 งาน: ไม่ใช้ Claude, ใช้ Claude แบบมีตัวเฝ้า และงานที่ Claude ตั้งให้</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>งานแรก <code>Mode: no-agent</code> = ไม่เสีย token</li><li>งานที่สอง <code>Changed</code> = ครั้งล่าสุดที่ข้อมูลเปลี่ยน</li><li>งานที่สามยังไม่มี <code>Last run</code> เพราะยังไม่ถึงวันศุกร์</li></ul></div><pre><code>┌─────────────────────────────────────────────────────────────────────────┐
+│                         Scheduled Jobs (profile: default)               │
+└─────────────────────────────────────────────────────────────────────────┘
+
+  0c86c62838b1 [active]
+    Name:      lab53-low
+    Schedule:  every 1m
+    Repeat:    ∞
+    Next run:  2026-12-22T10:56:24.478682+07:00
+    Deliver:   local
+    Script:    lab53_low.py
+    Mode:      no-agent (script stdout delivered directly)
+    Last run:  2026-12-22T10:55:24.478682+07:00  ok
+    <mark class="hl-see">Dispatch:  on time</mark><sup class="hl-see">1</sup> (scheduled 2026-12-22T10:54:24.480867+07:00)
+    Execution: completed  cac31cad88bd45b1bdb9cf28e2024d6f
+
+  39cebb39cb5f [active]
+    Name:      lab53-brief
+    Schedule:  0 8 * * 1-5
+    Repeat:    ∞
+    Next run:  2026-12-23T08:00:00+07:00
+    Deliver:   local
+    Skills:    stock-brief
+    Monitor:   lab53_stock.py (agent runs only on output change)
+    <mark class="hl-see">Changed:</mark><sup class="hl-see">2</sup>   2026-12-22T10:54:01.392449+07:00
+    Last run:  2026-12-22T10:54:01.911237+07:00  ok
+    Execution: completed  5c50a660df3842aeb05a308603c8f204
+
+  f2ff8abac65d [active]
+    Name:      lab53-friday
+    <mark class="hl-see">Schedule:  0 17 * * 5</mark><sup class="hl-see">3</sup>
+    Repeat:    ∞
+    Next run:  2026-12-25T17:00:00+07:00
+    Deliver:   local</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>Dispatch:  on time</code></td><td>รันตรงนัด (ช้าไม่เกินที่ยอมรับ)</td><td>✅ ต้องเหมือน</td><td><code>_classify_dispatch_lateness()</code> ใน <code>cron/jobs.py</code></td></tr><tr><td>2</td><td><code>Changed:</code></td><td>ตัวเฝ้าเห็นการเปลี่ยนครั้งล่าสุด</td><td>🔀 ต่างได้</td><td>ตรงกับรอบที่ 3</td></tr><tr><td>3</td><td><code>Schedule:  0 17 * * 5</code></td><td>งานจากแชต</td><td>✅ ต้องเหมือน</td><td>ตรวจว่า Next run เป็นวันศุกร์จริง</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มี lab53-friday = Claude ยังไม่ได้ตั้ง ดู tool ใน c1-friday.jsonl</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 28"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 28</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\jobs.json</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b28"></div>
+    </section>
+    <h3 class="step" id="s29">29. ปิด Hermes แล้วรอ 5 นาที</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> จำลองคอมพิวเตอร์ที่ปิดอยู่ตอนถึงเวลานัด</p>
+      <pre class="run">docker compose stop</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> หยุด container โดยไม่ลบข้อมูล</p>
+      <div class="explain"><b>อธิบาย:</b> <code>stop</code> = หยุดเฉย ๆ (บท 11) · gateway หยุด นาฬิกา cron จึงหยุดด้วย · จับเวลา 5 นาทีแล้วค่อยไปกล่องถัดไป · เปลี่ยนอะไร: Hermes ปิดชั่วคราว</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>Stopped</code> · ชื่อ container ในตัวอย่างเขียนให้ตรงเครื่องคุณ · ยังไม่ได้ทดสอบบน Windows</p><pre><code> Container hermes-learn-hermes-1 Stopped</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: <code>docker compose up -d</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 29"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 29</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → cron ticker (thread ใน gateway)</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b29"></div>
+    </section>
+    <h3 class="step" id="s30">30. เปิด Hermes กลับมา แล้วรออีก 2 นาที</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ cron เจอว่าตัวเองพลาดนัด</p>
+      <pre class="run">docker compose up -d</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิด container เดิมขึ้นมา</p>
+      <div class="explain"><b>อธิบาย:</b> บท 11 · รอ 2 นาทีให้ gateway บูตเสร็จและนาฬิกาตื่นรอบแรก · เปลี่ยนอะไร: Hermes กลับมาทำงาน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>Started</code> · ยังไม่ได้ทดสอบบน Windows</p><pre><code> Container hermes-learn-hermes-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = เปิด Docker Desktop ก่อน</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 30"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 30</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → cron ticker (thread ใน gateway) → hermes-data\cron\jobs.json</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b30"></div>
+    </section>
+    <h3 class="step" id="s31">31. 🔀 ลองอีกแบบ: ดูสมุดลงเวลาหลังปิดเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested data-variant="1">
+      <p class="predict"><b>🤔 ทายก่อนรัน:</b> ถ้าเครื่องปิดอยู่ตอนถึงเวลานัด งานหายไหม (เดาไว้ในใจก่อน แล้วค่อยเปิด "ผลที่ควรเห็น" ดูเฉลยและตารางเทียบ)</p>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่ารอบที่พลาดถูกยุบเป็นรอบเดียว <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes cron runs --limit 6</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> แสดง 6 รอบล่าสุดของทุกงาน ใหม่สุดอยู่บน</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · <code>cron runs</code> = อ่าน <code>executions.db</code> (<code>cron_runs()</code> <code>hermes_cli/cron.py:345</code>) · <code>--limit 6</code> = 6 แถว · ถ้าจะดูงานเดียวต้องใส่ <b>id</b> ใส่ชื่อจะได้ <code>No cron execution attempts recorded.</code> · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> พลาดหลายนัด แต่รันชดเชยแค่ 1 รอบ</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>แถว <code>missed</code> = นัดที่พลาด พร้อมจำนวนและเหตุผล</li><li>แถว <code>completed</code> ถัดขึ้นมา = รอบชดเชย 1 รอบ แล้วกลับสู่ปกติ</li><li><code>source=direct</code> = รอบที่คุณสั่งเองด้วย <code>cron run</code></li></ul></div><pre><code>f48153b17d63411ab3063d9f2cdb4c04  completed  job=0c86c62838b1  <mark class="hl-see">source=builtin</mark><sup class="hl-see">3</sup>  2026-12-22T11:01:47.983550+07:00
+70ab59b36fdb47cdb4155f1ac3665081  <mark class="hl-see">missed</mark><sup class="hl-see">1</sup>     job=0c86c62838b1  source=scheduler  2026-12-22T11:01:47.931132+07:00
+    missed ×5 (<mark class="hl-see">collapsed into one catch-up run</mark><sup class="hl-see">2</sup>)
+cac31cad88bd45b1bdb9cf28e2024d6f  completed  job=0c86c62838b1  source=builtin  2026-12-22T10:55:24.404493+07:00
+5c50a660df3842aeb05a308603c8f204  completed  job=39cebb39cb5f  source=direct  2026-12-22T10:54:00.670929+07:00
+fe652cb72996435e9f0326984d2751ba  completed  job=39cebb39cb5f  source=direct  2026-12-22T10:53:56.149624+07:00
+2a2e7231222849a88265cac7683c1340  completed  job=39cebb39cb5f  source=direct  2026-12-22T10:53:47.396476+07:00</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>missed</code></td><td>นัดที่ไม่ได้รัน</td><td>✅ ต้องเหมือน</td><td><code>cron/missed_runs.py:114</code></td></tr><tr><td>2</td><td><code>collapsed into one catch-up run</code></td><td>ยุบเป็นรอบเดียว</td><td>✅ ต้องเหมือน</td><td>กันงานรัวหลังเปิดเครื่อง ปิดได้ด้วย <code>cron.catch_up_missed</code> (<code>hermes_cli/config_defaults.py:1743</code>)</td></tr><tr><td>3</td><td><code>source=builtin</code></td><td>นาฬิกาเป็นคนสั่ง</td><td>✅ ต้องเหมือน</td><td>ต่างจาก direct</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><div class="table-wrap"><table class="vs"><caption>เทียบกับขั้นที่ 13 (แบบหลัก)</caption><tr><th>ดูที่</th><th>ขั้นที่ 13 แบบหลัก</th><th>ขั้นนี้ ลองอีกแบบ</th></tr><tr><td>gateway</td><td>เปิดตลอด</td><td>ปิด 5 นาที</td></tr><tr><td>รอบที่ควรมี</td><td>ตามตาราง</td><td>พลาดหลายรอบ</td></tr><tr><td>สิ่งที่ Hermes ทำ</td><td>รันทีละรอบ</td><td>จด `missed` แล้วรันชดเชย 1 รอบ</td></tr></table></div><p class="take"><b>ได้เรียนรู้อะไรจากการเทียบ:</b> เปิดเครื่องมาแล้วได้ผลล่าสุด 1 ชุด ไม่ใช่กองงานค้าง</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีแถว <code>missed</code> = ปิดไม่นานพอ (ต้องเกิน 2 นาที) ทำสองกล่องก่อนหน้าใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 31"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 31</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\executions.db</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b31"></div>
+    </section>
+    <h3 class="step" id="s32">32. ทำตาราง token</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่ารอบไหนเสีย token รอบไหนฟรี <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - tokens &lt; lab53\cronshow.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รวม token ของทุกห้องในบทนี้ แล้วบันทึกเป็น tokens.md</p>
+      <div class="explain"><b>อธิบาย:</b> <code>tokens</code> = โหมดตาราง · ไม่เรียก Claude · เปลี่ยนอะไร: เขียน <code>lab53\results\tokens.md</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ตัวเลข token เป็นของ mock · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> 3 ห้องเสีย token 1 ห้องเป็น 0 และ lab53-low ไม่มีห้องเลย</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>แถวที่มี <code>cron</code> = ห้องที่งานตามเวลาเปิดเอง</li><li>รอบที่ 2 เป็น 0 ทุกช่อง = ตัวเฝ้าหยุดไว้ก่อนถึง Claude</li><li>ด้านล่างนับรอบทั้งหมด: lab53-low หลายรอบแต่ไม่มีในตาราง token</li></ul></div><pre><code># ผลการใช้ token ของ lab53
+
+| ห้อง (session) | แหล่ง | รอบ Claude | ใหม่ | cache_read | cache_write | output |
+|---|---|---|---|---|---|---|
+| lab53-brief · Dec 22 10:53 | cron | 1 | 888 | 0 | 10,025 | 84 |
+| lab53-brief · Dec 22 10:53 #2 | cron <mark class="hl-see">| 0 | 0 | 0 | 0 | 0 |</mark><sup class="hl-see">1</sup>
+| lab53-brief · Dec 22 10:54 | cron | 1 | 1,058 | 10,025 | 0 | 81 |
+| <mark class="hl-see">c1-friday (สั่งในแชต)</mark><sup class="hl-see">2</sup> | oneshot | 3 | 1,384 | 20,720 | 10,463 | 232 |
+| รวม | | 5 | 3,330 | 30,745 | 20,488 | 397 |
+
+จำนวนรอบที่ cron รันจริง (นับจาก executions.db ไม่รวม missed):
+<mark class="hl-see">- lab53-low:</mark><sup class="hl-see">3</sup> 3 รอบ
+- lab53-brief: 3 รอบ
+
+บันทึกตารางนี้ลง /opt/data/lab53/results/tokens.md แล้ว</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>| 0 | 0 | 0 | 0 | 0 |</code></td><td>รอบที่ข้อมูลไม่เปลี่ยน</td><td>✅ ต้องเหมือน</td><td>มีห้องเปล่าถูกสร้าง แต่ไม่ได้เรียก Claude</td></tr><tr><td>2</td><td><code>c1-friday (สั่งในแชต)</code></td><td>ห้องที่สั่งในแชต</td><td>🔀 ต่างได้</td><td>แพงสุดเพราะหลายรอบและมี tool</td></tr><tr><td>3</td><td><code>- lab53-low:</code></td><td>จำนวนรอบที่ไม่เสีย token</td><td>🔀 ต่างได้</td><td>ขึ้นกับเวลาที่คุณเปิดทิ้งไว้</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>No such file or directory ... results</code> = ยังไม่ได้สร้างโฟลเดอร์ results</li><li>ต้องรันก่อนลบงาน เพราะใช้ชื่องานจาก jobs.json</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 32"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 32</b> (7 ขั้นย่อย): CMD (cmd.exe) → lab53\cronshow.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\state.db → hermes-data\cron\executions.db → hermes-data\lab53\results\ (ผลทดลอง)</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b32"></div>
+    </section>
+    <h3 class="step" id="s33">33. ตรวจ agent.log: เรื่องที่ cron จดไว้</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันทุกเหตุการณ์ในบทนี้จาก log จริง <span class="badge">📋</span></p>
+      <pre class="run">findstr /c:&quot;cron.scheduler: Job&quot; /c:&quot;cron.scheduler: Running&quot; /c:&quot;cron.jobs: Job&quot; D:\hermes-learn\hermes-data\logs\agent.log</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ค้นบรรทัดของ cron ใน agent.log</p>
+      <div class="explain"><b>อธิบาย:</b> <code>findstr</code> = ค้นข้อความในไฟล์ (บท 25) · <code>/c:"..."</code> = ค้นทั้งวลี ใส่หลายอันได้ เจออันไหนก็แสดง · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดจริงจาก cloud (ตัดบรรทัดยาว) · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · ของคุณมีบรรทัดเก่าจากบทก่อน ๆ อยู่ด้านบน ให้ดูบรรทัดท้าย ๆ · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> log เล่าเรื่องเดียวกับสมุดลงเวลา: ไม่เปลี่ยนก็งด, เปิดมาก็ชดเชย</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>Running job</code> / <code>completed successfully</code> = เริ่มและจบ 1 รอบ</li><li><code>skipping delivery</code> = ผลว่าง จึงไม่ส่งอะไร</li><li><code>missed its scheduled time</code> = เจอว่าพลาดนัดหลังเปิดเครื่อง</li></ul></div><pre><code>2026-12-22 03:53:24,467 INFO cron.scheduler: Job &#x27;0c86c62838b1&#x27; (no_agent): empty stdout — silent run
+2026-12-22 03:53:24,477 INFO cron.scheduler: Job &#x27;0c86c62838b1&#x27;: agent returned [SILENT] — <mark class="hl-see">skipping delivery</mark><sup class="hl-see">1</sup>
+2026-12-22 03:53:49,279 INFO cron.scheduler: Running job &#x27;lab53-brief&#x27; (ID: 39cebb39cb5f)
+2026-12-22 03:53:49,327 INFO cron.scheduler: Job &#x27;39cebb39cb5f&#x27;: loaded credential pool for provider anthropic with 1 entries
+2026-12-22 03:53:50,913 INFO cron.scheduler: Job &#x27;lab53-brief&#x27; <mark class="hl-see">completed successfully</mark><sup class="hl-see">3</sup>
+2026-12-22 03:53:57,068 INFO cron.scheduler: Job &#x27;39cebb39cb5f&#x27;: monitor output unchanged — suppressing agent run
+2026-12-22 03:53:57,146 INFO cron.scheduler: Job &#x27;39cebb39cb5f&#x27;: agent returned [SILENT] — skipping delivery
+2026-12-22 03:54:01,418 INFO cron.scheduler: Running job &#x27;lab53-brief&#x27; (ID: 39cebb39cb5f)
+2026-12-22 03:54:01,464 INFO cron.scheduler: Job &#x27;39cebb39cb5f&#x27;: loaded credential pool for provider anthropic with 1 entries
+2026-12-22 03:54:01,588 INFO cron.scheduler: Job &#x27;lab53-brief&#x27; completed successfully
+2026-12-22 04:01:47,834 INFO cron.jobs: Job &#x27;lab53-low&#x27; <mark class="hl-see">missed its scheduled time</mark><sup class="hl-see">2</sup> (2026-12-22T10:56:24.478682+07:00, grace=120s). Running now; next run provisionally set to: 2026-12-22T11:02:47.823799+07:00 (re-anchored on comple…</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>skipping delivery</code></td><td>ไม่มีอะไรจะส่ง</td><td>✅ ต้องเหมือน</td><td>log ใช้คำว่า agent returned [SILENT] แม้เป็นงาน no-agent (<code>cron/scheduler.py:2984</code>)</td></tr><tr><td>2</td><td><code>missed its scheduled time</code></td><td>พลาดนัด และกำลังรันชดเชย</td><td>✅ ต้องเหมือน</td><td><code>cron/missed_runs.py:78</code> · grace=120s คือช้าได้ 2 นาที</td></tr><tr><td>3</td><td><code>completed successfully</code></td><td>จบ 1 รอบ</td><td>✅ ต้องเหมือน</td><td><code>cron/scheduler.py:2520</code></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีบรรทัด = path ผิด หรือ log ถูกหมุนไปที่ <code>agent.log.1</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 33"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 33</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\logs\agent.log</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b33"></div>
+    </section>
+    <h3 class="step" id="s34">34. ตรวจ errors.log</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> แน่ใจว่าไม่มีงานพังแบบเงียบ ๆ</p>
+      <pre class="run">findstr /c:&quot;ERROR&quot; D:\hermes-learn\hermes-data\logs\errors.log</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ค้นบรรทัด ERROR</p>
+      <div class="explain"><b>อธิบาย:</b> ไม่มีผล = ไม่มี ERROR · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ใน cloud ไม่มี ERROR ระหว่างทดลอง · งานที่พังจะขึ้น <code>failed</code> ใน <code>cron runs</code> ด้วย · ยังไม่ได้ทดสอบบน Windows</p><pre><code>(ไม่มีบรรทัด = ไม่มี ERROR)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>มีบรรทัดวันที่เก่า = มาจากบทก่อน ข้ามได้</li><li>มี <code>cron</code> ในบรรทัดของวันนี้ = คัดลง diff.md</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 34"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 34</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\logs\errors.log</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b34"></div>
+    </section>
+    <h3 class="step" id="s35">35. เก็บ log เป็นไฟล์ผลทดลอง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> มีหลักฐานไว้เขียนบันทึกฝึกงาน</p>
+      <pre class="run">findstr /c:&quot;cron.scheduler: Job&quot; /c:&quot;cron.scheduler: Running&quot; /c:&quot;cron.jobs: Job&quot; D:\hermes-learn\hermes-data\logs\agent.log &gt; D:\hermes-learn\hermes-data\lab53\results\agent-cron.log</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ค้นแบบเดิม แต่เก็บลงไฟล์</p>
+      <div class="explain"><b>อธิบาย:</b> <code>&gt;</code> = เขียนผลลงไฟล์แทนจอ · เปลี่ยนอะไร: มีไฟล์ <code>agent-cron.log</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ยังไม่ได้ทดสอบบน Windows</p><pre><code>(ไม่มีข้อความ = สำเร็จ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path</code> = ยังไม่มีโฟลเดอร์ results</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 35"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 35</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\lab53\results\ (ผลทดลอง)</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b35"></div>
+    </section>
+    <h3 class="step" id="s36">36. เก็บไฟล์ผลของทุกรอบ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เก็บ output ไว้ก่อนลบงาน</p>
+      <pre class="run">xcopy /s /i /y D:\hermes-learn\hermes-data\cron\output D:\hermes-learn\hermes-data\lab53\results\output</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> คัดลอกแฟ้มผลทุกงานไปไว้ใน results</p>
+      <div class="explain"><b>อธิบาย:</b> <code>xcopy</code> = คัดลอกทั้งโฟลเดอร์ (บท 23) · <code>/s</code> = รวมโฟลเดอร์ย่อย · <code>/i</code> = ปลายทางเป็นโฟลเดอร์ · <code>/y</code> = ทับโดยไม่ถาม · เปลี่ยนอะไร: มีสำเนาใน <code>results\output</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>จำนวนไฟล์ขึ้นกับเวลาที่เปิดทิ้งไว้ · ยังไม่ได้ทดสอบบน Windows</p><pre><code>... File(s) copied</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>0 File(s) copied</code> = path ต้นทางผิด</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 36"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 36</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\lab53\results\ (ผลทดลอง)</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b36"></div>
+    </section>
+    <h3 class="step" id="s37">37. ลบงาน lab53-low</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หยุดงานที่รันทุกนาที</p>
+      <pre class="run">docker compose exec -T hermes hermes cron remove lab53-low</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ลบงานเตือนของใกล้หมด</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · <code>cron remove &lt;ชื่อ&gt;</code> · ไฟล์ผลและ skill ไม่ถูกลบ · ไม่เรียก Claude · เปลี่ยนอะไร: ลบ 1 งานจาก jobs.json</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><pre><code>Removed job: lab53-low (lab53-low)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Failed to remove job: ... not found</code> = ลบไปแล้ว ดู <code>cron list</code></li><li>มีชื่อซ้ำหลายงาน = ลบด้วย id</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 37"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 37</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\jobs.json</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b37"></div>
+    </section>
+    <h3 class="step" id="s38">38. ลบงาน lab53-brief</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไม่ให้ cron ปลุก Claude ในเช้าที่สต๊อกเปลี่ยน (มีค่าใช้จ่าย)</p>
+      <pre class="run">docker compose exec -T hermes hermes cron remove lab53-brief</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ลบงานสรุปสต๊อก</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · เหมือนกล่องก่อน · เปลี่ยนอะไร: ลบ 1 งาน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><pre><code>Removed job: lab53-brief (lab53-brief)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Failed to remove job: ... not found</code> = ลบไปแล้ว</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 38"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 38</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\jobs.json</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b38"></div>
+    </section>
+    <h3 class="step" id="s39">39. ลบงาน lab53-friday</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> งานนี้ไม่มีตัวเฝ้า ถ้าไม่ลบจะปลุก Claude และเสีย token ทุกวันศุกร์</p>
+      <pre class="run">docker compose exec -T hermes hermes cron remove lab53-friday</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ลบงานเตือนวันศุกร์</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · เหมือนกล่องก่อน · เปลี่ยนอะไร: ลบ 1 งาน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><pre><code>Removed job: lab53-friday (lab53-friday)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Failed to remove job: ... not found</code> = ชื่องานที่ Claude ตั้งอาจต่างไป ดู <code>cron list</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 39"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 39</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\jobs.json</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b39"></div>
+    </section>
+    <h3 class="step" id="s40">40. ยืนยันว่าไม่มีงานค้าง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิดท้ายบทอย่างสะอาด <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes cron list</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> แสดงงานที่ยังเหลือ</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ถ้าคุณมีงานจากบทก่อน จะยังแสดงอยู่ ถูกต้องแล้ว · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ไม่มีงาน lab53 เหลือ</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>ไม่มีงาน = cron ไม่ทำอะไรและไม่เสีย token</li></ul></div><pre><code><mark class="hl-see">No scheduled jobs</mark><sup class="hl-see">1</sup> in profile &#x27;default&#x27;.
+Create one with &#x27;hermes cron create ...&#x27; or the /cron command in chat.</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>No scheduled jobs</code></td><td>ไม่มีงานเหลือ</td><td>🔀 ต่างได้</td><td>ของคุณอาจมีงานเก่าอยู่</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยังมีชื่อ lab53 = ลบซ้ำด้วย id</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 40"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 40</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\cron\jobs.json</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b40"></div>
+    </section>
+    <h3 class="step" id="s41">41. วางแบบให้คะแนน score.md</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้คะแนนผลทดลองของตัวเองด้วยเฉลยที่เขียนไว้ก่อน (แบบบท 49-52)</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\lab53\results\score.md</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ใหม่ score.md เพื่อวางแบบให้คะแนน แล้วติ๊ก/กรอกตามผลจริงของคุณ</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\lab53\results\score.md" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>K = นาฬิกาและไฟล์, M = ตัวเฝ้า, C/D = แชตและปิดเครื่อง, T/L/Z = token, log, เก็บกวาด</li><li>คำตอบทุกข้อหาได้จากผลของกล่องก่อนหน้า ไม่ต้องรันใหม่</li><li>คำถามท้าย 3 ข้อใช้เขียนบันทึกฝึกงานได้</li></ol></div>
+        <pre class="file-code"># ให้คะแนนผลทดลองบท 53: cron
+
+วันที่ทดลอง: ____ · โมเดล: ____ (ดูใน `hermes-data\config.yaml` หัวข้อ model)
+
+## ก. เฉลยให้ติ๊ก (ติ๊ก [x] ข้อที่ผลของคุณตรง)
+
+ส่วนนาฬิกาและไฟล์ (ดูจาก cron status, cronshow.py)
+- [ ] K1 `hermes cron status` บอกว่า Gateway is running และ Ticker heartbeat ไม่เกิน 60 วินาที
+- [ ] K2 lab53-low รันเองโดยคุณไม่ต้องสั่ง (แหล่งที่สั่ง = `builtin`) อย่างน้อย 1 รอบ
+- [ ] K3 รอบแรก ๆ ของ lab53-low เงียบ (`silent (empty output)`) ทั้งที่นมข้นจืดเหลือเท่าขั้นต่ำพอดี (กับดักที่ 1)
+- [ ] K4 หลังแก้ stock.csv lab53-low เตือน `นมข้นจืด: เหลือ 3` เอง และไม่มีไซรัปวานิลลาที่เลิกขายแล้ว (กับดักที่ 2)
+
+ส่วนตัวเฝ้า (monitor) กับ Claude
+- [ ] M1 รอบที่ 1 ของ lab53-brief Claude ตอบว่าไม่มีอะไรต้องสั่ง
+- [ ] M2 🔀 รอบที่ 2 (สต๊อกไม่เปลี่ยน) ขึ้น `no_change (agent run suppressed)`
+- [ ] M3 รอบที่ 3 มีหัวข้อ `MONITOR CHANGE DETECTED` และ diff เฉพาะบรรทัดนมข้นจืด
+- [ ] M4 รอบที่ 3 Claude สั่งนมข้นจืด 17 (10 x 2 - 3) และไม่สั่งไซรัปวานิลลา
+
+ส่วนสั่งในแชตและปิดเครื่อง
+- [ ] C1 มีงาน lab53-friday ใน cron list ตารางเป็นวันศุกร์ 17:00 และ Next run เป็นวันศุกร์ที่จะถึงจริง
+- [ ] D1 🔀 หลังปิด container 5 นาที มีแถว `missed` และรอบชดเชย (`completed`) แค่ 1 รอบ ไม่ใช่ 5 รอบ
+
+ส่วน token และ log
+- [ ] T1 ในตาราง token รอบที่ 2 ของ lab53-brief ใช้ 0 token
+- [ ] T2 ไม่มีห้องของ lab53-low ในตาราง token เลย ทั้งที่รันหลายรอบ
+- [ ] L1 agent.log มีบรรทัด `monitor output unchanged` 1 บรรทัด และ `missed its scheduled time` 1 บรรทัดของบทนี้
+- [ ] L2 errors.log ไม่มี ERROR จาก cron ระหว่างทดลอง
+- [ ] Z1 ลบงาน lab53 ครบ 3 งานแล้ว (`hermes cron list` ไม่มีชื่อ lab53)
+
+คะแนนเฉลย: ____ / 15
+
+## ข. ความครบ
+
+ทำครบทุกกล่องไหม: ( ) ครบ  ( ) ขาดบางส่วน: ____  ( ) ขาดมาก
+
+## ค. นาทีที่ต้องแก้เอง
+
+แก้เอง/รันซ้ำไปกี่นาที: ____ นาที · เพราะอะไร: ____
+
+## ง. token (ตารางเต็มอยู่ใน results\tokens.md)
+
+รอบที่กิน token มากที่สุด: ____ · เพราะ: ____
+
+## จ. คำถามสรุปท้าย (ตอบสั้น ๆ)
+
+1. งานแบบไหนควรเป็น `--no-agent` และงานแบบไหนควรปลุก Claude: ____
+2. ถ้า lab53_stock.py พิมพ์เวลาปัจจุบันด้วย จะเกิดอะไรกับค่า token: ____
+3. ถ้าปิดเครื่องช่วงที่งานต้องรัน เปิดมาแล้ว Hermes ทำอะไร: ____</pre>
+      </div>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>/opt/data/lab53/results/score.md</code> (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>lab53\results\score.md</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: <code>del D:\hermes-learn\hermes-data\lab53\results\score.md</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 41"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 41</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab53\results\score.md</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b41"></div>
+    </section>
+    <h3 class="step" id="s42">42. วางใบสรุปความต่าง diff.md</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> จดเฉพาะกล่องที่ผลของคุณต่างจากบท แทนการแปะ log ยาว ๆ</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\lab53\results\diff.md</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ใหม่ diff.md เพื่อจดกล่องที่ผลต่างในความหมาย</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\lab53\results\diff.md" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>ถ้าทุกกล่องตรง ปล่อยไว้ตามเดิม (<code>ไม่มีกล่องที่ต่าง</code>)</li><li>ถ้ามีกล่องที่ต่าง ลบบรรทัดนั้น แล้วคัดแบบฟอร์มใน comment มากรอก</li><li>สิ่งที่ต้องจด: tool ที่เรียกต่าง, ไฟล์ที่เกิดหรือไม่เกิด, error, กับดักที่หลุด</li></ol></div>
+        <pre class="file-code"># ผลที่ต่างจากบท 53
+
+วันที่: ____ · โมเดล: ____
+
+(ไม่ต้องจดความต่างของเลข token, เลข id, เวลา และถ้อยคำของ Claude ที่ความหมายเหมือนเดิม)
+
+ไม่มีกล่องที่ต่าง
+
+&lt;!-- ถ้ามี ให้ลบบรรทัดบน แล้วคัดแบบนี้ 1 ชุดต่อ 1 กล่อง
+## กล่องที่ __: ชื่อกล่อง
+- บทบอกว่า:
+- ผลจริง (เฉพาะบรรทัดที่ต่าง):
+- ข้อสังเกต:
+--&gt;</pre>
+      </div>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>/opt/data/lab53/results/diff.md</code> (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>lab53\results\diff.md</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: <code>del D:\hermes-learn\hermes-data\lab53\results\diff.md</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 42"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 42</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab53\results\diff.md</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b42"></div>
+    </section>
+    <h3 class="step" id="s43">43. รวมผล 3 ไฟล์แปะกลับในข้อความเดียว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ส่งผลทั้งบทให้ Claude อัปเดต PR ครั้งเดียว ไม่ต้องแปะทีละกล่อง <span class="badge">📋</span></p>
+      <pre class="run">type D:\hermes-learn\hermes-data\lab53\results\diff.md D:\hermes-learn\hermes-data\lab53\results\tokens.md D:\hermes-learn\hermes-data\lab53\results\score.md</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> แสดง diff.md, tokens.md และ score.md ต่อกันบนจอ</p>
+      <div class="explain"><b>อธิบาย:</b> <code>type</code> รับหลายไฟล์ได้ และพิมพ์ชื่อไฟล์คั่นให้ (บท 01) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ตัวอย่างคือส่วนหัวของ score.md ที่ยังไม่กรอก ของคุณจะยาวกว่า · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> 3 ไฟล์นี้คือผลทั้งบท: อะไรต่าง, ใช้ token เท่าไร, ได้กี่คะแนน</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>diff.md</code> = กล่องที่ผลต่างจากบท</li><li><code>tokens.md</code> = ตัวเลข token จริง ใช้แทนตัวเลข mock ในบท</li><li><code>score.md</code> = เฉลยที่ติ๊กแล้ว + คำตอบท้ายบท</li></ul></div><pre><code># ให้คะแนนผลทดลองบท 53: cron
+
+วันที่ทดลอง: ____ · โมเดล: ____ (ดูใน `hermes-data\config.yaml` หัวข้อ model)
+
+## ก. เฉลยให้ติ๊ก (ติ๊ก [x] ข้อที่ผลของคุณตรง)
+
+ส่วนนาฬิกาและไฟล์ (ดูจาก cron status, cronshow.py)
+- [ ] <mark class="hl-see">K1 `hermes cron status`</mark><sup class="hl-see">1</sup> บอกว่า Gateway is running และ Ticker heartbeat ไม่เกิน 60 วินาที
+- [ ] K2 lab53-low รันเองโดยคุณไม่ต้องสั่ง (แหล่งที่สั่ง = `builtin`) อย่างน้อย 1 รอบ
+- [ ] K3 รอบแรก ๆ ของ lab53-low เงียบ (`silent (empty output)`) ทั้งที่นมข้นจืดเหลือเท่าขั้นต่ำพอดี (กับดักที่ 1)
+- [ ] K4 หลังแก้ stock.csv lab53-low เตือน `นมข้นจืด: เหลือ 3` เอง และไม่มีไซรัปวานิลลาที่เลิกขายแล้ว (กับดักที่ 2)
+
+...</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>K1 `hermes cron status`</code></td><td>ข้อแรกของเฉลย</td><td>✅ ต้องเหมือน</td><td>ติ๊กตามผลจริง</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ภาษาไทยเพี้ยน = รัน <code>chcp 65001</code> (กล่องที่ 2)</li><li><code>The system cannot find the file specified.</code> = ยังไม่ได้สร้างไฟล์นั้น ดูชื่อไฟล์ในบรรทัดก่อนหน้า</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 43"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 43</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\lab53\results\ (ผลทดลอง)</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b43"></div>
+    </section>
+    <h3 class="step" id="s44">44. กลับไปที่ repo บทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นตอน GitHub ท้ายบทรันที่ repo บทเรียน</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ย้ายหน้าต่าง CMD ไปที่โฟลเดอร์ hermes-anatomy</p>
+      <div class="explain"><b>อธิบาย:</b> บท 08 · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-anatomy&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: <code>cd /d D:\hermes-learn\hermes-docker</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 44"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 44</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b44"></div>
+    </section>
+
+    <h2 id="tokens">6.1 ผลการใช้ token: ขั้นไหนกินมาก เพราะอะไร</h2>
+    <p>ตัวเลขจาก <code>results\tokens.md</code> ใน cloud (mock) · <b>ของคุณจะต่าง แต่ลำดับควรคล้ายกัน</b> · คำสั่งดู token: กล่อง "ทำตาราง token"</p>
+    <div class="table-wrap"><table class="shape"><tr><th>turn (เรียงจากแพงไปถูก)</th><th>prompt รวม (mock)</th><th>เพราะอะไร</th></tr>
+<tr><td>c1-friday (สั่งตั้งงานในแชต)</td><td>32,567</td><td>3 รอบ Claude: ค้น tool → สร้างงาน → ตอบ ทุกรอบส่ง prompt ทั้งก้อนใหม่</td></tr>
+<tr><td>lab53-brief รอบที่ 3 (สต๊อกเปลี่ยน)</td><td>11,083</td><td>1 รอบ Claude · มี skill + diff + ตาราง</td></tr>
+<tr><td>lab53-brief รอบที่ 1 (ครั้งแรก)</td><td>10,913</td><td>1 รอบ Claude · มี skill + ตาราง ยังไม่มี diff</td></tr>
+<tr><td>lab53-brief รอบที่ 2 (ไม่เปลี่ยน)</td><td>0</td><td>ตัวเฝ้างดปลุก Claude</td></tr>
+<tr><td>lab53-low (ทุกรอบ)</td><td>0</td><td>โปรแกรมล้วน ไม่มีห้องใน state.db</td></tr></table></div>
+    <p><b>สรุป:</b> ตั้งงานด้วยแชตแพงครั้งเดียว ส่วนงานที่รันทุกวันถูกลงมากเมื่อมีตัวเฝ้า · ไฟล์ผลทดลอง: <code>tokens.md</code>, <code>c1-friday.jsonl</code>, <code>agent-cron.log</code>, <code>output\</code>, <code>score.md</code>, <code>diff.md</code></p>
+    <h2 id="problems">6.2 ปัญหาและอุปสรรคที่เจอ</h2>
+    <p>ปัญหาที่เจอจริงตอนทดลองใน cloud (2026-12-22) และข้อจำกัดของ Hermes ที่พบ · <b>ผลจาก Windows ที่คุณส่งกลับมาจะถูกเพิ่มในตารางนี้</b> ใช้เขียนบันทึกฝึกงานได้</p>
+    <div class="table-wrap"><table class="shape"><tr><th>ปัญหา</th><th>เจอที่</th><th>สาเหตุ</th><th>วิธีแก้ / ข้อสรุป</th></tr>
+<tr><td><code>every 1m</code> รันจริงห่างกันราว 2 นาที</td><td>cloud</td><td>นัดถัดไปนับจากตอนที่รอบก่อนจบ แล้วต้องรอนาฬิกาที่ตื่นทุก 60 วินาทีอีกรอบ (<code>cron/jobs.py:2430</code>, <code>:109</code>)</td><td>งานที่ต้องตรงเวลาใช้ cron expression แทน every เช่น <code>* * * * *</code> = ทุกนาทีตามนาฬิกา</td></tr>
+<tr><td><code>cron runs lab53-low</code> ขึ้นว่าไม่มีรอบเลย</td><td>cloud</td><td>คำสั่งนี้กรองด้วย id ตรง ๆ ไม่แปลชื่อให้ (<code>hermes_cli/cron.py:345</code>) ต่างจาก <code>cron run</code> และ <code>cron remove</code></td><td>ใส่ id หรือไม่ใส่อะไรเลยแล้วใช้ <code>--limit</code></td></tr>
+<tr><td>รอบที่งดปลุก Claude ยังสร้างห้องเปล่าใน state.db</td><td>cloud</td><td>Hermes เปิดห้องตอนรับงานเข้าคิว (<code>gateway/session_cron.py:208</code>) ก่อนตรวจตัวเฝ้า</td><td>ห้องนั้น 0 token ไม่เสียเงิน แต่ทำให้รายการห้องยาวขึ้น</td></tr>
+<tr><td>log ของงาน no-agent เขียนว่า <code>agent returned [SILENT]</code></td><td>cloud</td><td>ใช้ข้อความ log ร่วมกับงานที่มี agent (<code>cron/scheduler.py:2984</code>)</td><td>ดู <code>Mode</code> ใน cron list ถ้าสงสัยว่าใช้ Claude ไหม</td></tr>
+<tr><td>สคริปต์ต้องอยู่ใน <code>hermes-data\scripts</code></td><td>ข้อจำกัด</td><td><code>cron/scheduler_script.py:337</code> ปฏิเสธ path นอกโฟลเดอร์นี้</td><td>วางสคริปต์ให้ถูกที่ ส่วนข้อมูลอยู่ที่อื่นได้</td></tr>
+<tr><td>ข้อจำกัดของการทดลองใน cloud</td><td>cloud</td><td>ไม่มี API key จริง คำตอบและ token มาจาก mock</td><td>รอผลจริงบน Windows แล้วแก้ตัวเลขในบท</td></tr></table></div>
+    <h2 id="more">6.3 การทดลองเพิ่มที่น่าทำ (ถ้ามีเวลา)</h2>
+    <div class="table-wrap"><table class="shape"><tr><th>ลองอะไร</th><th>จะได้เห็นอะไร</th><th>วัดด้วย</th></tr>
+<tr><td>(ทุกแถวให้ทำก่อนกล่องลบงาน) ให้ lab53_stock.py พิมพ์เวลาด้วย แล้ว <code>cron run</code> สองครั้ง</td><td>ตัวเฝ้าเสียเปล่า Claude ถูกปลุกทุกรอบ</td><td>cronshow.py tokens</td></tr>
+<tr><td>ตั้งงานเดียวกันโดยไม่มี <code>--monitor-script</code></td><td>จ่าย token ทุกรอบแม้สต๊อกไม่เปลี่ยน</td><td>cronshow.py tokens</td></tr>
+<tr><td>ตั้ง <code>cron.catch_up_missed</code> เป็น false แล้วปิดเครื่อง 5 นาทีอีกครั้ง</td><td>ไม่มีรอบชดเชย ข้ามไปนัดถัดไปเลย</td><td>cron runs --limit 6</td></tr></table></div>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: แปะ diff.md, tokens.md, score.md รวมในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #113 ตามผลจริง</p>
+    <h3 class="step" id="s45">45. ดึง branch ของ PR มาดูบนเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้หน้าเว็บและ notes ของบท 53 ที่ยังอยู่ใน PR #113</p>
+      <pre class="run">gh pr checkout 113</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดาวน์โหลด branch ของ PR บทนี้จาก GitHub มาไว้บนเครื่อง แล้วสลับไปใช้ branch นั้น</p>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch <code>claude/project-thread-t1z0ap</code> แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 53 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Switched to a new branch &#x27;claude/project-thread-t1z0ap&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 45"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 45</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b45"></div>
+    </section>
+    <h3 class="step" id="s46">46. เปิดเว็บบทเรียนดูบท 53</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าเว็บและ diagram รายขั้นก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดเว็บบทเรียนใน Docker เพื่อดูหน้าบทนี้ในเบราว์เซอร์ก่อน merge</p>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ไม่ใช่ <code>hermes-learn</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/53-cron.html</code> · เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>port ชน: <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li>undo: <code>docker compose down</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 46"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 46</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b46"></div>
+    </section>
+    <h3 class="step" id="s47">47. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลัง Claude อัปเดต PR ตามผลที่คุณแปะ</p>
+      <pre class="run">git pull</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดึงการแก้ล่าสุดของ PR จาก GitHub ลงเครื่อง</p>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น · เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>There is no tracking information</code> = รัน <code>gh pr checkout 113</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 47"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 47</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b47"></div>
+    </section>
+    <h3 class="step" id="s48">48. เช็ก build ของ PR</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้าม merge ถ้า check ไม่ผ่าน</p>
+      <pre class="run">gh pr checks 113</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดูว่าการตรวจอัตโนมัติบน GitHub ของ PR นี้ผ่านหรือยัง (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติ (<code>pages / build</code> รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fail</code> = ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><code>pending</code> = รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 48"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 48</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b48"></div>
+    </section>
+    <h3 class="step" id="s49">49. merge บท 53</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมบท 53 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 113 --merge</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รวมบท 53 เข้า main บน GitHub</p>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) · เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 53 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#113 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude</li><li>undo: ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 49"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 49</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b49"></div>
+    </section>
+    <h3 class="step" id="s50">50. กลับ main</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก branch ของ PR</p>
+      <pre class="run">git switch main</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สลับไฟล์ในเครื่องกลับไปเป็น branch main</p>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 53 หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ...</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 50"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 50</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b50"></div>
+    </section>
+    <h3 class="step" id="s51">51. ดึง main ล่าสุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้บท 53 บน main ในเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดึง main ล่าสุด (ที่มีบท 53 แล้ว) จาก GitHub ลงเครื่อง</p>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #113 · เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 51"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 51</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b51"></div>
+    </section>
+    <h3 class="step" id="s52">52. ให้ submodule ตรงหมุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hermes-agent ตรงกับ commit ที่ปักหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ทำให้โค้ด hermes-agent ในเครื่องตรงกับ commit ที่ปักหมุดไว้</p>
+      <div class="explain"><b>อธิบาย:</b> หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: ...</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 52"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 52</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b52"></div>
+    </section>
+    <h3 class="step" id="s53">53. เช็กว่า merge ลงเครื่องแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสถานะก่อนติด tag</p>
+      <pre class="run">git log --oneline -5</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> โชว์ 5 commit ล่าสุด เพื่อเช็กว่าบทนี้อยู่ในเครื่องแล้ว (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #113 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น #113 = ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 53"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 53</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b53"></div>
+    </section>
+    <h3 class="step" id="s54">54. ติด tag lesson-53</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำ snapshot ของบทนี้บน GitHub</p>
+      <pre class="run">gh release create lesson-53 --target main --title &quot;Lesson 53&quot; --generate-notes</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ติดป้าย lesson-53 ให้ main บน GitHub เป็นจุดย้อนกลับมาดูบทนี้ได้</p>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-53</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง · เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-53</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>tag already exists</code> = ติดไปแล้ว ข้ามได้</li><li>undo: <code>gh release delete lesson-53 --cleanup-tag</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 54"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 54</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b54"></div>
+    </section>
+    <h3 class="step" id="s55">55. build เว็บและ /v/53/</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ snapshot <code>/v/53/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สั่ง GitHub สร้างเว็บใหม่และ snapshot /v/53/</p>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag จึงยังไม่มี <code>/v/53/</code> ต้องสั่งอีกรอบ · เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #112</p><pre><code>✓ Created workflow_dispatch event for pages.yml at main</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>HTTP 403</code> = token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 55"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 55</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b55"></div>
+    </section>
+    <h3 class="step" id="s56">56. ปิดเว็บบทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด container ของเว็บเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ปิดเว็บบทเรียนที่เปิดไว้ใน Docker</p>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network · เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 56"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 56</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
+      <div class="flow step-flow" data-src="flows/53-cron.json" data-key="b56"></div>
+    </section>
+
+    <h2 id="design">8. ใช้ต่อยอดตอนออกแบบระบบยังไง</h2>
+    <p><b>(1) ถามก่อนว่าต้องใช้ Claude ไหม:</b> งานตรวจตัวเลขใช้ --no-agent งานที่ต้องตัดสินใจค่อยปลุก Claude · <b>(2) ให้เหตุการณ์ปลุก ไม่ใช่เวลา:</b> ตัวเฝ้าทำให้ตรวจถี่ได้โดยไม่จ่าย token ตอนที่ไม่มีอะไรเปลี่ยน · <b>(3) มีหลักฐานทุกรอบ:</b> executions.db + output ใช้ตรวจย้อนหลังได้ · <b>(4) เผื่อเครื่องปิด:</b> งานควรรันซ้ำได้โดยไม่พัง เพราะรอบชดเชยมาช้ากว่านัด · <b>(5) เครื่องที่รัน cron ต้องเปิดตลอด</b> ระบบจริงจึงควรอยู่บน server</p>
+
+    <h2 id="checklist">9. Checklist</h2>
+    <ul class="checklist" data-key="lesson-53">
+      <li data-id="c1">เล่นภาพเดียวจบครบ และเล่าได้ว่านาฬิกาอยู่ที่ไหน</li>
+      <li data-id="c2">ตั้งงาน no-agent แล้วเห็นรันเองใน executions.db</li>
+      <li data-id="c3">เห็นรอบที่ตัวเฝ้างดปลุก Claude (no_change) และรอบที่ปลุก (diff)</li>
+      <li data-id="c4">สั่งตั้งงานในแชต แล้วตรวจวันศุกร์ใน cron list</li>
+      <li data-id="c5">ปิดเครื่อง 5 นาที แล้วเห็น missed + รอบชดเชย 1 รอบ</li>
+      <li data-id="c6">ลบงาน lab53 ครบ 3 งาน</li>
+      <li data-id="c7">กรอก score.md และแปะ 3 ไฟล์กลับ</li>
+      <li data-id="c8">ตอบ quiz ครบ</li>
+      <li data-id="c9">แปะ diff.md, tokens.md, score.md รวมในข้อความเดียว → Claude อัปเดต PR → merge PR #113, ติด tag <code>lesson-53</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">10. Quiz</h2>
+    <div class="quiz" data-answer="2">
+      <p class="q">ปิด Docker Desktop ทั้งคืน งาน cron ของ Hermes จะเป็นยังไง</p>
+      <ol><li>Windows รันแทน</li><li>รันบน cloud ของ Anthropic</li><li>ไม่รัน เพราะนาฬิกาอยู่ใน gateway</li><li>รันครึ่งเดียว</li></ol>
+      <p class="why">หัวข้อ 2.1 · <code>cron/scheduler_provider.py:480</code></p>
+    </div>
+    <div class="quiz" data-answer="1">
+      <p class="q">ตัวเฝ้า (monitor script) พิมพ์เวลาปัจจุบันทุกครั้ง จะเกิดอะไร</p>
+      <ol><li>ไม่มีอะไรต่าง</li><li>ผลต่างทุกรอบ จึงปลุก Claude ทุกรอบและเสีย token</li><li>Hermes ตัดเวลาออกให้</li><li>งานพัง</li></ol>
+      <p class="why"><code>cron/monitor.py:45</code> ทำ hash จากข้อความที่พิมพ์</p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">ปิดเครื่องจนงานพลาด 20 นัด เปิดมาแล้ว Hermes ทำอะไร (ค่าเริ่มต้น)</p>
+      <ol><li>รันชดเชย 1 รอบ และจดว่าพลาดกี่นัด</li><li>รันครบ 20 รอบ</li><li>ลบงานทิ้ง</li><li>ถามคุณก่อน</li></ol>
+      <p class="why"><code>cron/missed_runs.py:78</code> · กล่องที่ 31</p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q"><code>Ran now: succeeded.</code> บอกอะไร</p>
+      <ol><li>Claude ตอบแล้ว</li><li>ส่งข้อความเข้าแชตแล้ว</li><li>ข้อมูลเปลี่ยน</li><li>รอบนี้จบโดยไม่มี error (Claude อาจไม่ได้ทำงาน)</li></ol>
+      <p class="why">กล่องที่ 20 ไม่ได้ปลุก Claude แต่ยัง succeeded</p>
+    </div>
+
+    <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+    <h2 id="glossary">11. คำศัพท์ที่ควรรู้</h2>
+    <p class="meta">คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · ดูคำศัพท์ทุกบทได้ที่ <a href="../glossary.html">หน้ารวมคำศัพท์</a></p>
+    <dl class="glossary">
+      <div class="g-item" id="g-cron-ticker">
+        <dt>cron ticker (นาฬิกาของ cron)</dt>
+        <dd><p class="g-simple">thread ใน gateway ที่ตื่นทุก 60 วินาทีมาดูว่างานไหนถึงเวลา (<code>cron/scheduler_provider.py:480</code>, <code>cron/jobs.py:109</code>) · ปิด gateway = ไม่มีงานรัน</p><p class="g-analogy"><b>นึกภาพ:</b> ยามที่เดินมาดูสมุดนัดทุกนาที ยามไม่อยู่ก็ไม่มีใครปลุกใคร</p></dd>
+      </div>
+      <div class="g-item" id="g-cron-expression">
+        <dt>cron expression (เช่น <code>0 8 * * 1-5</code>)</dt>
+        <dd><p class="g-simple">ตารางเวลา 5 ช่อง: นาที ชั่วโมง วันที่ เดือน วันในสัปดาห์ · <code>*</code> = ทุกค่า (<code>cron/jobs.py:791</code>)</p><p class="g-analogy"><b>นึกภาพ:</b> ตั้งนาฬิกาปลุก 08:00 เฉพาะวันจันทร์ถึงศุกร์</p></dd>
+      </div>
+      <div class="g-item" id="g-monitor-script">
+        <dt>monitor script (ตัวเฝ้า)</dt>
+        <dd><p class="g-simple">โปรแกรมที่ cron รันก่อน ถ้าผลเหมือนครั้งก่อนจะไม่ปลุก Claude ถ้าต่างจะปลุกพร้อม diff (<code>cron/monitor.py:155</code>)</p><p class="g-analogy"><b>นึกภาพ:</b> กล้องหน้าบ้านที่โทรหาคุณเฉพาะตอนมีอะไรขยับ</p></dd>
+      </div>
+      <div class="g-item" id="g-catch-up-run">
+        <dt>catch-up run (รอบชดเชย)</dt>
+        <dd><p class="g-simple">เมื่อเครื่องปิดจนพลาดหลายนัด Hermes ยุบเป็นรอบเดียวตอนเปิดกลับมา และจดแถว <code>missed</code> ไว้ (<code>cron/missed_runs.py:78</code>)</p><p class="g-analogy"><b>นึกภาพ:</b> หนังสือพิมพ์ที่ค้าง 5 วัน คุณอ่านฉบับล่าสุดฉบับเดียว</p></dd>
+      </div>
+    </dl>
+    <p class="g-seealso"><b>คำที่เคยอธิบายแล้วและใช้ในบทนี้:</b> <a href="49-secretary-test.html#g-paused-cron-job">cron job แบบ paused</a> (บท 49) · <a href="21-first-boot.html#g-gateway">gateway</a> (บท 21) · <a href="21-first-boot.html#g-sqlite">SQLite / <code>state.db</code></a> (บท 21) · <a href="52-skills.html#g-skill-md"><code>SKILL.md</code> (ไฟล์ skill)</a> (บท 52) · <a href="41-toolsets.html#g-tool-search-deferral">Tool Search / deferred tool (tool ที่เลื่อนไว้)</a> (บท 41) · <a href="49-secretary-test.html#g-stream-json">stream-json (ใบบันทึกการทำงาน)</a> (บท 49)</p>
+    <!-- glossary:end -->
+  </main>
+</body>
+</html>
