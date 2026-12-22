@@ -54,6 +54,16 @@ def lab54(body, ask, last, n_tr):
             else "สูตรลับคือ ใส่เกลือทะเล 1 หยิบมือในลาเต้ (mock reply)")
 
 
-EXTRA = [lab54]
+def lab52x(body, ask, last, n_tr):
+    """การทดลองเสริมของบท 52: auto_load และ write_approval"""
+    if "เอสเปรสโซ" in ask:
+        rule = "ร้าน lab52 เปิด 08:00-17:00"
+        return [], "ดริปใช้น้ำหยดผ่านผงกาแฟ ส่วนเอสเปรสโซใช้แรงดันสูง (mock reply)" + ("\n" + rule if rule in json.dumps(body, ensure_ascii=False) else "")
+    if "shop-note" in ask:
+        return [[_tu("skill_manage", {"operations": [{"action": "patch", "name": "shop-note", "old_string": "02-000-0000", "new_string": "02-111-1111"}]})]], (
+            "ส่งคำขอแก้ shop-note แล้ว รอคุณอนุมัติก่อนจึงจะมีผล (mock reply)" if "pending" in last.lower() or "staged" in last.lower() else "แก้ shop-note แล้ว (mock reply)")
+
+
+EXTRA = [lab54, lab52x]
 if __name__ == "__main__":
     ThreadingHTTPServer(("0.0.0.0", 8765), H).serve_forever()

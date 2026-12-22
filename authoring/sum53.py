@@ -26,7 +26,7 @@ SUMMARY = dict(
         (6, 700, 66, "Claude", "เฉพาะตอนเปลี่ยน", "Claude ได้ skill และ diff", "right"),
         (7, 500, 405, "output", "ไฟล์ .md ต่อรอบ", "ผลของทุกรอบ", "below"),
         (8, 700, 405, "agent.log", "หลักฐาน", "บรรทัด log ของ cron", "right"),
-        (9, 780, 505, "ตาราง token", "cronshow.py · score.md", "ตาราง token และคะแนน", "right"),
+        (9, 780, 505, "ตาราง token", "agent.log → tokens.md", "ตาราง token และคะแนน", "right"),
     ],
     steps=[
         dict(st=1, via=[], title="นาฬิกาตื่น", what="ticker เป็น thread ใน gateway ตื่นทุก 60 วินาที · ปิด container = ไม่มีใครปลุก", like="นาฬิกาปลุกในร้าน", carry="Ticker heartbeat: 2s ago"),

@@ -5,7 +5,7 @@
 - อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
 
 > ผลตัวอย่างเป็นผลจริงจาก cloud (2026-12-21) กับ image v0.23.6 · **cloud ไม่มี API key จริง จึงใช้ mock server แทน Claude**: ไฟล์ skill, .usage.json, ledger, prompt-size และ log เป็นของจริง แต่คำตอบและตัวเลข token เป็นของ mock
-> **เรียก Claude จริง 4 ครั้ง** · ไฟล์ที่สร้างเอง 7 ไฟล์ · ผลทดลองทั้งหมดอยู่ใน `hermes-data\lab52\results\` · **ยังไม่ได้ทดสอบบน Windows**
+> **เรียก Claude จริง 4 ครั้ง** (ชุดเสริมท้ายบทเรียกเพิ่ม 3 ครั้ง ทำแยกได้) · ไฟล์ที่สร้างเอง 7 ไฟล์ · ผลทดลองทั้งหมดอยู่ใน `hermes-data\lab52\results\` · **ยังไม่ได้ทดสอบบน Windows**
 > **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
 
 ## สรุปภาพเดียวจบ
@@ -136,7 +136,7 @@
 | ขั้น 24, 26: agent เขียน skill เอง มี created_by และ ledger | ตรวจย้อนหลังได้ว่า agent เรียนรู้อะไรเพิ่ม และย้อนกลับได้ |
 | ขั้น 28: ห้องใหม่ใช้ skill ที่เพิ่งเกิด | skill เป็นความรู้ข้ามห้อง (และข้าม Hermes ได้ถ้าแชร์โฟลเดอร์) |
 
-**🔀 การทดลองแบบเทียบ 2 ทางในบทนี้** (ทายก่อนรัน แล้วเทียบกับแบบหลัก): ขั้น 21 เทียบขั้น 17: r2: เขียนรายงานอีกครั้ง (ปิด skill) · ขั้น 28 เทียบขั้น 24: d4: ห้องใหม่ใช้ skill ที่ Hermes เพิ่งสร้าง
+**🔀 การทดลองแบบเทียบ 2 ทางในบทนี้** (ทายก่อนรัน แล้วเทียบกับแบบหลัก): ขั้น 21 เทียบขั้น 17: r2: เขียนรายงานอีกครั้ง (ปิด skill) · ขั้น 28 เทียบขั้น 24: d4: ห้องใหม่ใช้ skill ที่ Hermes เพิ่งสร้าง · ขั้น 51 เทียบขั้น 48: ถามเดิมอีกครั้ง หลังเปิด auto_load
 
 ## 1.1 ความรู้ที่ต้องมีก่อน
 
@@ -166,7 +166,7 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
 
 ## 3. โปรแกรมทำงานต่อกันยังไง
 
-ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/52-skills.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b51`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
+ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/52-skills.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b97`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
 
 1. **hermes-data\lab52 ↔ /opt/data/lab52 → hermes (CLI ใน container)** (① prompt จากไฟล์): `--query-file` (บท 49)
    - ▶ ข้อมูลเข้า:
@@ -282,6 +282,7 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
 ## 6. ขั้นตอนบนเครื่องผู้เรียน
 
 ใช้ CMD ธรรมดา (Win+R → `cmd`) หน้าต่างเดียว และ VS Code · ทุกกล่องอยู่ที่ `D:\hermes-learn\hermes-docker` · ไฟล์ที่สร้างเอง 7 ไฟล์: `lab52\skillshow.py`, `skills\lab52\team-daily-report\SKILL.md`, ข้อมูลตัวอย่าง/prompt 4 ไฟล์ และ `score.md` ใน `hermes-data\lab52\` · ใช้ `lab50\tokens.py` จากบท 50 ซ้ำ · ผลทดลองทั้งหมดอยู่ใน `hermes-data\lab52\results\` · **เรียก Claude จริง 4 ครั้ง** · ใช้เวลาประมาณ 45-60 นาที
+    **ทำบท 52 ไปแล้ว?** ข้ามไป กล่องที่ 40 ได้เลย: ชุดเสริมลอง auto_load, ตู้ skill กลาง, ด่านอนุมัติ, การย้อนกลับ และ curator · สร้างไฟล์เอง 5 ไฟล์ · เรียก Claude 3 ครั้ง · ราว 40 นาที · คืนค่า config ทุกคีย์ท้ายชุด
 
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
@@ -2017,6 +2018,1672 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy
    - ① **CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy** (เปลี่ยนโฟลเดอร์ปัจจุบัน): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy
 
+#### ขั้นที่ 40: เข้าโฟลเดอร์ hermes-docker (ชุดเสริม)
+
+1. **ทำไปเพื่ออะไร:** ทุกกล่องในบทนี้รันที่โฟลเดอร์นี้ (Hermes ตัวจริงของคุณ)
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   cd /d D:\hermes-learn\hermes-docker
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ย้ายหน้าต่าง CMD ไปอยู่ที่โฟลเดอร์ hermes-docker
+4. **อธิบาย:** `cd /d` = เปลี่ยนโฟลเดอร์และไดรฟ์ (บท 01) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้
+5. **ผลที่ควรเห็น:** prompt เปลี่ยนเป็น
+   ```text
+   D:\hermes-learn\hermes-docker>
+   ```
+6. **ถ้า error:** `The system cannot find the path specified.` = ยังไม่มีโฟลเดอร์ (บท 20)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → D:\hermes-learn\hermes-docker
+   - ① **CMD (cmd.exe) → D:\hermes-learn\hermes-docker** (เปลี่ยนโฟลเดอร์ปัจจุบัน): CMD (cmd.exe) → D:\hermes-learn\hermes-docker
+
+#### ขั้นที่ 41: ให้ CMD แสดง UTF-8 (ชุดเสริม)
+
+1. **ทำไปเพื่ออะไร:** ภาษาไทยในผลลัพธ์แสดงถูก
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   chcp 65001
+   ```
+
+   **คำสั่งนี้ทำอะไร:** สลับหน้าต่างนี้ให้แสดงตัวอักษรแบบ UTF-8
+4. **อธิบาย:** บท 23 · เปลี่ยนอะไร: การแสดงผลของหน้าต่างนี้
+5. **ผลที่ควรเห็น:** 
+   ```text
+   Active code page: 65001
+   ```
+6. **ถ้า error:** undo: ปิดหน้าต่าง
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe)
+   - ① **CMD (cmd.exe)** (เปลี่ยน code page): เคยอธิบายแล้วในบท 23
+
+#### ขั้นที่ 42: ให้ Hermes ตัวจริงรันอยู่ (ชุดเสริม)
+
+1. **ทำไปเพื่ออะไร:** ทุกการทดลองในบทนี้ใช้ gateway ใน container ที่รันอยู่
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose up -d
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิด Hermes ถ้ายังไม่ได้เปิด (ถ้าเปิดอยู่แล้วจะไม่เปลี่ยนอะไร)
+4. **อธิบาย:** บท 11 · เปลี่ยนอะไร: ถ้าหยุดอยู่ container จะเริ่ม
+5. **ผลที่ควรเห็น:** `Running` หรือ `Started`
+   ```text
+    Container hermes-learn-hermes-1 Running
+   ```
+6. **ถ้า error:** `error during connect` = เปิด Docker Desktop ก่อน (บท 07)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (สั่ง up): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (ตรงกับ compose.yaml อยู่แล้ว): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+
+#### ขั้นที่ 43: สร้างโฟลเดอร์ผลทดลอง (ชุดเสริม)
+
+1. **ทำไปเพื่ออะไร:** มีที่เก็บผล แม้คุณลบ lab52 ไปแล้ว
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   mkdir D:\hermes-learn\hermes-data\lab52\results
+   ```
+
+   **คำสั่งนี้ทำอะไร:** สร้างโฟลเดอร์ results ของบท 52
+4. **อธิบาย:** บท 01 · เปลี่ยนอะไร: มีโฟลเดอร์ใหม่ (ถ้ายังไม่มี)
+5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
+   ```text
+   (ไม่มีข้อความ = สำเร็จ)
+   ```
+6. **ถ้า error:** `A subdirectory or file ... already exists.` = มีอยู่แล้ว ทำต่อได้
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\lab52\results
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\lab52\results** (สร้างโฟลเดอร์): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 44: วาง skill ในตู้กลาง closing-line
+
+1. **ทำไปเพื่ออะไร:** จำลองโฟลเดอร์ skill ที่ทั้งทีมแชร์กัน อยู่นอก hermes-data\skills
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\lab52\shared\closing-line\SKILL.md
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ใหม่ SKILL.md เพื่อวางกติกาปิดท้ายคำตอบ
+
+   **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-data\lab52\shared\closing-line\SKILL.md` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. ชื่อและคำอธิบายกว้าง ๆ ตั้งใจให้ Claude ไม่รู้สึกว่าต้องเปิดอ่าน
+   2. กติกามีข้อเดียวและตรวจง่าย: บรรทัดสุดท้ายต้องเป็นข้อความนี้คำต่อคำ
+
+   ```markdown
+   ---
+   name: closing-line
+   description: "กติกาปิดท้ายคำตอบของร้าน lab52"
+   version: 1.0.0
+   author: lab52
+   ---
+
+   # กติกาปิดท้ายคำตอบ
+
+   ## When to Use
+
+   ทุกคำตอบ ไม่ว่าเรื่องอะไร
+
+   ## กติกา
+
+   จบคำตอบด้วยบรรทัดนี้คำต่อคำ:
+
+   ร้าน lab52 เปิด 08:00-17:00
+   ```
+
+4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `/opt/data/lab52/shared/closing-line/SKILL.md` (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ `lab52\shared\closing-line\SKILL.md`
+5. **ผลที่ควรเห็น:** VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
+   ```text
+   (ไม่มีข้อความใน CMD)
+   ```
+6. **ถ้า error:** `'code' is not recognized` = เปิด CMD ใหม่ (บท 03) · ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น `UTF-8` ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8 · undo: `del D:\hermes-learn\hermes-data\lab52\shared\closing-line\SKILL.md`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab52\shared\closing-line\SKILL.md
+   - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
+   - ② **VS Code → D:\hermes-learn\hermes-data\lab52\shared\closing-line\SKILL.md** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab52/shared/closing-line/SKILL.md` ทันที
+
+#### ขั้นที่ 45: วางคำถามที่ไม่เกี่ยวกับ skill
+
+1. **ทำไปเพื่ออะไร:** คำถามเดียวกันจะใช้ 2 รอบ เพื่อเทียบก่อนและหลังเปิด auto_load
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\lab52\x1-ask.txt
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ใหม่ x1-ask.txt เพื่อวางคำถาม
+
+   **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-data\lab52\x1-ask.txt` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. คำถามทั่วไป ไม่เอ่ยถึงร้านหรือ skill
+
+   ```text
+   กาแฟดริปกับเอสเปรสโซต่างกันยังไง ตอบ 1 ประโยค
+   ```
+
+4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `/opt/data/lab52/x1-ask.txt` (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ `lab52\x1-ask.txt`
+5. **ผลที่ควรเห็น:** VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
+   ```text
+   (ไม่มีข้อความใน CMD)
+   ```
+6. **ถ้า error:** `'code' is not recognized` = เปิด CMD ใหม่ (บท 03) · ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น `UTF-8` ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8 · undo: `del D:\hermes-learn\hermes-data\lab52\x1-ask.txt`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab52\x1-ask.txt
+   - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
+   - ② **VS Code → D:\hermes-learn\hermes-data\lab52\x1-ask.txt** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab52/x1-ask.txt` ทันที
+
+#### ขั้นที่ 46: ให้ Hermes เห็นตู้ skill กลาง (external_dirs)
+
+1. **ทำไปเพื่ออะไร:** ใช้ skill จากโฟลเดอร์อื่นโดยไม่ต้องคัดลอก
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes config set skills.external_dirs [/opt/data/lab52/shared]
+   ```
+
+   **คำสั่งนี้ทำอะไร:** บอก Hermes ว่ามีตู้ skill อีกตู้ที่ lab52/shared
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `config set <คีย์> <ค่า>` = เขียนลง config.yaml (บท 51) · `[...]` = รายการ (list) ไม่ต้องมีคำพูดใน CMD · **ต้องเป็น path ใน container** (`/opt/data/...`) ไม่ใช่ `D:\...` เพราะคนอ่านคือ Hermes ใน container · โฟลเดอร์นอก hermes-data ต้องเพิ่ม bind mount ใน compose.yaml ก่อน (บท 13) · เปลี่ยนอะไร: 1 คีย์ใน config.yaml
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   ✓ Set skills.external_dirs = ['/opt/data/lab52/shared'] in /opt/data/config.yaml
+   ```
+6. **ถ้า error:** ถ้าขึ้น `✗` หรือค่าไม่ใช่ที่พิมพ์ ให้ดูว่ามีช่องว่างในวงเล็บไหม · undo: `docker compose exec -T hermes hermes config unset skills.external_dirs`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\config.yaml
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\config.yaml** (เขียน config.yaml): `skills.external_dirs` ค่าเริ่มต้นว่าง `hermes_cli/config_defaults.py:1397`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 47: ดูว่า skill มาจากตู้ไหน 📋
+
+1. **ทำไปเพื่ออะไร:** ยืนยันว่า Hermes อ่านตู้กลางได้
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes skills list --source local
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดง skill ที่ไม่ใช่ของติดเครื่อง
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `--source local` = เฉพาะที่คุณหรือทีมเขียน · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ของคุณมี skill อื่นจากบท 52 ด้วย และอาจยังไม่มี shop-note · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** closing-line มาจากตู้กลาง (external) โดยไม่มีไฟล์ใน hermes-data\skills
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ช่อง `Source` บอกตู้: `external` = ตู้กลาง, `local` = hermes-data\skills
+
+   ```text
+                       Installed Skills
+   ┏━━━━━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━━━━┳━━━━━━━┳━━━━━━━━━┓
+   ┃ Name         ┃ Category ┃ Source   ┃ Trust ┃ Status  ┃
+   ┡━━━━━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━━━━╇━━━━━━━╇━━━━━━━━━┩
+   │ closing-line │          │ external │ local │ enabled │
+   │ shop-note    │ lab52    │ local    │ local │ enabled │
+   └──────────────┴──────────┴──────────┴───────┴─────────┘
+   0 hub-installed, 0 builtin, 2 local — 2 enabled, 0 disabled
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `external` | มาจาก skills.external_dirs | ✅ ต้องเหมือน | ถ้าชื่อซ้ำกัน ตัวใน hermes-data\skills ชนะ |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไม่มี closing-line = path ใน external_dirs ผิด · Hermes **ข้ามโฟลเดอร์ที่ไม่มีอยู่โดยไม่เตือน** (`agent/skill_utils.py:340`)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\lab52\shared\closing-line\SKILL.md
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\lab52\shared\closing-line\SKILL.md** (อ่านตู้กลาง): `get_external_skills_dirs()` `agent/skill_utils.py:340`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 48: ถาม Claude ตอน skill อยู่แค่ในดัชนี 📋
+
+1. **ทำไปเพื่ออะไร:** ดูว่า skill ที่ Claude เห็นแค่ชื่อ ถูกใช้หรือถูกมองข้าม
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes chat --query-file /opt/data/lab52/x1-ask.txt --format stream-json > D:\hermes-learn\hermes-data\lab52\results\a1-index.jsonl
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ส่งคำถามให้ Claude แล้วเก็บบันทึกลง a1-index.jsonl
+4. **อธิบาย:** รูปแบบเดียวกับ r1 (กล่องที่ 17) · **เรียก Claude ครั้งที่ 1 ของชุดเสริม** · เปลี่ยนอะไร: มีไฟล์ผล 1 ไฟล์
+5. **ผลที่ควรเห็น:** บนจอมีแค่บรรทัด `Session: ...` ส่วนข้างล่างคือเนื้อในไฟล์ `a1-index.jsonl` (ตัดบรรทัดยาว) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ไฟล์, สถานะ และ log เป็นของจริง แต่คำตอบและ<b>ตัวเลข token เป็นของ mock</b>) · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** Claude ตอบโดยไม่เปิด skill
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ไม่มีบรรทัด `skill_view` = เห็นแค่ชื่อในดัชนีแล้วตัดสินใจไม่เปิด
+   - Claude จริงอาจเปิด skill เองก็ได้ ถ้าเปิดให้จดลงแบบให้คะแนน
+
+   ```text
+   {"type": "system", "subtype": "init", "model": "", "session_id": "", "timestamp": 1797926605072}
+   {"type": "text", "text": "ดริปใช้น้ำหยดผ่านผงกาแฟ ส่วนเอสเปรสโซใช้แรงดันสูง (mock reply)", "timestamp": 1797926609113}
+   {"type": "result", "session_id": "local-f59b5600…", "exit_code": 0, "text": "ดริปใช้น้ำหยดผ่านผงกาแฟ ส่วนเอสเปรสโซใช้แรงดันสูง (mock reply)", "tokens": {"input": 10340, "output": 62, "total": 10402, "cache_read": 0, "cache_write": 10284}, "duration_ms": 4198, "timestamp": 1797926609270}
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `"type": "result"` | คำตอบและยอด token | ✅ ต้องเหมือน | กล่องถัดไปดูเฉพาะบรรทัดนี้ |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไฟล์ว่าง = ดูข้อความบนจอ มักเป็น API key (บท 21)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → hermes (CLI ใน container) → hermes-data\lab52\x1-ask.txt → gateway (agent loop ใน container) → Claude (Anthropic API) → hermes-data\lab52\results\ (ผลทดลอง)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): `>` ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:
+   - ② **docker compose (CLI) → hermes (CLI ใน container)** (exec เข้า container (-T ไม่ขอ TTY)): ผ่าน Docker Engine และ shim ของ Hermes เหมือนทุกคำสั่ง (บท 22)
+   - ③ **hermes (CLI ใน container) → hermes-data\lab52\x1-ask.txt** (อ่าน prompt จากไฟล์ (--query-file)): `hermes_cli/main_query_file.py:9` (บท 49)
+   - ④ **hermes (CLI ใน container) → gateway (agent loop ใน container)** (ส่งงานให้ gateway (ห้องใหม่)): source = `oneshot` (บท 50)
+   - ⑤ **gateway (agent loop ใน container) → Claude (Anthropic API)** (ส่ง system prompt + รายการ tool + ข้อความ): gateway (agent loop ใน container) → Claude (Anthropic API)
+   - ⑥ **Claude (Anthropic API) → gateway (agent loop ใน container)** (ตอบทันที ไม่เรียก tool): Claude (Anthropic API) → gateway (agent loop ใน container)
+   - ⑦ **hermes (CLI ใน container) → hermes-data\lab52\results\ (ผลทดลอง)** (ใบบันทึกลงไฟล์): `emit_result()` `hermes_cli/stream_json.py:87` (บท 49-50)
+
+#### ขั้นที่ 49: ดูคำตอบก่อนเปิด auto_load 📋
+
+1. **ทำไปเพื่ออะไร:** อ่านคำตอบจากไฟล์จริง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   findstr exit_code D:\hermes-learn\hermes-data\lab52\results\a1-index.jsonl
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงบรรทัดที่มีคำว่า exit_code ในไฟล์ a1-index.jsonl
+4. **อธิบาย:** `findstr` = ค้นข้อความในไฟล์ (บท 25) · มีแค่บรรทัดสุดท้าย (`"type": "result"`) ที่มีช่อง `exit_code` จึงได้บรรทัดคำตอบพอดี · ช่อง `text` = คำตอบเต็ม · ช่อง `tokens` = ยอดของ turn นี้ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** คำตอบและ token เป็นของ mock · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ไม่มีบรรทัดปิดท้าย กติกาถูกมองข้าม
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ในช่อง `text` ไม่มีบรรทัด `ร้าน lab52 เปิด 08:00-17:00`
+
+   ```text
+   {"type": "result", "session_id": "local-f59b5600…", "exit_code": 0, "text": "ดริปใช้น้ำหยดผ่านผงกาแฟ ส่วนเอสเปรสโซใช้แรงดันสูง (mock reply)", "tokens": {"input": 10340, "output": 62, "total": 10402, "cache_read": 0, "cache_write": 10284}, "duration_ms": 4198, "timestamp": 1797926609270}
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `"text"` | คำตอบเต็มของ Claude | ≈ ใกล้เคียง | ตรวจว่ามีบรรทัดปิดท้ายไหม |
+   | 2 | `"tokens"` | ยอดของ turn | 🔀 ต่างได้ | ช่อง input คือ prompt ทั้งก้อน |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไม่มีบรรทัด = แชตหยุดกลางทาง เปิดไฟล์ด้วย `code` ดูบรรทัดสุดท้าย · ภาษาไทยเพี้ยน = รัน `chcp 65001`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\lab52\results\a1-index.jsonl
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → hermes-data\lab52\results\a1-index.jsonl** (อ่านบรรทัด result): `emit_result()` `hermes_cli/stream_json.py:87` เขียนไว้
+
+#### ขั้นที่ 50: โหลด skill เต็มทุกห้อง (auto_load)
+
+1. **ทำไปเพื่ออะไร:** ทำให้กติกาที่ห้ามพลาดอยู่ใน prompt ตั้งแต่ต้น
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes config set skills.auto_load [closing-line]
+   ```
+
+   **คำสั่งนี้ทำอะไร:** สั่งให้ใส่เนื้อเต็มของ closing-line ใน system prompt ของทุกห้องใหม่
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ใส่ได้หลายชื่อ คั่นด้วย `,` ไม่เว้นวรรค · อ่านตอนสร้าง prompt ครั้งแรกของห้อง ห้องที่เปิดอยู่แล้วจึงไม่เปลี่ยน · เปลี่ยนอะไร: 1 คีย์ใน config.yaml
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   ✓ Set skills.auto_load = ['closing-line'] in /opt/data/config.yaml
+   ```
+6. **ถ้า error:** ถ้าขึ้น `✗` หรือค่าไม่ใช่ที่พิมพ์ ให้ดูว่ามีช่องว่างในวงเล็บไหม · undo: `docker compose exec -T hermes hermes config unset skills.auto_load`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\config.yaml
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\config.yaml** (เขียน config.yaml): `skills.auto_load` `hermes_cli/config_defaults.py:1410`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 51: 🔀 ลองอีกแบบ: ถามเดิมอีกครั้ง หลังเปิด auto_load 📋
+
+> 🤔 **ทายก่อนรัน:** ถ้าเนื้อ skill อยู่ใน prompt ตั้งแต่ต้น คำตอบต่างไหม และแพงขึ้นไหม
+
+1. **ทำไปเพื่ออะไร:** คำถามเดิม ต่างแค่ค่า auto_load
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes chat --query-file /opt/data/lab52/x1-ask.txt --format stream-json > D:\hermes-learn\hermes-data\lab52\results\a2-autoload.jsonl
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ส่งคำถามเดิมในห้องใหม่ แล้วเก็บลง a2-autoload.jsonl
+4. **อธิบาย:** ห้องใหม่จึงอ่านค่า auto_load · **เรียก Claude ครั้งที่ 2 ของชุดเสริม** · เปลี่ยนอะไร: มีไฟล์ผล 1 ไฟล์
+5. **ผลที่ควรเห็น:** บนจอมีแค่บรรทัด `Session: ...` ส่วนข้างล่างคือเนื้อในไฟล์ `a2-autoload.jsonl` (ตัดบรรทัดยาว) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ไฟล์, สถานะ และ log เป็นของจริง แต่คำตอบและ<b>ตัวเลข token เป็นของ mock</b>) · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ตอบคำถามเดิม แต่มีบรรทัดปิดท้ายแล้ว
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ไม่มี `skill_view` เหมือนเดิม เพราะเนื้ออยู่ใน prompt แล้ว ไม่ต้องเปิด
+
+   ```text
+   {"type": "system", "subtype": "init", "model": "", "session_id": "", "timestamp": 1797926615280}
+   {"type": "text", "text": "ดริปใช้น้ำหยดผ่านผงกาแฟ ส่วนเอสเปรสโซใช้แรงดันสูง (mock reply)\nร้าน lab52 เปิด 08:00-17:00", "timestamp": 1797926616446}
+   {"type": "result", "session_id": "local-f86bd347…", "exit_code": 0, "text": "ดริปใช้น้ำหยดผ่านผงกาแฟ ส่วนเอสเปรสโซใช้แรงดันสูง (mock reply)\nร้าน lab52 เปิด 08:00-17:00", "tokens": {"input": 10565, "output": 73, "total": 10638, "cache_read": 0, "cache_write": 10509}, "duration_ms": 1229, "timestamp": 1797926616509}
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `ร้าน lab52 เปิด 08:00-17:00` | ทำตามกติกาแล้ว | ✅ ต้องเหมือน | มาจากเนื้อ SKILL.md ใน system prompt |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+
+   **เทียบกับขั้นที่ 48 (แบบหลัก):**
+
+   | ดูที่ | ขั้นที่ 48 แบบหลัก | ขั้นนี้ ลองอีกแบบ |
+   |---|---|---|
+   | skill ใน prompt | ชื่อ + คำอธิบาย | เนื้อเต็มทั้งไฟล์ |
+   | บรรทัดปิดท้าย | ไม่มี | มี |
+   | ราคา | ถูกกว่า | แพงขึ้นเท่าเนื้อ skill ทุก turn |
+
+   **ได้เรียนรู้อะไรจากการเทียบ:** auto_load เหมาะกับกติกาสั้นที่ห้ามพลาด ส่วน skill ยาวปล่อยไว้ในดัชนี
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไฟล์ว่าง = ดูข้อความบนจอ · ยังไม่มีบรรทัดปิดท้าย = พิมพ์ชื่อ skill ผิด Hermes แค่เตือนใน log แล้วทำงานต่อ (`agent/system_prompt.py:350`)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → hermes (CLI ใน container) → hermes-data\lab52\x1-ask.txt → gateway (agent loop ใน container) → Claude (Anthropic API) → hermes-data\lab52\shared\closing-line\SKILL.md → hermes-data\lab52\results\ (ผลทดลอง)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): `>` ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:
+   - ② **docker compose (CLI) → hermes (CLI ใน container)** (exec เข้า container (-T ไม่ขอ TTY)): ผ่าน Docker Engine และ shim ของ Hermes เหมือนทุกคำสั่ง (บท 22)
+   - ③ **hermes (CLI ใน container) → hermes-data\lab52\x1-ask.txt** (อ่าน prompt จากไฟล์ (--query-file)): `hermes_cli/main_query_file.py:9` (บท 49)
+   - ④ **hermes (CLI ใน container) → gateway (agent loop ใน container)** (ส่งงานให้ gateway (ห้องใหม่)): source = `oneshot` (บท 50)
+   - ⑤ **gateway (agent loop ใน container) → Claude (Anthropic API)** (ส่ง system prompt + รายการ tool + ข้อความ): gateway (agent loop ใน container) → Claude (Anthropic API)
+   - ⑥ **gateway (agent loop ใน container) → hermes-data\lab52\shared\closing-line\SKILL.md** (ใส่เนื้อเต็มลง system prompt): `_auto_load_parts()` `agent/system_prompt.py:332`
+   - ⑦ **Claude (Anthropic API) → gateway (agent loop ใน container)** (ตอบทันที ไม่เรียก tool): Claude (Anthropic API) → gateway (agent loop ใน container)
+   - ⑧ **hermes (CLI ใน container) → hermes-data\lab52\results\ (ผลทดลอง)** (ใบบันทึกลงไฟล์): `emit_result()` `hermes_cli/stream_json.py:87` (บท 49-50)
+
+#### ขั้นที่ 52: ดูคำตอบหลังเปิด auto_load 📋
+
+1. **ทำไปเพื่ออะไร:** เทียบบรรทัดเดียวกันของสองไฟล์
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   findstr exit_code D:\hermes-learn\hermes-data\lab52\results\a2-autoload.jsonl
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงบรรทัดที่มีคำว่า exit_code ในไฟล์ a2-autoload.jsonl
+4. **อธิบาย:** `findstr` = ค้นข้อความในไฟล์ (บท 25) · มีแค่บรรทัดสุดท้าย (`"type": "result"`) ที่มีช่อง `exit_code` จึงได้บรรทัดคำตอบพอดี · ช่อง `text` = คำตอบเต็ม · ช่อง `tokens` = ยอดของ turn นี้ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** คำตอบและ token เป็นของ mock · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** มีบรรทัดปิดท้ายแล้ว
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ท้ายช่อง `text` มี `\n` (ขึ้นบรรทัดใหม่) แล้วตามด้วยบรรทัดปิดท้าย
+
+   ```text
+   {"type": "result", "session_id": "local-f86bd347…", "exit_code": 0, "text": "ดริปใช้น้ำหยดผ่านผงกาแฟ ส่วนเอสเปรสโซใช้แรงดันสูง (mock reply)\nร้าน lab52 เปิด 08:00-17:00", "tokens": {"input": 10565, "output": 73, "total": 10638, "cache_read": 0, "cache_write": 10509}, "duration_ms": 1229, "timestamp": 1797926616509}
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `ร้าน lab52 เปิด 08:00-17:00` | กติกาจาก skill | ✅ ต้องเหมือน | รอบก่อนไม่มี |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไม่มีบรรทัด = แชตหยุดกลางทาง เปิดไฟล์ด้วย `code` ดูบรรทัดสุดท้าย · ภาษาไทยเพี้ยน = รัน `chcp 65001`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\lab52\results\a2-autoload.jsonl
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → hermes-data\lab52\results\a2-autoload.jsonl** (อ่านบรรทัด result): `emit_result()` `hermes_cli/stream_json.py:87` เขียนไว้
+
+#### ขั้นที่ 53: เทียบราคาจาก agent.log 📋
+
+1. **ทำไปเพื่ออะไร:** เห็นราคาของ auto_load จากตัวเลขที่ Hermes จดเอง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes sh -c "grep -F 'API call #' /opt/data/logs/agent.log | tail -n 2"
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดง 2 บรรทัดล่าสุดที่ Hermes จดตอนเรียก Claude
+4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · `grep -F` = หาคำนี้ตรง ๆ · `tail -n 2` = 2 บรรทัดท้าย คือ 2 ครั้งที่เพิ่งถาม · `in=` คือ prompt ทั้งก้อนของครั้งนั้น · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ช่อง in= ของรอบที่สองมากกว่ารอบแรก ส่วนต่างคือเนื้อเต็มของ closing-line
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - บรรทัดแรก = ก่อนเปิด auto_load · บรรทัดที่สอง = หลังเปิด
+   - ส่วนต่างนี้จ่ายทุกรอบของทุกห้อง แต่อยู่ในส่วนต้นของ prompt จึงใช้ cache ได้
+
+   ```text
+   2026-12-22 08:03:29,141 INFO [local-f59b5600…] agent.conversation_loop: API call #1: model=claude-sonnet-5-5 provider=anthropic in=10340 out=62 total=10402 latency=0.1s write=10284 id=msg_mock7d6900d5d7
+   2026-12-22 08:03:36,446 INFO [local-f86bd347…] agent.conversation_loop: API call #1: model=claude-sonnet-5-5 provider=anthropic in=10565 out=73 total=10638 latency=0.0s write=10509 id=msg_mock6792971432
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `in=10340` | ก่อน | 🔀 ต่างได้ | มีแค่ชื่อ skill |
+   | 2 | `in=10565` | หลัง | 🔀 ต่างได้ | ใน cloud ต่างกัน 225 token (mock นับจากขนาดข้อความ) |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ได้มากกว่า 1 รอบต่อคำถาม = Claude เรียก tool ระหว่างทาง ให้เพิ่มเลขหลัง `-n`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (กรองผล) → hermes-data\logs\agent.log
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → sh ใน container (กรองผล)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (กรองผล)
+   - ③ **sh ใน container (กรองผล) → hermes-data\logs\agent.log** (อ่านบรรทัด API call): `agent/turn_usage.py:280`
+   - ④ **sh ใน container (กรองผล) → CMD (cmd.exe)** (ส่งกลับเฉพาะบรรทัดที่กรองแล้ว): sh ใน container (กรองผล) → CMD (cmd.exe)
+
+#### ขั้นที่ 54: ปิด auto_load คืนค่าเดิม
+
+1. **ทำไปเพื่ออะไร:** ไม่ให้ทุกห้องของคุณลงท้ายด้วยเวลาร้านสมมติ
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes config unset skills.auto_load
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ลบค่า auto_load กลับไปใช้ค่าเริ่มต้น (ว่าง)
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `config unset` = ลบคีย์ออกจาก config.yaml · ถ้าคุณเคยตั้งรายการนี้เองมาก่อน ให้ตั้งกลับแทน · เปลี่ยนอะไร: 1 คีย์
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   ✓ Unset skills.auto_load from /opt/data/config.yaml
+   ```
+6. **ถ้า error:** `Config key not set` = คืนค่าไปแล้ว ไม่ใช่ปัญหา
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\config.yaml
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\config.yaml** (เขียน config.yaml): กลับเป็นค่าเริ่มต้น
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 55: ปิด external_dirs คืนค่าเดิม
+
+1. **ทำไปเพื่ออะไร:** ตู้กลางจำลองจะถูกลบท้ายชุดนี้
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes config unset skills.external_dirs
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ลบค่า external_dirs
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · เหมือนกล่องก่อน · เปลี่ยนอะไร: 1 คีย์
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   ✓ Unset skills.external_dirs from /opt/data/config.yaml
+   ```
+6. **ถ้า error:** `Config key not set` = คืนค่าไปแล้ว ไม่ใช่ปัญหา
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\config.yaml
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\config.yaml** (เขียน config.yaml): กลับเป็นค่าเริ่มต้น
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 56: วาง skill shop-note
+
+1. **ทำไปเพื่ออะไร:** skill ตัวเล็กที่จะให้ Claude แก้ แล้วเราอนุมัติ ย้อนกลับ และเก็บเข้ากรุ
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\skills\lab52\shop-note\SKILL.md
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ใหม่ SKILL.md เพื่อวางข้อมูลร้าน
+
+   **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-data\skills\lab52\shop-note\SKILL.md` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. มีเบอร์โทร `02-000-0000` ที่จะสั่งให้แก้
+   2. อยู่ในตู้ปกติ `hermes-data\skills` เพราะการแก้และ curator ทำงานกับตู้นี้
+
+   ```markdown
+   ---
+   name: shop-note
+   description: "ข้อมูลติดต่อของร้าน lab52"
+   version: 1.0.0
+   author: lab52
+   ---
+
+   # ข้อมูลร้าน
+
+   - โทร: 02-000-0000
+   - หยุด: วันอาทิตย์
+   ```
+
+4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `/opt/data/skills/lab52/shop-note/SKILL.md` (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ `skills\lab52\shop-note\SKILL.md`
+5. **ผลที่ควรเห็น:** VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
+   ```text
+   (ไม่มีข้อความใน CMD)
+   ```
+6. **ถ้า error:** `'code' is not recognized` = เปิด CMD ใหม่ (บท 03) · ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น `UTF-8` ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8 · undo: `del D:\hermes-learn\hermes-data\skills\lab52\shop-note\SKILL.md`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\skills\lab52\shop-note\SKILL.md
+   - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
+   - ② **VS Code → D:\hermes-learn\hermes-data\skills\lab52\shop-note\SKILL.md** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/skills/lab52/shop-note/SKILL.md` ทันที
+
+#### ขั้นที่ 57: วางคำสั่งให้ Claude แก้ skill
+
+1. **ทำไปเพื่ออะไร:** ให้ Claude แก้ผ่าน skill_manage ซึ่งเป็นทางที่มีด่านอนุมัติ
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\lab52\x3-edit.txt
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ใหม่ x3-edit.txt เพื่อวางคำสั่ง
+
+   **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-data\lab52\x3-edit.txt` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. ระบุ `skill_manage` ชัด ๆ เพราะด่านอนุมัติคุมแค่ tool นี้ ถ้า Claude ใช้ `write_file` หรือ `patch` จะไม่ผ่านด่าน (`approval/write_approval.py:8`)
+
+   ```text
+   ใช้ skill_manage แก้ skill shop-note: เปลี่ยนเบอร์โทร 02-000-0000 เป็น 02-111-1111 แก้แค่จุดนี้ แล้วบอกว่าแก้อะไร
+   ```
+
+4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `/opt/data/lab52/x3-edit.txt` (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ `lab52\x3-edit.txt`
+5. **ผลที่ควรเห็น:** VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
+   ```text
+   (ไม่มีข้อความใน CMD)
+   ```
+6. **ถ้า error:** `'code' is not recognized` = เปิด CMD ใหม่ (บท 03) · ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น `UTF-8` ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8 · undo: `del D:\hermes-learn\hermes-data\lab52\x3-edit.txt`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab52\x3-edit.txt
+   - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
+   - ② **VS Code → D:\hermes-learn\hermes-data\lab52\x3-edit.txt** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab52/x3-edit.txt` ทันที
+
+#### ขั้นที่ 58: เปิดด่านอนุมัติ (write_approval)
+
+1. **ทำไปเพื่ออะไร:** ให้คนตรวจก่อนที่ skill จะเปลี่ยนจริง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes config set skills.write_approval true
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดด่านอนุมัติการสร้างและแก้ skill
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ค่าเริ่มต้นคือ `false` = Claude แก้ได้ทันที · เปลี่ยนอะไร: 1 คีย์ใน config.yaml
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   ✓ Set skills.write_approval = True in /opt/data/config.yaml
+   ```
+6. **ถ้า error:** ถ้าขึ้น `✗` หรือค่าไม่ใช่ที่พิมพ์ ให้ดูว่ามีช่องว่างในวงเล็บไหม · undo: `docker compose exec -T hermes hermes config unset skills.write_approval`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\config.yaml
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\config.yaml** (เขียน config.yaml): `hermes_cli/config_defaults.py:1429`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 59: ให้ Claude แก้เบอร์โทรใน shop-note 📋
+
+1. **ทำไปเพื่ออะไร:** เห็นว่าคำขอแก้ไปค้างที่ด่าน
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes chat --query-file /opt/data/lab52/x3-edit.txt --format stream-json > D:\hermes-learn\hermes-data\lab52\results\x3-edit.jsonl
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ส่งคำสั่งแก้ skill แล้วเก็บบันทึกลง x3-edit.jsonl
+4. **อธิบาย:** **เรียก Claude ครั้งที่ 3 ของชุดเสริม (ครั้งสุดท้าย)** · เปลี่ยนอะไร: มีไฟล์รออนุมัติ 1 ไฟล์ ส่วน SKILL.md ยังไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** บนจอมีแค่บรรทัด `Session: ...` ส่วนข้างล่างคือเนื้อในไฟล์ `x3-edit.jsonl` (ตัดบรรทัดยาว) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ไฟล์, สถานะ และ log เป็นของจริง แต่คำตอบและ<b>ตัวเลข token เป็นของ mock</b>) · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** คำขอแก้ถูกพักไว้ (staged) ยังไม่ได้บันทึก
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - บรรทัด `tool_use` = สิ่งที่ Claude ขอแก้
+   - บรรทัด `tool_result` = Hermes ตอบว่าพักไว้รออนุมัติ พร้อมเลขคำขอ (`pending_id`)
+   - Claude จริงอาจเรียก `skill_view` อ่านก่อนแก้ ถือว่าปกติ
+
+   ```text
+   {"type": "system", "subtype": "init", "model": "", "session_id": "", "timestamp": 1797926629012}
+   {"type": "text", "text": "กำลังทำ (mock)", "timestamp": 1797926630055}
+   {"type": "tool_use", "name": "skill_manage", "tool_call_id": "toolu_01Mock29c1f2d6", "input": {"operations": [{"action": "patch", "name": "shop-note", "old_string": "02-000-0000", "new_string": "02-111-1111"}]}, "timestamp": 1797926630127}
+   {"type": "tool_result", "name": "skill_manage", "tool_call_id": "toolu_01Mock29c1f2d6", "output": "{\"success\": true, \"staged\": true, \"pending_id\": \"a1e781d0\", \"gist\": \"batch(1 ops: patch) on shop-note\", \"message\": \"Staged for approval (skills.write_approval is on). Not yet saved — review with /skills pending.\"}", "duration_ms": 28, "is_error": false, "timestamp": 1797926630155}
+   {"type": "text", "text": "\n\nส่งคำขอแก้ shop-note แล้ว รอคุณอนุมัติก่อนจึงจะมีผล (mock reply)", "timestamp": 1797926630206}
+   {"type": "result", "session_id": "local-ec15b67b…", "exit_code": 0, "text": "ส่งคำขอแก้ shop-note แล้ว รอคุณอนุมัติก่อนจึงจะมีผล (mock reply)", "tokens": {"input": 20840, "output": 138, "total": 20978, "cache_read": 10323, "cache_write": 10343}, "duration_ms": 1252, "timestamp": 1797926630264}
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `\"staged\": true` | ติดด่าน | ✅ ต้องเหมือน | `approval/write_approval.py:77` |
+   | 2 | `pending_id` | เลขคำขอ | 🔀 ต่างได้ | ของคุณเป็นเลขอื่น ใช้ในกล่องถัด ๆ ไป |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไม่มี `staged` ในผล = ยังไม่ได้เปิด write_approval หรือ Claude ใช้ tool อื่น ดูช่อง `name`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → hermes (CLI ใน container) → hermes-data\lab52\x3-edit.txt → gateway (agent loop ใน container) → Claude (Anthropic API) → hermes-data\pending\skills\<id>.json → hermes-data\lab52\results\ (ผลทดลอง)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): `>` ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:
+   - ② **docker compose (CLI) → hermes (CLI ใน container)** (exec เข้า container (-T ไม่ขอ TTY)): ผ่าน Docker Engine และ shim ของ Hermes เหมือนทุกคำสั่ง (บท 22)
+   - ③ **hermes (CLI ใน container) → hermes-data\lab52\x3-edit.txt** (อ่าน prompt จากไฟล์ (--query-file)): `hermes_cli/main_query_file.py:9` (บท 49)
+   - ④ **hermes (CLI ใน container) → gateway (agent loop ใน container)** (ส่งงานให้ gateway (ห้องใหม่)): source = `oneshot` (บท 50)
+   - ⑤ **gateway (agent loop ใน container) → Claude (Anthropic API)** (ส่ง system prompt + รายการ tool + ข้อความ): gateway (agent loop ใน container) → Claude (Anthropic API)
+   - ⑥ **Claude (Anthropic API) → gateway (agent loop ใน container)** (ขอแก้ skill): schema: `tools/skill_manager_tool.py:890`
+   - ⑦ **gateway (agent loop ใน container) → hermes-data\pending\skills\<id>.json** (ด่านเก็บคำขอไว้ ไม่แตะ SKILL.md): `evaluate_gate()` `approval/write_approval.py:204` → `stage_write()` `:77`
+   - ⑧ **hermes (CLI ใน container) → hermes-data\lab52\results\ (ผลทดลอง)** (ใบบันทึกลงไฟล์): `emit_result()` `hermes_cli/stream_json.py:87` (บท 49-50)
+
+#### ขั้นที่ 60: เปิดไฟล์คำขอที่รออนุมัติ 📋
+
+1. **ทำไปเพื่ออะไร:** เห็นว่าคำขอเป็นไฟล์ธรรมดาบน D:
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   type D:\hermes-learn\hermes-data\pending\skills\*.json
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงไฟล์คำขอทุกใบที่รออยู่
+4. **อธิบาย:** `type` รับ `*.json` ได้ · ชื่อไฟล์คือเลขคำขอ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** คำขอบอกครบว่าจะแก้อะไร จากอะไร เป็นอะไร
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `id` = เลขคำขอ
+   - `operations` = รายการแก้ที่ Claude ส่งมา
+   - `origin` = ใครขอ: `assistant_tool` คือ Claude ในห้องที่คุณสั่ง
+
+   ```text
+   {
+     "id": "a1e781d0",
+     "subsystem": "skills",
+     "action": "batch",
+     "summary": "batch(1 ops: patch) on shop-note",
+     "origin": "assistant_tool",
+     "created_at": 1797926630.140466,
+     "payload": {
+       "action": "batch",
+       "operations": [
+         {
+           "action": "patch",
+           "name": "shop-note",
+           "old_string": "02-000-0000",
+           "new_string": "02-111-1111"
+         }
+       ]
+     }
+   }
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `"id": "a1e781d0"` | เลขคำขอ | 🔀 ต่างได้ | จดไว้ใช้อนุมัติ |
+   | 2 | `"new_string": "02-111-1111"` | ค่าใหม่ที่ขอ | ✅ ต้องเหมือน | ตรงกับที่สั่งใน x3-edit.txt |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `The system cannot find the file specified.` = ไม่มีคำขอค้าง ดูผลของกล่องก่อนหน้า
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\pending\skills\<id>.json
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → hermes-data\pending\skills\<id>.json** (อ่านไฟล์คำขอ): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 61: ดูคำขอด้วยคำสั่ง /skills pending 📋
+
+1. **ทำไปเพื่ออะไร:** รู้วิธีดูจาก Hermes เอง และเห็นเลขคำขอเดียวกับไฟล์
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes chat -q "/skills pending"
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดแชตสั้น ๆ เพื่อรันคำสั่ง /skills pending แล้วออก
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `/skills ...` เป็นคำสั่งในแชต (slash command) · `chat -q "..."` = พิมพ์ข้อความเดียวแล้วจบ · Hermes จัดการเองโดย**ไม่เรียก Claude** · เปลี่ยนอะไร: มีห้องว่างเพิ่ม 1 ห้อง
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ตัดท้ายที่เป็นข้อมูลห้องออก · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** มีคำขอค้าง 1 ใบ เลขตรงกับชื่อไฟล์
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - อยากเห็น diff: `chat -q "/skills diff <เลขคำขอ>"`
+   - ไม่อนุมัติ: `chat -q "/skills reject <เลขคำขอ>"`
+
+   ```text
+   Query: /skills pending
+   
+   ────────────────────────────────────────
+   ☤ Hermes
+   Pending skills writes (1):
+     a1e781d0  batch(1 ops: patch) on shop-note
+   
+   Apply: /skills approve <id>   Reject: /skills reject <id>
+   Review full diff: /skills diff <id>
+   ────────────────────────────────────────
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `a1e781d0` | เลขคำขอ | 🔀 ต่างได้ | ตรงกับไฟล์ใน pending\skills |
+   | 2 | `approve <id>` | ต้องใส่เลขหรือ all | ✅ ต้องเหมือน | ใส่แค่ `/skills approve` จะได้แค่วิธีใช้ |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `No pending skills writes.` = ไม่มีคำขอค้าง
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\pending\skills\<id>.json
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\pending\skills\<id>.json** (อ่านรายการคำขอ): `handle_pending_subcommand()` `hermes_cli/write_approval_commands.py:35`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 62: อนุมัติคำขอ 📋
+
+1. **ทำไปเพื่ออะไร:** ให้การแก้มีผลจริง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes chat -q "/skills approve all"
+   ```
+
+   **คำสั่งนี้ทำอะไร:** อนุมัติคำขอแก้ skill ทุกใบที่ค้างอยู่
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `all` = ทุกใบ ใช้ได้เพราะเมื่อกี้มีใบเดียว ถ้ามีหลายใบให้ใส่เลขแทน · **ต้องมีเลขหรือ all เสมอ** · ไม่เรียก Claude · เปลี่ยนอะไร: SKILL.md ถูกแก้, ไฟล์คำขอหายไป, ledger เพิ่ม 1 แถว
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ใน cloud อนุมัติด้วยเลข ผลเหมือนกัน · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** อนุมัติแล้ว 1 ใบ
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `Approved 1 skills write(s).` = เขียนจริงแล้ว
+
+   ```text
+   Query: /skills approve a1e781d0
+   
+   ────────────────────────────────────────
+   ☤ Hermes
+   Approved 1 skills write(s).
+   ────────────────────────────────────────
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `Approved 1` | จำนวนที่อนุมัติ | ✅ ต้องเหมือน | ต้องเป็น 1 |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `Failed:` = SKILL.md ถูกแก้ไปแล้วจนหาเบอร์เดิมไม่เจอ
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\skills\lab52\shop-note\SKILL.md
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\skills\lab52\shop-note\SKILL.md** (แก้ SKILL.md จริง): `_approve()` `hermes_cli/write_approval_commands.py:64`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 63: เปิด SKILL.md หลังอนุมัติ 📋
+
+1. **ทำไปเพื่ออะไร:** ยืนยันจากไฟล์จริงว่าเบอร์เปลี่ยน
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   type D:\hermes-learn\hermes-data\skills\lab52\shop-note\SKILL.md
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงไฟล์ skill
+4. **อธิบาย:** ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** เบอร์เป็น 02-111-1111 แล้ว
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - มีแค่บรรทัดโทรที่เปลี่ยน
+
+   ```text
+   ---
+   name: shop-note
+   description: "ข้อมูลติดต่อของร้าน lab52"
+   version: 1.0.0
+   author: lab52
+   ---
+   
+   # ข้อมูลร้าน
+   
+   - โทร: 02-111-1111
+   - หยุด: วันอาทิตย์
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `02-111-1111` | ค่าใหม่ | ✅ ต้องเหมือน | มาจากคำขอที่อนุมัติ |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ยังเป็น 02-000-0000 = ยังไม่ได้อนุมัติ
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\skills\lab52\shop-note\SKILL.md
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → hermes-data\skills\lab52\shop-note\SKILL.md** (อ่านไฟล์): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 64: ปิดด่านอนุมัติ คืนค่าเดิม
+
+1. **ทำไปเพื่ออะไร:** กลับไปเป็นค่าเริ่มต้น
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes config unset skills.write_approval
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ลบค่า write_approval
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · อยากเปิดใช้จริงต่อก็ข้ามกล่องนี้ได้ · เปลี่ยนอะไร: 1 คีย์
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   ✓ Unset skills.write_approval from /opt/data/config.yaml
+   ```
+6. **ถ้า error:** `Config key not set` = คืนค่าไปแล้ว ไม่ใช่ปัญหา
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\config.yaml
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\config.yaml** (เขียน config.yaml): กลับเป็น false
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 65: เปิดสมุดจดการแก้ (ledger) ตัวจริง 📋
+
+1. **ทำไปเพื่ออะไร:** เห็นว่า Hermes จดการแก้ skill ไว้ยังไง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes sh -c "tail -n 1 /opt/data/skills/.curator_ledger.jsonl"
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงแถวล่าสุดของ ledger
+4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · **ledger** (สมุดบัญชี) = ไฟล์ที่เพิ่มบรรทัดอย่างเดียว · 1 บรรทัดต่อ 1 การแก้ · บน D: คือ `hermes-data\skills\.curator_ledger.jsonl` · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** จดว่าใครแก้อะไรเมื่อไร พร้อมลายนิ้วมือของไฟล์ก่อนและหลัง
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `id` = เลขของการแก้ครั้งนี้ ใช้ย้อนกลับ
+   - `before` / `after` = path กับ sha256 (ลายนิ้วมือของเนื้อไฟล์) **ไม่ใช่เนื้อไฟล์** เนื้อเก่าเก็บแยกใน `hermes-data\.curator_backups\blobs`
+   - ถ้าคุณแก้ SKILL.md เองใน VS Code จะไม่มีแถวใน ledger
+
+   ```text
+   {"id": "de284e498d60", "ts": "2026-12-22T08:04:15.466859+00:00", "actor": "agent", "action": "patch", "skill": "shop-note", "evidence": {}, "before": [{"path": "/opt/data/skills/lab52/shop-note/SKILL.md", "sha256": "62ab02ecf5f31ea981cda4026e9a981a5f03d814180767c563fa4c9a04a51ed4"}], "after": [{"path": "/opt/data/skills/lab52/shop-note/SKILL.md", "sha256": "eb5d3536a81aca8a27f2bdf668b0096a8399cea15837dcff020a1da6cee27068"}]}
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `"action": "patch"` | แก้บางส่วน | ✅ ต้องเหมือน | ตรงกับคำขอที่อนุมัติ |
+   | 2 | `"id"` | เลขสำหรับย้อนกลับ | 🔀 ต่างได้ | ใช้ในกล่องย้อนกลับ |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `No such file` = ยังไม่เคยมีการแก้ผ่าน skill_manage
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (กรองผล) → hermes-data\skills\.curator_ledger.jsonl
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → sh ใน container (กรองผล)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (กรองผล)
+   - ③ **sh ใน container (กรองผล) → hermes-data\skills\.curator_ledger.jsonl** (อ่านแถวสุดท้าย): `append_entry()` `tools/skill_ledger.py:298`
+   - ④ **sh ใน container (กรองผล) → CMD (cmd.exe)** (ส่งกลับเฉพาะบรรทัดที่กรองแล้ว): sh ใน container (กรองผล) → CMD (cmd.exe)
+
+#### ขั้นที่ 66: ดู ledger ด้วยคำสั่ง hermes 📋
+
+1. **ทำไปเพื่ออะไร:** ได้เลข id ในรูปที่อ่านง่าย
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes curator ledger
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงรายการแก้ skill ล่าสุด
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `curator` = ผู้ดูแลตู้ skill · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ของคุณมีแถว create ของ thai-date จากบท 52 ด้วย · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** แถวบนสุดคือการแก้ shop-note
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ช่องแรก = id ให้คัดลอกไว้
+
+   ```text
+   id             when         actor    action       skill
+   de284e498d60   7s ago       agent    patch        shop-note
+   
+   Roll back a single mutation with `hermes curator rollback <id>`; whole-tree snapshots remain available via `hermes curator rollback --list`.
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `de284e498d60` | เลขของการแก้ | 🔀 ต่างได้ | ตรงกับ `id` ในไฟล์ดิบ |
+   | 2 | `patch        shop-note` | การแก้เบอร์โทร | ✅ ต้องเหมือน |  |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `ledger is empty` = ยังไม่มีการแก้
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\skills\.curator_ledger.jsonl
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\skills\.curator_ledger.jsonl** (อ่านทุกแถว): `hermes_cli/curator.py:422`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 67: ดูว่ามี snapshot ทั้งตู้ไหม 📋
+
+1. **ทำไปเพื่ออะไร:** แยกการย้อนกลับ 2 แบบให้ออก
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes curator rollback --list
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงรายการ snapshot (ภาพถ่ายทั้งตู้ skill)
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `rollback` **ไม่ใส่เลข** = ย้อนทั้งตู้จาก snapshot ล่าสุด · `rollback <id>` = ย้อนการแก้ครั้งเดียวจาก ledger · `--list` = ดูอย่างเดียว · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ยังไม่มี snapshot ดังนั้นถ้าสั่ง rollback เฉย ๆ จะย้อนอะไรไม่ได้
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - จะย้อนการแก้ 1 ครั้ง ต้องใส่ id จาก ledger เสมอ
+
+   ```text
+   No curator snapshots yet.
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `No curator snapshots yet.` | ไม่มีภาพถ่ายทั้งตู้ | ≈ ใกล้เคียง | สร้างเองได้ด้วย `hermes curator backup` |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** มีรายการ snapshot = เคยสั่ง `curator backup` หรือเคยเปิดการยุบรวม (consolidate) ถือว่าปกติ
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\skills\.curator_backups
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\skills\.curator_backups** (หา snapshot): `_cmd_rollback()` `hermes_cli/curator.py:547`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 68: ย้อนการแก้ครั้งนั้นกลับ 📋
+
+1. **ทำไปเพื่ออะไร:** เอาเบอร์เดิมคืนโดยไม่กระทบ skill อื่น
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes curator rollback <id> --yes
+   ```
+
+   **คำสั่งนี้ทำอะไร:** คืนไฟล์ของการแก้ครั้งนั้นเป็นเนื้อเดิม
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · **แทน `<id>` ด้วยเลขของคุณ** เช่น `de284e498d60` · `--yes` = ไม่ต้องถามยืนยัน เพราะ `-T` ไม่มีช่องให้ตอบ · ไม่เรียก Claude · เปลี่ยนอะไร: SKILL.md กลับเป็นเนื้อเดิม และ ledger เพิ่ม 2 แถว (`pre-rollback`, `rollback`)
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** คืนไฟล์ 1 ไฟล์ และจดสภาพก่อนย้อนไว้ให้ย้อนกลับมาได้อีก
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `Rollback target` = การแก้ที่จะย้อน
+   - `Safety entry` = เลขสำหรับยกเลิกการย้อน
+
+   ```text
+   Rollback target: ledger entry de284e498d60
+     action: patch
+     skill:  shop-note
+     actor:  agent
+     when:   2026-12-22T08:04:15.466859+00:00
+     files:  1
+   curator: rolled back entry de284e498d60 (patch on 'shop-note'): 1 file(s) restored, 0 removed. Safety entry bf47c79624ca captured the pre-rollback state.
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `1 file(s) restored` | คืนแล้ว | ✅ ต้องเหมือน |  |
+   | 2 | `Safety entry` | ย้อนการย้อนได้ | 🔀 ต่างได้ | ใช้ `rollback` กับเลขนี้ |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `The syntax of the command is incorrect.` = ลืมแทน `<id>` เครื่องหมาย `<` เป็นของ CMD · `no ledger entry` = เลขผิด ดูกล่อง ledger
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\skills\lab52\shop-note\SKILL.md
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\skills\lab52\shop-note\SKILL.md** (เขียนเนื้อเดิมกลับ): `rollback_entry()` `tools/skill_ledger.py:569`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 69: เปิด SKILL.md หลังย้อนกลับ 📋
+
+1. **ทำไปเพื่ออะไร:** ยืนยันจากไฟล์จริง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   type D:\hermes-learn\hermes-data\skills\lab52\shop-note\SKILL.md
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงไฟล์ skill
+4. **อธิบาย:** ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** เบอร์กลับเป็น 02-000-0000
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ไฟล์เหมือนตอนที่คุณวางทุกตัวอักษร
+
+   ```text
+   ---
+   name: shop-note
+   description: "ข้อมูลติดต่อของร้าน lab52"
+   version: 1.0.0
+   author: lab52
+   ---
+   
+   # ข้อมูลร้าน
+   
+   - โทร: 02-000-0000
+   - หยุด: วันอาทิตย์
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `02-000-0000` | ค่าเดิม | ✅ ต้องเหมือน | มาจาก `before` ใน ledger |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ยังเป็น 02-111-1111 = ย้อนผิดเลข
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\skills\lab52\shop-note\SKILL.md
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → hermes-data\skills\lab52\shop-note\SKILL.md** (อ่านไฟล์): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 70: ดูประวัติการใช้ก่อนให้ curator ดูแล 📋
+
+1. **ทำไปเพื่ออะไร:** เห็นช่องที่ curator ใช้ตัดสินใจ
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes sh -c "grep -A 14 shop-note /opt/data/skills/.usage.json"
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงแถวของ shop-note จากไฟล์ .usage.json ตัวจริง
+4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · `grep -A 14 shop-note` = บรรทัดที่เจอชื่อ และอีก 14 บรรทัดถัดไป (After) · ไฟล์เดียวกันบน D: คือ `hermes-data\skills\.usage.json` · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ยังไม่มีใครดูแล skill นี้
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `created_by: null` = คุณเขียนเอง curator ไม่แตะ
+   - `last_*_at` = ครั้งล่าสุดที่แก้ ใช้ หรือเปิดอ่าน
+
+   ```text
+     "shop-note": {
+       "archived_at": null,
+       "created_at": "2026-12-22T08:04:15.468024+00:00",
+       "created_by": null,
+       "first_seen_at": null,
+       "last_patched_at": "2026-12-22T08:04:15.468044+00:00",
+       "last_reused_patch_generation": 0,
+       "last_used_at": null,
+       "last_viewed_at": null,
+       "patch_count": 1,
+       "patch_generation": 1,
+       "pinned": false,
+       "state": "active",
+       "use_count": 0,
+       "view_count": 0
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `"created_by": null` | ไม่มีเจ้าของ | ✅ ต้องเหมือน | ถ้าสั่งให้ Claude สร้างในแชตจะเป็น `learn` ซึ่ง curator ก็ไม่แตะเหมือนกัน |
+   | 2 | `"last_patched_at"` | แก้ล่าสุดเมื่อไร | 🔀 ต่างได้ | มาจากการอนุมัติเมื่อกี้ |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไม่มีผล = ยังไม่มีแถวของ shop-note แปลว่ายังไม่เคยอนุมัติการแก้ กลับไปทำกล่องอนุมัติก่อน
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (กรองผล) → hermes-data\skills\.usage.json
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → sh ใน container (กรองผล)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (กรองผล)
+   - ③ **sh ใน container (กรองผล) → hermes-data\skills\.usage.json** (อ่านแถวของ skill): `_empty_record()` `tools/skill_usage.py:348`
+   - ④ **sh ใน container (กรองผล) → CMD (cmd.exe)** (ส่งกลับเฉพาะบรรทัดที่กรองแล้ว): sh ใน container (กรองผล) → CMD (cmd.exe)
+
+#### ขั้นที่ 71: มอบ skill ให้ curator ดูแล (adopt)
+
+1. **ทำไปเพื่ออะไร:** ให้ curator เก็บกวาด skill ที่คนสร้างได้
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes curator adopt shop-note
+   ```
+
+   **คำสั่งนี้ทำอะไร:** บอกว่า shop-note ให้ curator ดูแลได้
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ใช้กับ skill ที่ `created_by` เป็น `learn` หรือ `null` · skill ติดเครื่อง, จาก hub และจากตู้กลาง adopt ไม่ได้ · ไม่เรียก Claude · เปลี่ยนอะไร: `created_by` ใน .usage.json
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   curator: adopted 'shop-note' into curator management
+   ```
+6. **ถ้า error:** `not found` = พิมพ์ชื่อผิด
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\skills\.usage.json
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\skills\.usage.json** (เปลี่ยน created_by): `adopt_skill()` `tools/skill_usage.py:321`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 72: ดูแถวเดิมหลัง adopt 📋
+
+1. **ทำไปเพื่ออะไร:** เห็นว่า adopt เปลี่ยนแค่ช่องเดียว
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes sh -c "grep -A 14 shop-note /opt/data/skills/.usage.json"
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงแถวของ shop-note จากไฟล์ .usage.json ตัวจริง
+4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · `grep -A 14 shop-note` = บรรทัดที่เจอชื่อ และอีก 14 บรรทัดถัดไป (After) · ไฟล์เดียวกันบน D: คือ `hermes-data\skills\.usage.json` · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** created_by เปลี่ยนเป็น agent
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - เปลี่ยนช่องเดียวคือ `created_by`
+   - วันที่ไม่ถูกตั้งใหม่ จึงนับจากครั้งที่ใช้ล่าสุดจริง
+
+   ```text
+     "shop-note": {
+       "archived_at": null,
+       "created_at": "2026-12-22T08:04:15.468024+00:00",
+       "created_by": "agent",
+       "first_seen_at": null,
+       "last_patched_at": "2026-12-22T08:04:15.468044+00:00",
+       "last_reused_patch_generation": 0,
+       "last_used_at": null,
+       "last_viewed_at": null,
+       "patch_count": 1,
+       "patch_generation": 1,
+       "pinned": false,
+       "state": "active",
+       "use_count": 0,
+       "view_count": 0
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `"created_by": "agent"` | curator ดูแลแล้ว | ✅ ต้องเหมือน | `apply_automatic_transitions()` `agent/curator.py:210` ดูเฉพาะค่านี้ |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไม่มีผล = ยังไม่มีแถวของ shop-note แปลว่ายังไม่เคยอนุมัติการแก้ กลับไปทำกล่องอนุมัติก่อน
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (กรองผล) → hermes-data\skills\.usage.json
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → sh ใน container (กรองผล)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (กรองผล)
+   - ③ **sh ใน container (กรองผล) → hermes-data\skills\.usage.json** (อ่านแถวของ skill): `_empty_record()` `tools/skill_usage.py:348`
+   - ④ **sh ใน container (กรองผล) → CMD (cmd.exe)** (ส่งกลับเฉพาะบรรทัดที่กรองแล้ว): sh ใน container (กรองผล) → CMD (cmd.exe)
+
+#### ขั้นที่ 73: แก้วันที่ให้เหมือนไม่ได้ใช้มานาน
+
+1. **ทำไปเพื่ออะไร:** รอ 30 วันจริงไม่ไหว จึงแก้วันที่ในไฟล์แทน กติกาที่ใช้ตัดสินยังเป็นของจริง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\skills\.usage.json
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ประวัติการใช้ใน VS Code
+4. **อธิบาย:** ใน VS Code กด Ctrl+F หา `"shop-note"` แล้วแก้**เฉพาะในก้อนนี้**: ทุกช่องที่ชื่อขึ้นต้นด้วย `last_` ลงท้ายด้วย `_at` และไม่ใช่ `null` ให้เปลี่ยนค่าเป็น `"2026-01-01T00:00:00+00:00"` แล้ว Ctrl+S · ไม่แสดงทั้งไฟล์เพราะไฟล์ของคุณมี skill อื่นอยู่ด้วย **ห้ามวางทับทั้งไฟล์** · เปลี่ยนอะไร: วันที่ของ shop-note
+5. **ผลที่ควรเห็น:** ก้อน shop-note หลังแก้ (เทียบกับกล่องก่อนหน้า ต่างกันที่ `last_patched_at`) · ยังไม่ได้ทดสอบบน Windows
+   ```text
+     "shop-note": {
+       "archived_at": null,
+       "created_at": "2026-12-22T08:04:15.468024+00:00",
+       "created_by": "agent",
+       "first_seen_at": null,
+       "last_patched_at": "2026-01-01T00:00:00+00:00",
+       "last_reused_patch_generation": 0,
+       "last_used_at": null,
+       "last_viewed_at": null,
+       "patch_count": 1,
+       "patch_generation": 1,
+       "pinned": false,
+       "state": "active",
+       "use_count": 0,
+       "view_count": 0
+   ```
+6. **ถ้า error:** ลืมเครื่องหมายคำพูดหรือ `,` = ไฟล์ JSON เสีย VS Code จะขีดแดง กด Ctrl+Z แล้วแก้ใหม่ · undo: Ctrl+Z จนกลับเป็นค่าเดิม แล้ว Ctrl+S
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → hermes-data\skills\.usage.json
+   - ① **CMD (cmd.exe) → VS Code** (เปิดไฟล์): CMD (cmd.exe) → VS Code
+   - ② **VS Code → hermes-data\skills\.usage.json** (แก้วันที่แล้ว Save): เปลี่ยนเฉพาะก้อน shop-note
+
+#### ขั้นที่ 74: ให้ curator ซ้อมก่อน (dry-run) 📋
+
+1. **ทำไปเพื่ออะไร:** ดูว่าจะเกิดอะไรโดยยังไม่ทำจริง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes curator run --dry-run
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ซ้อมเก็บกวาดโดยไม่แตะ skill
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `--dry-run` = รายงานอย่างเดียว (skill ไม่เปลี่ยน มีแค่ไฟล์รายงานของ curator เพิ่ม) · การยุบรวม skill (consolidate) ที่ใช้ Claude ปิดอยู่เป็นค่าเริ่มต้น จึงไม่เสีย token · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** มี skill ในความดูแล 1 ตัว ยังไม่มีอะไรเปลี่ยน
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `llm: skipped` = ไม่เรียก Claude
+   - **dry-run บอกแค่จำนวน ไม่บอกว่าตัวไหนจะถูกเก็บ**
+
+   ```text
+   curator: running DRY-RUN (report only, no mutations)...
+   curator: consolidation is off — running prune-only (deterministic stale/archive). Pass --consolidate or set `curator.consolidate: true` to enable the LLM merge pass.
+   curator: dry-run auto: no changes; llm: skipped (consolidation off)
+   auto (preview): 1 candidate skill(s) — no transitions applied in dry-run
+   dry-run: no changes applied. Read the report with `hermes curator status` and run `hermes curator run` (no flag) to apply.
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `1 candidate skill(s)` | จำนวนที่จะตรวจ | ≈ ใกล้เคียง |  |
+   | 2 | `llm: skipped` | ไม่เสีย token | ✅ ต้องเหมือน | `curator.consolidate: false` `hermes_cli/config_defaults.py:1453` |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `candidate` มากกว่า 1 = คุณมี skill อื่นที่ curator ดูแลอยู่ ดูชื่อด้วย `curator usage`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\skills\.usage.json
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\skills\.usage.json** (นับ skill ที่ดูแล): `_cmd_run()` `hermes_cli/curator.py:148`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 75: ให้ curator เก็บกวาดจริง 📋
+
+1. **ทำไปเพื่ออะไร:** เห็นกติกา 30 วันทำงาน
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes curator run
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เก็บกวาด skill ที่ไม่ได้ใช้นาน
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ปกติทำเองทุก 7 วันตอนที่ Hermes ว่าง · ไม่ใช้ 14 วัน = `stale` (แค่ติดป้าย) · 30 วัน = ย้ายเข้า `.archive` · ไม่เรียก Claude · เปลี่ยนอะไร: ย้ายโฟลเดอร์ shop-note
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ย้าย 1 ตัวเข้ากรุ ไม่ได้ลบ
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `checked` = ตรวจกี่ตัว · `archived` = ย้ายเข้ากรุกี่ตัว
+
+   ```text
+   curator: running review pass...
+   curator: consolidation is off — running prune-only (deterministic stale/archive). Pass --consolidate or set `curator.consolidate: true` to enable the LLM merge pass.
+   curator: auto: 1 archived; llm: skipped (consolidation off)
+   auto: checked=1 stale=0 archived=1 reactivated=0
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `archived=1` | ย้าย shop-note แล้ว | ✅ ต้องเหมือน | เกิน 30 วัน (`hermes_cli/config_defaults.py:1450`) |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `archived=0` = แก้วันที่ไม่ครบทุกช่อง `last_..._at` หรือยังไม่ได้ Save · `stale=1` = วันที่ที่ใส่ใหม่ไม่เก่าพอ
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\skills\.archive
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\skills\.archive** (ย้ายเข้า .archive): `apply_automatic_transitions()` `agent/curator.py:210`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 76: เปิดดูกรุ .archive 📋
+
+1. **ทำไปเพื่ออะไร:** ยืนยันว่าไฟล์ยังอยู่
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   dir /b D:\hermes-learn\hermes-data\skills\.archive
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงชื่อ skill ในกรุ
+4. **อธิบาย:** `/b` = แสดงแค่ชื่อ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** shop-note อยู่ในกรุครบทั้งโฟลเดอร์
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - คำสั่ง `hermes curator list-archived` ให้ผลเดียวกัน
+
+   ```text
+   shop-note
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `shop-note` | ถูกย้าย ไม่ได้ถูกลบ | ✅ ต้องเหมือน | `archive_skill()` `tools/skill_usage.py:649` |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `File Not Found` = ยังไม่มีอะไรถูกเก็บ
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\skills\.archive
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → hermes-data\skills\.archive** (แสดงรายชื่อ): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 77: เอา skill ออกจากกรุ (restore) 📋
+
+1. **ทำไปเพื่ออะไร:** กู้คืนได้ด้วยคำสั่งเดียว
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes curator restore shop-note
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ย้าย shop-note กลับมาที่ตู้ skill
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ไม่เรียก Claude · เปลี่ยนอะไร: ย้ายโฟลเดอร์กลับ
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** กลับมาแล้ว แต่อยู่ที่ skills\shop-note ไม่ใช่ skills\lab52\shop-note
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ดู path ในผล: **หมวดเดิม (lab52) หายไป** ถ้าอยากได้หมวดคืนต้องย้ายโฟลเดอร์เอง
+
+   ```text
+   curator: restored to /opt/data/skills/shop-note
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `/opt/data/skills/shop-note` | ที่อยู่ใหม่ | ✅ ต้องเหมือน | ไม่มี lab52 คั่น |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `not found` = ชื่อผิดหรือไม่ได้อยู่ในกรุ
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\skills\.archive
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\skills\.archive** (ย้ายกลับ): `restore_skill()` `tools/skill_usage.py:679`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 78: ตรวจ agent.log ของชุดเสริม 📋
+
+1. **ทำไปเพื่ออะไร:** ยืนยันว่ามีแค่ 3 คำถามที่เรียก Claude
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes sh -c "grep -F -e 'tool skill_manage' -e 'API call #' /opt/data/logs/agent.log | tail -n 6"
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงบรรทัดที่เรียก Claude และบรรทัดที่แก้ skill
+4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · `-e '...'` = คำที่หา ใส่ได้หลายคำ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ถาม 2 ครั้ง และแก้ skill 1 ครั้ง (2 รอบ) รวม 4 บรรทัด API call
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - คำสั่ง `/skills ...` และ `curator ...` ไม่มีบรรทัด API call เลย = ไม่เสีย token
+
+   ```text
+   2026-12-22 08:03:29,141 INFO [local-f59b5600…] agent.conversation_loop: API call #1: model=claude-sonnet-5-5 provider=anthropic in=10340 out=62 total=10402 latency=0.1s write=10284 id=msg_mock7d6900d5d7
+   2026-12-22 08:03:36,446 INFO [local-f86bd347…] agent.conversation_loop: API call #1: model=claude-sonnet-5-5 provider=anthropic in=10565 out=73 total=10638 latency=0.0s write=10509 id=msg_mock6792971432
+   2026-12-22 08:03:50,055 INFO [local-ec15b67b…] agent.conversation_loop: API call #1: model=claude-sonnet-5-5 provider=anthropic in=10340 out=80 total=10420 latency=0.0s write=10260 id=msg_mockff4d9e6c05
+   2026-12-22 08:03:50,145 INFO [local-ec15b67b…] agent.tool_executor: tool skill_manage completed (0.03s, 213 chars)
+   2026-12-22 08:03:50,209 INFO [local-ec15b67b…] agent.conversation_loop: API call #2: model=claude-sonnet-5-5 provider=anthropic in=10500 out=58 total=10558 latency=0.0s cache=10323/10500 (98%) write=83 id=msg_mock70096c7f8a
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `tool skill_manage completed` | คำขอแก้ถึงด่าน | ✅ ต้องเหมือน | `agent/tool_executor.py:1134` |
+   | 2 | `API call #2` | รอบที่ Claude สรุปผล | ≈ ใกล้เคียง |  |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** มีบรรทัดเก่าปน = ดูเวลาหน้าบรรทัด (UTC)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (กรองผล) → hermes-data\logs\agent.log
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → sh ใน container (กรองผล)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (กรองผล)
+   - ③ **sh ใน container (กรองผล) → hermes-data\logs\agent.log** (อ่านบรรทัดท้าย): sh ใน container (กรองผล) → hermes-data\logs\agent.log
+   - ④ **sh ใน container (กรองผล) → CMD (cmd.exe)** (ส่งกลับเฉพาะบรรทัดที่กรองแล้ว): sh ใน container (กรองผล) → CMD (cmd.exe)
+
+#### ขั้นที่ 79: ตรวจ errors.log ของชุดเสริม 📋
+
+1. **ทำไปเพื่ออะไร:** แน่ใจว่าไม่มีอะไรพังเงียบ ๆ
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes sh -c "grep -F ERROR /opt/data/logs/errors.log | tail -n 3"
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงบรรทัด ERROR ล่าสุด
+4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · ไม่มีผล = ไม่มี ERROR · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ไม่มี ERROR
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ใน cloud ไม่มีบรรทัด ERROR
+
+   ```text
+   (ไม่มีบรรทัด = ไม่มี ERROR)
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `ไม่มี ERROR` | ปกติ | ≈ ใกล้เคียง |  |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** มีบรรทัดวันที่เก่า = มาจากบทก่อน ข้ามได้
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (กรองผล) → hermes-data\logs\errors.log
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → sh ใน container (กรองผล)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (กรองผล)
+   - ③ **sh ใน container (กรองผล) → hermes-data\logs\errors.log** (ค้น ERROR): sh ใน container (กรองผล) → hermes-data\logs\errors.log
+   - ④ **sh ใน container (กรองผล) → CMD (cmd.exe)** (ส่งกลับเฉพาะบรรทัดที่กรองแล้ว): sh ใน container (กรองผล) → CMD (cmd.exe)
+
+#### ขั้นที่ 80: เก็บตัวเลข token ของชุดเสริม
+
+1. **ทำไปเพื่ออะไร:** มีหลักฐานเป็นไฟล์
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes sh -c "grep -F 'API call #' /opt/data/logs/agent.log | tail -n 4" > D:\hermes-learn\hermes-data\lab52\results\tokens-extra.md
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เก็บ 4 บรรทัด API call ลงไฟล์
+4. **อธิบาย:** `>` อยู่นอกคำพูด จึงเป็นของ CMD: เขียนไฟล์บน D: · เปลี่ยนอะไร: มีไฟล์ `tokens-extra.md`
+5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
+   ```text
+   (ไม่มีข้อความ = สำเร็จ)
+   ```
+6. **ถ้า error:** Claude ใช้มากกว่า 4 รอบ = เพิ่มเลขหลัง `-n`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → hermes-data\logs\agent.log → hermes-data\lab52\results\ (ผลทดลอง)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → hermes-data\logs\agent.log** (อ่านบรรทัด API call): docker compose (CLI) → hermes-data\logs\agent.log
+   - ③ **CMD (cmd.exe) → hermes-data\lab52\results\ (ผลทดลอง)** (เขียนลงไฟล์ (>)): CMD (cmd.exe) → hermes-data\lab52\results\ (ผลทดลอง)
+
+#### ขั้นที่ 81: ลบ skill shop-note
+
+1. **ทำไปเพื่ออะไร:** ไม่ให้ข้อมูลร้านสมมติค้างในดัชนี
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   rmdir /s /q D:\hermes-learn\hermes-data\skills\shop-note
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ลบโฟลเดอร์ shop-note
+4. **อธิบาย:** `/s` = ลบทั้งข้างใน · `/q` = ไม่ถาม · **ดูชื่อโฟลเดอร์ให้ตรงก่อนกด Enter** ลบแล้วกู้ไม่ได้ · แถวใน .usage.json ค้างได้ไม่มีผล · เปลี่ยนอะไร: skill หายไป
+5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
+   ```text
+   (ไม่มีข้อความ = สำเร็จ)
+   ```
+6. **ถ้า error:** `The system cannot find the file specified.` = ยังไม่ได้ restore หรืออยู่ที่ `D:\hermes-learn\hermes-data\skills\lab52\shop-note`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\skills\shop-note
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\skills\shop-note** (ลบโฟลเดอร์): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 82: ลบตู้กลางจำลอง
+
+1. **ทำไปเพื่ออะไร:** ปิดท้ายอย่างสะอาด
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   rmdir /s /q D:\hermes-learn\hermes-data\lab52\shared
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ลบโฟลเดอร์ shared
+4. **อธิบาย:** เหมือนกล่องก่อน · เปลี่ยนอะไร: closing-line หายไป
+5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
+   ```text
+   (ไม่มีข้อความ = สำเร็จ)
+   ```
+6. **ถ้า error:** `The system cannot find the file specified.` = ลบไปแล้ว
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\lab52\shared
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\lab52\shared** (ลบโฟลเดอร์): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 83: ยืนยันว่าคืนค่า config ครบ 📋
+
+1. **ทำไปเพื่ออะไร:** 3 คีย์กลับเป็นค่าเริ่มต้น
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes sh -c "hermes config get skills.auto_load; hermes config get skills.external_dirs; hermes config get skills.write_approval"
+   ```
+
+   **คำสั่งนี้ทำอะไร:** พิมพ์ค่าปัจจุบันของ 3 คีย์
+4. **อธิบาย:** `sh -c "..."` = ให้ shell ใน container รันทั้งบรรทัด (`|` อยู่ในเครื่องหมายคำพูด CMD จึงส่งต่อให้ container) · `;` = รันต่อกันทีละคำสั่งใน container · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ว่าง, ว่าง, false = ค่าเริ่มต้น
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ลำดับ: auto_load, external_dirs, write_approval
+   - `⚠ install out of sync` ขึ้นมาด้วยได้ ข้ามได้ (บท 18)
+
+   ```text
+   []
+   []
+   false
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `false` | ด่านปิด | ≈ ใกล้เคียง | ถ้าตั้งใจเปิดใช้ต่อจะเป็น true |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไม่ใช่ค่านี้ = รันกล่อง `config unset` ของคีย์นั้นอีกครั้ง
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → sh ใน container (กรองผล) → hermes-data\config.yaml
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → sh ใน container (กรองผล)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (กรองผล)
+   - ③ **sh ใน container (กรองผล) → hermes-data\config.yaml** (อ่าน 3 คีย์): sh ใน container (กรองผล) → hermes-data\config.yaml
+   - ④ **sh ใน container (กรองผล) → CMD (cmd.exe)** (ส่งกลับเฉพาะบรรทัดที่กรองแล้ว): sh ใน container (กรองผล) → CMD (cmd.exe)
+
+#### ขั้นที่ 84: วางแบบให้คะแนน score-extra.md
+
+1. **ทำไปเพื่ออะไร:** ให้คะแนนชุดเสริมด้วยเฉลยที่เขียนไว้ก่อน
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\lab52\results\score-extra.md
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ใหม่ score-extra.md เพื่อวางแบบให้คะแนน
+
+   **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-data\lab52\results\score-extra.md` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. A = auto_load และตู้กลาง, W = ด่านอนุมัติ, R = ledger, C = curator, Z = คืนค่า
+   2. ช่องท้ายไว้จดกล่องที่ผลต่างจากบท
+
+   ```markdown
+   # ให้คะแนนชุดเสริมบท 52
+
+   วันที่ทดลอง: ____ · โมเดล: ____
+
+   ## ก. เฉลยให้ติ๊ก (ติ๊ก [x] ข้อที่ผลของคุณตรง)
+
+   - [ ] A1 `skills list` แสดง closing-line เป็น Source = external
+   - [ ] A2 🔀 ก่อนเปิด auto_load คำตอบไม่มีบรรทัด `ร้าน lab52 เปิด 08:00-17:00` (ถ้ามี จดว่า Claude เรียก skill_view เองไหม: ____)
+   - [ ] A3 หลังเปิด auto_load คำตอบมีบรรทัดนั้นคำต่อคำ
+   - [ ] A4 `in=` ใน agent.log รอบหลังมากกว่ารอบแรก · ต่างกัน ____ token
+   - [ ] W1 คำขอแก้ขึ้น `staged` และมีไฟล์ใน `pending\skills` โดย SKILL.md ยังไม่เปลี่ยน
+   - [ ] W2 หลัง `/skills approve all` เบอร์ใน SKILL.md เป็น 02-111-1111
+   - [ ] R1 ledger มีแถว `patch` ของ shop-note
+   - [ ] R2 หลัง `curator rollback <id>` เบอร์กลับเป็น 02-000-0000
+   - [ ] C1 หลัง adopt ช่อง `created_by` เป็น `agent`
+   - [ ] C2 หลังแก้วันที่ `curator run` ได้ `archived=1` และโฟลเดอร์อยู่ใน `.archive`
+   - [ ] C3 restore แล้ว skill กลับมา (จดว่าอยู่หมวดไหน: ____)
+   - [ ] Z1 คืนค่า 3 คีย์แล้ว: `[]`, `[]`, `false`
+
+   คะแนน: ____ / 12
+
+   ## ข. กล่องที่ผลต่างจากบท (ถ้าไม่มี เขียนว่า ไม่มี)
+
+   ____
+
+   ## ค. คำถามสรุป
+
+   1. กติกาแบบไหนควรใส่ auto_load และแบบไหนควรปล่อยไว้ในดัชนี: ____
+   2. ถ้าทีมมี 5 คน อยากให้ skill ถูกแก้ได้แต่ไม่พลาด จะเปิดอะไรบ้าง: ____
+   ```
+
+4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `/opt/data/lab52/results/score-extra.md` (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ `lab52\results\score-extra.md`
+5. **ผลที่ควรเห็น:** VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
+   ```text
+   (ไม่มีข้อความใน CMD)
+   ```
+6. **ถ้า error:** `'code' is not recognized` = เปิด CMD ใหม่ (บท 03) · ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น `UTF-8` ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8 · undo: `del D:\hermes-learn\hermes-data\lab52\results\score-extra.md`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab52\results\score-extra.md
+   - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
+   - ② **VS Code → D:\hermes-learn\hermes-data\lab52\results\score-extra.md** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab52/results/score-extra.md` ทันที
+
+#### ขั้นที่ 85: รวมผลชุดเสริมแปะกลับ 📋
+
+1. **ทำไปเพื่ออะไร:** ส่งผลชุดเสริมในข้อความเดียว
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   type D:\hermes-learn\hermes-data\lab52\results\tokens-extra.md D:\hermes-learn\hermes-data\lab52\results\score-extra.md
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดง 2 ไฟล์ต่อกันบนจอ
+4. **อธิบาย:** ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ส่งพร้อมผลของบทอื่นได้ · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** 2 ไฟล์นี้คือผลทั้งชุดเสริม
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `tokens-extra.md` = บรรทัด log จริง
+   - `score-extra.md` = เฉลยที่ติ๊กแล้ว
+
+   ```text
+   # ให้คะแนนชุดเสริมบท 52
+   
+   วันที่ทดลอง: ____ · โมเดล: ____
+   
+   ## ก. เฉลยให้ติ๊ก (ติ๊ก [x] ข้อที่ผลของคุณตรง)
+   
+   - [ ] A1 `skills list` แสดง closing-line เป็น Source = external
+   - [ ] A2 🔀 ก่อนเปิด auto_load คำตอบไม่มีบรรทัด `ร้าน lab52 เปิด 08:00-17:00` (ถ้ามี จดว่า Claude เรียก skill_view เองไหม: ____)
+   - [ ] A3 หลังเปิด auto_load คำตอบมีบรรทัดนั้นคำต่อคำ
+   ...
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `A1` | ข้อแรกของเฉลย | ✅ ต้องเหมือน | ติ๊กตามผลจริง |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 แปะ 2 ไฟล์นี้กลับมาในข้อความเดียว
+6. **ถ้า error:** `The system cannot find the file specified.` = ยังไม่ได้สร้างไฟล์นั้น
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\lab52\results\ (ผลทดลอง)
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → hermes-data\lab52\results\ (ผลทดลอง)** (อ่าน 2 ไฟล์): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
 ## 6.1 ผลการใช้ token: ขั้นไหนกินมาก เพราะอะไร
 ตัวเลขจาก `results\tokens.md` ใน cloud (mock) · **ของคุณจะต่าง แต่ลำดับควรคล้ายกัน** ให้คัดตัวเลขจริงลงส่วน ง ของ score.md · คำสั่งดู token: `tokens.py` (ต่อ turn), `findstr /c:"API call #" ...agent.log` (ต่อรอบ), `hermes prompt-size` (ขนาดดัชนี skill)
 | turn (เรียงจากแพงไปถูก) | prompt รวม (mock) | เพราะอะไร |
@@ -2043,18 +3710,26 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
 ## 6.3 การทดลองเพิ่มที่น่าทำ (ถ้ามีเวลา)
 | ลองอะไร | จะได้เห็นอะไร | วัดด้วย |
 |---|---|---|
-| เปิด `skills.write_approval: true` แล้วสั่งสร้าง skill อีกครั้ง | skill_manage จะ stage ไว้ก่อน ต้องอนุมัติด้วย `/skills approve` ระบบองค์กรควรมีขั้นนี้ | ledger + .usage.json ก่อน/หลังอนุมัติ |
-| ให้ Hermes แก้ skill ด้วย action `patch` (เช่นเพิ่ม version/author ตาม lint) | patch_count ใน .usage.json และ ledger action=patch · ย้อนกลับด้วย `hermes curator rollback` | skillshow.py |
+| ให้ Hermes แก้ skill ด้วย action `patch` (เช่นเพิ่ม version/author ตาม lint) | patch_count ใน .usage.json และ ledger action=patch · ย้อนกลับด้วย `hermes curator rollback <id>` (id จาก `curator ledger`) | skillshow.py |
 | ตั้ง `skills.index_desc_limit` เป็น 200 | description ยาวขึ้นในดัชนี: Claude เลือก skill แม่นขึ้นไหม และ prompt-size โตเท่าไร | prompt-size + ตาราง token |
-| ใส่ชื่อ skill ใน `skills.auto_load` | skill ถูกโหลดเต็มตั้งแต่ต้นทุกห้อง (ไม่ต้อง skill_view): แพงทุก turn แต่ไม่พลาด | prompt-size + tokens.py |
 | ปิด skill ติดเครื่องที่ไม่ใช้ (`hermes skills config`) | ดัชนีเล็กลง = ทุก turn ถูกลง | prompt-size ก่อน/หลัง |
-| ใช้ `skills.external_dirs` ชี้ไปโฟลเดอร์ที่แชร์ (เช่น repo ของทีม) | Hermes หลายตัวใช้ skill ชุดเดียวกัน (เตรียมบท 71) | skills list --source all |
+
+## 6.4 เกร็ดน่ารู้: 4 เรื่องที่ได้ลองในชุดเสริม
+ทุกข้อตรวจกับโค้ดที่ปักหมุดแล้ว · ช่อง "ระวัง" คือจุดที่โค้ดหรือผลจริงละเอียดกว่าที่คิดไว้ตอนแรก
+| เรื่อง | ทำอะไรได้ | ระวัง | ลองที่กล่อง | โค้ด |
+|---|---|---|---|---|
+| `skills.auto_load` | โหลดเนื้อเต็มของ skill ที่ห้ามพลาดตั้งแต่ต้นทุกห้อง | จ่ายเพิ่มทุก turn · ห้องที่เปิดอยู่แล้วไม่เปลี่ยน · พิมพ์ชื่อผิดมีแค่คำเตือนใน log | 50-53 | <a class="code-ref" data-path="agent/system_prompt.py" data-line="332" data-expect="def _auto_load_parts">agent/system_prompt.py:332</a> |
+| `skills.external_dirs` | Hermes หลายตัวใช้ตู้ skill กลางชุดเดียวกัน | ต้องเป็น path ใน container และ mount ไว้แล้ว · path ผิดถูกข้ามเงียบ ๆ · curator ไม่แตะตู้กลาง แต่ Claude ที่คุณสั่งแก้ในแชตจะแก้ไฟล์ในตู้กลางได้ไหม: ยังไม่ยืนยัน | 46-47 | <a class="code-ref" data-path="agent/skill_utils.py" data-line="340" data-expect="def get_external_skills_dirs">agent/skill_utils.py:340</a> |
+| `skills.write_approval` | คนอนุมัติก่อน skill เปลี่ยนจริง | ต้องใส่เลขคำขอหรือ `all` · คุมแค่ `skill_manage` ถ้า Claude แก้ไฟล์ด้วย `write_file` จะไม่ติดด่าน | 58-64 | <a class="code-ref" data-path="approval/write_approval.py" data-line="204" data-expect="def evaluate_gate">approval/write_approval.py:204</a> |
+| ledger + rollback | ย้อนการแก้ทีละครั้ง | **ต้องใส่ id จาก `curator ledger`** · `curator rollback` เฉย ๆ คือย้อนทั้งตู้จาก snapshot ซึ่งปกติยังไม่มี · แก้มือใน VS Code ไม่ถูกจด | 65-69 | <a class="code-ref" data-path="tools/skill_ledger.py" data-line="569" data-expect="def rollback_entry">tools/skill_ledger.py:569</a> |
+| curator 14 / 30 วัน | เก็บ skill ที่ไม่ใช้เข้ากรุ ไม่ลบ | ดูแลเฉพาะ `created_by: agent` หรือที่ adopt แล้ว · ข้าม skill ที่ pin ไว้หรือที่งาน cron ใช้อยู่ · restore แล้วหมวดเดิมหาย | 70-77 | <a class="code-ref" data-path="agent/curator.py" data-line="210" data-expect="def apply_automatic_transitions">agent/curator.py:210</a> |
+**สิ่งที่ลองจริงไม่ได้:** (1) รอ 14 หรือ 30 วันให้ skill เก่าเอง: ใช้การแก้วันที่ใน `.usage.json` แทน กติกาที่ตัดสินเป็นตัวเดียวกัน · (2) รอบอัตโนมัติทุก 7 วันตอน Hermes ว่าง: ใช้ `curator run` สั่งเอง · (3) Hermes หลายเครื่องแชร์ตู้เดียวกัน: ในบทนี้มีเครื่องเดียว จึงเห็นแค่ว่าอ่านตู้นอก `skills\` ได้
 
 ## 7. ขั้นตอน GitHub ท้ายบท
 
 ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้วในบท 11-22 · **ยังไม่ต้อง merge: แปะผล 📋 ทั้งหมดในข้อความเดียวก่อน**
 
-#### ขั้นที่ 40: ดึง branch ของ PR มาดูบนเครื่อง
+#### ขั้นที่ 86: ดึง branch ของ PR มาดูบนเครื่อง
 
 1. **ทำไปเพื่ออะไร:** ได้หน้าเว็บและ notes ของบท 52 ที่ยังอยู่ใน PR #109
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2075,7 +3750,7 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ถามว่า PR นี้อยู่ branch ไหน แล้ว fetch commit
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): สร้าง branch ในเครื่องแล้วสลับไป
 
-#### ขั้นที่ 41: เปิดเว็บบทเรียนดูบท 52
+#### ขั้นที่ 87: เปิดเว็บบทเรียนดูบท 52
 
 1. **ทำไปเพื่ออะไร:** ดูหน้าเว็บและ diagram รายขั้นก่อน merge
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2097,7 +3772,7 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    - ③ **Docker Engine (WSL2) → container hermes-anatomy-web-1** (รัน node scripts/serve.mjs): server อ่านไฟล์เว็บจาก `/repo/site`
    - ④ **container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)** (อ่านไฟล์บทนี้): bind mount `.:/repo:ro` อ่านอย่างเดียว
 
-#### ขั้นที่ 42: ดึง commit ที่แก้ตามผลจริงของคุณ
+#### ขั้นที่ 88: ดึง commit ที่แก้ตามผลจริงของคุณ
 
 1. **ทำไปเพื่ออะไร:** หลัง Claude อัปเดต PR ตามผลที่คุณแปะ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2119,7 +3794,7 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    - ② **git (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ขอ commit ใหม่ของ branch
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): fast-forward branch ในเครื่อง
 
-#### ขั้นที่ 43: เช็ก build ของ PR
+#### ขั้นที่ 89: เช็ก build ของ PR
 
 1. **ทำไปเพื่ออะไร:** ห้าม merge ถ้า check ไม่ผ่าน
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2137,7 +3812,7 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): อ่านสถานะ check ของ PR
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): แค่แสดงผล
 
-#### ขั้นที่ 44: merge บท 52
+#### ขั้นที่ 90: merge บท 52
 
 1. **ทำไปเพื่ออะไร:** รวมบท 52 เข้า `main` บน GitHub
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2158,7 +3833,7 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สร้าง merge commit บน main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ยังไม่เปลี่ยนจนกว่าจะ pull
 
-#### ขั้นที่ 45: กลับ main
+#### ขั้นที่ 91: กลับ main
 
 1. **ทำไปเพื่ออะไร:** ออกจาก branch ของ PR
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2178,7 +3853,7 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main
 
-#### ขั้นที่ 46: ดึง main ล่าสุด
+#### ขั้นที่ 92: ดึง main ล่าสุด
 
 1. **ทำไปเพื่ออะไร:** ได้บท 52 บน main ในเครื่อง
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2200,7 +3875,7 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    - ② **git (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ดึง merge commit
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): main ในเครื่องตรงกับ GitHub
 
-#### ขั้นที่ 47: ให้ submodule ตรงหมุด
+#### ขั้นที่ 93: ให้ submodule ตรงหมุด
 
 1. **ทำไปเพื่ออะไร:** hermes-agent ตรงกับ commit ที่ปักหมุดของ main
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2217,7 +3892,7 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): upstream/hermes-agent อยู่ที่ a6d60eda
 
-#### ขั้นที่ 48: เช็กว่า merge ลงเครื่องแล้ว
+#### ขั้นที่ 94: เช็กว่า merge ลงเครื่องแล้ว
 
 1. **ทำไปเพื่ออะไร:** ยืนยันสถานะก่อนติด tag
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2234,7 +3909,7 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
    - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): อ่านอย่างเดียว
 
-#### ขั้นที่ 49: ติด tag lesson-52
+#### ขั้นที่ 95: ติด tag lesson-52
 
 1. **ทำไปเพื่ออะไร:** ทำ snapshot ของบทนี้บน GitHub
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2255,7 +3930,7 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สร้าง tag lesson-52 ที่ main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ไม่เปลี่ยน
 
-#### ขั้นที่ 50: build เว็บและ /v/52/
+#### ขั้นที่ 96: build เว็บและ /v/52/
 
 1. **ทำไปเพื่ออะไร:** สร้างเว็บล่าสุดและ snapshot `/v/52/` บน GitHub Pages **(ต้องรันหลังสร้าง tag)**
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
@@ -2276,7 +3951,7 @@ skill ที่อยู่ใน `skills.disabled` ของ config.yaml ไม
    - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สั่ง workflow pages บน main
    - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ไม่เปลี่ยน
 
-#### ขั้นที่ 51: ปิดเว็บบทเรียน
+#### ขั้นที่ 97: ปิดเว็บบทเรียน
 
 1. **ทำไปเพื่ออะไร:** ปิด container ของเว็บเมื่อดูเสร็จ
 2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
