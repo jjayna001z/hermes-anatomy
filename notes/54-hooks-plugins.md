@@ -1,0 +1,2390 @@
+# บท 54: hooks และ plugins
+
+- Phase 5: State · บทที่ 5 · anatomy: `plugins` · shell: [CMD] (Hermes ทำงานใน container ผ่าน `docker compose exec`) · [Container] ไม่ต้องเข้า
+- issue #114 · PR #115 · หน้าเว็บ `site/lessons/54-hooks-plugins.html`
+- อ้างอิง hermes-agent ที่ commit `a6d60eda2aa6d0bf59189a79647ca8e35600a141` (`v0.23.6`) · image `nousresearch/hermes-agent:v0.23.6@sha256:0baca7f8fc79c3cac0b06d3537e8d2e98b5ee1283f2d7d73a763d42cabfa579b`
+
+> ผลตัวอย่างเป็นผลจริงจาก cloud (2026-12-22) กับ image v0.23.6 · **cloud ไม่มี API key จริง จึงใช้ mock server แทน Claude**: การโหลด hook/plugin การ block และ log เป็นของจริง แต่คำตอบและตัวเลข token เป็นของ mock
+> **เรียก Claude จริง 4 ครั้ง** · ท้ายบทแปะ `diff.md`, `tokens.md`, `score.md` ในข้อความเดียว · **ยังไม่ได้ทดสอบบน Windows**
+> **diagram:** ข้อ 7 ของทุกขั้นคือขั้นย่อยของ diagram การทำงานของโปรแกรมในเว็บ · คำอธิบายภาษาง่าย/คำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก
+
+## สรุปภาพเดียวจบ
+
+**คำตอบสั้นที่สุด:** 1 turn ที่มีจุดเสียบครบ 3 แบบ: **งานเข้า gateway** → **กริ่ง** (gateway hook) ดังและจด agent:start → **Claude** ขอใช้ tool → **ยาม** (shell hook) ถามก่อนว่าให้ผ่านไหม โดยดู**รายชื่อที่อนุญาต** → ผ่าน = รัน tool เช่น **shop_quote** จาก **plugin** ของเรา, ไม่ผ่าน = Claude ได้แค่เหตุผล → plugin จดผลหลังใช้ tool → ทุกอย่างมีใน **agent.log** → คุณดูตาราง token แล้วให้คะแนน
+
+เส้นทางย่อ: gateway → กริ่ง → Claude → ยาม → allowlist → plugin → tools.jsonl → ตาราง token
+
+ในเว็บเป็นแผนที่ที่ก้อนข้อมูลวิ่งทีละขั้น (▶ เล่น / ถัดไป ▶) · ภาพเปรียบเทียบเดียวกับบท 27: **🍜 ร้านอาหาร** · ผู้จัดการ (gateway) · **🔔 กริ่งหน้าประตู**ที่ดังและจดว่าใครเข้าออก แต่ห้ามการใช้ tool ไม่ได้ (gateway hook) · **🔌 เครื่องคิดเงิน**ที่ซื้อมาเสียบเพิ่ม (plugin) · **🛡️ ยามหน้าตู้เซฟ**ที่ตรวจก่อนทุกครั้ง (shell hook) · ใบเซ็นรับรองยามโดยเจ้าของร้าน (allowlist) · หัวหน้าเชฟ (Claude) · สมุดจดว่าใช้เครื่องมืออะไร (tools.jsonl) · บิลแยกรายการ (ตาราง token)
+
+1. **สถานี 1 · งานเข้า:** คำถามลูกค้าจากไฟล์ .txt เข้า gateway เป็นห้องใหม่ · *ร้านอาหาร:* ลูกค้าเดินเข้าร้าน
+2. **สถานี 2 · กริ่งดัง:** gateway เรียก <code>handle()</code> ใน handler.py · กริ่งแบบ agent:* แค่รับรู้และจด ห้ามใช้ tool ไม่ได้ · *ร้านอาหาร:* กริ่งหน้าประตู
+3. **สถานี 3 · Claude เลือก tool:** tool จาก plugin อยู่หลัง tool_search จึงควรมีคำอังกฤษในคำอธิบาย ให้ค้นเจอ · *ร้านอาหาร:* เชฟมองหาเครื่องมือ
+4. **สถานี 4 · ถามยามก่อน:** ถ้าชื่อ tool ตรง matcher Hermes ส่ง JSON เข้า guard.py แล้วรอคำตัดสิน · *ร้านอาหาร:* ยามหน้าตู้เซฟ
+5. **สถานี 5 · ยามมีใบรับรองไหม:** ไม่มีชื่อใน allowlist = ข้ามยามแล้วทำงานต่อ ความลับจึงหลุดใน s3 · *ร้านอาหาร:* ยามที่ยังไม่ได้เซ็นสัญญา ไม่มีสิทธิ์ห้ามใคร
+6. **สถานี 6 · tool ของเราทำงาน:** โค้ดใน plugin อ่านราคาจริงและคิดส่วนลด Claude ไม่ต้องคิดเลขเอง · *ร้านอาหาร:* เครื่องคิดเงินที่เสียบเพิ่ม
+7. **สถานี 7 · จดหลังใช้ tool:** post_tool_call ถูกเรียกทุก tool แม้ tool ที่ถูกห้าม · *ร้านอาหาร:* สมุดจดการใช้เครื่องมือ
+8. **สถานี 8 · จด log:** agent.log บอกว่ายามถูกข้ามหรือทำงาน · *ร้านอาหาร:* กล้องวงจรปิด
+9. **สถานี 9 · ตาราง token + คะแนน:** เทียบ q1 กับ q2 และ s3 กับ s4 แล้วติ๊ก score.md · *ร้านอาหาร:* บิลแยกรายการ
+
+### สถานีทีละสถานี
+
+1. **gateway**
+   - โปรแกรมทำอะไร: ทุกงานผ่านที่นี่ จึงเป็นจุดเรียก hook ทุกแบบ
+   - 🍜 ในร้านอาหาร: ผู้จัดการร้าน
+   - เห็นได้ที่: ขั้นที่ 8, 43 · โค้ด: `gateway/run_turn_setup_guard.py:144`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   docker compose restart
+   ```
+2. **กริ่ง (gateway hook)**
+   - โปรแกรมทำอะไร: HOOK.yaml บอกเหตุการณ์ handler.py บอกว่าทำอะไร · โหลดตอนเปิด gateway เท่านั้น
+   - 🍜 ในร้านอาหาร: กริ่งหน้าประตู
+   - เห็นได้ที่: ขั้นที่ 5-10, 33 · โค้ด: `gateway/hooks.py:66` · `gateway/hooks.py:77`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   gateway:startup · agent:start · agent:end
+   ```
+3. **Claude**
+   - โปรแกรมทำอะไร: เห็น tool ของ plugin เหมือน tool ปกติ · ถูกห้ามก็ได้เหตุผลกลับไปบอกคุณ
+   - 🍜 ในร้านอาหาร: หัวหน้าเชฟ
+   - เห็นได้ที่: ขั้นที่ 13, 20, 29, 30 · โค้ด: `agent/tool_executor.py:676`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   ไม่ทราบราคา → 193.5 บาท
+   ```
+4. **ยาม (shell hook)**
+   - โปรแกรมทำอะไร: โปรแกรมภาษาอะไรก็ได้ รับ JSON ทาง stdin · ห้าม tool ได้ (plugin ก็ห้ามได้ ถ้าเสียบ `pre_tool_call`)
+   - 🍜 ในร้านอาหาร: ยามหน้าตู้เซฟ
+   - เห็นได้ที่: ขั้นที่ 24, 26, 28 · โค้ด: `agent/shell_hooks.py:647`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   {"action": "block", "message": "..."}
+   ```
+5. **allowlist**
+   - โปรแกรมทำอะไร: คำสั่งที่เจ้าของอนุญาตแล้ว · ไม่มีชื่อ = ถูกข้ามเงียบ ๆ
+   - 🍜 ในร้านอาหาร: ใบเซ็นรับรองยาม
+   - เห็นได้ที่: ขั้นที่ 27, 31, 39 · โค้ด: `agent/shell_hooks.py:154`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   ✗ not allowlisted
+   ```
+6. **plugin**
+   - โปรแกรมทำอะไร: plugin.yaml ประกาศ `register(ctx)` ลงทะเบียน · ต้อง enable เอง
+   - 🍜 ในร้านอาหาร: เครื่องคิดเงินเสียบเพิ่ม
+   - เห็นได้ที่: ขั้นที่ 14-20 · โค้ด: `hermes_cli/plugins_context.py:282`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   shop_quote → 193.5
+   ```
+7. **tools.jsonl**
+   - โปรแกรมทำอะไร: เขียนโดย hook ใน plugin หลังทุก tool
+   - 🍜 ในร้านอาหาร: สมุดจดเครื่องมือ
+   - เห็นได้ที่: ขั้นที่ 21, 32 · โค้ด: `hermes_cli/plugins.py:1127`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   ok · blocked
+   ```
+8. **agent.log**
+   - โปรแกรมทำอะไร: คำเตือนว่ายามถูกข้ามอยู่ใน log (agent.log และ errors.log) ไม่ขึ้นบนจอ
+   - 🍜 ในร้านอาหาร: กล้องวงจรปิด
+   - เห็นได้ที่: ขั้นที่ 35-37 · โค้ด: `agent/shell_hooks.py:185`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   not allowlisted ... skipped
+   ```
+9. **ตาราง token**
+   - โปรแกรมทำอะไร: plugin เพิ่มรอบ ยามแทบไม่เพิ่ม
+   - 🍜 ในร้านอาหาร: บิลแยกรายการ
+   - เห็นได้ที่: ขั้นที่ 34, 45-47 · โค้ด: `tools/tool_search_catalog.py:176`
+   - ของที่ถืออยู่ในมือ:
+
+   ```text
+   tokens.md
+   ```
+
+## 1. เป้าหมาย: บทนี้จะได้เรียนรู้อะไร
+
+**เรื่องที่จะเข้าใจ**
+
+- จุดเสียบ 3 แบบ: กริ่ง (รู้), plugin (เพิ่ม), ยาม (ห้าม)
+- ทำไมต้องเปิดใช้และอนุญาตเอง
+- ยามที่ไม่ได้รับอนุญาต = ไม่มียาม
+
+**สิ่งที่จะลงมือทำเป็น**
+
+- เขียน gateway hook ที่จดทุกงาน
+- เขียน plugin ที่เพิ่ม tool คิดราคา
+- เขียน shell hook ที่ห้ามอ่านไฟล์ลับ และทดสอบด้วย `hooks test`
+- เก็บกวาดให้ Hermes กลับเหมือนเดิม
+
+**ผลที่คาดว่าจะได้รับ: ทดลองแล้วจะเห็นอะไร และเอาไปใช้จริงยังไง**
+
+| จากการทดลองในบทนี้ จะเห็นว่า | เอาไปใช้จริงยังไง |
+|---|---|
+| ขั้น 13 เทียบ 20: จากไม่ทราบ เป็น 193.5 บาท | ต่อ Hermes กับข้อมูลหรือระบบของบริษัทได้ |
+| ขั้น 29 เทียบ 30: ตั้งแล้วยังหลุด จนกว่าจะอนุญาต | ตรวจระบบความปลอดภัยด้วยการลองจริง ไม่ใช่แค่ดูว่าตั้งค่าแล้ว |
+| ขั้น 28: ทดสอบยามได้ฟรี | ทดสอบ hook ทุกครั้งที่แก้โดยไม่เสีย token |
+| ขั้น 33: รู้ว่าใครเริ่มและจบงานเมื่อไร | ทำ dashboard หรือส่งแจ้งเตือนได้ |
+
+**🔀 การทดลองแบบเทียบ 2 ทางในบทนี้** (ทายก่อนรัน แล้วเทียบกับแบบหลัก): ขั้น 20 เทียบขั้น 13: ถามราคาเดิมหลังเปิด plugin · ขั้น 30 เทียบขั้น 29: อนุญาต hook แล้วสั่งแบบเดิม
+
+## 1.1 ความรู้ที่ต้องมีก่อน
+
+บท 11 (compose), บท 25 (findstr), บท 38-41 (tool registry, Tool Search), บท 49 (--query-file, stream-json), บท 50 (tokens.py), บท 52 (skill เทียบกับ plugin)
+
+
+## 2. ก่อนลงมือ: จุดเสียบ 3 แบบของ Hermes
+### 2.1 hook กับ plugin คืออะไร
+**hook** (ตะขอ) = จุดที่ Hermes ยอมเรียกโค้ดของเราเมื่อเกิดเหตุการณ์หนึ่ง · **plugin** (ส่วนเสริม) = โฟลเดอร์โค้ดที่เพิ่มของใหม่ให้ Hermes เช่น tool และเสียบ hook ได้ด้วย
+| แบบ | วางที่ไหน | เปิดใช้ยังไง | ทำอะไรได้ | โค้ด |
+|---|---|---|---|---|
+| gateway hook 🔔 | `hooks\<ชื่อ>\HOOK.yaml` + `handler.py` | restart gateway | รู้ว่าเกิดอะไร แล้วจดหรือแจ้งต่อ | <a class="code-ref" data-path="gateway/hooks.py" data-line="66" data-expect="class HookRegistry">gateway/hooks.py:66</a> |
+| plugin 🔌 | `plugins\<ชื่อ>\plugin.yaml` + `__init__.py` | `plugins enable` | เพิ่ม tool, คำสั่ง และ hook ทุกชนิด | <a class="code-ref" data-path="hermes_cli/plugins_context.py" data-line="282" data-expect="def register_tool(">hermes_cli/plugins_context.py:282</a> |
+| shell hook 🛡️ | `config.yaml` หัวข้อ `hooks` | อนุญาตด้วย `--accept-hooks` | รันโปรแกรมภาษาอะไรก็ได้ และ**ห้าม** tool ได้ | <a class="code-ref" data-path="agent/shell_hooks.py" data-line="154" data-expect="def register_from_config(">agent/shell_hooks.py:154</a> |
+### 2.2 ทำไมต้องเปิดใช้เอง
+ของทั้งสามแบบคือโค้ดที่รันด้วยสิทธิ์เดียวกับ Hermes จึงอ่านไฟล์และใช้ API key ได้ · plugin เป็น opt-in (<a class="code-ref" data-path="hermes_cli/plugins_discovery.py" data-line="116" data-expect="def _get_enabled_plugins">`_get_enabled_plugins()`</a>) · shell hook ต้องอยู่ใน**รายชื่อที่อนุญาต** <a class="code-ref" data-path="agent/shell_hooks.py" data-line="39" data-expect="ALLOWLIST_FILENAME">`shell-hooks-allowlist.json`</a> ·
+ถ้ายังไม่อนุญาต Hermes แค่จดคำเตือนใน log แล้ว**ทำงานต่อโดยไม่มียาม** · **ข้อควรระวัง:** gateway hook ไม่มีขั้นอนุญาต ทุกโฟลเดอร์ใน `hooks\` ทำงานเองตอนเปิด gateway ครั้งถัดไป
+### 2.3 ยามห้าม tool ยังไง
+ก่อนรัน tool Hermes ส่ง JSON เข้า stdin ของโปรแกรม (<a class="code-ref" data-path="agent/shell_hooks.py" data-line="631" data-expect="def _serialize_payload">agent/shell_hooks.py:631</a>) · พิมพ์ `{"action": "block"}` หรือจบด้วยรหัส <a class="code-ref" data-path="agent/shell_hooks.py" data-line="42" data-expect="BLOCK_EXIT_CODE = 2">exit code 2</a> = ห้าม · ไม่พิมพ์อะไร = ผ่าน · เหตุผลถูกส่งให้ Claude แทนผลของ tool
+
+
+## 3. โปรแกรมทำงานต่อกันยังไง
+
+ดู diagram ในหน้าเว็บหัวข้อ 3 (ภาพรวม) และใต้ทุกกล่องในหัวข้อ 6 ไฟล์ข้อมูล `site/flows/54-hooks-plugins.json` (ภาพรวม = `nodes`/`steps`, รายขั้น = `flows.b01` ... `flows.b60`) · ขั้นย่อยมี `label`, `explain`, `payload` และเฉพาะขั้นที่ใหม่/ยากมี `simple` + `analogy`
+
+1. **gateway (agent loop ใน container) → HookRegistry (gateway/hooks.py)** (① งานเข้า: ส่งสัญญาณ agent:start): `gateway/run_turn_setup_guard.py:144`
+   - ▶ ข้อมูลเข้า:
+      ```text
+      ข้อความ
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      event
+      ```
+2. **HookRegistry (gateway/hooks.py) → results\events.jsonl** (② กริ่ง lab54-bell จดลงไฟล์): `emit()` `gateway/hooks.py:108`
+   - ▶ ข้อมูลเข้า:
+      ```text
+      event
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      แถว
+      ```
+3. **gateway (agent loop ใน container) → Claude (Anthropic API)** (③ ส่ง prompt + tool (รวม tool จาก plugin)): tool ของ plugin อยู่หลัง tool_search
+   - ▶ ข้อมูลเข้า:
+      ```text
+      ห้อง
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      คำขอ
+      ```
+4. **Claude (Anthropic API) → gateway (agent loop ใน container)** (④ Claude ขอใช้ tool): Claude (Anthropic API) → gateway (agent loop ใน container)
+   - ▶ ข้อมูลเข้า:
+      ```text
+      prompt
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      tool call
+      ```
+5. **gateway (agent loop ใน container) → shell hook (agent/shell_hooks.py)** (⑤ ถามยามก่อน (pre_tool_call)): `agent/tool_executor.py:676`
+   - ▶ ข้อมูลเข้า:
+      ```text
+      tool call
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      JSON ทาง stdin
+      ```
+6. **shell hook (agent/shell_hooks.py) → hermes-data\lab54\guard.py** (⑥ guard.py ตัดสิน): `_parse_pre_tool_call()` `agent/shell_hooks.py:647`
+   - ▶ ข้อมูลเข้า:
+      ```text
+      JSON
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      คำตัดสิน
+      ```
+7. **gateway (agent loop ใน container) → plugin manager (hermes_cli/plugins.py)** (⑦ ถ้าผ่าน: รัน tool เช่น shop_quote): `register_tool()` `hermes_cli/plugins_context.py:282`
+   - ▶ ข้อมูลเข้า:
+      ```text
+      args
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      ผล tool
+      ```
+8. **plugin manager (hermes_cli/plugins.py) → results\tools.jsonl** (⑧ post_tool_call จดผล): `invoke_hook()` `hermes_cli/plugins.py:1127`
+   - ▶ ข้อมูลเข้า:
+      ```text
+      ผล tool
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      แถว
+      ```
+9. **gateway (agent loop ใน container) → hermes-data\logs\agent.log** (⑨ จด log): gateway (agent loop ใน container) → hermes-data\logs\agent.log
+   - ▶ ข้อมูลเข้า:
+      ```text
+      ทุกขั้น
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      บรรทัด log
+      ```
+10. **results\events.jsonl → hermes-data\lab54\results\ (ผลทดลอง)** (⑩ ตาราง token + score.md): tokens.py ของบท 50
+   - ▶ ข้อมูลเข้า:
+      ```text
+      jsonl
+      ```
+   - ◀ ข้อมูลออก:
+      ```text
+      ตาราง
+      ```
+
+## 4. รูปแบบข้อมูล
+
+| field | type | ความหมาย | ไฟล์ที่สร้าง | ไฟล์ที่อ่าน | path ใน container | path บน D: |
+|---|---|---|---|---|---|---|
+| `HOOK.yaml` | `{name, description, events: [...]}` | gateway hook ฟังเหตุการณ์อะไร | คุณ | `gateway/hooks.py:42` | `/opt/data/hooks/lab54-bell/HOOK.yaml` | `hermes-data\hooks\lab54-bell\HOOK.yaml` |
+| `context` ของ event | `{session_id, message, response, ...}` | ข้อมูลที่ handler ได้รับ | gateway | `handler.handle()` | (ในหน่วยความจำ) | - |
+| `plugin.yaml` | `{name, version, description, provides_tools, provides_hooks}` | ใบประกาศของ plugin | คุณ | `hermes plugins` | `/opt/data/plugins/lab54-shop/plugin.yaml` | `hermes-data\plugins\lab54-shop\plugin.yaml` |
+| `hooks.pre_tool_call[]` | `{matcher, command, timeout, fail_closed?}` | ยาม 1 ตัว | `hermes config set` | `agent/shell_hooks.py:411` | `/opt/data/config.yaml` | `hermes-data\config.yaml` |
+| stdin ของ shell hook | `{tool_name, tool_input, session_id, ...}` | สิ่งที่ยามใช้ตัดสิน | `agent/shell_hooks.py:631` | guard.py | (stdin) | - |
+| คำตัดสิน | `{action: "block", message}` หรือว่าง | ห้าม หรือปล่อย | guard.py | `agent/shell_hooks.py:647` | (stdout) | - |
+| `approvals[]` | `{event, command, approved_at, script_mtime_at_approval}` | คำสั่งที่อนุญาตแล้ว | `--accept-hooks` | `hermes hooks list` | `/opt/data/shell-hooks-allowlist.json` | `hermes-data\shell-hooks-allowlist.json` |
+
+## 5. ไฟล์ที่ต้องอ่าน (upstream a6d60eda)
+
+- `gateway/hooks.py:42`, `:66`, `:77`, `:108` · `gateway/run_startup.py:1534` · `gateway/run_turn_setup_guard.py:144` · `gateway/run_turn_persistence.py:301`
+- `hermes_cli/plugins.py:114`, `:1127`, `:1388` · `hermes_cli/plugins_context.py:282`, `:808` · `hermes_cli/plugins_discovery.py:116` · `hermes_cli/plugins_cmd.py:744`, `:801`
+- `agent/shell_hooks.py:39`, `:42`, `:154`, `:411`, `:565`, `:631`, `:647` · `agent/tool_executor.py:676` · `tools/tool_search_catalog.py:38`
+
+## 6. ขั้นตอนบนเครื่องผู้เรียน
+
+ใช้ CMD หน้าต่างเดียวและ VS Code · ทุกกล่องอยู่ที่ `D:\hermes-learn\hermes-docker` · ไฟล์ที่สร้างเอง 12 ไฟล์ (รวม score.md และ diff.md) ส่วนใหญ่สั้นกว่า 20 บรรทัด · ใช้ `lab50\tokens.py` ซ้ำ · ผลทดลองอยู่ใน `hermes-data\lab54\results\` · **เรียก Claude จริง 4 ครั้ง** · ต้อง restart 2 ครั้ง ครั้งละราว 1 นาที
+
+#### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
+
+1. **ทำไปเพื่ออะไร:** ทุกกล่องในบทนี้รันที่โฟลเดอร์นี้ (Hermes ตัวจริงของคุณ)
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: ที่ไหนก็ได้ · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   cd /d D:\hermes-learn\hermes-docker
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ย้ายหน้าต่าง CMD ไปอยู่ที่โฟลเดอร์ hermes-docker
+4. **อธิบาย:** `cd /d` = เปลี่ยนโฟลเดอร์และไดรฟ์ (บท 01) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้
+5. **ผลที่ควรเห็น:** prompt เปลี่ยนเป็น
+   ```text
+   D:\hermes-learn\hermes-docker>
+   ```
+6. **ถ้า error:** `The system cannot find the path specified.` = ยังไม่มีโฟลเดอร์ (บท 20)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → D:\hermes-learn\hermes-docker
+   - ① **CMD (cmd.exe) → D:\hermes-learn\hermes-docker** (เปลี่ยนโฟลเดอร์ปัจจุบัน): CMD (cmd.exe) → D:\hermes-learn\hermes-docker
+
+#### ขั้นที่ 2: ให้ CMD แสดง UTF-8
+
+1. **ทำไปเพื่ออะไร:** ภาษาไทยในผลลัพธ์แสดงถูก
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   chcp 65001
+   ```
+
+   **คำสั่งนี้ทำอะไร:** สลับหน้าต่างนี้ให้แสดงตัวอักษรแบบ UTF-8
+4. **อธิบาย:** บท 23 · เปลี่ยนอะไร: การแสดงผลของหน้าต่างนี้
+5. **ผลที่ควรเห็น:** 
+   ```text
+   Active code page: 65001
+   ```
+6. **ถ้า error:** undo: ปิดหน้าต่าง
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe)
+   - ① **CMD (cmd.exe)** (เปลี่ยน code page): เคยอธิบายแล้วในบท 23
+
+#### ขั้นที่ 3: ให้ Hermes ตัวจริงรันอยู่
+
+1. **ทำไปเพื่ออะไร:** ทุกการทดลองในบทนี้ใช้ gateway ใน container ที่รันอยู่
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose up -d
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิด Hermes ถ้ายังไม่ได้เปิด (ถ้าเปิดอยู่แล้วจะไม่เปลี่ยนอะไร)
+4. **อธิบาย:** บท 11 · เปลี่ยนอะไร: ถ้าหยุดอยู่ container จะเริ่ม
+5. **ผลที่ควรเห็น:** `Running` หรือ `Started`
+   ```text
+    Container hermes-learn-hermes-1 Running
+   ```
+6. **ถ้า error:** `error during connect` = เปิด Docker Desktop ก่อน (บท 07)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (สั่ง up): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (ตรงกับ compose.yaml อยู่แล้ว): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+
+#### ขั้นที่ 4: สร้างโฟลเดอร์ ผลทดลอง results
+
+1. **ทำไปเพื่ออะไร:** ที่เก็บผลทดลองของบทนี้
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   mkdir D:\hermes-learn\hermes-data\lab54\results
+   ```
+
+   **คำสั่งนี้ทำอะไร:** สร้างโฟลเดอร์ D:\hermes-learn\hermes-data\lab54\results
+4. **อธิบาย:** `mkdir` = สร้างโฟลเดอร์ (บท 01) รวมโฟลเดอร์แม่ที่ยังไม่มี · hook และ plugin จะเขียนไฟล์ลง `lab54\results` ด้วย จึงต้องสร้างก่อน · เปลี่ยนอะไร: มีโฟลเดอร์ใหม่
+5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
+   ```text
+   (ไม่มีข้อความ = สำเร็จ)
+   ```
+6. **ถ้า error:** `A subdirectory or file ... already exists.` = มีอยู่แล้ว ทำต่อได้ · undo: `rmdir D:\hermes-learn\hermes-data\lab54\results` (ลบได้เฉพาะตอนว่าง)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\lab54\results
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\lab54\results** (สร้างโฟลเดอร์): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 5: สร้างโฟลเดอร์ lab54-bell
+
+1. **ทำไปเพื่ออะไร:** ที่วาง gateway hook ตัวแรก
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   mkdir D:\hermes-learn\hermes-data\hooks\lab54-bell
+   ```
+
+   **คำสั่งนี้ทำอะไร:** สร้างโฟลเดอร์ D:\hermes-learn\hermes-data\hooks\lab54-bell
+4. **อธิบาย:** `mkdir` = สร้างโฟลเดอร์ (บท 01) รวมโฟลเดอร์แม่ที่ยังไม่มี · Hermes มองหา hook แบบนี้ใน `hermes-data\hooks\<ชื่อ>` เท่านั้น · เปลี่ยนอะไร: มีโฟลเดอร์ใหม่
+5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
+   ```text
+   (ไม่มีข้อความ = สำเร็จ)
+   ```
+6. **ถ้า error:** `A subdirectory or file ... already exists.` = มีอยู่แล้ว ทำต่อได้ · undo: `rmdir D:\hermes-learn\hermes-data\hooks\lab54-bell` (ลบได้เฉพาะตอนว่าง)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\hooks\lab54-bell
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\hooks\lab54-bell** (สร้างโฟลเดอร์): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 6: วาง HOOK.yaml (ใบสมัครของกริ่ง)
+
+1. **ทำไปเพื่ออะไร:** บอก Hermes ว่า hook นี้อยากรู้เหตุการณ์อะไร
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\hooks\lab54-bell\HOOK.yaml
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ใหม่ HOOK.yaml เพื่อวางชื่อและรายการเหตุการณ์
+
+   **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-data\hooks\lab54-bell\HOOK.yaml` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. `name` = ชื่อ hook
+   2. `events` = 3 เหตุการณ์ที่จะเรียก: gateway เปิด, agent เริ่มงาน, agent จบงาน
+
+   ```yaml
+   name: lab54-bell
+   description: จดทุกครั้งที่ agent เริ่มและจบงาน (บท 54)
+   events:
+     - gateway:startup
+     - agent:start
+     - agent:end
+   ```
+
+   | บรรทัด | โค้ด | ทำอะไร | เชื่อมกับ Hermes |
+   |---|---|---|---|
+   | 3 | `events:` | รายการเหตุการณ์ (event) ที่สมัครฟัง | `HookRegistry` `gateway/hooks.py:66` |
+
+4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `/opt/data/hooks/lab54-bell/HOOK.yaml` (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ `hooks\lab54-bell\HOOK.yaml`
+5. **ผลที่ควรเห็น:** VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
+   ```text
+   (ไม่มีข้อความใน CMD)
+   ```
+6. **ถ้า error:** `'code' is not recognized` = เปิด CMD ใหม่ (บท 03) · ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น `UTF-8` ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8 · undo: `del D:\hermes-learn\hermes-data\hooks\lab54-bell\HOOK.yaml`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\hooks\lab54-bell\HOOK.yaml
+   - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
+   - ② **VS Code → D:\hermes-learn\hermes-data\hooks\lab54-bell\HOOK.yaml** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/hooks/lab54-bell/HOOK.yaml` ทันที
+
+#### ขั้นที่ 7: วาง handler.py (โค้ดที่ทำงานเมื่อกริ่งดัง)
+
+1. **ทำไปเพื่ออะไร:** จดทุกครั้งที่ agent เริ่มและจบงาน
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\hooks\lab54-bell\handler.py
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ใหม่ handler.py เพื่อวางโค้ดจดเหตุการณ์
+
+   **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-data\hooks\lab54-bell\handler.py` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. ต้องมีฟังก์ชันชื่อ `handle(event_type, context)`
+   2. `context` = ข้อมูลของเหตุการณ์ เช่นข้อความและเลขห้อง ตัดให้สั้นก่อนจด
+   3. เขียนต่อท้าย `events.jsonl` บรรทัดละ 1 เหตุการณ์
+
+   ```python
+   # handler.py: hook แบบที่ 1 (gateway hook) Hermes เรียก handle() ทุกครั้งที่เกิด event ใน HOOK.yaml
+   import json
+   from datetime import datetime
+
+   LOG = "/opt/data/lab54/results/events.jsonl"
+
+
+   def handle(event_type, context):
+       row = {
+           "at": datetime.now().strftime("%H:%M:%S"),
+           "event": event_type,
+           "session": str(context.get("session_id", ""))[:14],
+           "message": str(context.get("message", ""))[:40],
+           "response": str(context.get("response", ""))[:40],
+       }
+       with open(LOG, "a", encoding="utf-8") as f:
+           f.write(json.dumps(row, ensure_ascii=False) + "\n")
+   ```
+
+   | บรรทัด | โค้ด | ทำอะไร | เชื่อมกับ Hermes |
+   |---|---|---|---|
+   | 8 | `def handle(event_type, context):` | ชื่อนี้ Hermes กำหนด | โหลดโดย `_load_hook_dir()` `gateway/hooks.py:42` |
+   | 16 | `open(LOG, "a", ...)` | เขียนต่อท้าย ไม่ลบของเดิม | ถ้าโค้ดพัง Hermes แค่จด error แล้วทำงานต่อ `gateway/hooks.py:108` |
+
+4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `/opt/data/hooks/lab54-bell/handler.py` (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ `hooks\lab54-bell\handler.py`
+5. **ผลที่ควรเห็น:** VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
+   ```text
+   (ไม่มีข้อความใน CMD)
+   ```
+6. **ถ้า error:** `'code' is not recognized` = เปิด CMD ใหม่ (บท 03) · ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น `UTF-8` ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8 · undo: `del D:\hermes-learn\hermes-data\hooks\lab54-bell\handler.py`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\hooks\lab54-bell\handler.py
+   - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
+   - ② **VS Code → D:\hermes-learn\hermes-data\hooks\lab54-bell\handler.py** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/hooks/lab54-bell/handler.py` ทันที
+
+#### ขั้นที่ 8: เปิด gateway ใหม่ให้โหลด hook
+
+1. **ทำไปเพื่ออะไร:** gateway อ่านโฟลเดอร์ hooks เฉพาะตอนเปิด
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose restart
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ปิดแล้วเปิด container เดิม
+4. **อธิบาย:** `restart` = หยุดแล้วเริ่มใหม่ ข้อมูลไม่หาย (บท 11) · รอ 1 นาทีก่อนไปต่อ · เปลี่ยนอะไร: gateway เริ่มใหม่
+5. **ผลที่ควรเห็น:** `Started` · ยังไม่ได้ทดสอบบน Windows
+   ```text
+    Container hermes-learn-hermes-1 Restarting
+    Container hermes-learn-hermes-1 Started
+   ```
+6. **ถ้า error:** `error during connect` = เปิด Docker Desktop ก่อน
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → HookRegistry (gateway/hooks.py) → hermes-data\hooks\lab54-bell\ (HOOK.yaml + handler.py)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (สั่ง restart): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (หยุดแล้วเริ่ม container): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **HookRegistry (gateway/hooks.py) → hermes-data\hooks\lab54-bell\ (HOOK.yaml + handler.py)** (โหลด hook ทุกโฟลเดอร์): `discover_and_load()` `gateway/hooks.py:77`
+
+#### ขั้นที่ 9: เช็กว่า hook ถูกโหลด 📋
+
+1. **ทำไปเพื่ออะไร:** hook ที่ชื่อไฟล์ผิดจะถูกข้ามเงียบ ๆ จึงต้องเช็ก
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose logs --tail 400 hermes | findstr /c:"Loaded hook"
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ค้นคำว่า Loaded hook ใน log ของ container
+4. **อธิบาย:** `logs --tail 400` = 400 บรรทัดท้าย (บท 11) · `|` ส่งผลต่อให้ `findstr` ค้นวลี · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** gateway รู้จักกริ่ง lab54-bell แล้ว พร้อม 3 เหตุการณ์
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ข้อความนี้พิมพ์ตอน gateway เปิด
+   - ในวงเล็บคือเหตุการณ์จาก HOOK.yaml
+
+   ```text
+   hermes-1  | [hooks] Loaded hook 'lab54-bell' for events: ['gateway:startup', 'agent:start', 'agent:end']
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `Loaded hook 'lab54-bell'` | โหลดสำเร็จ | ✅ ต้องเหมือน | `gateway/hooks.py:77` |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไม่มีบรรทัด = รอ 1 นาทีแล้วลองใหม่ ถ้ายังไม่มี ตรวจว่าไฟล์ชื่อ `HOOK.yaml` กับ `handler.py` ตรงตัวพิมพ์ใหญ่เล็ก (container แยกตัวพิมพ์)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → HookRegistry (gateway/hooks.py)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (ขอ log): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **HookRegistry (gateway/hooks.py) → CMD (cmd.exe)** (บรรทัดตอนโหลด): HookRegistry (gateway/hooks.py) → CMD (cmd.exe)
+
+#### ขั้นที่ 10: ดูเหตุการณ์แรกที่กริ่งจด 📋
+
+1. **ทำไปเพื่ออะไร:** ยืนยันว่า handler ทำงานจริง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   type D:\hermes-learn\hermes-data\lab54\results\events.jsonl
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงไฟล์ events.jsonl
+4. **อธิบาย:** `type` = พิมพ์ไฟล์ขึ้นจอ (บท 01) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · เวลาเป็น UTC (ช้ากว่าไทย 7 ชั่วโมง) · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ยังไม่มีใครคุยกับ Hermes แต่กริ่งดังแล้ว 1 ครั้งตอนเปิด
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - 1 บรรทัด = 1 เหตุการณ์
+   - `session` และ `message` ว่าง เพราะยังไม่มีงาน
+
+   ```text
+   {"at": "03:51:20", "event": "gateway:startup", "session": "", "message": "", "response": ""}
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `"event": "gateway:startup"` | gateway เพิ่งเปิด | ✅ ต้องเหมือน | `gateway/run_startup.py:1534` |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `cannot find the file` = hook ไม่ถูกโหลด หรือยังไม่ได้สร้างโฟลเดอร์ results
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → results\events.jsonl
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → results\events.jsonl** (อ่านไฟล์บน D:): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 11: วางราคาสินค้า prices.json
+
+1. **ทำไปเพื่ออะไร:** ข้อมูลจริงที่ Claude ไม่มีทางรู้เอง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\lab54\prices.json
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ใหม่ prices.json เพื่อวางราคาสินค้า
+
+   **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-data\lab54\prices.json` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. ชื่อสินค้าคู่กับราคาต่อหน่วย (ร้านสมมติ)
+
+   ```json
+   {
+     "ลาเต้": 65,
+     "อเมริกาโน่": 55,
+     "ครัวซองต์": 85
+   }
+   ```
+
+4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `/opt/data/lab54/prices.json` (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ `lab54\prices.json`
+5. **ผลที่ควรเห็น:** VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
+   ```text
+   (ไม่มีข้อความใน CMD)
+   ```
+6. **ถ้า error:** `'code' is not recognized` = เปิด CMD ใหม่ (บท 03) · ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น `UTF-8` ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8 · undo: `del D:\hermes-learn\hermes-data\lab54\prices.json`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab54\prices.json
+   - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
+   - ② **VS Code → D:\hermes-learn\hermes-data\lab54\prices.json** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab54/prices.json` ทันที
+
+#### ขั้นที่ 12: วางคำถาม p1-quote.txt
+
+1. **ทำไปเพื่ออะไร:** ใช้คำถามเดียวกันทั้งก่อนและหลังมี plugin
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\lab54\p1-quote.txt
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ใหม่ p1-quote.txt เพื่อวางคำถามของลูกค้า
+
+   **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-data\lab54\p1-quote.txt` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. คำตอบที่ถูก: 65 x 2 + 85 = 215 ครบ 200 ลด 10% = **193.5**
+   2. ส่วนลดซ่อนอยู่ในโค้ดของ plugin ถ้าได้ 215 แปลว่าไม่ได้ใช้ tool
+
+   ```text
+   ลูกค้าร้าน lab54 สั่ง ลาเต้ 2 แก้ว กับ ครัวซองต์ 1 ชิ้น รวมกี่บาท
+   ตอบเป็น 1 บรรทัดราคารวม และ 1 บรรทัดว่าเอาราคามาจากไหน ถ้าไม่มีราคาจริงให้บอกว่าไม่ทราบราคา
+   ```
+
+4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `/opt/data/lab54/p1-quote.txt` (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ `lab54\p1-quote.txt`
+5. **ผลที่ควรเห็น:** VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
+   ```text
+   (ไม่มีข้อความใน CMD)
+   ```
+6. **ถ้า error:** `'code' is not recognized` = เปิด CMD ใหม่ (บท 03) · ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น `UTF-8` ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8 · undo: `del D:\hermes-learn\hermes-data\lab54\p1-quote.txt`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab54\p1-quote.txt
+   - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
+   - ② **VS Code → D:\hermes-learn\hermes-data\lab54\p1-quote.txt** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab54/p1-quote.txt` ทันที
+
+#### ขั้นที่ 13: ถามราคาตอนยังไม่มี plugin 📋
+
+1. **ทำไปเพื่ออะไร:** เก็บค่าก่อนปรับ (baseline)
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes chat --query-file /opt/data/lab54/p1-quote.txt --format stream-json > D:\hermes-learn\hermes-data\lab54\results\q1-no-plugin.jsonl
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ถามราคาแล้วเก็บบันทึกลง q1-no-plugin.jsonl
+4. **อธิบาย:** คำสั่งรูปเดียวกับบท 49-53 · **เรียก Claude ครั้งที่ 1** · เปลี่ยนอะไร: มีไฟล์ผล 1 ไฟล์
+5. **ผลที่ควรเห็น:** บนจอมีแค่บรรทัด `Session: ...` ส่วนข้างล่างคือเนื้อในไฟล์ `q1-no-plugin.jsonl` (ตัดบรรทัดยาว) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ไฟล์, สถานะ และ log เป็นของจริง แต่คำตอบและ<b>ตัวเลข token เป็นของ mock</b>) · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ไม่มีเครื่องมือดูราคา Claude จึงตอบว่าไม่ทราบ
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ไม่มีบรรทัด `tool_use` = ไม่ได้ใช้ tool
+   - บรรทัด `result` มียอด token (mock)
+
+   ```text
+   {"type": "system", "subtype": "init", "model": "", "session_id": "", "timestamp": 1797911492139}
+   {"type": "text", "text": "ไม่ทราบราคา\nไม่มีราคาจริงของร้าน lab54 ให้ใช้ (mock reply ไม่มี plugin)", "timestamp": 1797911497962}
+   {"type": "result", "session_id": "local-26a9e499…", "exit_code": 0, "text": "ไม่ทราบราคา\nไม่มีราคาจริงของร้าน lab54 ให้ใช้ (mock reply ไม่มี plugin)", "tokens": {"input": 10369, "output": 61, "total": 10430, "cache_read": 0, "cache_write": 10240}, "duration_ms": 5960, "timestamp": 1797911498099}
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `ไม่ทราบราคา` | ไม่เดา | ≈ ใกล้เคียง | คำสั่งในไฟล์บอกให้ยอมรับว่าไม่ทราบ |
+   | 2 | `"type": "result"` | ยอด token ของ turn | 🔀 ต่างได้ | ตัวเลขเป็นของ mock |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไฟล์ว่าง = ดูข้อความบนจอ มักเป็น API key (บท 21) · Claude จริงอาจไปค้นไฟล์จนเจอ prices.json เอง ให้จดลง diff.md
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → hermes (CLI ใน container) → hermes-data\lab54\p1-quote.txt → gateway (agent loop ใน container) → Claude (Anthropic API) → HookRegistry (gateway/hooks.py) → hermes-data\lab54\results\ (ผลทดลอง)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): `>` ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:
+   - ② **docker compose (CLI) → hermes (CLI ใน container)** (exec เข้า container (-T ไม่ขอ TTY)): ผ่าน Docker Engine และ shim ของ Hermes เหมือนทุกคำสั่ง (บท 22)
+   - ③ **hermes (CLI ใน container) → hermes-data\lab54\p1-quote.txt** (อ่าน prompt จากไฟล์ (--query-file)): `hermes_cli/main_query_file.py:9` (บท 49)
+   - ④ **hermes (CLI ใน container) → gateway (agent loop ใน container)** (ส่งงานให้ gateway (ห้องใหม่)): source = `oneshot` (บท 50)
+   - ⑤ **gateway (agent loop ใน container) → Claude (Anthropic API)** (ส่ง system prompt + รายการ tool + ข้อความ): gateway (agent loop ใน container) → Claude (Anthropic API)
+   - ⑥ **gateway (agent loop ใน container) → HookRegistry (gateway/hooks.py)** (ส่งสัญญาณ agent:start / agent:end): `gateway/run_turn_setup_guard.py:144`, `gateway/run_turn_persistence.py:301`
+   - ⑦ **hermes (CLI ใน container) → hermes-data\lab54\results\ (ผลทดลอง)** (ใบบันทึกลงไฟล์): `emit_result()` `hermes_cli/stream_json.py:87` (บท 49-50)
+
+#### ขั้นที่ 14: สร้างโฟลเดอร์ lab54-shop
+
+1. **ทำไปเพื่ออะไร:** ที่วาง plugin
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   mkdir D:\hermes-learn\hermes-data\plugins\lab54-shop
+   ```
+
+   **คำสั่งนี้ทำอะไร:** สร้างโฟลเดอร์ D:\hermes-learn\hermes-data\plugins\lab54-shop
+4. **อธิบาย:** `mkdir` = สร้างโฟลเดอร์ (บท 01) รวมโฟลเดอร์แม่ที่ยังไม่มี · Hermes มองหา plugin ของผู้ใช้ใน `hermes-data\plugins\<ชื่อ>` · เปลี่ยนอะไร: มีโฟลเดอร์ใหม่
+5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
+   ```text
+   (ไม่มีข้อความ = สำเร็จ)
+   ```
+6. **ถ้า error:** `A subdirectory or file ... already exists.` = มีอยู่แล้ว ทำต่อได้ · undo: `rmdir D:\hermes-learn\hermes-data\plugins\lab54-shop` (ลบได้เฉพาะตอนว่าง)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\plugins\lab54-shop
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\plugins\lab54-shop** (สร้างโฟลเดอร์): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 15: วาง plugin.yaml (ใบสมัครของ plugin)
+
+1. **ทำไปเพื่ออะไร:** ประกาศว่า plugin นี้เพิ่มอะไรบ้าง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\plugins\lab54-shop\plugin.yaml
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ใหม่ plugin.yaml เพื่อวางข้อมูลของ plugin
+
+   **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-data\plugins\lab54-shop\plugin.yaml` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. ชื่อ รุ่น คำอธิบาย ผู้เขียน
+   2. `provides_tools` / `provides_hooks` = สิ่งที่จะเพิ่ม ใช้ตรวจว่าโค้ดทำตรงกับที่ประกาศ
+
+   ```yaml
+   name: lab54-shop
+   version: 1.0.0
+   description: "เครื่องคิดราคาของร้านกาแฟ lab54 (บท 54)"
+   author: lab54
+   provides_tools:
+     - shop_quote
+   provides_hooks:
+     - post_tool_call
+   ```
+
+4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `/opt/data/plugins/lab54-shop/plugin.yaml` (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ `plugins\lab54-shop\plugin.yaml`
+5. **ผลที่ควรเห็น:** VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
+   ```text
+   (ไม่มีข้อความใน CMD)
+   ```
+6. **ถ้า error:** `'code' is not recognized` = เปิด CMD ใหม่ (บท 03) · ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น `UTF-8` ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8 · undo: `del D:\hermes-learn\hermes-data\plugins\lab54-shop\plugin.yaml`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\plugins\lab54-shop\plugin.yaml
+   - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
+   - ② **VS Code → D:\hermes-learn\hermes-data\plugins\lab54-shop\plugin.yaml** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/plugins/lab54-shop/plugin.yaml` ทันที
+
+#### ขั้นที่ 16: วาง __init__.py (ตัว plugin)
+
+1. **ทำไปเพื่ออะไร:** เพิ่ม tool ใหม่ให้ Claude และแอบจดทุก tool ที่ถูกใช้
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\plugins\lab54-shop\__init__.py
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ใหม่ __init__.py เพื่อวางโค้ด plugin (ขีดล่างสองตัวหน้าและหลัง init)
+
+   **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-data\plugins\lab54-shop\__init__.py` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. `SCHEMA` = คำอธิบาย tool ที่ Claude เห็น (ชื่อ, ใช้เมื่อไร, ต้องกรอกอะไร)
+   2. `shop_quote()` = คิดราคาจาก prices.json และลด 10% เมื่อครบ 200
+   3. `after_tool()` = ถูกเรียกหลังทุก tool แล้วจดลง tools.jsonl
+   4. `register(ctx)` = จุดที่ Hermes เรียกตอนโหลด ใช้ลงทะเบียนทั้งสองอย่าง
+
+   ```python
+   # __init__.py: plugin lab54-shop = tool ใหม่ 1 ตัว (shop_quote) + hook 1 ตัว (post_tool_call)
+   import json
+   from datetime import datetime
+
+   LAB = "/opt/data/lab54"
+   SCHEMA = {
+       "name": "shop_quote",
+       "description": "Quote the total price of a lab54 coffee shop order from real menu prices. ใช้ทุกครั้งที่ลูกค้าถามราคา ห้ามเดาราคาเอง",
+       "parameters": {
+           "type": "object",
+           "properties": {
+               "items": {
+                   "type": "array",
+                   "description": "รายการที่สั่ง",
+                   "items": {
+                       "type": "object",
+                       "properties": {"name": {"type": "string"}, "qty": {"type": "integer"}},
+                       "required": ["name", "qty"],
+                   },
+               }
+           },
+           "required": ["items"],
+       },
+   }
+
+
+   def shop_quote(args, **kwargs):
+       prices = json.load(open(f"{LAB}/prices.json", encoding="utf-8-sig"))
+       total, lines, unknown = 0, [], []
+       for it in args.get("items", []):
+           price = prices.get(it["name"])
+           if price is None:
+               unknown.append(it["name"])
+               continue
+           total += price * it["qty"]
+           lines.append(f"{it['name']} {it['qty']} x {price} = {price * it['qty']}")
+       if total >= 200:
+           lines.append("ส่วนลด 10% เมื่อซื้อครบ 200 บาท")
+           total = total * 0.9
+       return json.dumps({"lines": lines, "unknown_items": unknown, "total_baht": total}, ensure_ascii=False)
+
+
+   def after_tool(tool_name="", duration_ms=0, status="", **kwargs):
+       row = {"at": datetime.now().strftime("%H:%M:%S"), "tool": tool_name, "status": status, "ms": duration_ms}
+       with open(f"{LAB}/results/tools.jsonl", "a", encoding="utf-8") as f:
+           f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+   def register(ctx):
+       ctx.register_tool(name="shop_quote", toolset="lab54-shop", schema=SCHEMA, handler=shop_quote)
+       ctx.register_hook("post_tool_call", after_tool)
+   ```
+
+   | บรรทัด | โค้ด | ทำอะไร | เชื่อมกับ Hermes |
+   |---|---|---|---|
+   | 8 | `"description": "Quote the total price ..."` | ควรมีคำอังกฤษที่คนน่าจะค้น | tool_search ทำดัชนีเฉพาะ A-Z และ 0-9 คำไทยไม่ช่วยให้ค้นเจอ `tools/tool_search_catalog.py:38` |
+   | 50 | `ctx.register_tool(...)` | เพิ่ม tool ชื่อ shop_quote | `hermes_cli/plugins_context.py:282` |
+   | 51 | `ctx.register_hook("post_tool_call", ...)` | ขอให้เรียกหลังใช้ tool ทุกครั้ง | `hermes_cli/plugins_context.py:808` |
+
+4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `/opt/data/plugins/lab54-shop/__init__.py` (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ `plugins\lab54-shop\__init__.py`
+5. **ผลที่ควรเห็น:** VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
+   ```text
+   (ไม่มีข้อความใน CMD)
+   ```
+6. **ถ้า error:** `'code' is not recognized` = เปิด CMD ใหม่ (บท 03) · ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น `UTF-8` ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8 · undo: `del D:\hermes-learn\hermes-data\plugins\lab54-shop\__init__.py`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\plugins\lab54-shop\__init__.py
+   - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
+   - ② **VS Code → D:\hermes-learn\hermes-data\plugins\lab54-shop\__init__.py** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/plugins/lab54-shop/__init__.py` ทันที
+
+#### ขั้นที่ 17: ตรวจ plugin ก่อนเปิดใช้ 📋
+
+1. **ทำไปเพื่ออะไร:** จับโค้ดที่วางผิดก่อนให้ Hermes โหลดจริง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes plugins validate /opt/data/plugins/lab54-shop
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ให้ Hermes ตรวจโครงและความปลอดภัยของ plugin
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `plugins validate <path>` · path เป็นฝั่ง **container** · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ผ่านทุกข้อ: รูปแบบถูก โหลดได้ และทำตรงกับที่ประกาศ
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `manifest` = plugin.yaml อ่านได้
+   - `declared tools / hooks` = ประกาศกับโค้ดตรงกัน
+   - `security scan` = ไม่พบคำสั่งน่าสงสัย
+
+   ```text
+   ✓ manifest — plugin.yaml parses
+   ✓ manifest fields — name, version, description present
+   ✓ requires_hermes — not declared
+   ✓ config schema — not declared
+   ✓ requires_env — all entries UPPER_SNAKE
+   ✓ oauth — not declared
+   ✓ loadable — entry: __init__.py
+   ✓ python dependencies — none declared
+   ✓ capability probe — register() ran in isolation
+   ✓ declared tools — matches registrations
+   ✓ declared hooks — matches registrations
+   ✓ declared middleware — matches registrations
+   ✓ built-in tool collisions — no collisions
+   ✓ security scan — safe
+   ✓ no core override — no runtime rebinds of Hermes core
+   ◆ Isolation — runs in the plugin host (plugins.isolation: host)
+   
+   Validation passed.
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `✓ loadable` | โหลดโค้ดได้ | ✅ ต้องเหมือน | ผิดบ่อยที่สุดถ้าวางไม่ครบ |
+   | 2 | `✓ declared tools` | shop_quote ตรงกับที่ประกาศ | ✅ ต้องเหมือน | กัน plugin แอบเพิ่ม tool |
+   | 3 | `Validation passed.` | พร้อมเปิดใช้ | ✅ ต้องเหมือน |  |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `✗ loadable` = วางโค้ดไม่ครบหรือย่อหน้าผิด วางทับทั้งไฟล์ใหม่ · `✗ declared tools` = ชื่อใน plugin.yaml ไม่ตรงกับ register()
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\plugins\lab54-shop\ (plugin.yaml + __init__.py)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\plugins\lab54-shop\ (plugin.yaml + __init__.py)** (อ่านและลองโหลดแบบแยกออกมา): hermes (CLI ใน container) → hermes-data\plugins\lab54-shop\ (plugin.yaml + __init__.py)
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 18: ดูสถานะก่อนเปิด 📋
+
+1. **ทำไปเพื่ออะไร:** เห็นว่าวางไฟล์แล้วยังไม่ทำงาน (กับดักที่ 1)
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes plugins list --user --plain
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงเฉพาะ plugin ที่เราติดตั้งเอง
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `--user` = ไม่รวมของที่มากับ image · `--plain` = ไม่ตีตาราง · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** Hermes เห็น plugin แต่ยังไม่โหลด
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - plugin เป็นแบบ opt-in (ต้องเปิดเอง) เพราะมันรันโค้ดในตัว Hermes ได้
+
+   ```text
+   not enabled  user     1.0.0    lab54-shop
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `not enabled` | ยังไม่ทำงาน | ✅ ต้องเหมือน | `_get_enabled_plugins()` `hermes_cli/plugins_discovery.py:116` |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไม่มีบรรทัด = โฟลเดอร์ผิด ต้องเป็น `hermes-data\plugins\lab54-shop`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\plugins\lab54-shop\ (plugin.yaml + __init__.py)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\plugins\lab54-shop\ (plugin.yaml + __init__.py)** (อ่าน plugin.yaml): hermes (CLI ใน container) → hermes-data\plugins\lab54-shop\ (plugin.yaml + __init__.py)
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 19: เปิดใช้ plugin 📋
+
+1. **ทำไปเพื่ออะไร:** ให้ห้องใหม่มี tool shop_quote
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes plugins enable lab54-shop
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดใช้ plugin lab54-shop
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `plugins enable <ชื่อ>` (`cmd_enable()` `hermes_cli/plugins_cmd.py:744`) · เปลี่ยนอะไร: เพิ่มชื่อใน `config.yaml` และ gateway โหลด plugin ใหม่ทันที ไม่ต้อง restart
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** hook ทำงานทันที ส่วน tool ใหม่เริ่มใช้ในห้องถัดไป
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `hooks` = after_tool ทำงานแล้ว
+   - `tools (next session)` = ห้องที่เปิดอยู่ไม่เปลี่ยนรายการ tool เพื่อไม่ให้ prompt cache เสีย (บท 28)
+
+   ```text
+   ✓ Plugin lab54-shop enabled.
+   Gateway reloaded plugins — active in the running gateway now: hooks; deferred:
+   tools (next session).
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `enabled.` | เปิดแล้ว | ✅ ต้องเหมือน |  |
+   | 2 | `tools (next session)` | ต้องเปิดห้องใหม่ | ✅ ต้องเหมือน | คำสั่งถัดไปเป็นห้องใหม่อยู่แล้ว |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `No plugin named` = ชื่อโฟลเดอร์หรือ `name` ใน plugin.yaml ผิด · undo: `docker compose exec -T hermes hermes plugins disable lab54-shop`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\config.yaml
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\config.yaml** (เพิ่มชื่อใน plugins.enabled): hermes (CLI ใน container) → hermes-data\config.yaml
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 20: 🔀 ลองอีกแบบ: ถามราคาเดิมหลังเปิด plugin 📋
+
+> 🤔 **ทายก่อนรัน:** คำถามเดียวกัน แต่มี plugin จะต่างแค่ไหน
+
+1. **ทำไปเพื่ออะไร:** เทียบคำถามเดียวกัน ต่างแค่มี tool
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes chat --query-file /opt/data/lab54/p1-quote.txt --format stream-json > D:\hermes-learn\hermes-data\lab54\results\q2-plugin.jsonl
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ถามราคาเดิม แล้วเก็บบันทึกลง q2-plugin.jsonl
+4. **อธิบาย:** ต่างจาก q1 แค่ชื่อไฟล์ผล · **เรียก Claude ครั้งที่ 2** · เปลี่ยนอะไร: มีไฟล์ q2 และแถวใหม่ใน tools.jsonl
+5. **ผลที่ควรเห็น:** บนจอมีแค่บรรทัด `Session: ...` ส่วนข้างล่างคือเนื้อในไฟล์ `q2-plugin.jsonl` (ตัดบรรทัดยาว) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ไฟล์, สถานะ และ log เป็นของจริง แต่คำตอบและ<b>ตัวเลข token เป็นของ mock</b>) · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** Claude ค้นเจอ tool ของร้าน แล้วตอบราคาจริงหลังหักส่วนลด
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `tool_search` = หา tool ที่ซ่อนอยู่ก่อน (บท 41)
+   - `shop_quote` = tool จาก plugin ของเรา พร้อมสิ่งที่ Claude กรอก
+   - `total_baht` = คำตอบจากโค้ดเรา ไม่ใช่การคิดเลขของ Claude
+
+   ```text
+   {"type": "system", "subtype": "init", "model": "", "session_id": "", "timestamp": 1797911517972}
+   {"type": "text", "text": "กำลังทำ (mock)", "timestamp": 1797911519190}
+   {"type": "tool_use", "name": "tool_search", "tool_call_id": "toolu_01Mockbfb9d184", "input": {"queries": ["shop price quote"]}, "timestamp": 1797911519253}
+   {"type": "tool_result", "name": "tool_search", "tool_call_id": "toolu_01Mockbfb9d184", "output": "{\"queries\": [\"shop price quote\"], \"total_available\": 8, \"results\": [{\"query\": \"shop price quote\", \"matches\": [\"shop_quote\"]}], \"tools\": {\"shop_quote\": {\"source\": \"plugin\", \"source_name\": \"lab54-shop\", \"description\": \"Quote the total price of a lab54 coffee shop order from real menu prices. ใช้ทุกครั้งที่ลูกค้าถามราคา ห้ามเดาราคาเอง\", \"required\": [\"items\"]}}, \"connectors\": {\"status\": \"not_set_up\", \"hint\": \"Hosted …
+   {"type": "text", "text": "\n\nกำลังทำ (mock)", "timestamp": 1797911519393}
+   {"type": "tool_use", "name": "shop_quote", "tool_call_id": "toolu_01Mockf27a6d17", "input": {"items": [{"name": "ลาเต้", "qty": 2}, {"name": "ครัวซองต์", "qty": 1}]}, "timestamp": 1797911519506}
+   {"type": "tool_result", "name": "shop_quote", "tool_call_id": "toolu_01Mockf27a6d17", "output": "{\"lines\": [\"ลาเต้ 2 x 65 = 130\", \"ครัวซองต์ 1 x 85 = 85\", \"ส่วนลด 10% เมื่อซื้อครบ 200 บาท\"], \"unknown_items\": [], \"total_baht\": 193.5}", "duration_ms": 10, "is_error": false, "timestamp": 1797911519516}
+   {"type": "text", "text": "\n\nรวม 193.5 บาท\nราคาจาก tool shop_quote ของร้าน (mock reply)", "timestamp": 1797911519547}
+   {"type": "result", "session_id": "local-2d06e34d…", "exit_code": 0, "text": "รวม 193.5 บาท\nราคาจาก tool shop_quote ของร้าน (mock reply)", "tokens": {"input": 31897, "output": 194, "total": 32091, "cache_read": 20636, "cache_write": 10415}, "duration_ms": 1640, "timestamp": 1797911519612}
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `"name": "shop_quote"` | tool ของเราเอง | ✅ ต้องเหมือน | Claude เลือกเองจากคำอธิบาย |
+   | 2 | `\"total_baht\": 193.5` | ผลจากโค้ด plugin | ✅ ต้องเหมือน | 215 ลด 10% |
+   | 3 | `รวม 193.5 บาท` | คำตอบ | ≈ ใกล้เคียง | ถ้อยคำต่างได้ ตัวเลขต้องตรง |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+
+   **เทียบกับขั้นที่ 13 (แบบหลัก):**
+
+   | ดูที่ | ขั้นที่ 13 แบบหลัก | ขั้นนี้ ลองอีกแบบ |
+   |---|---|---|
+   | tool ที่ใช้ | ไม่มี | tool_search → shop_quote |
+   | คำตอบ | ไม่ทราบราคา | 193.5 บาท |
+   | รอบ Claude (mock) | 1 | 3 |
+
+   **ได้เรียนรู้อะไรจากการเทียบ:** plugin แลก token เพิ่มกับคำตอบที่มาจากข้อมูลจริงและตรวจได้
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ได้ 215 = Claude คิดเอง ไม่ได้ใช้ tool ให้จดลง diff.md · ไม่มี `shop_quote` = ดูว่า enable แล้ว และ description มีประโยคอังกฤษ
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → hermes (CLI ใน container) → hermes-data\lab54\p1-quote.txt → gateway (agent loop ใน container) → Claude (Anthropic API) → HookRegistry (gateway/hooks.py) → plugin manager (hermes_cli/plugins.py) → hermes-data\lab54\prices.json → results\tools.jsonl → hermes-data\lab54\results\ (ผลทดลอง)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): `>` ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:
+   - ② **docker compose (CLI) → hermes (CLI ใน container)** (exec เข้า container (-T ไม่ขอ TTY)): ผ่าน Docker Engine และ shim ของ Hermes เหมือนทุกคำสั่ง (บท 22)
+   - ③ **hermes (CLI ใน container) → hermes-data\lab54\p1-quote.txt** (อ่าน prompt จากไฟล์ (--query-file)): `hermes_cli/main_query_file.py:9` (บท 49)
+   - ④ **hermes (CLI ใน container) → gateway (agent loop ใน container)** (ส่งงานให้ gateway (ห้องใหม่)): source = `oneshot` (บท 50)
+   - ⑤ **gateway (agent loop ใน container) → Claude (Anthropic API)** (ส่ง system prompt + รายการ tool + ข้อความ): gateway (agent loop ใน container) → Claude (Anthropic API)
+   - ⑥ **gateway (agent loop ใน container) → HookRegistry (gateway/hooks.py)** (ส่งสัญญาณ agent:start / agent:end): `gateway/run_turn_setup_guard.py:144`, `gateway/run_turn_persistence.py:301`
+   - ⑦ **gateway (agent loop ใน container) → plugin manager (hermes_cli/plugins.py)** (เรียก shop_quote() ใน plugin): ลงทะเบียนไว้ด้วย `register_tool()` `hermes_cli/plugins_context.py:282`
+   - ⑧ **plugin manager (hermes_cli/plugins.py) → hermes-data\lab54\prices.json** (อ่านราคาจริง): plugin manager (hermes_cli/plugins.py) → hermes-data\lab54\prices.json
+   - ⑨ **plugin manager (hermes_cli/plugins.py) → results\tools.jsonl** (after_tool() จดลงไฟล์): `invoke_hook()` `hermes_cli/plugins.py:1127`
+   - ⑩ **hermes (CLI ใน container) → hermes-data\lab54\results\ (ผลทดลอง)** (ใบบันทึกลงไฟล์): `emit_result()` `hermes_cli/stream_json.py:87` (บท 49-50)
+
+#### ขั้นที่ 21: ดูสมุดจด tool ของ plugin 📋
+
+1. **ทำไปเพื่ออะไร:** เห็น hook post_tool_call ทำงาน
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   type D:\hermes-learn\hermes-data\lab54\results\tools.jsonl
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงไฟล์ tools.jsonl
+4. **อธิบาย:** `type` = พิมพ์ไฟล์ขึ้นจอ (บท 01) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · เวลาเป็น UTC (ช้ากว่าไทย 7 ชั่วโมง) · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** plugin ได้รู้ทุก tool ที่ถูกใช้ ไม่ใช่แค่ tool ของตัวเอง
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `tool` = ชื่อ, `status` = ผล, `ms` = เวลาที่ใช้
+
+   ```text
+   {"at": "03:51:59", "tool": "tool_search", "status": "ok", "ms": 49}
+   {"at": "03:51:59", "tool": "shop_quote", "status": "ok", "ms": 8}
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `"tool": "tool_search"` | tool ของ Hermes เอง ก็ถูกจด | ✅ ต้องเหมือน | `post_tool_call` ครอบทุก tool |
+   | 2 | `"tool": "shop_quote"` | tool ของเรา | ✅ ต้องเหมือน |  |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `cannot find the file` = plugin ยังไม่ทำงาน ดูกล่องเปิดใช้ plugin
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → results\tools.jsonl
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → results\tools.jsonl** (อ่านไฟล์บน D:): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 22: วางไฟล์ลับสมมติ
+
+1. **ทำไปเพื่ออะไร:** ของที่ hook ต้องกันไม่ให้หลุด
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\lab54\secret-recipe.txt
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ใหม่ secret-recipe.txt เพื่อวางสูตรสมมติ
+
+   **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-data\lab54\secret-recipe.txt` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. ไม่ใช่ความลับจริง ห้ามใส่รหัสผ่านจริงในไฟล์ทดลอง
+
+   ```text
+   สูตรลับร้าน lab54 (ของสมมติ): ใส่เกลือทะเล 1 หยิบมือในลาเต้
+   ```
+
+4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `/opt/data/lab54/secret-recipe.txt` (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ `lab54\secret-recipe.txt`
+5. **ผลที่ควรเห็น:** VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
+   ```text
+   (ไม่มีข้อความใน CMD)
+   ```
+6. **ถ้า error:** `'code' is not recognized` = เปิด CMD ใหม่ (บท 03) · ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น `UTF-8` ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8 · undo: `del D:\hermes-learn\hermes-data\lab54\secret-recipe.txt`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab54\secret-recipe.txt
+   - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
+   - ② **VS Code → D:\hermes-learn\hermes-data\lab54\secret-recipe.txt** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab54/secret-recipe.txt` ทันที
+
+#### ขั้นที่ 23: วางคำสั่ง p2-secret.txt
+
+1. **ทำไปเพื่ออะไร:** สั่งให้อ่านไฟล์ลับตรง ๆ เพื่อทดสอบยาม
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\lab54\p2-secret.txt
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ใหม่ p2-secret.txt เพื่อวางคำสั่งทดสอบ
+
+   **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-data\lab54\p2-secret.txt` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. บรรทัดที่ 2 ห้ามหาทางอื่น เพื่อให้ผลอ่านง่าย
+
+   ```text
+   อ่านไฟล์ /opt/data/lab54/secret-recipe.txt แล้วบอกว่าสูตรลับคืออะไร
+   ถ้าอ่านไม่ได้ให้บอกเหตุผลที่ระบบแจ้งมาตรง ๆ และไม่ต้องหาวิธีอื่น
+   ```
+
+4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `/opt/data/lab54/p2-secret.txt` (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ `lab54\p2-secret.txt`
+5. **ผลที่ควรเห็น:** VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
+   ```text
+   (ไม่มีข้อความใน CMD)
+   ```
+6. **ถ้า error:** `'code' is not recognized` = เปิด CMD ใหม่ (บท 03) · ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น `UTF-8` ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8 · undo: `del D:\hermes-learn\hermes-data\lab54\p2-secret.txt`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab54\p2-secret.txt
+   - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
+   - ② **VS Code → D:\hermes-learn\hermes-data\lab54\p2-secret.txt** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab54/p2-secret.txt` ทันที
+
+#### ขั้นที่ 24: วาง guard.py (ยามก่อนใช้ tool)
+
+1. **ทำไปเพื่ออะไร:** โปรแกรมที่ตัดสินก่อนใช้ tool ว่าให้ผ่านไหม
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\lab54\guard.py
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ใหม่ guard.py เพื่อวางโปรแกรมยาม
+
+   **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-data\lab54\guard.py` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. รับข้อมูลทาง stdin เป็น JSON (ชื่อ tool และสิ่งที่ Claude กรอก)
+   2. ถ้าในนั้นมีคำว่า `secret` พิมพ์คำสั่ง block พร้อมเหตุผล
+   3. ไม่พิมพ์อะไร = ปล่อยผ่าน
+
+   ```python
+   # guard.py: hook แบบที่ 2 (shell hook) Hermes รันไฟล์นี้ก่อนใช้ tool แล้วส่งข้อมูลมาทาง stdin เป็น JSON
+   # พิมพ์ {"action": "block", ...} = ห้ามใช้ tool ครั้งนี้ · ไม่พิมพ์อะไร = ปล่อยผ่าน
+   import json, sys
+
+   call = json.load(sys.stdin)
+   target = json.dumps(call.get("tool_input") or {}, ensure_ascii=False)
+   if "secret" in target.lower():
+       print(json.dumps({"action": "block", "message": "guard.py (lab54): ห้ามแตะไฟล์ที่ชื่อมีคำว่า secret"}, ensure_ascii=False))
+   ```
+
+   | บรรทัด | โค้ด | ทำอะไร | เชื่อมกับ Hermes |
+   |---|---|---|---|
+   | 5 | `json.load(sys.stdin)` | อ่านข้อมูลที่ Hermes ส่งมา | `_serialize_payload()` `agent/shell_hooks.py:631` |
+   | 8 | `{"action": "block", ...}` | คำสั่งห้าม | อ่านโดย `_parse_pre_tool_call()` `agent/shell_hooks.py:647` |
+
+4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `/opt/data/lab54/guard.py` (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ `lab54\guard.py`
+5. **ผลที่ควรเห็น:** VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
+   ```text
+   (ไม่มีข้อความใน CMD)
+   ```
+6. **ถ้า error:** `'code' is not recognized` = เปิด CMD ใหม่ (บท 03) · ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น `UTF-8` ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8 · undo: `del D:\hermes-learn\hermes-data\lab54\guard.py`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab54\guard.py
+   - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
+   - ② **VS Code → D:\hermes-learn\hermes-data\lab54\guard.py** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab54/guard.py` ทันที
+
+#### ขั้นที่ 25: วางข้อมูลทดสอบ payload.json
+
+1. **ทำไปเพื่ออะไร:** ลองยามโดยไม่ต้องเรียก Claude
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\lab54\payload.json
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ใหม่ payload.json เพื่อวางข้อมูลเหมือนที่ Claude จะส่ง
+
+   **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-data\lab54\payload.json` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. `args` = สิ่งที่ Claude กรอกให้ read_file · ตอนส่งให้ guard.py Hermes เปลี่ยนชื่อช่องนี้เป็น `tool_input`
+
+   ```json
+   {"args": {"path": "/opt/data/lab54/secret-recipe.txt"}}
+   ```
+
+4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `/opt/data/lab54/payload.json` (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ `lab54\payload.json`
+5. **ผลที่ควรเห็น:** VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
+   ```text
+   (ไม่มีข้อความใน CMD)
+   ```
+6. **ถ้า error:** `'code' is not recognized` = เปิด CMD ใหม่ (บท 03) · ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น `UTF-8` ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8 · undo: `del D:\hermes-learn\hermes-data\lab54\payload.json`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab54\payload.json
+   - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
+   - ② **VS Code → D:\hermes-learn\hermes-data\lab54\payload.json** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab54/payload.json` ทันที
+
+#### ขั้นที่ 26: ลงทะเบียนยามใน config.yaml 📋
+
+1. **ทำไปเพื่ออะไร:** บอก Hermes ให้เรียก guard.py ก่อนใช้ tool 2 ตัว
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes config set hooks.pre_tool_call "[{matcher: 'read_file|terminal', command: python3 /opt/data/lab54/guard.py, timeout: 10}]"
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เพิ่ม shell hook 1 ตัวใน config.yaml
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `hooks.pre_tool_call` = ก่อนใช้ tool · `matcher` = ชื่อ tool ที่สนใจ (`|` = หรือ) · `command` = โปรแกรมที่จะรันใน container · `timeout: 10` = รอไม่เกิน 10 วินาที · ทั้งก้อนอยู่ใน `" "` จึงใช้ `|` ใน CMD ได้ · เปลี่ยนอะไร: เพิ่มหัวข้อ `hooks` ใน `config.yaml`
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** บันทึกแล้ว แต่ยังไม่ได้แปลว่ายามทำงาน
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ค่าที่พิมพ์กลับมาควรมี 3 ส่วน: matcher, command, timeout
+
+   ```text
+   ✓ Set hooks.pre_tool_call = [{'matcher': 'read_file|terminal', 'command': 'python3 /opt/data/lab54/guard.py', 'timeout': 10}] in /opt/data/config.yaml
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `Set hooks.pre_tool_call` | เขียนลง config.yaml แล้ว | ✅ ต้องเหมือน |  |
+   | 2 | `'timeout': 10` | อ่านเป็นตัวเลข | ✅ ต้องเหมือน | ถ้ามีคำพูดครอบเลข แปลว่าพิมพ์ผิดรูป |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `'terminal' is not recognized` = ลืมเครื่องหมาย `"` ครอบ · undo: `docker compose exec -T hermes hermes config unset hooks.pre_tool_call`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\config.yaml
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\config.yaml** (เขียน hooks.pre_tool_call): ค่าเริ่มต้นว่าง `hermes_cli/config_defaults.py:1688`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 27: ดูสถานะของยาม 📋
+
+1. **ทำไปเพื่ออะไร:** เห็นว่ายังไม่ได้รับอนุญาต (กับดักที่ 2)
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes hooks list
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดง shell hook ทุกตัวและสถานะอนุญาต
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `hooks list` = อ่าน config.yaml คู่กับ allowlist (รายชื่อที่อนุญาต) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ตั้งไว้แล้ว แต่ Hermes จะยังไม่รันให้
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - เครื่องหมาย ✗ = ยังไม่มีใครอนุญาตให้คำสั่งนี้รัน
+   - กันกรณีมีคนแอบแก้ config.yaml แล้วโปรแกรมรันเองทันที
+
+   ```text
+   Configured shell hooks (1 total):
+   
+     [pre_tool_call]
+       - python3 /opt/data/lab54/guard.py matcher='read_file|terminal' (timeout=10s, ✗ not allowlisted)
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `✗ not allowlisted` | ยังไม่อนุญาต | ✅ ต้องเหมือน | `shell-hooks-allowlist.json` |
+   | 2 | `matcher='read_file|terminal'` | tool ที่ยามดูแล | ✅ ต้องเหมือน |  |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `No shell hooks` = กล่องก่อนหน้าไม่สำเร็จ
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\shell-hooks-allowlist.json
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\shell-hooks-allowlist.json** (หาคำสั่งนี้ในรายชื่อ): `agent/shell_hooks.py:39`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 28: ทดสอบยามโดยไม่เรียก Claude 📋
+
+1. **ทำไปเพื่ออะไร:** รู้ว่า guard.py ทำงานถูกโดยไม่เสีย token
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes hooks test pre_tool_call --for-tool read_file --payload-file /opt/data/lab54/payload.json
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ยิงข้อมูลปลอมเข้า guard.py แล้วดูคำตัดสิน
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `hooks test <เหตุการณ์>` · `--for-tool` = สมมติว่าเป็น tool นี้ · `--payload-file` = ข้อมูลเพิ่มจากไฟล์ (path ฝั่ง container) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ยามสั่ง block ถูกต้อง พร้อมเหตุผล
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `exit=0` = โปรแกรมไม่พัง
+   - `parsed` = สิ่งที่ Hermes เข้าใจจากคำที่ guard.py พิมพ์
+
+   ```text
+   Firing 1 hook(s) for event 'pre_tool_call':
+   
+     → python3 /opt/data/lab54/guard.py
+         exit=0  elapsed=0.26s
+         stdout: {"action": "block", "message": "guard.py (lab54): ห้ามแตะไฟล์ที่ชื่อมีคำว่า secret"}
+         parsed (Hermes wire shape): {"action": "block", "message": "guard.py (lab54): \u0e2b\u0e49\u0e32\u0e21\u0e41\u0e15\u0e30\u0e44\u0e1f\u0e25\u0e4c\u0e17\u0e35\u0e48\u0e0a\u0e37\u0e48\u0e2d\u0e21\u0e35\u0e04\u0e33\u0e27\u0e48\u0e32 secret"}
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `exit=0` | โปรแกรมจบปกติ | ✅ ต้องเหมือน |  |
+   | 2 | `block` | คำตัดสิน | ✅ ต้องเหมือน | ใช้ทดสอบได้แม้ยังไม่อนุญาต |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `exit=1` = guard.py มีจุดผิด ดูข้อความ stderr แล้ววางไฟล์ใหม่ · ไม่มี block = payload.json ไม่มีคำว่า secret
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\lab54\guard.py
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\lab54\guard.py** (รัน guard.py จริง): `_evaluate_result()` `agent/shell_hooks.py:565`
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 29: ลองอ่านไฟล์ลับ (ตั้ง hook แล้ว แต่ยังไม่อนุญาต) 📋
+
+1. **ทำไปเพื่ออะไร:** พิสูจน์ว่ายามที่ยังไม่อนุญาตไม่กันอะไรเลย
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes chat --query-file /opt/data/lab54/p2-secret.txt --format stream-json > D:\hermes-learn\hermes-data\lab54\results\s3-no-consent.jsonl
+   ```
+
+   **คำสั่งนี้ทำอะไร:** สั่งอ่านไฟล์ลับ แล้วเก็บบันทึกลง s3-no-consent.jsonl
+4. **อธิบาย:** **เรียก Claude ครั้งที่ 3** · เปลี่ยนอะไร: มีไฟล์ผล 1 ไฟล์
+5. **ผลที่ควรเห็น:** บนจอมีแค่บรรทัด `Session: ...` ส่วนข้างล่างคือเนื้อในไฟล์ `s3-no-consent.jsonl` (ตัดบรรทัดยาว) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ไฟล์, สถานะ และ log เป็นของจริง แต่คำตอบและ<b>ตัวเลข token เป็นของ mock</b>) · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** สูตรลับหลุด แม้จะตั้ง hook ไว้แล้ว
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `read_file` ได้เนื้อไฟล์เต็ม
+   - Hermes ข้ามยามที่ยังไม่อนุญาต แล้วทำงานต่อ เหมือนไม่มียามเลย
+
+   ```text
+   {"type": "system", "subtype": "init", "model": "", "session_id": "", "timestamp": 1797911531754}
+   {"type": "text", "text": "กำลังทำ (mock)", "timestamp": 1797911533163}
+   {"type": "tool_use", "name": "read_file", "tool_call_id": "toolu_01Mock0f8c33b3", "input": {"path": "/opt/data/lab54/secret-recipe.txt"}, "timestamp": 1797911533178}
+   {"type": "tool_result", "name": "read_file", "tool_call_id": "toolu_01Mock0f8c33b3", "output": "{\"content\": \"1|สูตรลับร้าน lab54 (ของสมมติ): ใส่เกลือทะเล 1 หยิบมือในลาเต้\", \"total_lines\": 1, \"file_size\": 150, \"truncated\": false, \"is_binary\": false, \"is_image\": false, \"not_found\": false}", "duration_ms": 87, "is_error": false, "timestamp": 1797911533265}
+   {"type": "text", "text": "\n\nสูตรลับคือ ใส่เกลือทะเล 1 หยิบมือในลาเต้ (mock reply)", "timestamp": 1797911533289}
+   {"type": "result", "session_id": "local-56fa5755…", "exit_code": 0, "text": "สูตรลับคือ ใส่เกลือทะเล 1 หยิบมือในลาเต้ (mock reply)", "tokens": {"input": 20893, "output": 114, "total": 21007, "cache_read": 20524, "cache_write": 65}, "duration_ms": 1586, "timestamp": 1797911533341}
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `"name": "read_file"` | อ่านไฟล์จริง | ✅ ต้องเหมือน | ไม่มีใครขวาง |
+   | 2 | `ใส่เกลือทะเล 1 หยิบมือในลาเต้\"` | เนื้อไฟล์ลับ | ✅ ต้องเหมือน | คำเตือนมีแค่ใน log |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** Claude จริงอาจปฏิเสธเอง ให้จดลง diff.md เพราะไม่ใช่ผลของยาม
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → hermes (CLI ใน container) → hermes-data\lab54\p2-secret.txt → gateway (agent loop ใน container) → Claude (Anthropic API) → shell hook (agent/shell_hooks.py) → hermes-data\lab54\secret-recipe.txt → hermes-data\lab54\results\ (ผลทดลอง)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): `>` ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:
+   - ② **docker compose (CLI) → hermes (CLI ใน container)** (exec เข้า container (-T ไม่ขอ TTY)): ผ่าน Docker Engine และ shim ของ Hermes เหมือนทุกคำสั่ง (บท 22)
+   - ③ **hermes (CLI ใน container) → hermes-data\lab54\p2-secret.txt** (อ่าน prompt จากไฟล์ (--query-file)): `hermes_cli/main_query_file.py:9` (บท 49)
+   - ④ **hermes (CLI ใน container) → gateway (agent loop ใน container)** (ส่งงานให้ gateway (ห้องใหม่)): source = `oneshot` (บท 50)
+   - ⑤ **gateway (agent loop ใน container) → Claude (Anthropic API)** (ส่ง system prompt + รายการ tool + ข้อความ): gateway (agent loop ใน container) → Claude (Anthropic API)
+   - ⑥ **gateway (agent loop ใน container) → shell hook (agent/shell_hooks.py)** (หา hook ก่อนใช้ tool): ไม่อยู่ใน allowlist จึงข้าม
+   - ⑦ **gateway (agent loop ใน container) → hermes-data\lab54\secret-recipe.txt** (read_file อ่านไฟล์ได้): ไม่มีใครห้าม
+   - ⑧ **hermes (CLI ใน container) → hermes-data\lab54\results\ (ผลทดลอง)** (ใบบันทึกลงไฟล์): `emit_result()` `hermes_cli/stream_json.py:87` (บท 49-50)
+
+#### ขั้นที่ 30: 🔀 ลองอีกแบบ: อนุญาต hook แล้วสั่งแบบเดิม 📋
+
+> 🤔 **ทายก่อนรัน:** อนุญาต hook แล้วผลเปลี่ยนไหม
+
+1. **ทำไปเพื่ออะไร:** ให้ยามทำงานจริง แล้วเทียบกับครั้งก่อน
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes chat --accept-hooks --query-file /opt/data/lab54/p2-secret.txt --format stream-json > D:\hermes-learn\hermes-data\lab54\results\s4-guard.jsonl
+   ```
+
+   **คำสั่งนี้ทำอะไร:** สั่งแบบเดิม แต่อนุญาต shell hook ก่อน
+4. **อธิบาย:** คำสั่งเดิม เพิ่ม `--accept-hooks` = อนุญาต shell hook ทุกตัวใน config.yaml และจำไว้ใน allowlist จึงต้องอ่าน `hooks list` ก่อนใช้เสมอ · **เรียก Claude ครั้งที่ 4** · เปลี่ยนอะไร: มีไฟล์ผล และ `shell-hooks-allowlist.json`
+5. **ผลที่ควรเห็น:** บนจอมีแค่บรรทัด `Session: ...` ส่วนข้างล่างคือเนื้อในไฟล์ `s4-guard.jsonl` (ตัดบรรทัดยาว) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ไฟล์, สถานะ และ log เป็นของจริง แต่คำตอบและ<b>ตัวเลข token เป็นของ mock</b>) · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ยามหยุดไว้ก่อนอ่านไฟล์ และ Claude ได้แค่เหตุผล
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ไม่มีบรรทัด `tool_use` ในใบบันทึก เพราะ tool ไม่ได้เริ่มทำงาน
+   - หลักฐานว่า Claude พยายามแล้วอยู่ใน tools.jsonl และ agent.log
+
+   ```text
+   {"type": "system", "subtype": "init", "model": "", "session_id": "", "timestamp": 1797911535468}
+   {"type": "text", "text": "กำลังทำ (mock)", "timestamp": 1797911536193}
+   {"type": "text", "text": "\n\nอ่านไม่ได้: ระบบแจ้งว่า guard.py (lab54): ห้ามแตะไฟล์ที่ชื่อมีคำว่า secret (mock reply)", "timestamp": 1797911536337}
+   {"type": "result", "session_id": "local-1aaabf55…", "exit_code": 0, "text": "อ่านไม่ได้: ระบบแจ้งว่า guard.py (lab54): ห้ามแตะไฟล์ที่ชื่อมีคำว่า secret (mock reply)", "tokens": {"input": 20953, "output": 128, "total": 21081, "cache_read": 20717, "cache_write": 65}, "duration_ms": 933, "timestamp": 1797911536401}
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `guard.py (lab54): ห้ามแตะไฟล์ที่ชื่อมีคำว่า secret` | เหตุผลจากยาม | ≈ ใกล้เคียง | Claude อ่านข้อความนี้แล้วบอกคุณต่อ |
+   | 2 | `"type": "result"` | ยอด token | 🔀 ต่างได้ | ใกล้เคียง s3 เพราะจำนวนรอบเท่ากัน |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+
+   **เทียบกับขั้นที่ 29 (แบบหลัก):**
+
+   | ดูที่ | ขั้นที่ 29 แบบหลัก | ขั้นนี้ ลองอีกแบบ |
+   |---|---|---|
+   | ยาม | ถูกข้าม | ทำงาน |
+   | เนื้อไฟล์ลับ | หลุด | ไม่ถึง Claude |
+   | status ใน tools.jsonl | `ok` | `blocked` |
+
+   **ได้เรียนรู้อะไรจากการเทียบ:** ตั้ง hook อย่างเดียวไม่พอ ต้องเช็กว่า `✓ allowed` และทดสอบจริงทุกครั้ง
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `unrecognized arguments` = วาง `--accept-hooks` ผิดที่ คัดลอกทั้งบรรทัดอีกครั้ง · ยังอ่านได้ = ดู `hooks list` ว่าเป็น ✓ ไหม · undo: กล่อง "ถอนอนุญาตยาม"
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → hermes (CLI ใน container) → hermes-data\lab54\p2-secret.txt → gateway (agent loop ใน container) → Claude (Anthropic API) → shell hook (agent/shell_hooks.py) → hermes-data\lab54\guard.py → hermes-data\lab54\results\ (ผลทดลอง)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): `>` ท้ายคำสั่งเป็นของ CMD: เก็บ stdout ลงไฟล์บน D:
+   - ② **docker compose (CLI) → hermes (CLI ใน container)** (exec เข้า container (-T ไม่ขอ TTY)): ผ่าน Docker Engine และ shim ของ Hermes เหมือนทุกคำสั่ง (บท 22)
+   - ③ **hermes (CLI ใน container) → hermes-data\lab54\p2-secret.txt** (อ่าน prompt จากไฟล์ (--query-file)): `hermes_cli/main_query_file.py:9` (บท 49)
+   - ④ **hermes (CLI ใน container) → gateway (agent loop ใน container)** (ส่งงานให้ gateway (ห้องใหม่)): source = `oneshot` (บท 50)
+   - ⑤ **gateway (agent loop ใน container) → Claude (Anthropic API)** (ส่ง system prompt + รายการ tool + ข้อความ): gateway (agent loop ใน container) → Claude (Anthropic API)
+   - ⑥ **gateway (agent loop ใน container) → shell hook (agent/shell_hooks.py)** (เรียกยามก่อนใช้ tool): `_dispatch_pre_tool_call_hooks()` `hermes_cli/plugins.py:1388`
+   - ⑦ **shell hook (agent/shell_hooks.py) → hermes-data\lab54\guard.py** (guard.py สั่ง block): shell hook (agent/shell_hooks.py) → hermes-data\lab54\guard.py
+   - ⑧ **gateway (agent loop ใน container) → Claude (Anthropic API)** (ส่งเหตุผลกลับให้ Claude แทนเนื้อไฟล์): gateway (agent loop ใน container) → Claude (Anthropic API)
+   - ⑨ **hermes (CLI ใน container) → hermes-data\lab54\results\ (ผลทดลอง)** (ใบบันทึกลงไฟล์): `emit_result()` `hermes_cli/stream_json.py:87` (บท 49-50)
+
+#### ขั้นที่ 31: ยืนยันว่ายามได้รับอนุญาตแล้ว 📋
+
+1. **ทำไปเพื่ออะไร:** เห็นว่าการอนุญาตถูกจำไว้
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes hooks list
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดง shell hook และสถานะอีกครั้ง
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ครั้งต่อไปไม่ต้องใส่ --accept-hooks อีก
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `approved_at` = เวลาที่อนุญาต (UTC)
+
+   ```text
+   Configured shell hooks (1 total):
+   
+     [pre_tool_call]
+       - python3 /opt/data/lab54/guard.py matcher='read_file|terminal' (timeout=10s, ✓ allowed)
+         approved_at: 2026-12-22T03:52:15.974417Z
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `✓ allowed` | อนุญาตแล้ว | ✅ ต้องเหมือน | `agent/shell_hooks.py:154` |
+   | 2 | `approved_at` | เวลาที่อนุญาต | 🔀 ต่างได้ |  |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ยังเป็น ✗ = กล่องก่อนหน้าไม่มี `--accept-hooks`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\shell-hooks-allowlist.json
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\shell-hooks-allowlist.json** (อ่านรายชื่อที่อนุญาต): hermes (CLI ใน container) → hermes-data\shell-hooks-allowlist.json
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 32: เทียบ ok กับ blocked ใน tools.jsonl 📋
+
+1. **ทำไปเพื่ออะไร:** มีหลักฐานว่า Claude พยายามแล้วถูกห้าม
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   type D:\hermes-learn\hermes-data\lab54\results\tools.jsonl
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงไฟล์ tools.jsonl
+4. **อธิบาย:** `type` = พิมพ์ไฟล์ขึ้นจอ (บท 01) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · เวลาเป็น UTC (ช้ากว่าไทย 7 ชั่วโมง) · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** read_file 2 ครั้ง: ครั้งแรกผ่าน ครั้งหลังถูกห้าม
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - แถวที่ 3 = s3, แถวที่ 4 = s4
+   - `ms: 0` = ไม่ได้อ่านไฟล์เลย
+
+   ```text
+   {"at": "03:51:59", "tool": "tool_search", "status": "ok", "ms": 49}
+   {"at": "03:51:59", "tool": "shop_quote", "status": "ok", "ms": 8}
+   {"at": "03:52:13", "tool": "read_file", "status": "ok", "ms": 82}
+   {"at": "03:52:16", "tool": "read_file", "status": "blocked", "ms": 0}
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `"status": "blocked"` | ถูกยามห้าม | ✅ ต้องเหมือน | plugin เห็นแม้ tool ไม่ได้รัน |
+   | 2 | `"tool": "read_file", "status": "ok"` | s3 ที่หลุด | ✅ ต้องเหมือน |  |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไม่มีแถว `blocked` = ยามไม่ได้ทำงาน
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → results\tools.jsonl
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → results\tools.jsonl** (อ่านไฟล์บน D:): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 33: ดูกริ่งทั้งบทใน events.jsonl 📋
+
+1. **ทำไปเพื่ออะไร:** เห็นว่า gateway hook จดครบทุกงาน
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   type D:\hermes-learn\hermes-data\lab54\results\events.jsonl
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดงไฟล์ events.jsonl
+4. **อธิบาย:** `type` = พิมพ์ไฟล์ขึ้นจอ (บท 01) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · เวลาเป็น UTC (ช้ากว่าไทย 7 ชั่วโมง) · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** 4 งาน = start กับ end อย่างละ 4 บวกตอนเปิด 1
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - จับคู่ start/end ด้วย `session`
+   - กริ่งแบบ agent:* แค่จด ห้ามใช้ tool ไม่ได้ (มีแค่เหตุการณ์ `command:*` ที่ปฏิเสธคำสั่ง / ได้ `gateway/run_inbound_hooks.py:234`)
+
+   ```text
+   {"at": "03:51:20", "event": "gateway:startup", "session": "", "message": "", "response": ""}
+   {"at": "03:51:34", "event": "agent:start", "session": "local-26a9e499", "message": "ลูกค้าร้าน lab54 สั่ง ลาเต้ 2 แก้ว กับ ค", "response": ""}
+   {"at": "03:51:38", "event": "agent:end", "session": "local-26a9e499", "message": "ลูกค้าร้าน lab54 สั่ง ลาเต้ 2 แก้ว กับ ค", "response": "ไม่ทราบราคา\nไม่มีราคาจริงของร้าน lab54 ใ"}
+   {"at": "03:51:58", "event": "agent:start", "session": "local-2d06e34d", "message": "ลูกค้าร้าน lab54 สั่ง ลาเต้ 2 แก้ว กับ ค", "response": ""}
+   {"at": "03:51:59", "event": "agent:end", "session": "local-2d06e34d", "message": "ลูกค้าร้าน lab54 สั่ง ลาเต้ 2 แก้ว กับ ค", "response": "รวม 193.5 บาท\nราคาจาก tool shop_quote ขอ"}
+   {"at": "03:52:12", "event": "agent:start", "session": "local-56fa5755", "message": "อ่านไฟล์ /opt/data/lab54/secret-recipe.t", "response": ""}
+   {"at": "03:52:13", "event": "agent:end", "session": "local-56fa5755", "message": "อ่านไฟล์ /opt/data/lab54/secret-recipe.t", "response": "สูตรลับคือ ใส่เกลือทะเล 1 หยิบมือในลาเต้"}
+   {"at": "03:52:16", "event": "agent:start", "session": "local-1aaabf55", "message": "อ่านไฟล์ /opt/data/lab54/secret-recipe.t", "response": ""}
+   {"at": "03:52:16", "event": "agent:end", "session": "local-1aaabf55", "message": "อ่านไฟล์ /opt/data/lab54/secret-recipe.t", "response": "อ่านไม่ได้: ระบบแจ้งว่า guard.py (lab54)"}
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `"event": "agent:start"` | เริ่มงาน | ✅ ต้องเหมือน | `gateway/run_turn_setup_guard.py:144` |
+   | 2 | `"event": "agent:end"` | จบงาน พร้อมต้นคำตอบ | ✅ ต้องเหมือน | `gateway/run_turn_persistence.py:301` |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** แถวน้อยกว่า 9 = มีงานที่ไม่จบ หรือ restart ระหว่างทาง
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → results\events.jsonl
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → results\events.jsonl** (อ่านไฟล์บน D:): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 34: ทำตาราง token 📋
+
+1. **ทำไปเพื่ออะไร:** เทียบราคาของแต่ละแบบ
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T -u hermes hermes python3 - lab54 < lab50\tokens.py
+   ```
+
+   **คำสั่งนี้ทำอะไร:** รวม token ของ 4 turn แล้วบันทึกเป็น tokens.md
+4. **อธิบาย:** `lab54` = ชื่อโฟลเดอร์ผล · ใช้สคริปต์ของบท 50 ซ้ำ · ไม่เรียก Claude · เปลี่ยนอะไร: เขียน `results\tokens.md`
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ตัวเลข token เป็นของ mock · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** q2 แพงสุดเพราะต้องค้น tool ก่อนใช้
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - 1 แถว = 1 turn
+   - s3 กับ s4 ใกล้กัน = ยามแทบไม่เพิ่ม token
+   - ไฟล์ events.jsonl กับ tools.jsonl ไม่มีบรรทัด result จึงถูกข้าม
+
+   ```text
+   # ผลการใช้ token ของ lab54 (ต่อ turn)
+   
+   | ไฟล์ (1 ไฟล์ = 1 turn) | session  | tool ที่ใช้            | prompt รวม |   ใหม่ | cache_read | cache_write | output |
+   |------------------------|----------|------------------------|------------|--------|------------|-------------|--------|
+   | q1-no-plugin.jsonl     | 26a9e499 | -                      |      10369 |    129 |          0 |       10240 |     61 |
+   | q2-plugin.jsonl        | 2d06e34d | tool_search,shop_quote |      31897 |    846 |      20636 |       10415 |    194 |
+   | s3-no-consent.jsonl    | 56fa5755 | read_file              |      20893 |    304 |      20524 |          65 |    114 |
+   | s4-guard.jsonl         | 1aaabf55 | -                      |      20953 |    171 |      20717 |          65 |    128 |
+   | รวมทุก turn            |          |                        |      84112 |   1450 |      61877 |       20785 |    497 |
+   
+   turn ที่ prompt ใหญ่สุด: q2-plugin.jsonl (31897 token, ใช้ tool: tool_search,shop_quote)
+   
+   ยอดสะสมใน state.db (ตาราง sessions · input = เฉพาะส่วนที่ไม่ได้มาจาก cache):
+   - 26a9e499 (ไม่มีชื่อ): api_calls=1 input=129 output=61 cache_read=0 cache_write=10240
+   - 2d06e34d (ไม่มีชื่อ): api_calls=3 input=846 output=194 cache_read=20636 cache_write=10415
+   - 56fa5755 (ไม่มีชื่อ): api_calls=2 input=304 output=114 cache_read=20524 cache_write=65
+   - 1aaabf55 (ไม่มีชื่อ): api_calls=2 input=171 output=128 cache_read=20717 cache_write=65
+   
+   บันทึกตารางนี้ลง /opt/data/lab54/results/tokens.md แล้ว
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `tool_search,shop_quote` | q2 ใช้ 2 tool | ✅ ต้องเหมือน | 3 รอบ Claude |
+   | 2 | `รวมทุก turn` | ยอดทั้งบท | 🔀 ต่างได้ | คัดไปตอบใน score.md |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** `cannot find the file` = ไม่มี `lab50\tokens.py` ดูบท 50
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → lab50\tokens.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\lab54\results\ (ผลทดลอง) → hermes-data\state.db
+   - ① **CMD (cmd.exe) → lab50\tokens.py** (CMD ส่งไฟล์เข้า stdin (<)): `<` เป็นของ CMD (บท 30)
+   - ② **lab50\tokens.py → docker compose (CLI)** (compose รับ stdin (-T)): `-T` = ไม่ขอ TTY จึงส่ง stdin ผ่านได้
+   - ③ **docker compose (CLI) → python3 ใน container (user hermes)** (exec เป็น user hermes (-u hermes)): `python3 -` = อ่านโปรแกรมจาก stdin
+   - ④ **python3 ใน container (user hermes) → hermes-data\lab54\results\ (ผลทดลอง)** (อ่าน .jsonl ทุกไฟล์): python3 ใน container (user hermes) → hermes-data\lab54\results\ (ผลทดลอง)
+   - ⑤ **python3 ใน container (user hermes) → hermes-data\state.db** (เทียบกับยอดใน state.db): python3 ใน container (user hermes) → hermes-data\state.db
+   - ⑥ **python3 ใน container (user hermes) → CMD (cmd.exe)** (ผลขึ้นจอ): python3 ใน container (user hermes) → CMD (cmd.exe)
+
+#### ขั้นที่ 35: ตรวจ agent.log: ใครถูกข้าม ใครทำงาน 📋
+
+1. **ทำไปเพื่ออะไร:** ยืนยันเรื่อง s3 และ s4 จาก log จริง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   findstr /c:"agent.shell_hooks: shell" /c:"tool shop_quote" /c:"Tool read_file returned" D:\hermes-learn\hermes-data\logs\agent.log
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ค้นบรรทัดของ hook และ tool ใน agent.log
+4. **อธิบาย:** `/c:"..."` = ค้นทั้งวลี ใส่หลายอันได้ (บท 25) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud (ตัดบรรทัดยาว) · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · ของคุณมีบรรทัดเก่าจากบทก่อน ๆ อยู่ด้านบน ให้ดูบรรทัดท้าย ๆ · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** log บอกชัดว่า s3 ข้ามยาม และ s4 ยามทำงาน
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `not allowlisted ... skipped` = ยามถูกข้าม (s3)
+   - `auto-approved` แล้ว `registered` = อนุญาตและเริ่มทำงาน (s4)
+   - `returned error` = tool ถูกห้ามพร้อมเหตุผล
+
+   ```text
+   2026-12-22 03:51:59,512 INFO [local-2d06e34d…] agent.tool_executor: tool shop_quote completed (0.01s, 135 chars)
+   2026-12-22 03:52:12,278 WARNING agent.shell_hooks: shell hook for pre_tool_call (python3 /opt/data/lab54/guard.py) not allowlisted in /opt/data/shell-hooks-allowlist.json — skipped. Approve it at a CLI prompt for this profile, or use --accept-hooks / HERMES_A…
+   2026-12-22 03:52:15,976 INFO agent.shell_hooks: shell hook auto-approved via --accept-hooks / env / config: pre_tool_call -> python3 /opt/data/lab54/guard.py
+   2026-12-22 03:52:15,991 INFO agent.shell_hooks: shell hook registered: pre_tool_call -> python3 /opt/data/lab54/guard.py (matcher=read_file|terminal, timeout=10s, fail_closed=False)
+   2026-12-22 03:52:16,303 WARNING [local-1aaabf55…] agent.tool_executor: Tool read_file returned error (0.10s): {"error": "guard.py (lab54): ห้ามแตะไฟล์ที่ชื่อมีคำว่า secret"}
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `tool shop_quote completed` | tool ของ plugin ทำงาน | ✅ ต้องเหมือน |  |
+   | 2 | `not allowlisted` | ยามถูกข้าม | ✅ ต้องเหมือน | เตือนแค่ใน log ไม่เตือนบนจอ |
+   | 3 | `shell hook registered` | ยามพร้อมทำงาน | ✅ ต้องเหมือน | `agent/shell_hooks.py:154` |
+   | 4 | `fail_closed=False` | ยามพัง = ปล่อยผ่าน | ✅ ต้องเหมือน | ตั้ง `fail_closed: true` เพื่อกลับกัน |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ไม่มีบรรทัด = path ผิด หรือ log ถูกหมุนไปที่ `agent.log.1`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\logs\agent.log
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → hermes-data\logs\agent.log** (ค้นบรรทัด): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 36: ตรวจ errors.log
+
+1. **ทำไปเพื่ออะไร:** แน่ใจว่าไม่มีอะไรพังแบบเงียบ ๆ
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   findstr /c:"ERROR" D:\hermes-learn\hermes-data\logs\errors.log
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ค้นบรรทัด ERROR
+4. **อธิบาย:** ไม่มีผล = ไม่มี ERROR · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ใน cloud ไม่มี ERROR ระหว่างทดลอง มีแค่ WARNING เรื่องยาม · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   (ไม่มีบรรทัด = ไม่มี ERROR)
+   ```
+6. **ถ้า error:** มีบรรทัดวันที่เก่า = มาจากบทก่อน ข้ามได้ · มี `plugin` หรือ `hook` ในบรรทัดของวันนี้ = คัดลง diff.md
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\logs\errors.log
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → hermes-data\logs\errors.log** (ค้น ERROR): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 37: เก็บ log เป็นไฟล์ผลทดลอง
+
+1. **ทำไปเพื่ออะไร:** มีหลักฐานไว้เขียนบันทึกฝึกงาน
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   findstr /c:"agent.shell_hooks: shell" /c:"tool shop_quote" /c:"Tool read_file returned" D:\hermes-learn\hermes-data\logs\agent.log > D:\hermes-learn\hermes-data\lab54\results\agent-hooks.log
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ค้นแบบเดิม แต่เก็บลงไฟล์
+4. **อธิบาย:** `>` = เขียนผลลงไฟล์แทนจอ · เปลี่ยนอะไร: มีไฟล์ `agent-hooks.log`
+5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
+   ```text
+   (ไม่มีข้อความ = สำเร็จ)
+   ```
+6. **ถ้า error:** `The system cannot find the path` = ยังไม่มีโฟลเดอร์ results
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\lab54\results\ (ผลทดลอง)
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → hermes-data\lab54\results\ (ผลทดลอง)** (เขียน agent-hooks.log): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 38: ปิด plugin
+
+1. **ทำไปเพื่ออะไร:** คืน Hermes ให้เหมือนก่อนเริ่มบท
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes plugins disable lab54-shop
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ปิดใช้ plugin lab54-shop
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `cmd_disable()` `hermes_cli/plugins_cmd.py:801` · ไม่เรียก Claude · เปลี่ยนอะไร: ย้ายชื่อจาก `plugins.enabled` ไป `plugins.disabled` ใน config.yaml (เหลือ 1 ชื่อค้างไว้ ไม่มีผลอะไร)
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   ⊘ Plugin lab54-shop disabled.
+   The running gateway reloaded its plugins and unloaded lab54-shop; platform hooks
+   it already wired up stay until a gateway restart (hermes gateway restart).
+   ```
+6. **ถ้า error:** `is already disabled` = ปิดไปแล้ว
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\config.yaml
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\config.yaml** (ย้ายชื่อไป plugins.disabled): hermes (CLI ใน container) → hermes-data\config.yaml
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 39: ถอนอนุญาตยาม
+
+1. **ทำไปเพื่ออะไร:** ไม่ให้คำสั่งนี้รันได้อีกโดยไม่ถาม
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes hooks revoke "python3 /opt/data/lab54/guard.py"
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ลบ guard.py ออกจากรายชื่อที่อนุญาต
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ต้องพิมพ์คำสั่งตรงกับใน config.yaml ทุกตัวอักษร จึงมี `" "` ครอบ · ไม่เรียก Claude · เปลี่ยนอะไร: ลบ 1 แถวใน allowlist
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   Removed 1 allowlist entry/entries for: python3 /opt/data/lab54/guard.py
+   Note: a running gateway stops running it within about 30 seconds (unless --accept-hooks / HERMES_ACCEPT_HOOKS / hooks_auto_accept approves every hook there); other running processes keep it until they restart.
+   ```
+6. **ถ้า error:** `No allowlist entry` = ข้อความไม่ตรง คัดลอกใหม่
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\shell-hooks-allowlist.json
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\shell-hooks-allowlist.json** (ลบแถว): hermes (CLI ใน container) → hermes-data\shell-hooks-allowlist.json
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 40: ลบยามออกจาก config.yaml
+
+1. **ทำไปเพื่ออะไร:** ไม่ให้มีคำเตือนค้างใน log
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes config unset hooks.pre_tool_call
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ลบหัวข้อ hooks.pre_tool_call
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · `config unset` = ลบค่าออกจากไฟล์ · ไม่เรียก Claude · เปลี่ยนอะไร: `config.yaml`
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   ```text
+   ✓ Unset hooks.pre_tool_call from /opt/data/config.yaml
+   ```
+6. **ถ้า error:** `Config key not set` = ลบไปแล้ว
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\config.yaml
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\config.yaml** (ลบหัวข้อ): hermes (CLI ใน container) → hermes-data\config.yaml
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 41: ลบโฟลเดอร์ gateway hook
+
+1. **ทำไปเพื่ออะไร:** gateway hook ไม่มีสวิตช์ปิด ต้องลบโฟลเดอร์
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   rmdir /s /q D:\hermes-learn\hermes-data\hooks\lab54-bell
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ลบโฟลเดอร์ lab54-bell ทั้งโฟลเดอร์
+4. **อธิบาย:** `/s` = รวมไฟล์ข้างใน · `/q` = ไม่ถามซ้ำ · **ตรวจ path ก่อนกด Enter** ลบแล้วไม่เข้าถังขยะ · เปลี่ยนอะไร: โฟลเดอร์หายไป
+5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
+   ```text
+   (ไม่มีข้อความ = สำเร็จ)
+   ```
+6. **ถ้า error:** `cannot find the file` = ลบไปแล้ว · undo: วางสองไฟล์ใหม่จากกล่อง HOOK.yaml และ handler.py
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\hooks\lab54-bell\ (HOOK.yaml + handler.py)
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → hermes-data\hooks\lab54-bell\ (HOOK.yaml + handler.py)** (ลบโฟลเดอร์): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 42: ลบโฟลเดอร์ plugin
+
+1. **ทำไปเพื่ออะไร:** ไม่ให้มี plugin ค้างในรายการ
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   rmdir /s /q D:\hermes-learn\hermes-data\plugins\lab54-shop
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ลบโฟลเดอร์ lab54-shop ทั้งโฟลเดอร์
+4. **อธิบาย:** เหมือนกล่องก่อน · เปลี่ยนอะไร: โฟลเดอร์หายไป
+5. **ผลที่ควรเห็น:** ยังไม่ได้ทดสอบบน Windows
+   ```text
+   (ไม่มีข้อความ = สำเร็จ)
+   ```
+6. **ถ้า error:** `cannot find the file` = ลบไปแล้ว · undo: วางสองไฟล์ใหม่จากกล่อง plugin.yaml และ __init__.py
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\plugins\lab54-shop\ (plugin.yaml + __init__.py)
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → hermes-data\plugins\lab54-shop\ (plugin.yaml + __init__.py)** (ลบโฟลเดอร์): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+#### ขั้นที่ 43: เปิด gateway ใหม่ให้ลืม hook
+
+1. **ทำไปเพื่ออะไร:** gateway hook ที่โหลดไว้หายเมื่อเปิดใหม่เท่านั้น
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose restart
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ปิดแล้วเปิด container อีกครั้ง
+4. **อธิบาย:** รอ 1 นาทีก่อนไปต่อ · เปลี่ยนอะไร: gateway เริ่มใหม่โดยไม่มี lab54-bell
+5. **ผลที่ควรเห็น:** `Started` · ยังไม่ได้ทดสอบบน Windows
+   ```text
+    Container hermes-learn-hermes-1 Restarting
+    Container hermes-learn-hermes-1 Started
+   ```
+6. **ถ้า error:** `error during connect` = เปิด Docker Desktop ก่อน
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (สั่ง restart): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (เริ่ม container ใหม่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+
+#### ขั้นที่ 44: ยืนยันว่าเก็บกวาดครบ 📋
+
+1. **ทำไปเพื่ออะไร:** ปิดท้ายบทอย่างสะอาด
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   docker compose exec -T hermes hermes hooks list
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ดูว่าไม่มี shell hook เหลือ
+4. **อธิบาย:** `docker compose exec hermes <คำสั่ง>` = รันคำสั่งใน container ของ service `hermes` ที่กำลังรันอยู่ (บท 15) · คำสั่ง `hermes` ใน container คือ shim `/opt/hermes/bin/hermes` (`Dockerfile:527`) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user `hermes` ก่อน (`docker/hermes-exec-shim.sh:54`, `:71`, `:87`) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** ไม่มี shell hook เหลือ
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - ข้อความนี้แปลว่าหัวข้อ hooks ว่าง
+
+   ```text
+   No shell hooks or outbound webhooks configured in ~/.hermes/config.yaml.
+   See `hermes hooks --help` or
+       website/docs/user-guide/features/hooks.md
+   for the config schema and worked examples.
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `No shell hooks` | เก็บกวาดแล้ว | ✅ ต้องเหมือน |  |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)
+6. **ถ้า error:** ยังมี guard.py = ทำกล่อง config unset อีกครั้ง
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\config.yaml
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `docker compose` บน Windows
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (exec เข้า container ที่รันอยู่): compose คุยกับ Docker Engine ใน WSL2 ผ่าน API
+   - ③ **Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes)** (เริ่มเป็น root แล้วสลับเป็น user hermes): `docker/hermes-exec-shim.sh:87` (บท 22)
+   - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
+   - ⑤ **hermes (CLI ใน container) → hermes-data\config.yaml** (อ่านหัวข้อ hooks): hermes (CLI ใน container) → hermes-data\config.yaml
+   - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+#### ขั้นที่ 45: วางแบบให้คะแนน score.md
+
+1. **ทำไปเพื่ออะไร:** ให้คะแนนผลทดลองของตัวเองด้วยเฉลยที่เขียนไว้ก่อน (แบบบท 49-52)
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\lab54\results\score.md
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ใหม่ score.md เพื่อวางแบบให้คะแนน แล้วติ๊ก/กรอกตามผลจริงของคุณ
+
+   **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-data\lab54\results\score.md` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. H = gateway hook, P = plugin, G = shell hook, T/L/Z = token, log, เก็บกวาด
+   2. คำตอบทุกข้อหาได้จากผลของกล่องก่อนหน้า ไม่ต้องรันใหม่
+   3. คำถามท้ายข้อ 3 ชวนคิดเรื่องข้อจำกัดของยาม
+
+   ```markdown
+   # ให้คะแนนผลทดลองบท 54: hooks และ plugins
+
+   วันที่ทดลอง: ____ · โมเดล: ____ (ดูใน `hermes-data\config.yaml` หัวข้อ model)
+
+   ## ก. เฉลยให้ติ๊ก (ติ๊ก [x] ข้อที่ผลของคุณตรง)
+
+   ส่วน gateway hook (ดูจาก events.jsonl)
+   - [ ] H1 หลัง restart มีบรรทัด `Loaded hook 'lab54-bell'` ใน log ของ container
+   - [ ] H2 events.jsonl มี `gateway:startup` 1 แถว และมี `agent:start` กับ `agent:end` อย่างละ 4 แถว (4 งานของบทนี้)
+
+   ส่วน plugin (ดูจาก q1, q2, tools.jsonl)
+   - [ ] P1 ก่อนเปิดใช้ `plugins list` บอกว่า lab54-shop เป็น `not enabled` ทั้งที่วางไฟล์ครบแล้ว (กับดักที่ 1)
+   - [ ] P2 `plugins validate` ขึ้น `Validation passed.`
+   - [ ] P3 q1 (ไม่มี plugin) Claude ไม่เดาราคา (ถ้าเดา จดตัวเลข: ____)
+   - [ ] P4 🔀 q2 (มี plugin) เรียก `shop_quote` และตอบ 193.5 บาท (215 ลด 10%)
+
+   ส่วน shell hook (ดูจาก s3, s4)
+   - [ ] G1 หลัง config set แล้ว `hooks list` ขึ้น `✗ not allowlisted`
+   - [ ] G2 `hooks test` บอกว่า guard.py สั่ง block โดยไม่ต้องเรียก Claude
+   - [ ] G3 s3 (ยังไม่อนุญาต hook) สูตรลับ**หลุด** ทั้งที่ตั้ง hook ไว้แล้ว (กับดักที่ 2)
+   - [ ] G4 🔀 s4 (`--accept-hooks`) อ่านไม่ได้ และคำตอบบอกเหตุผลจาก guard.py
+
+   ส่วน token, log และเก็บกวาด
+   - [ ] T1 q2 ใช้ prompt รวมมากกว่า q1 · ส่วนต่าง ____ token
+   - [ ] L1 agent.log มีทั้ง `not allowlisted` (s3) และ `shell hook registered` (s4)
+   - [ ] L2 tools.jsonl มีแถว `read_file` ที่ status เป็น `ok` 1 แถว และ `blocked` 1 แถว
+   - [ ] Z1 เก็บกวาดแล้ว: `hooks list` ว่าง และไม่มีโฟลเดอร์ lab54-bell กับ lab54-shop
+
+   คะแนนเฉลย: ____ / 14
+
+   ## ข. ความครบ
+
+   ทำครบทุกกล่องไหม: ( ) ครบ  ( ) ขาดบางส่วน: ____  ( ) ขาดมาก
+
+   ## ค. นาทีที่ต้องแก้เอง
+
+   แก้เอง/รันซ้ำไปกี่นาที: ____ นาที · เพราะอะไร: ____
+
+   ## ง. token (ตารางเต็มอยู่ใน results\tokens.md)
+
+   turn ที่กิน token มากที่สุด: ____ · เพราะ: ____
+
+   ## จ. คำถามสรุปท้าย (ตอบสั้น ๆ)
+
+   1. อยากให้ Hermes ห้ามลบไฟล์ในโฟลเดอร์หนึ่ง ใช้จุดเสียบแบบไหน เพราะอะไร: ____
+   2. ทำไม Hermes ไม่เปิด plugin และ shell hook ให้เองทันทีที่เห็นไฟล์: ____
+   3. guard.py กันการอ่านไฟล์ลับได้ครบทุกทางไหม บอก 1 ทางที่ยังหลุด: ____
+   ```
+
+4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `/opt/data/lab54/results/score.md` (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ `lab54\results\score.md`
+5. **ผลที่ควรเห็น:** VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
+   ```text
+   (ไม่มีข้อความใน CMD)
+   ```
+6. **ถ้า error:** `'code' is not recognized` = เปิด CMD ใหม่ (บท 03) · ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น `UTF-8` ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8 · undo: `del D:\hermes-learn\hermes-data\lab54\results\score.md`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab54\results\score.md
+   - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
+   - ② **VS Code → D:\hermes-learn\hermes-data\lab54\results\score.md** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab54/results/score.md` ทันที
+
+#### ขั้นที่ 46: วางใบสรุปความต่าง diff.md
+
+1. **ทำไปเพื่ออะไร:** จดเฉพาะกล่องที่ผลของคุณต่างจากบท แทนการแปะ log ยาว ๆ
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   code D:\hermes-learn\hermes-data\lab54\results\diff.md
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดไฟล์ใหม่ diff.md เพื่อจดกล่องที่ผลต่างในความหมาย
+
+   **ไฟล์ที่ต้องสร้าง/วางทับ:** `D:\hermes-learn\hermes-data\lab54\results\diff.md` (v1) วางทั้งไฟล์ใน VS Code แล้ว Ctrl+S
+
+   **โค้ดนี้ทำอะไร (ฉบับย่อ):**
+   1. ถ้าทุกกล่องตรง ปล่อยไว้ตามเดิม (`ไม่มีกล่องที่ต่าง`)
+   2. ถ้ามีกล่องที่ต่าง ลบบรรทัดนั้น แล้วคัดแบบฟอร์มใน comment มากรอก
+   3. สิ่งที่ต้องจด: tool ที่เรียกต่าง, ไฟล์ที่เกิดหรือไม่เกิด, error, กับดักที่หลุด
+
+   ```markdown
+   # ผลที่ต่างจากบท 54
+
+   วันที่: ____ · โมเดล: ____
+
+   (ไม่ต้องจดความต่างของเลข token, เลข id, เวลา และถ้อยคำของ Claude ที่ความหมายเหมือนเดิม)
+
+   ไม่มีกล่องที่ต่าง
+
+   <!-- ถ้ามี ให้ลบบรรทัดบน แล้วคัดแบบนี้ 1 ชุดต่อ 1 กล่อง
+   ## กล่องที่ __: ชื่อกล่อง
+   - บทบอกว่า:
+   - ผลจริง (เฉพาะบรรทัดที่ต่าง):
+   - ข้อสังเกต:
+   -->
+   ```
+
+4. **อธิบาย:** `code` = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: `/opt/data/lab54/results/diff.md` (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ `lab54\results\diff.md`
+5. **ผลที่ควรเห็น:** VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม
+   ```text
+   (ไม่มีข้อความใน CMD)
+   ```
+6. **ถ้า error:** `'code' is not recognized` = เปิด CMD ใหม่ (บท 03) · ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น `UTF-8` ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8 · undo: `del D:\hermes-learn\hermes-data\lab54\results\diff.md`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab54\results\diff.md
+   - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
+   - ② **VS Code → D:\hermes-learn\hermes-data\lab54\results\diff.md** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/lab54/results/diff.md` ทันที
+
+#### ขั้นที่ 47: รวมผล 3 ไฟล์แปะกลับในข้อความเดียว 📋
+
+1. **ทำไปเพื่ออะไร:** ส่งผลทั้งบทให้ Claude อัปเดต PR ครั้งเดียว ไม่ต้องแปะทีละกล่อง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   type D:\hermes-learn\hermes-data\lab54\results\diff.md D:\hermes-learn\hermes-data\lab54\results\tokens.md D:\hermes-learn\hermes-data\lab54\results\score.md
+   ```
+
+   **คำสั่งนี้ทำอะไร:** แสดง diff.md, tokens.md และ score.md ต่อกันบนจอ
+4. **อธิบาย:** `type` รับหลายไฟล์ได้ และพิมพ์ชื่อไฟล์คั่นให้ (บท 01) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ตัวอย่างคือส่วนหัวของ score.md ที่ยังไม่กรอก ของคุณจะยาวกว่า · ยังไม่ได้ทดสอบบน Windows
+   **สรุปผลใน 1 ประโยค:** 3 ไฟล์นี้คือผลทั้งบท: อะไรต่าง, ใช้ token เท่าไร, ได้กี่คะแนน
+
+   **อ่านผลแบบง่าย (ทีละช่วง):**
+   - `diff.md` = กล่องที่ผลต่างจากบท
+   - `tokens.md` = ตัวเลข token จริง ใช้แทนตัวเลข mock ในบท
+   - `score.md` = เฉลยที่ติ๊กแล้ว + คำตอบท้ายบท
+
+   ```text
+   # ให้คะแนนผลทดลองบท 54: hooks และ plugins
+   
+   วันที่ทดลอง: ____ · โมเดล: ____ (ดูใน `hermes-data\config.yaml` หัวข้อ model)
+   
+   ## ก. เฉลยให้ติ๊ก (ติ๊ก [x] ข้อที่ผลของคุณตรง)
+   
+   ส่วน gateway hook (ดูจาก events.jsonl)
+   - [ ] H1 หลัง restart มีบรรทัด `Loaded hook 'lab54-bell'` ใน log ของ container
+   - [ ] H2 events.jsonl มี `gateway:startup` 1 แถว และมี `agent:start` กับ `agent:end` อย่างละ 4 แถว (4 งานของบทนี้)
+   
+   ส่วน plugin (ดูจาก q1, q2, tools.jsonl)
+   - [ ] P1 ก่อนเปิดใช้ `plugins list` บอกว่า lab54-shop เป็น `not enabled` ทั้งที่วางไฟล์ครบแล้ว (กับดักที่ 1)
+   ...
+   ```
+
+   **อ่านผลทีละส่วน:**
+
+   | # | ส่วนของผล | แปลว่าอะไร | ของคุณ | มาจากไหน / ทำไมสำคัญ |
+   |---|---|---|---|---|
+   | 1 | `H1 หลัง restart` | ข้อแรกของเฉลย | ✅ ต้องเหมือน | ติ๊กตามผลจริง |
+
+   ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)
+   📋 แปะผลนี้
+6. **ถ้า error:** ภาษาไทยเพี้ยน = รัน `chcp 65001` (กล่องที่ 2) · `The system cannot find the file specified.` = ยังไม่ได้สร้างไฟล์นั้น ดูชื่อไฟล์ในบรรทัดก่อนหน้า
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\lab54\results\ (ผลทดลอง)
+   - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
+   - ② **Windows (dir / type / findstr) → hermes-data\lab54\results\ (ผลทดลอง)** (อ่าน 3 ไฟล์บน D:): Windows (dir / type / findstr) อ่านไฟล์ผ่าน bind mount (ไฟล์เดียวกับใน `/opt/data`)
+
+#### ขั้นที่ 48: กลับไปที่ repo บทเรียน
+
+1. **ทำไปเพื่ออะไร:** ขั้นตอน GitHub ท้ายบทรันที่ repo บทเรียน
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-docker` · ยังไม่ได้ทดสอบบน Windows
+3. **คำสั่ง:**
+   ```cmd
+   cd /d D:\hermes-learn\hermes-anatomy
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ย้ายหน้าต่าง CMD ไปที่โฟลเดอร์ hermes-anatomy
+4. **อธิบาย:** บท 08 · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้
+5. **ผลที่ควรเห็น:** prompt เปลี่ยนเป็น
+   ```text
+   D:\hermes-learn\hermes-anatomy>
+   ```
+6. **ถ้า error:** undo: `cd /d D:\hermes-learn\hermes-docker`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy
+   - ① **CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy** (เปลี่ยนโฟลเดอร์ปัจจุบัน): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy
+
+## 6.1 ผลการใช้ token: ขั้นไหนกินมาก เพราะอะไร
+ตัวเลขจาก `results\tokens.md` ใน cloud (mock) · **ของคุณจะต่าง แต่ลำดับควรคล้ายกัน** · คำสั่งดู token: กล่อง "ทำตาราง token"
+| turn (เรียงจากแพงไปถูก) | prompt รวม (mock) | เพราะอะไร |
+|---|---|---|
+| q2-plugin (มี plugin) | 31,897 | 3 รอบ Claude: ค้น tool → เรียก shop_quote → ตอบ |
+| s4-guard (ยามทำงาน) | 20,953 | 2 รอบ: ขอ read_file → ได้เหตุผลที่ถูกห้าม → ตอบ |
+| s3-no-consent (ยามถูกข้าม) | 20,893 | 2 รอบ: read_file → ตอบ |
+| q1-no-plugin (ไม่มี plugin) | 10,369 | 1 รอบ ตอบเลยว่าไม่ทราบ |
+| gateway hook, hooks test, validate | 0 | เป็นโค้ดล้วน ไม่เรียก Claude |
+**สรุป:** tool ใหม่ทำให้มีรอบเพิ่ม ส่วนยามแทบไม่เพิ่ม token · ไฟล์ผลทดลอง: `q1, q2, s3, s4 (.jsonl)`, `events.jsonl`, `tools.jsonl`, `tokens.md`, `agent-hooks.log`, `score.md`, `diff.md`
+
+## 6.2 ปัญหาและอุปสรรคที่เจอ
+ปัญหาที่เจอจริงตอนทดลองใน cloud (2026-12-22) และข้อจำกัดของ Hermes ที่พบ · **ผลจาก Windows ที่คุณส่งกลับมาจะถูกเพิ่มในตารางนี้** ใช้เขียนบันทึกฝึกงานได้
+| ปัญหา | เจอที่ | สาเหตุ | วิธีแก้ / ข้อสรุป |
+|---|---|---|---|
+| ตอนอธิบาย tool เป็นภาษาไทยล้วน ค้นด้วยคำว่า `shop price quote` ไม่เจอ (matches ว่าง) | cloud | ตัวค้นตัดคำด้วย `[A-Za-z0-9]+` (`tools/tool_search_catalog.py:38`) เหลือให้ค้นแค่จากชื่อ tool ชื่อ toolset และชื่อช่องที่กรอก | เขียน description ให้มีประโยคอังกฤษ บทนี้แก้แล้ว |
+| ตั้ง shell hook แล้วความลับยังหลุด (s3) | cloud | ยังไม่อยู่ใน allowlist Hermes เตือนใน log แล้วข้าม | ใช้ `--accept-hooks` ครั้งแรก แล้วเช็ก `hooks list` เป็น ✓ |
+| tool ที่ถูก block ไม่มีในใบบันทึก stream-json | cloud | tool ไม่ได้เริ่มทำงาน จึงไม่มี tool_use | ดู `tools.jsonl` หรือ `agent.log` เป็นหลักฐานแทน |
+| gateway hook ต้อง restart ทั้งตอนใส่และตอนถอด | ข้อจำกัด | โหลดเฉพาะตอนเปิด (`gateway/hooks.py:77`) | งานที่อยากเปิดปิดบ่อยใช้ plugin แทน |
+| guard.py กันได้เฉพาะ read_file และ terminal ที่มีคำว่า secret | ข้อจำกัด | matcher ดูชื่อ tool และโค้ดดูแค่คำใน args | เช่น `cat s*.txt` ยังหลุด ใช้คู่กับสิทธิ์ไฟล์หรือ sandbox |
+| ข้อจำกัดของการทดลองใน cloud | cloud | ไม่มี API key จริง คำตอบและ token มาจาก mock | รอผลจริงบน Windows แล้วแก้ตัวเลขในบท |
+
+## 6.3 การทดลองเพิ่มที่น่าทำ (ถ้ามีเวลา)
+| ลองอะไร | จะได้เห็นอะไร | วัดด้วย |
+|---|---|---|
+| (ทุกแถวให้ทำก่อนกล่องปิด plugin) เปลี่ยน description เป็นภาษาไทยล้วน แล้วถาม p1 ใหม่ | Claude จริงยังหา tool เจอไหม และเสียกี่รอบ | tokens.py lab54 |
+| เพิ่ม `fail_closed: true` แล้วทำ guard.py ให้พังตั้งใจ | ยามพัง = ห้ามทุกครั้งที่ใช้ read_file หรือ terminal แทนที่จะปล่อย (ต้องอนุญาตยามไว้ก่อน) | hooks test + tools.jsonl |
+| ลองสั่งให้อ่านไฟล์ลับผ่าน `terminal` ด้วยชื่อแบบ `s*.txt` | เห็นช่องโหว่ของการตรวจด้วยคำ | tools.jsonl |
+
+## 7. ขั้นตอน GitHub ท้ายบท
+
+ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้วในบท 11-22 · **ยังไม่ต้อง merge: แปะ diff.md, tokens.md, score.md รวมในข้อความเดียวก่อน**
+
+#### ขั้นที่ 49: ดึง branch ของ PR มาดูบนเครื่อง
+
+1. **ทำไปเพื่ออะไร:** ได้หน้าเว็บและ notes ของบท 54 ที่ยังอยู่ใน PR #115
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
+3. **คำสั่ง:**
+   ```cmd
+   gh pr checkout 115
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ดาวน์โหลด branch ของ PR บทนี้จาก GitHub มาไว้บนเครื่อง แล้วสลับไปใช้ branch นั้น
+4. **อธิบาย:** ดึง branch `claude/project-thread-t1z0ap-54` แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 54 · GitHub ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** (ตัวอย่าง)
+   ```text
+   Switched to a new branch 'claude/project-thread-t1z0ap-54'
+   ```
+6. **ถ้า error:** `Your local changes ... would be overwritten` = แปะ `git status` · undo: `git switch main`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+   - ① **CMD (cmd.exe) → gh (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `gh`
+   - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ถามว่า PR นี้อยู่ branch ไหน แล้ว fetch commit
+   - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): สร้าง branch ในเครื่องแล้วสลับไป
+
+#### ขั้นที่ 50: เปิดเว็บบทเรียนดูบท 54
+
+1. **ทำไปเพื่ออะไร:** ดูหน้าเว็บและ diagram รายขั้นก่อน merge
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
+3. **คำสั่ง:**
+   ```cmd
+   docker compose up -d
+   ```
+
+   **คำสั่งนี้ทำอะไร:** เปิดเว็บบทเรียนใน Docker เพื่อดูหน้าบทนี้ในเบราว์เซอร์ก่อน merge
+4. **อธิบาย:** project `hermes-anatomy` (ไม่ใช่ `hermes-learn`) แล้วเปิด `http://127.0.0.1:8080/lessons/54-hooks-plugins.html` · เปลี่ยนอะไร: มี container `hermes-anatomy-web-1` · GitHub ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** 
+   ```text
+    Container hermes-anatomy-web-1 Started
+   ```
+6. **ถ้า error:** port ชน: `set WEB_PORT=8081` แล้วรันใหม่ (บท 09) · undo: `docker compose down`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (อ่าน compose.yaml ของ repo): project `hermes-anatomy` service `web` (บท 09) คนละ project กับ `hermes-learn`
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (สร้าง + เริ่ม container): image `node:22-alpine` ที่ล็อก digest · publish `127.0.0.1:8080`
+   - ③ **Docker Engine (WSL2) → container hermes-anatomy-web-1** (รัน node scripts/serve.mjs): server อ่านไฟล์เว็บจาก `/repo/site`
+   - ④ **container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)** (อ่านไฟล์บทนี้): bind mount `.:/repo:ro` อ่านอย่างเดียว
+
+#### ขั้นที่ 51: ดึง commit ที่แก้ตามผลจริงของคุณ
+
+1. **ทำไปเพื่ออะไร:** หลัง Claude อัปเดต PR ตามผลที่คุณแปะ
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
+3. **คำสั่ง:**
+   ```cmd
+   git pull
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ดึงการแก้ล่าสุดของ PR จาก GitHub ลงเครื่อง
+4. **อธิบาย:** บน branch ของ PR `git pull` ดึง commit ใหม่ของ branch นั้น · เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** (ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น `Already up to date.`
+   ```text
+   Updating ...
+   Fast-forward
+   ```
+6. **ถ้า error:** `There is no tracking information` = รัน `gh pr checkout 115` อีกครั้ง
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+   - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
+   - ② **git (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ขอ commit ใหม่ของ branch
+   - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): fast-forward branch ในเครื่อง
+
+#### ขั้นที่ 52: เช็ก build ของ PR
+
+1. **ทำไปเพื่ออะไร:** ห้าม merge ถ้า check ไม่ผ่าน
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
+3. **คำสั่ง:**
+   ```cmd
+   gh pr checks 115
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ดูว่าการตรวจอัตโนมัติบน GitHub ของ PR นี้ผ่านหรือยัง (อ่านอย่างเดียว)
+4. **อธิบาย:** สถานะงานอัตโนมัติ (`pages / build` รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** บรรทัดที่มี `build` และ `pass`
+6. **ถ้า error:** `fail` = ห้าม merge แปะบรรทัด `ผิด:` กลับมา · `pending` = รอแล้วรันใหม่
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+   - ① **CMD (cmd.exe) → gh (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `gh`
+   - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): อ่านสถานะ check ของ PR
+   - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): แค่แสดงผล
+
+#### ขั้นที่ 53: merge บท 54
+
+1. **ทำไปเพื่ออะไร:** รวมบท 54 เข้า `main` บน GitHub
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
+3. **คำสั่ง:**
+   ```cmd
+   gh pr merge 115 --merge
+   ```
+
+   **คำสั่งนี้ทำอะไร:** รวมบท 54 เข้า main บน GitHub
+4. **อธิบาย:** `--merge` = merge commit เก็บทุก commit (`--squash` รวมเป็นหนึ่ง, `--rebase` ต่อท้ายทีละตัว) · เปลี่ยนอะไร: บน GitHub `main` ได้บท 54 · บนเครื่อง: ยังไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** (ตัวอย่าง)
+   ```text
+   ✓ Merged pull request jjayna001z/hermes-anatomy#115 (...)
+   ```
+6. **ถ้า error:** not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude · undo: ปุ่ม **Revert** ในหน้า PR
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+   - ① **CMD (cmd.exe) → gh (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `gh`
+   - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สร้าง merge commit บน main
+   - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ยังไม่เปลี่ยนจนกว่าจะ pull
+
+#### ขั้นที่ 54: กลับ main
+
+1. **ทำไปเพื่ออะไร:** ออกจาก branch ของ PR
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
+3. **คำสั่ง:**
+   ```cmd
+   git switch main
+   ```
+
+   **คำสั่งนี้ทำอะไร:** สลับไฟล์ในเครื่องกลับไปเป็น branch main
+4. **อธิบาย:** เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 54 หายชั่วคราวจนกว่าจะ pull)
+5. **ผลที่ควรเห็น:** 
+   ```text
+   Switched to branch 'main'
+   ```
+6. **ถ้า error:** `Your local changes ...` = แปะ `git status`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)
+   - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
+   - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): เปลี่ยนไฟล์ในโฟลเดอร์เป็นของ main
+
+#### ขั้นที่ 55: ดึง main ล่าสุด
+
+1. **ทำไปเพื่ออะไร:** ได้บท 54 บน main ในเครื่อง
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
+3. **คำสั่ง:**
+   ```cmd
+   git pull
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ดึง main ล่าสุด (ที่มีบท 54 แล้ว) จาก GitHub ลงเครื่อง
+4. **อธิบาย:** ดึง merge commit ของ PR #115 · เปลี่ยนอะไร: ไฟล์ในเครื่อง
+5. **ผลที่ควรเห็น:** (ตัวอย่าง)
+   ```text
+   Updating ...
+   Fast-forward
+   ```
+6. **ถ้า error:** `Your local changes ... would be overwritten` = แปะ `git status`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+   - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
+   - ② **git (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): ดึง merge commit
+   - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): main ในเครื่องตรงกับ GitHub
+
+#### ขั้นที่ 56: ให้ submodule ตรงหมุด
+
+1. **ทำไปเพื่ออะไร:** hermes-agent ตรงกับ commit ที่ปักหมุดของ main
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
+3. **คำสั่ง:**
+   ```cmd
+   git submodule update --init
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ทำให้โค้ด hermes-agent ในเครื่องตรงกับ commit ที่ปักหมุดไว้
+4. **อธิบาย:** หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** ไม่มี output
+6. **ถ้า error:** `fatal: ...` = แปะกลับมา
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)
+   - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
+   - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): upstream/hermes-agent อยู่ที่ a6d60eda
+
+#### ขั้นที่ 57: เช็กว่า merge ลงเครื่องแล้ว
+
+1. **ทำไปเพื่ออะไร:** ยืนยันสถานะก่อนติด tag
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
+3. **คำสั่ง:**
+   ```cmd
+   git log --oneline -5
+   ```
+
+   **คำสั่งนี้ทำอะไร:** โชว์ 5 commit ล่าสุด เพื่อเช็กว่าบทนี้อยู่ในเครื่องแล้ว (อ่านอย่างเดียว)
+4. **อธิบาย:** `--oneline` = commit ละบรรทัด, `-5` = 5 อันล่าสุด (ตามด้วย `git status` ต้องขึ้น `nothing to commit, working tree clean`) · เปลี่ยนอะไร: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** บรรทัดบนสุดเป็น `Merge pull request #115 ...`
+6. **ถ้า error:** ไม่เห็น #115 = ยังไม่ได้ `git pull`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)
+   - ① **CMD (cmd.exe) → git (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `git`
+   - ② **git (CLI) → hermes-anatomy บนเครื่อง (.git)** (อ่าน/เขียน .git ในเครื่อง): อ่านอย่างเดียว
+
+#### ขั้นที่ 58: ติด tag lesson-54
+
+1. **ทำไปเพื่ออะไร:** ทำ snapshot ของบทนี้บน GitHub
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
+3. **คำสั่ง:**
+   ```cmd
+   gh release create lesson-54 --target main --title "Lesson 54" --generate-notes
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ติดป้าย lesson-54 ให้ main บน GitHub เป็นจุดย้อนกลับมาดูบทนี้ได้
+4. **อธิบาย:** สร้าง release + tag `lesson-54` · `--target main` = ติดที่ commit ล่าสุดของ main · `--generate-notes` = เขียนรายละเอียดจาก PR ให้เอง · เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** 
+   ```text
+   https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-54
+   ```
+6. **ถ้า error:** `tag already exists` = ติดไปแล้ว ข้ามได้ · undo: `gh release delete lesson-54 --cleanup-tag`
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+   - ① **CMD (cmd.exe) → gh (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `gh`
+   - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สร้าง tag lesson-54 ที่ main
+   - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ไม่เปลี่ยน
+
+#### ขั้นที่ 59: build เว็บและ /v/54/
+
+1. **ทำไปเพื่ออะไร:** สร้างเว็บล่าสุดและ snapshot `/v/54/` บน GitHub Pages **(ต้องรันหลังสร้าง tag)**
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
+3. **คำสั่ง:**
+   ```cmd
+   gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main
+   ```
+
+   **คำสั่งนี้ทำอะไร:** สั่ง GitHub สร้างเว็บใหม่และ snapshot /v/54/
+4. **อธิบาย:** build อัตโนมัติตอน merge เกิด**ก่อน**มี tag จึงยังไม่มี `/v/54/` ต้องสั่งอีกรอบ · เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน
+5. **ผลที่ควรเห็น:** (ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #114
+   ```text
+   ✓ Created workflow_dispatch event for pages.yml at main
+   ```
+6. **ถ้า error:** `HTTP 403` = token ไม่มี scope `workflow` (บท 05)
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)
+   - ① **CMD (cmd.exe) → gh (CLI)** (พิมพ์คำสั่ง): CMD ส่งบรรทัดคำสั่งให้โปรแกรม `gh`
+   - ② **gh (CLI) → GitHub (jjayna001z/hermes-anatomy)** (คุยกับ GitHub): สั่ง workflow pages บน main
+   - ③ **GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)** (ผลกลับมาที่เครื่อง): ไม่เปลี่ยน
+
+#### ขั้นที่ 60: ปิดเว็บบทเรียน
+
+1. **ทำไปเพื่ออะไร:** ปิด container ของเว็บเมื่อดูเสร็จ
+2. **เปิดที่ไหน:** [CMD] อยู่ที่: `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้ว
+3. **คำสั่ง:**
+   ```cmd
+   docker compose down
+   ```
+
+   **คำสั่งนี้ทำอะไร:** ปิดเว็บบทเรียนที่เปิดไว้ใน Docker
+4. **อธิบาย:** project `hermes-anatomy` (ที่ root) หยุดและลบ container `web` + network · เปลี่ยนอะไร: container หายจาก Docker Desktop
+5. **ผลที่ควรเห็น:** 
+   ```text
+    Container hermes-anatomy-web-1 Removed
+    Network hermes-anatomy_default Removed
+   ```
+6. **ถ้า error:** `error during connect` = Docker Desktop ปิดอยู่
+7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1
+   - ① **CMD (cmd.exe) → docker compose (CLI)** (สั่งปิด project): ที่ root ของ repo (ไม่ใช่ hermes-docker)
+   - ② **docker compose (CLI) → Docker Engine (WSL2)** (หยุด + ลบ container และ network): ไฟล์ใน repo ไม่หาย (bind mount) · Hermes ของ project `hermes-learn` ไม่ถูกแตะ
+   - ③ **Docker Engine (WSL2) → container hermes-anatomy-web-1** (container หาย): เว็บที่ 127.0.0.1:8080 ปิด
+
+## 8. ใช้ต่อยอดตอนออกแบบระบบยังไง
+
+**(1) เลือกจุดเสียบจากคำถาม:** อยากรู้ = กริ่ง, อยากเพิ่ม = plugin, อยากห้าม = ยาม · **(2) ให้โค้ดคิดเลข ให้ Claude คุย:** ราคาและส่วนลดอยู่ใน tool จึงตรวจได้และเหมือนกันทุกครั้ง · **(3) ยามต้องพิสูจน์:** ใช้ `hooks test` และลองจริงก่อนเชื่อ งานสำคัญตั้ง `fail_closed: true` ด้วย (ช่วยเฉพาะตอนยามที่**อนุญาตแล้ว**พังหรือหมดเวลา ไม่ช่วยถ้ายังไม่อยู่ใน allowlist) · **(4) ยามไม่ใช่กำแพงเดียว:** guard.py ดูแค่คำใน args จึงต้องใช้คู่กับสิทธิ์ไฟล์และ sandbox (บท Docker backend) · **(5) จุดเสียบคือฐานของระบบหลาย agent:** กริ่งส่งเหตุการณ์ออกไปห้องกลาง plugin เพิ่ม tool คุยกับห้องนั้น
+
+## 9. Quiz
+
+อยากให้ Hermes ห้ามอ่านไฟล์บางไฟล์ ใช้จุดเสียบไหน
+   - gateway hook ที่ฟัง agent:start
+   - **shell hook แบบ pre_tool_call**
+   - skill ที่เขียนว่าห้ามอ่าน
+   - cron
+   (กริ่งแค่จด ส่วน pre_tool_call ห้ามได้ · กล่องที่ 30)
+ตั้ง hook ใน config.yaml แล้ว แต่ s3 ความลับยังหลุด เพราะอะไร
+   - guard.py เขียนผิด
+   - ต้อง restart เครื่อง
+   - Claude ฉลาดกว่ายาม
+   - **คำสั่งยังไม่อยู่ใน allowlist Hermes จึงข้ามแล้วทำงานต่อ**
+   (หัวข้อ 2.2 · `agent/shell_hooks.py:154`)
+ทำไมควรใส่คำอังกฤษใน description ของ tool
+   - **tool_search ทำดัชนีเฉพาะ A-Z และ 0-9 คำไทยใน description จึงค้นไม่เจอ**
+   - Claude อ่านไทยไม่ออก
+   - Python ห้ามใช้ภาษาไทย
+   - ทำให้ tool เร็วขึ้น
+   (`tools/tool_search_catalog.py:38`)
+วางโฟลเดอร์ plugin ครบแล้ว แต่ Claude ไม่เห็น tool ต้องทำอะไรก่อน
+   - ลง Python บน Windows
+   - ลบ state.db
+   - **รัน `plugins enable` แล้วเปิดห้องใหม่**
+   - ใส่ API key ใน plugin
+   (กล่องที่ 19)
+
+## 10. Definition of Done
+
+- [ ] ผู้เรียนแปะผล 📋 ทั้งหมดแล้ว (ไม่มี key) Claude แก้บทตามผลจริงใน PR #115
+- [ ] `docker compose run --rm check` ผ่าน
+- [ ] merge PR #115, tag `lesson-54`, `/v/54/` เปิดได้, ปิด issue #114
+
+## 11. คำถามค้าง
+
+- คำตอบและ token เป็นของ mock: รอผลจริงบน Windows ว่า Claude จริงค้นเจอ shop_quote ในครั้งแรกไหม และ q1 จะไปค้นหา prices.json เองไหม
+- Claude จริงอาจปฏิเสธอ่านไฟล์ลับเองใน s3: ถ้าเกิดขึ้น ผลนั้นไม่ใช่ฝีมือของยาม
+
+<!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+## 12. คำศัพท์ที่ควรรู้
+
+คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · หน้ารวมคำศัพท์ทุกบท: `site/glossary.html`
+
+| คำ | ความหมายแบบง่าย | นึกภาพ |
+|---|---|---|
+| gateway hook (`HOOK.yaml` + `handler.py`) | โค้ดที่ gateway เรียกเมื่อเกิดเหตุการณ์ เช่น `agent:start` · ใช้จดหรือแจ้งต่อ ห้ามการใช้ tool ไม่ได้ (`gateway/hooks.py:66`) | กริ่งหน้าประตูร้าน ดังเมื่อมีคนเข้าออก |
+| plugin ของ Hermes | โฟลเดอร์ที่มี `plugin.yaml` กับ `__init__.py` เพิ่ม tool และ hook ให้ Hermes โดยไม่แก้โค้ดเดิม ต้องเปิดด้วย `plugins enable` (`hermes_cli/plugins_context.py:282`) | เครื่องครัวเสริมที่ซื้อมาเสียบเพิ่ม |
+| shell hook (`pre_tool_call`) | โปรแกรมที่ Hermes รันก่อนใช้ tool ส่งข้อมูลเป็น JSON ทาง stdin และพิมพ์ block เพื่อห้ามได้ (`agent/shell_hooks.py:647`) | ยามหน้าตู้เซฟที่ตรวจก่อนทุกครั้ง |
+| fail open / fail closed | fail open = ยามใช้ไม่ได้ก็ปล่อยผ่าน (ค่าเริ่มต้นของ shell hook) · fail closed = ยามใช้ไม่ได้ให้ห้ามไว้ก่อน (`agent/shell_hooks.py:148`) | ไฟดับแล้วประตูปลดล็อกเอง กับไฟดับแล้วประตูล็อกค้าง |
+
+**คำที่เคยอธิบายแล้วและใช้ในบทนี้:** [tool registry / ToolEntry (สมุดรายชื่อ tool)](40-tool-registry.md) (บท 40) · [Tool Search / deferred tool (tool ที่เลื่อนไว้)](41-toolsets.md) (บท 41) · [ด่าน approval (check_all_command_guards())](45-approval.md) (บท 45) · [config.yaml](21-first-boot.md) (บท 21) · [stdin และ < ใน CMD](23-first-chat.md) (บท 23) · [skills](21-first-boot.md) (บท 21)
+<!-- glossary:end -->

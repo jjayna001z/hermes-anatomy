@@ -2,6 +2,17 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-54: hooks และ plugins (2026-12-22)
+
+issue #114 · PR #115 (ต่อจาก PR #113 ของบท 53 ให้ merge PR #109 และ #113 ก่อน)
+
+- หน้า `site/lessons/54-hooks-plugins.html` และ `notes/54-hooks-plugins.md` 48 กล่อง lab + 12 กล่อง GitHub: จุดเสียบ 3 แบบของ Hermes เทียบเป็นกริ่ง เครื่องคิดเงิน และยาม
+- gateway hook `lab54-bell` (`HOOK.yaml` + `handler.py`, `HookRegistry` `gateway/hooks.py:66`) จด agent:start / agent:end ลง `events.jsonl`
+- plugin `lab54-shop` เพิ่ม tool `shop_quote` (`register_tool()` `hermes_cli/plugins_context.py:282`) และ hook `post_tool_call` · เทียบก่อน/หลังมี plugin ด้วยคำถามเดียวกัน
+- shell hook `guard.py` ห้ามอ่านไฟล์ลับ (`pre_tool_call`, `agent/shell_hooks.py:647`) · 🔀 กับดัก: ตั้ง hook แล้วแต่ยังไม่อนุญาต ความลับยังหลุด · ทดสอบด้วย `hooks test` โดยไม่เสีย token
+- ตาราง token, ตรวจ log 3 ขั้น, score.md เฉลย 14 ข้อ, กล่องเก็บกวาดครบ, ปัญหาและอุปสรรคที่เจอ (เช่น tool_search ไม่ทำดัชนีคำไทย `tools/tool_search_catalog.py:38`)
+- ทดสอบคำสั่งทั้งชุดใน cloud กับ image v0.23.6 + mock server แทน Claude (คำตอบและ token เป็นของ mock) · คำศัพท์ 4 คำ · quiz 4 ข้อ · ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-53: cron (2026-12-22)
 
 issue #112 · PR #113 (ต่อจาก PR #109 ของบท 52 ให้ merge PR #109 ก่อน)

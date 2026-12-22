@@ -1,0 +1,1352 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>บท 54: hooks และ plugins · Hermes Anatomy</title>
+  <link rel="stylesheet" href="../assets/style.css">
+  <script src="../assets/config.js"></script>
+  <script src="../assets/site.js" defer></script>
+</head>
+<body>
+  <nav class="topbar">
+    <a class="brand" href="../index.html">Hermes Anatomy</a>
+    <a href="../index.html">← Timeline</a>
+    <span class="badge" data-version-label></span>
+    <span class="spacer"></span>
+    <span class="meta" data-upstream-label></span>
+  </nav>
+  <main data-step-flows>
+    <p class="meta">Phase 5: State · บทที่ 5 · บท 54 · anatomy: plugins ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/issues/114">issue #114</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/pull/115">PR #115</a> ·
+      <a href="https://github.com/jjayna001z/hermes-anatomy/blob/claude/project-thread-t1z0ap-54/notes/54-hooks-plugins.md">notes (branch)</a> · <a href="https://github.com/jjayna001z/hermes-anatomy/blob/main/notes/54-hooks-plugins.md">notes (main หลัง merge)</a></p>
+    <h1>บท 54: hooks และ plugins</h1>
+    <p class="lead">บทที่ 5 ของ phase 5: เติมความสามารถให้ Hermes โดย<b>ไม่แก้โค้ดของ Hermes</b> · มีจุดเสียบ 3 แบบ: <b>gateway hook</b> (กริ่ง: รู้ว่าเกิดอะไร), <b>plugin</b> (เพิ่ม tool และ hook เป็นโค้ด Python) และ <b>shell hook</b> (ยาม: ห้ามก่อนใช้ tool ได้) · บทนี้สร้างครบทั้งสามแบบให้ร้านกาแฟสมมติ แล้วพิสูจน์ว่าแต่ละแบบทำงานจริง รวมถึงกับดักที่ตั้งยามแล้วแต่ความลับยังหลุด</p>
+    <p><span class="badge">ยังไม่ได้ทดสอบบน Windows</span>
+      <b>บทนี้เรียก Claude จริง 4 ครั้ง</b> (กล่องที่ 13, 20, 29, 30) · ผลตัวอย่างมาจาก cloud ที่ใช้ mock server แทน Claude: การโหลด hook/plugin การ block และ log เป็นของจริง แต่<b>คำตอบและตัวเลข token เป็นของ mock</b> · <b>ไม่ต้องแปะทีละกล่อง</b> ท้ายบทแปะ diff.md, tokens.md, score.md รวมในข้อความเดียว
+      · <b>ใต้ทุกกล่องคำสั่งมี diagram การทำงานของโปรแกรมในขั้นนั้น</b> เปิดไว้ตลอด: แผนที่ที่ก้อนข้อมูลวิ่ง (▶ เล่น / ถัดไป ▶) + payload จริง แล้วต่อด้วยตัวละคร ใครเรียกใคร และทุกขั้นย่อย
+      · คำอธิบายภาษาง่ายและคำเปรียบเทียบใส่เฉพาะขั้นย่อยที่ใหม่หรือเข้าใจยาก</p>
+    <p><b>ปลอดภัย:</b> สูตรลับและราคาเป็นของสมมติ ไม่แตะ .env · hook และ plugin คือโค้ดที่รันด้วยสิทธิ์เดียวกับ Hermes อย่าวางโค้ดจากคนที่ไม่รู้จัก · บทนี้มีกล่องเก็บกวาดครบ (กล่องที่ 38-44) · เหลือชื่อ lab54-shop ใน <code>plugins.disabled</code> (ไม่มีผล) และ <code>hermes-data\lab54\</code> ลบได้ด้วย <code>rmdir /s D:\hermes-learn\hermes-data\lab54</code></p>
+    <section class="learn" id="learn">
+      <h2>บทนี้จะได้เรียนรู้อะไร</h2>
+      <h3>เรื่องที่จะเข้าใจ</h3>
+      <ul><li>จุดเสียบ 3 แบบ: กริ่ง (รู้), plugin (เพิ่ม), ยาม (ห้าม)</li><li>ทำไมต้องเปิดใช้และอนุญาตเอง</li><li>ยามที่ไม่ได้รับอนุญาต = ไม่มียาม</li></ul>
+      <h3>สิ่งที่จะลงมือทำเป็น</h3>
+      <ul><li>เขียน gateway hook ที่จดทุกงาน</li><li>เขียน plugin ที่เพิ่ม tool คิดราคา</li><li>เขียน shell hook ที่ห้ามอ่านไฟล์ลับ และทดสอบด้วย <code>hooks test</code></li><li>เก็บกวาดให้ Hermes กลับเหมือนเดิม</li></ul>
+      <h3>ผลที่คาดว่าจะได้รับ: ทดลองแล้วจะเห็นอะไร และเอาไปใช้จริงยังไง</h3>
+      <div class="table-wrap"><table class="outcomes"><tr><th>จากการทดลองในบทนี้ จะเห็นว่า</th><th>เอาไปใช้จริงยังไง</th></tr><tr><td>ขั้น 13 เทียบ 20: จากไม่ทราบ เป็น 193.5 บาท</td><td>ต่อ Hermes กับข้อมูลหรือระบบของบริษัทได้</td></tr><tr><td>ขั้น 29 เทียบ 30: ตั้งแล้วยังหลุด จนกว่าจะอนุญาต</td><td>ตรวจระบบความปลอดภัยด้วยการลองจริง ไม่ใช่แค่ดูว่าตั้งค่าแล้ว</td></tr><tr><td>ขั้น 28: ทดสอบยามได้ฟรี</td><td>ทดสอบ hook ทุกครั้งที่แก้โดยไม่เสีย token</td></tr><tr><td>ขั้น 33: รู้ว่าใครเริ่มและจบงานเมื่อไร</td><td>ทำ dashboard หรือส่งแจ้งเตือนได้</td></tr></table></div>
+      <p class="variants"><b>🔀 การทดลองแบบเทียบ 2 ทางในบทนี้</b> (ทายก่อนรัน แล้วเทียบกับแบบหลัก): <a href="#s20">ขั้น 20 เทียบขั้น 13: ถามราคาเดิมหลังเปิด plugin</a> · <a href="#s30">ขั้น 30 เทียบขั้น 29: อนุญาต hook แล้วสั่งแบบเดิม</a></p>
+    </section>
+
+    <h2 id="one-picture">สรุปภาพเดียวจบ (อ่านก่อนลงมือ หรือกลับมาทบทวนหลังทำเสร็จ)</h2>
+    <p class="answer"><b>คำตอบสั้นที่สุด:</b> 1 turn ที่มีจุดเสียบครบ 3 แบบ: <b>งานเข้า gateway</b> → <b>กริ่ง</b> (gateway hook) ดังและจด agent:start → <b>Claude</b> ขอใช้ tool → <b>ยาม</b> (shell hook) ถามก่อนว่าให้ผ่านไหม โดยดู<b>รายชื่อที่อนุญาต</b> → ผ่าน = รัน tool เช่น <b>shop_quote</b> จาก <b>plugin</b> ของเรา, ไม่ผ่าน = Claude ได้แค่เหตุผล → plugin จดผลหลังใช้ tool → ทุกอย่างมีใน <b>agent.log</b> → คุณดูตาราง token แล้วให้คะแนน</p>
+    <ul class="chain" aria-label="เส้นทางย่อ"><li>gateway</li><li class="arrow">→</li><li>กริ่ง</li><li class="arrow">→</li><li>Claude</li><li class="arrow">→</li><li>ยาม</li><li class="arrow">→</li><li>allowlist</li><li class="arrow">→</li><li>plugin</li><li class="arrow">→</li><li>tools.jsonl</li><li class="arrow">→</li><li class="loop">ตาราง token</li></ul>
+    <p>กด <b>▶ เล่น</b> ดูก้อนข้อมูลสีแดงวิ่ง หรือกด <b>ถัดไป ▶</b> ทีละขั้น · กดที่วงกลมเลขไหนก็ได้เพื่อกระโดดไปสถานีนั้น · กรอบสี: <span style="color:var(--host)">Windows</span> › <span style="color:var(--vm)">Docker Desktop</span> › <span style="color:var(--container)">container</span> · <span style="color:var(--volume)">hermes-data</span> = ไดรฟ์ D: · <span style="color:var(--external)">อินเทอร์เน็ต</span> · ภาพเปรียบเทียบเดียวกับบท 27: <b>🍜 ร้านอาหาร</b> · ผู้จัดการ (gateway) · <b>🔔 กริ่งหน้าประตู</b>ที่ดังและจดว่าใครเข้าออก แต่ห้ามการใช้ tool ไม่ได้ (gateway hook) · <b>🔌 เครื่องคิดเงิน</b>ที่ซื้อมาเสียบเพิ่ม (plugin) · <b>🛡️ ยามหน้าตู้เซฟ</b>ที่ตรวจก่อนทุกครั้ง (shell hook) · ใบเซ็นรับรองยามโดยเจ้าของร้าน (allowlist) · หัวหน้าเชฟ (Claude) · สมุดจดว่าใช้เครื่องมืออะไร (tools.jsonl) · บิลแยกรายการ (ตาราง token)</p>
+    <div class="journey">
+      <div class="j-scroll">
+<svg viewBox="0 0 1000 540" role="img" aria-label="แผนที่ 9 สถานีของ 1 turn: gateway, กริ่ง, Claude, ยาม, allowlist, plugin, tools.jsonl, agent.log และตาราง token กับคะแนน">
+<g class="zone z-net"><rect x="560" y="20" width="420" height="92" rx="14"/><text x="574" y="40">อินเทอร์เน็ต · Anthropic</text></g>
+<g class="zone z-host"><rect x="10" y="120" width="980" height="415" rx="14"/><text x="24" y="142">Windows · เครื่องของคุณ (CMD, VS Code)</text></g>
+<g class="zone z-vm"><rect x="40" y="152" width="930" height="192" rx="14"/><text x="54" y="174">Docker Desktop (WSL2)</text></g>
+<g class="zone z-ct"><rect x="60" y="184" width="890" height="152" rx="14"/><text x="650" y="326">container · gateway → hook → tool</text></g>
+<g class="zone z-vol"><rect x="60" y="352" width="890" height="128" rx="14"/><text x="610" y="372">hermes-data (D:) · hooks\ · plugins\ · lab54\</text></g>
+<path class="road" d="M170,265 L150,405"/>
+<path class="road" d="M150,405 L170,265"/>
+<path class="road" d="M170,265 L700,66"/>
+<path class="road loop" d="M714,88 Q730,170 420,252"/>
+<path class="road" d="M400,265 L340,405"/>
+<path class="road" d="M340,405 L400,265"/>
+<path class="road" d="M400,265 L610,265"/>
+<path class="road" d="M610,265 L520,405"/>
+<path class="road" d="M520,405 L710,405"/>
+<path class="road" d="M710,405 L780,505"/>
+<g class="st" data-st="1" tabindex="0" role="button" aria-label="สถานี 1: gateway รับข้อความเข้า agent loop"><circle cx="170" cy="265" r="22"/><text class="num" x="170" y="265">1</text><text class="lbl" x="170" y="213">gateway</text><text class="sub" x="170" y="231">รับงาน</text></g>
+<g class="st" data-st="2" tabindex="0" role="button" aria-label="สถานี 2: gateway hook จดเหตุการณ์"><circle cx="150" cy="405" r="22"/><text class="num" x="150" y="405">2</text><text class="lbl" x="150" y="449">กริ่ง</text><text class="sub" x="150" y="467">hooks\lab54-bell</text></g>
+<g class="st" data-st="3" tabindex="0" role="button" aria-label="สถานี 3: Claude ตัดสินใจใช้ tool"><circle cx="700" cy="66" r="22"/><text class="num" x="700" y="66">3</text><text class="lbl" x="734" y="62" style="text-anchor:start">Claude</text><text class="sub" x="734" y="82" style="text-anchor:start">ขอใช้ tool</text></g>
+<g class="st" data-st="4" tabindex="0" role="button" aria-label="สถานี 4: shell hook ตัดสินก่อนใช้ tool"><circle cx="400" cy="265" r="22"/><text class="num" x="400" y="265">4</text><text class="lbl" x="400" y="213">ยาม</text><text class="sub" x="400" y="231">guard.py</text></g>
+<g class="st" data-st="5" tabindex="0" role="button" aria-label="สถานี 5: รายชื่อคำสั่งที่อนุญาต"><circle cx="340" cy="405" r="22"/><text class="num" x="340" y="405">5</text><text class="lbl" x="340" y="449">allowlist</text><text class="sub" x="340" y="467">ใบเซ็นรับรอง</text></g>
+<g class="st" data-st="6" tabindex="0" role="button" aria-label="สถานี 6: tool ใหม่จาก plugin"><circle cx="610" cy="265" r="22"/><text class="num" x="610" y="265">6</text><text class="lbl" x="644" y="261" style="text-anchor:start">plugin</text><text class="sub" x="644" y="281" style="text-anchor:start">shop_quote</text></g>
+<g class="st" data-st="7" tabindex="0" role="button" aria-label="สถานี 7: hook post_tool_call ของ plugin"><circle cx="520" cy="405" r="22"/><text class="num" x="520" y="405">7</text><text class="lbl" x="520" y="449">tools.jsonl</text><text class="sub" x="520" y="467">จดหลังใช้ tool</text></g>
+<g class="st" data-st="8" tabindex="0" role="button" aria-label="สถานี 8: บรรทัด log ของ hook"><circle cx="710" cy="405" r="22"/><text class="num" x="710" y="405">8</text><text class="lbl" x="744" y="401" style="text-anchor:start">agent.log</text><text class="sub" x="744" y="421" style="text-anchor:start">หลักฐาน</text></g>
+<g class="st" data-st="9" tabindex="0" role="button" aria-label="สถานี 9: ตาราง token และคะแนน"><circle cx="780" cy="505" r="22"/><text class="num" x="780" y="505">9</text><text class="lbl" x="814" y="501" style="text-anchor:start">ตาราง token</text><text class="sub" x="814" y="521" style="text-anchor:start">tokens.py · score.md</text></g>
+<circle class="packet" r="9" cx="170" cy="265"/>
+</svg>
+      </div>
+      <div class="controls">
+        <button type="button" data-act="reset">⏮ เริ่มใหม่</button>
+        <button type="button" data-act="prev">◀ ย้อน</button>
+        <button type="button" data-act="play">▶ เล่น</button>
+        <button type="button" data-act="next">ถัดไป ▶</button>
+        <span class="count" aria-live="polite"></span>
+      </div>
+      <div class="caption" aria-live="polite"></div>
+      <script type="application/json" class="j-data">[{"st": 1, "via": [], "title": "งานเข้า", "what": "คำถามลูกค้าจากไฟล์ .txt เข้า gateway เป็นห้องใหม่", "like": "ลูกค้าเดินเข้าร้าน", "carry": "ลาเต้ 2 แก้ว กับ ครัวซองต์ 1 ชิ้น รวมกี่บาท"}, {"st": 2, "via": [], "title": "กริ่งดัง", "what": "gateway เรียก <code>handle()<\/code> ใน handler.py · กริ่งแบบ agent:* แค่รับรู้และจด ห้ามใช้ tool ไม่ได้", "like": "กริ่งหน้าประตู", "carry": "{\"event\": \"agent:start\", ...}"}, {"st": 3, "via": [], "title": "Claude เลือก tool", "what": "tool จาก plugin อยู่หลัง tool_search จึงควรมีคำอังกฤษในคำอธิบาย ให้ค้นเจอ", "like": "เชฟมองหาเครื่องมือ", "carry": "tool_search → shop_quote"}, {"st": 4, "via": [], "title": "ถามยามก่อน", "what": "ถ้าชื่อ tool ตรง matcher Hermes ส่ง JSON เข้า guard.py แล้วรอคำตัดสิน", "like": "ยามหน้าตู้เซฟ", "carry": "{\"tool_name\": \"read_file\", \"tool_input\": {...}}"}, {"st": 5, "via": [], "title": "ยามมีใบรับรองไหม", "what": "ไม่มีชื่อใน allowlist = ข้ามยามแล้วทำงานต่อ ความลับจึงหลุดใน s3", "like": "ยามที่ยังไม่ได้เซ็นสัญญา ไม่มีสิทธิ์ห้ามใคร", "carry": "✗ not allowlisted → ✓ allowed"}, {"st": 6, "via": [], "title": "tool ของเราทำงาน", "what": "โค้ดใน plugin อ่านราคาจริงและคิดส่วนลด Claude ไม่ต้องคิดเลขเอง", "like": "เครื่องคิดเงินที่เสียบเพิ่ม", "carry": "{\"total_baht\": 193.5}"}, {"st": 7, "via": [], "title": "จดหลังใช้ tool", "what": "post_tool_call ถูกเรียกทุก tool แม้ tool ที่ถูกห้าม", "like": "สมุดจดการใช้เครื่องมือ", "carry": "{\"tool\": \"read_file\", \"status\": \"blocked\"}"}, {"st": 8, "via": [], "title": "จด log", "what": "agent.log บอกว่ายามถูกข้ามหรือทำงาน", "like": "กล้องวงจรปิด", "carry": "shell hook registered: pre_tool_call"}, {"st": 9, "via": [], "title": "ตาราง token + คะแนน", "what": "เทียบ q1 กับ q2 และ s3 กับ s4 แล้วติ๊ก score.md", "like": "บิลแยกรายการ", "carry": "q2 แพงสุด · s3 ≈ s4"}]</script>
+    </div>
+    <p class="meta">ถ้าเครื่องตั้งค่า "ลดการเคลื่อนไหว" (prefers-reduced-motion) ก้อนข้อมูลจะกระโดดไปสถานีถัดไปเลยไม่วิ่ง</p>
+
+    <h3 id="stations">9 สถานี ทีละสถานี: โปรแกรมจริง เทียบ ร้านอาหาร</h3>
+    <ol class="stations">
+      <li class="station">
+        <h3>gateway</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>ทุกงานผ่านที่นี่ จึงเป็นจุดเรียก hook ทุกแบบ</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ผู้จัดการร้าน</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>docker compose restart</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 8, 43<br><b>โค้ด:</b> <a class="code-ref" data-path="gateway/run_turn_setup_guard.py" data-line="144" data-expect="agent:start">gateway/run_turn_setup_guard.py:144</a></p>
+      </li>
+      <li class="station">
+        <h3>กริ่ง (gateway hook)</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>HOOK.yaml บอกเหตุการณ์ handler.py บอกว่าทำอะไร · โหลดตอนเปิด gateway เท่านั้น</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>กริ่งหน้าประตู</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>gateway:startup · agent:start · agent:end</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 5-10, 33<br><b>โค้ด:</b> <a class="code-ref" data-path="gateway/hooks.py" data-line="66" data-expect="class HookRegistry">gateway/hooks.py:66</a> · <a class="code-ref" data-path="gateway/hooks.py" data-line="77" data-expect="def discover_and_load">gateway/hooks.py:77</a></p>
+      </li>
+      <li class="station loopy">
+        <h3>Claude</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>เห็น tool ของ plugin เหมือน tool ปกติ · ถูกห้ามก็ได้เหตุผลกลับไปบอกคุณ</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>หัวหน้าเชฟ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>ไม่ทราบราคา → 193.5 บาท</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 13, 20, 29, 30<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/tool_executor.py" data-line="676" data-expect="_dispatch_pre_tool_call_hooks">agent/tool_executor.py:676</a></p>
+      </li>
+      <li class="station">
+        <h3>ยาม (shell hook)</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>โปรแกรมภาษาอะไรก็ได้ รับ JSON ทาง stdin · ห้าม tool ได้ (plugin ก็ห้ามได้ ถ้าเสียบ <code>pre_tool_call</code>)</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ยามหน้าตู้เซฟ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>{&quot;action&quot;: &quot;block&quot;, &quot;message&quot;: &quot;...&quot;}</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 24, 26, 28<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/shell_hooks.py" data-line="647" data-expect="def _parse_pre_tool_call">agent/shell_hooks.py:647</a></p>
+      </li>
+      <li class="station">
+        <h3>allowlist</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>คำสั่งที่เจ้าของอนุญาตแล้ว · ไม่มีชื่อ = ถูกข้ามเงียบ ๆ</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>ใบเซ็นรับรองยาม</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>✗ not allowlisted</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 27, 31, 39<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/shell_hooks.py" data-line="154" data-expect="def register_from_config(">agent/shell_hooks.py:154</a></p>
+      </li>
+      <li class="station">
+        <h3>plugin</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>plugin.yaml ประกาศ <code>register(ctx)</code> ลงทะเบียน · ต้อง enable เอง</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>เครื่องคิดเงินเสียบเพิ่ม</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>shop_quote → 193.5</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 14-20<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_cli/plugins_context.py" data-line="282" data-expect="def register_tool(">hermes_cli/plugins_context.py:282</a></p>
+      </li>
+      <li class="station">
+        <h3>tools.jsonl</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>เขียนโดย hook ใน plugin หลังทุก tool</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>สมุดจดเครื่องมือ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>ok · blocked</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 21, 32<br><b>โค้ด:</b> <a class="code-ref" data-path="hermes_cli/plugins.py" data-line="1127" data-expect="def invoke_hook">hermes_cli/plugins.py:1127</a></p>
+      </li>
+      <li class="station">
+        <h3>agent.log</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>คำเตือนว่ายามถูกข้ามอยู่ใน log (agent.log และ errors.log) ไม่ขึ้นบนจอ</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>กล้องวงจรปิด</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>not allowlisted ... skipped</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 35-37<br><b>โค้ด:</b> <a class="code-ref" data-path="agent/shell_hooks.py" data-line="185" data-expect="def sync_from_config">agent/shell_hooks.py:185</a></p>
+      </li>
+      <li class="station">
+        <h3>ตาราง token</h3>
+        <div class="pair">
+          <div><span class="k">โปรแกรมทำอะไร</span>plugin เพิ่มรอบ ยามแทบไม่เพิ่ม</div>
+          <div class="like"><span class="k">🍜 ในร้านอาหาร</span>บิลแยกรายการ</div>
+        </div>
+        <div class="carry"><span class="k meta">ของที่ถืออยู่ในมือ (ผลจริงจากบทนี้)</span><pre>tokens.md</pre></div>
+        <p class="proof"><b>เห็นได้ที่:</b> ขั้นที่ 34, 45-47<br><b>โค้ด:</b> <a class="code-ref" data-path="tools/tool_search_catalog.py" data-line="176" data-expect="def search_catalog(">tools/tool_search_catalog.py:176</a></p>
+      </li>
+    </ol>
+
+    <h2 id="map">1. บทนี้อยู่ตรงไหนบนแผนที่</h2>
+    <p><b>Windows host</b> (CMD, VS Code) → <b>Docker Desktop (WSL2)</b> → <b>container</b>: gateway (HookRegistry, plugin manager, shell hook) → <b>อินเทอร์เน็ต</b>: Claude · <b>hermes-data</b>: <code>hooks\</code>, <code>plugins\</code>, <code>config.yaml</code>, <code>shell-hooks-allowlist.json</code>, <code>lab54\</code> · บทนี้ไฮไลต์ plugins</p>
+    <div class="anatomy" data-current="plugins"></div>
+
+    <h2 id="concept">2. ก่อนลงมือ: จุดเสียบ 3 แบบของ Hermes</h2>
+    <h3 id="what">2.1 hook กับ plugin คืออะไร</h3>
+    <p><b>hook</b> (ตะขอ) = จุดที่ Hermes ยอมเรียกโค้ดของเราเมื่อเกิดเหตุการณ์หนึ่ง · <b>plugin</b> (ส่วนเสริม) = โฟลเดอร์โค้ดที่เพิ่มของใหม่ให้ Hermes เช่น tool และเสียบ hook ได้ด้วย</p>
+    <div class="table-wrap"><table class="shape"><tr><th>แบบ</th><th>วางที่ไหน</th><th>เปิดใช้ยังไง</th><th>ทำอะไรได้</th><th>โค้ด</th></tr>
+<tr><td>gateway hook 🔔</td><td><code>hooks\&lt;ชื่อ&gt;\HOOK.yaml</code> + <code>handler.py</code></td><td>restart gateway</td><td>รู้ว่าเกิดอะไร แล้วจดหรือแจ้งต่อ</td><td><a class="code-ref" data-path="gateway/hooks.py" data-line="66" data-expect="class HookRegistry">gateway/hooks.py:66</a></td></tr>
+<tr><td>plugin 🔌</td><td><code>plugins\&lt;ชื่อ&gt;\plugin.yaml</code> + <code>__init__.py</code></td><td><code>plugins enable</code></td><td>เพิ่ม tool, คำสั่ง และ hook ทุกชนิด</td><td><a class="code-ref" data-path="hermes_cli/plugins_context.py" data-line="282" data-expect="def register_tool(">hermes_cli/plugins_context.py:282</a></td></tr>
+<tr><td>shell hook 🛡️</td><td><code>config.yaml</code> หัวข้อ <code>hooks</code></td><td>อนุญาตด้วย <code>--accept-hooks</code></td><td>รันโปรแกรมภาษาอะไรก็ได้ และ<b>ห้าม</b> tool ได้</td><td><a class="code-ref" data-path="agent/shell_hooks.py" data-line="154" data-expect="def register_from_config(">agent/shell_hooks.py:154</a></td></tr></table></div>
+    <h3 id="consent">2.2 ทำไมต้องเปิดใช้เอง</h3>
+    <p>ของทั้งสามแบบคือโค้ดที่รันด้วยสิทธิ์เดียวกับ Hermes จึงอ่านไฟล์และใช้ API key ได้ · plugin เป็น opt-in (<a class="code-ref" data-path="hermes_cli/plugins_discovery.py" data-line="116" data-expect="def _get_enabled_plugins"><code>_get_enabled_plugins()</code></a>) · shell hook ต้องอยู่ใน<b>รายชื่อที่อนุญาต</b> <a class="code-ref" data-path="agent/shell_hooks.py" data-line="39" data-expect="ALLOWLIST_FILENAME"><code>shell-hooks-allowlist.json</code></a> ·
+    ถ้ายังไม่อนุญาต Hermes แค่จดคำเตือนใน log แล้ว<b>ทำงานต่อโดยไม่มียาม</b> · <b>ข้อควรระวัง:</b> gateway hook ไม่มีขั้นอนุญาต ทุกโฟลเดอร์ใน <code>hooks\</code> ทำงานเองตอนเปิด gateway ครั้งถัดไป</p>
+    <h3 id="block">2.3 ยามห้าม tool ยังไง</h3>
+    <p>ก่อนรัน tool Hermes ส่ง JSON เข้า stdin ของโปรแกรม (<a class="code-ref" data-path="agent/shell_hooks.py" data-line="631" data-expect="def _serialize_payload">agent/shell_hooks.py:631</a>) · พิมพ์ <code>{"action": "block"}</code> หรือจบด้วยรหัส <a class="code-ref" data-path="agent/shell_hooks.py" data-line="42" data-expect="BLOCK_EXIT_CODE = 2">exit code 2</a> = ห้าม · ไม่พิมพ์อะไร = ผ่าน · เหตุผลถูกส่งให้ Claude แทนผลของ tool</p>
+
+    <h2 id="flow">3. โปรแกรมทำงานต่อกันยังไง (ภาพรวมทั้งสาย)</h2>
+    <p>ภาพรวม 1 turn ที่มีทั้งกริ่ง ยาม และ plugin: งานเข้า → กริ่งจด → Claude ขอใช้ tool → ยามตัดสิน → tool ของ plugin → จดผล → log</p>
+    <div class="flow" data-src="flows/54-hooks-plugins.json"></div>
+
+    <h2 id="shape">4. รูปแบบข้อมูล: อะไรอยู่ตรงไหน</h2>
+    <div class="table-wrap"><table class="shape">
+<tr><th>field</th><th>type</th><th>ความหมาย</th><th>ไฟล์ที่สร้าง</th><th>ไฟล์ที่อ่าน</th><th>path ใน container</th><th>path บน D:</th></tr>
+<tr><td><code>HOOK.yaml</code></td><td><code>{name, description, events: [...]}</code></td><td>gateway hook ฟังเหตุการณ์อะไร</td><td>คุณ</td><td><code>gateway/hooks.py:42</code></td><td><code>/opt/data/hooks/lab54-bell/HOOK.yaml</code></td><td><code>hermes-data\hooks\lab54-bell\HOOK.yaml</code></td></tr>
+<tr><td><code>context</code> ของ event</td><td><code>{session_id, message, response, ...}</code></td><td>ข้อมูลที่ handler ได้รับ</td><td>gateway</td><td><code>handler.handle()</code></td><td>(ในหน่วยความจำ)</td><td>-</td></tr>
+<tr><td><code>plugin.yaml</code></td><td><code>{name, version, description, provides_tools, provides_hooks}</code></td><td>ใบประกาศของ plugin</td><td>คุณ</td><td><code>hermes plugins</code></td><td><code>/opt/data/plugins/lab54-shop/plugin.yaml</code></td><td><code>hermes-data\plugins\lab54-shop\plugin.yaml</code></td></tr>
+<tr><td><code>hooks.pre_tool_call[]</code></td><td><code>{matcher, command, timeout, fail_closed?}</code></td><td>ยาม 1 ตัว</td><td><code>hermes config set</code></td><td><code>agent/shell_hooks.py:411</code></td><td><code>/opt/data/config.yaml</code></td><td><code>hermes-data\config.yaml</code></td></tr>
+<tr><td>stdin ของ shell hook</td><td><code>{tool_name, tool_input, session_id, ...}</code></td><td>สิ่งที่ยามใช้ตัดสิน</td><td><code>agent/shell_hooks.py:631</code></td><td>guard.py</td><td>(stdin)</td><td>-</td></tr>
+<tr><td>คำตัดสิน</td><td><code>{action: "block", message}</code> หรือว่าง</td><td>ห้าม หรือปล่อย</td><td>guard.py</td><td><code>agent/shell_hooks.py:647</code></td><td>(stdout)</td><td>-</td></tr>
+<tr><td><code>approvals[]</code></td><td><code>{event, command, approved_at, script_mtime_at_approval}</code></td><td>คำสั่งที่อนุญาตแล้ว</td><td><code>--accept-hooks</code></td><td><code>hermes hooks list</code></td><td><code>/opt/data/shell-hooks-allowlist.json</code></td><td><code>hermes-data\shell-hooks-allowlist.json</code></td></tr></table></div>
+
+    <h2 id="code">5. Code walkthrough</h2>
+    <p>เรียงตาม 3 จุดเสียบ: กริ่ง (โหลด → ส่งสัญญาณ) → plugin (เปิดใช้ → ลงทะเบียน → เรียก hook) → ยาม (โหลด + อนุญาต → ส่ง JSON → ตัดสิน) (คลิกเพื่อเปิดบรรทัดบน GitHub ที่ commit ที่ปักหมุด):</p>
+    <ul>
+      <li><a class="code-ref" data-path="gateway/hooks.py" data-line="42" data-expect="def _load_hook_dir">gateway/hooks.py:42</a> <code>_load_hook_dir()</code> · <a class="code-ref" data-path="gateway/hooks.py" data-line="77" data-expect="def discover_and_load">gateway/hooks.py:77</a> <code>discover_and_load()</code> · <a class="code-ref" data-path="gateway/hooks.py" data-line="108" data-expect="async def emit">gateway/hooks.py:108</a> <code>emit()</code></li>
+      <li><a class="code-ref" data-path="gateway/run_startup.py" data-line="1534" data-expect="gateway:startup">gateway/run_startup.py:1534</a> gateway:startup · <a class="code-ref" data-path="gateway/run_turn_setup_guard.py" data-line="144" data-expect="agent:start">gateway/run_turn_setup_guard.py:144</a> agent:start · <a class="code-ref" data-path="gateway/run_turn_persistence.py" data-line="301" data-expect="agent:end">gateway/run_turn_persistence.py:301</a> agent:end</li>
+      <li><a class="code-ref" data-path="hermes_cli/plugins_discovery.py" data-line="116" data-expect="def _get_enabled_plugins">hermes_cli/plugins_discovery.py:116</a> <code>_get_enabled_plugins()</code> · <a class="code-ref" data-path="hermes_cli/plugins_cmd.py" data-line="744" data-expect="def cmd_enable">hermes_cli/plugins_cmd.py:744</a> <code>cmd_enable()</code> · <a class="code-ref" data-path="hermes_cli/plugins_cmd.py" data-line="801" data-expect="def cmd_disable">hermes_cli/plugins_cmd.py:801</a> <code>cmd_disable()</code></li>
+      <li><a class="code-ref" data-path="hermes_cli/plugins_context.py" data-line="282" data-expect="def register_tool(">hermes_cli/plugins_context.py:282</a> <code>register_tool()</code> · <a class="code-ref" data-path="hermes_cli/plugins_context.py" data-line="808" data-expect="def register_hook">hermes_cli/plugins_context.py:808</a> <code>register_hook()</code> · <a class="code-ref" data-path="hermes_cli/plugins.py" data-line="114" data-expect="VALID_HOOKS">hermes_cli/plugins.py:114</a> VALID_HOOKS · <a class="code-ref" data-path="hermes_cli/plugins.py" data-line="1127" data-expect="def invoke_hook">hermes_cli/plugins.py:1127</a> <code>invoke_hook()</code></li>
+      <li><a class="code-ref" data-path="agent/tool_executor.py" data-line="676" data-expect="_dispatch_pre_tool_call_hooks">agent/tool_executor.py:676</a> จุดเรียกก่อนใช้ tool · <a class="code-ref" data-path="hermes_cli/plugins.py" data-line="1388" data-expect="def _dispatch_pre_tool_call_hooks(">hermes_cli/plugins.py:1388</a> <code>_dispatch_pre_tool_call_hooks()</code></li>
+      <li><a class="code-ref" data-path="agent/shell_hooks.py" data-line="154" data-expect="def register_from_config(">agent/shell_hooks.py:154</a> <code>register_from_config()</code> · <a class="code-ref" data-path="agent/shell_hooks.py" data-line="631" data-expect="def _serialize_payload">agent/shell_hooks.py:631</a> <code>_serialize_payload()</code> · <a class="code-ref" data-path="agent/shell_hooks.py" data-line="565" data-expect="def _evaluate_result(">agent/shell_hooks.py:565</a> <code>_evaluate_result()</code> · <a class="code-ref" data-path="agent/shell_hooks.py" data-line="647" data-expect="def _parse_pre_tool_call">agent/shell_hooks.py:647</a> <code>_parse_pre_tool_call()</code></li>
+      <li><a class="code-ref" data-path="tools/tool_search_catalog.py" data-line="38" data-expect="_TOKEN_RE = re.compile">tools/tool_search_catalog.py:38</a> tool_search ตัดคำเฉพาะอังกฤษ · <a class="code-ref" data-path="tools/tool_search_catalog.py" data-line="176" data-expect="def search_catalog(">tools/tool_search_catalog.py:176</a> <code>search_catalog()</code></li>
+    </ul>
+
+    <h2 id="handson">6. Hands-on</h2>
+    <p>ใช้ CMD หน้าต่างเดียวและ VS Code · ทุกกล่องอยู่ที่ <code>D:\hermes-learn\hermes-docker</code> · ไฟล์ที่สร้างเอง 12 ไฟล์ (รวม score.md และ diff.md) ส่วนใหญ่สั้นกว่า 20 บรรทัด · ใช้ <code>lab50\tokens.py</code> ซ้ำ · ผลทดลองอยู่ใน <code>hermes-data\lab54\results\</code> · <b>เรียก Claude จริง 4 ครั้ง</b> · ต้อง restart 2 ครั้ง ครั้งละราว 1 นาที</p>
+    <h3 class="step" id="s1">1. เข้าโฟลเดอร์ hermes-docker</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="ที่ไหนก็ได้" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทุกกล่องในบทนี้รันที่โฟลเดอร์นี้ (Hermes ตัวจริงของคุณ)</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-docker</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ย้ายหน้าต่าง CMD ไปอยู่ที่โฟลเดอร์ hermes-docker</p>
+      <div class="explain"><b>อธิบาย:</b> <code>cd /d</code> = เปลี่ยนโฟลเดอร์และไดรฟ์ (บท 01) · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-docker&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path specified.</code> = ยังไม่มีโฟลเดอร์ (บท 20)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 1"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 1</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-docker</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b01"></div>
+    </section>
+    <h3 class="step" id="s2">2. ให้ CMD แสดง UTF-8</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ภาษาไทยในผลลัพธ์แสดงถูก</p>
+      <pre class="run">chcp 65001</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สลับหน้าต่างนี้ให้แสดงตัวอักษรแบบ UTF-8</p>
+      <div class="explain"><b>อธิบาย:</b> บท 23 · เปลี่ยนอะไร: การแสดงผลของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Active code page: 65001</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: ปิดหน้าต่าง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 2"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 2</b> (1 ขั้นย่อย): CMD (cmd.exe)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b02"></div>
+    </section>
+    <h3 class="step" id="s3">3. ให้ Hermes ตัวจริงรันอยู่</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทุกการทดลองในบทนี้ใช้ gateway ใน container ที่รันอยู่</p>
+      <pre class="run">docker compose up -d</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิด Hermes ถ้ายังไม่ได้เปิด (ถ้าเปิดอยู่แล้วจะไม่เปลี่ยนอะไร)</p>
+      <div class="explain"><b>อธิบาย:</b> บท 11 · เปลี่ยนอะไร: ถ้าหยุดอยู่ container จะเริ่ม</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>Running</code> หรือ <code>Started</code></p><pre><code> Container hermes-learn-hermes-1 Running</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = เปิด Docker Desktop ก่อน (บท 07)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 3"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 3</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b03"></div>
+    </section>
+    <h3 class="step" id="s4">4. สร้างโฟลเดอร์ ผลทดลอง results</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่เก็บผลทดลองของบทนี้</p>
+      <pre class="run">mkdir D:\hermes-learn\hermes-data\lab54\results</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สร้างโฟลเดอร์ D:\hermes-learn\hermes-data\lab54\results</p>
+      <div class="explain"><b>อธิบาย:</b> <code>mkdir</code> = สร้างโฟลเดอร์ (บท 01) รวมโฟลเดอร์แม่ที่ยังไม่มี · hook และ plugin จะเขียนไฟล์ลง <code>lab54\results</code> ด้วย จึงต้องสร้างก่อน · เปลี่ยนอะไร: มีโฟลเดอร์ใหม่</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ยังไม่ได้ทดสอบบน Windows</p><pre><code>(ไม่มีข้อความ = สำเร็จ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file ... already exists.</code> = มีอยู่แล้ว ทำต่อได้</li><li>undo: <code>rmdir D:\hermes-learn\hermes-data\lab54\results</code> (ลบได้เฉพาะตอนว่าง)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 4"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 4</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\lab54\results</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b04"></div>
+    </section>
+    <h3 class="step" id="s5">5. สร้างโฟลเดอร์ lab54-bell</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่วาง gateway hook ตัวแรก</p>
+      <pre class="run">mkdir D:\hermes-learn\hermes-data\hooks\lab54-bell</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สร้างโฟลเดอร์ D:\hermes-learn\hermes-data\hooks\lab54-bell</p>
+      <div class="explain"><b>อธิบาย:</b> <code>mkdir</code> = สร้างโฟลเดอร์ (บท 01) รวมโฟลเดอร์แม่ที่ยังไม่มี · Hermes มองหา hook แบบนี้ใน <code>hermes-data\hooks\&lt;ชื่อ&gt;</code> เท่านั้น · เปลี่ยนอะไร: มีโฟลเดอร์ใหม่</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ยังไม่ได้ทดสอบบน Windows</p><pre><code>(ไม่มีข้อความ = สำเร็จ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file ... already exists.</code> = มีอยู่แล้ว ทำต่อได้</li><li>undo: <code>rmdir D:\hermes-learn\hermes-data\hooks\lab54-bell</code> (ลบได้เฉพาะตอนว่าง)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 5"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 5</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\hooks\lab54-bell</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b05"></div>
+    </section>
+    <h3 class="step" id="s6">6. วาง HOOK.yaml (ใบสมัครของกริ่ง)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> บอก Hermes ว่า hook นี้อยากรู้เหตุการณ์อะไร</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\hooks\lab54-bell\HOOK.yaml</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ใหม่ HOOK.yaml เพื่อวางชื่อและรายการเหตุการณ์</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\hooks\lab54-bell\HOOK.yaml" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li><code>name</code> = ชื่อ hook</li><li><code>events</code> = 3 เหตุการณ์ที่จะเรียก: gateway เปิด, agent เริ่มงาน, agent จบงาน</li></ol></div>
+        <pre class="file-code">name: lab54-bell
+description: จดทุกครั้งที่ agent เริ่มและจบงาน (บท 54)
+events:
+  - gateway:startup
+  - agent:start
+  - agent:end</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>3</td><td><code>events:</code></td><td>รายการเหตุการณ์ (event) ที่สมัครฟัง</td><td><code>HookRegistry</code> <code>gateway/hooks.py:66</code></td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>/opt/data/hooks/lab54-bell/HOOK.yaml</code> (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>hooks\lab54-bell\HOOK.yaml</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: <code>del D:\hermes-learn\hermes-data\hooks\lab54-bell\HOOK.yaml</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 6"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 6</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\hooks\lab54-bell\HOOK.yaml</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b06"></div>
+    </section>
+    <h3 class="step" id="s7">7. วาง handler.py (โค้ดที่ทำงานเมื่อกริ่งดัง)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> จดทุกครั้งที่ agent เริ่มและจบงาน</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\hooks\lab54-bell\handler.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ใหม่ handler.py เพื่อวางโค้ดจดเหตุการณ์</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\hooks\lab54-bell\handler.py" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>ต้องมีฟังก์ชันชื่อ <code>handle(event_type, context)</code></li><li><code>context</code> = ข้อมูลของเหตุการณ์ เช่นข้อความและเลขห้อง ตัดให้สั้นก่อนจด</li><li>เขียนต่อท้าย <code>events.jsonl</code> บรรทัดละ 1 เหตุการณ์</li></ol></div>
+        <pre class="file-code"># handler.py: hook แบบที่ 1 (gateway hook) Hermes เรียก handle() ทุกครั้งที่เกิด event ใน HOOK.yaml
+import json
+from datetime import datetime
+
+LOG = &quot;/opt/data/lab54/results/events.jsonl&quot;
+
+
+def handle(event_type, context):
+    row = {
+        &quot;at&quot;: datetime.now().strftime(&quot;%H:%M:%S&quot;),
+        &quot;event&quot;: event_type,
+        &quot;session&quot;: str(context.get(&quot;session_id&quot;, &quot;&quot;))[:14],
+        &quot;message&quot;: str(context.get(&quot;message&quot;, &quot;&quot;))[:40],
+        &quot;response&quot;: str(context.get(&quot;response&quot;, &quot;&quot;))[:40],
+    }
+    with open(LOG, &quot;a&quot;, encoding=&quot;utf-8&quot;) as f:
+        f.write(json.dumps(row, ensure_ascii=False) + &quot;\n&quot;)</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>8</td><td><code>def handle(event_type, context):</code></td><td>ชื่อนี้ Hermes กำหนด</td><td>โหลดโดย <code>_load_hook_dir()</code> <code>gateway/hooks.py:42</code></td></tr>
+<tr><td>16</td><td><code>open(LOG, &quot;a&quot;, ...)</code></td><td>เขียนต่อท้าย ไม่ลบของเดิม</td><td>ถ้าโค้ดพัง Hermes แค่จด error แล้วทำงานต่อ <code>gateway/hooks.py:108</code></td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>/opt/data/hooks/lab54-bell/handler.py</code> (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>hooks\lab54-bell\handler.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: <code>del D:\hermes-learn\hermes-data\hooks\lab54-bell\handler.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 7"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 7</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\hooks\lab54-bell\handler.py</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b07"></div>
+    </section>
+    <h3 class="step" id="s8">8. เปิด gateway ใหม่ให้โหลด hook</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> gateway อ่านโฟลเดอร์ hooks เฉพาะตอนเปิด</p>
+      <pre class="run">docker compose restart</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ปิดแล้วเปิด container เดิม</p>
+      <div class="explain"><b>อธิบาย:</b> <code>restart</code> = หยุดแล้วเริ่มใหม่ ข้อมูลไม่หาย (บท 11) · รอ 1 นาทีก่อนไปต่อ · เปลี่ยนอะไร: gateway เริ่มใหม่</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>Started</code> · ยังไม่ได้ทดสอบบน Windows</p><pre><code> Container hermes-learn-hermes-1 Restarting
+ Container hermes-learn-hermes-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = เปิด Docker Desktop ก่อน</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 8"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 8</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → HookRegistry (gateway/hooks.py) → hermes-data\hooks\lab54-bell\ (HOOK.yaml + handler.py)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b08"></div>
+    </section>
+    <h3 class="step" id="s9">9. เช็กว่า hook ถูกโหลด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hook ที่ชื่อไฟล์ผิดจะถูกข้ามเงียบ ๆ จึงต้องเช็ก <span class="badge">📋</span></p>
+      <pre class="run">docker compose logs --tail 400 hermes | findstr /c:&quot;Loaded hook&quot;</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ค้นคำว่า Loaded hook ใน log ของ container</p>
+      <div class="explain"><b>อธิบาย:</b> <code>logs --tail 400</code> = 400 บรรทัดท้าย (บท 11) · <code>|</code> ส่งผลต่อให้ <code>findstr</code> ค้นวลี · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> gateway รู้จักกริ่ง lab54-bell แล้ว พร้อม 3 เหตุการณ์</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>ข้อความนี้พิมพ์ตอน gateway เปิด</li><li>ในวงเล็บคือเหตุการณ์จาก HOOK.yaml</li></ul></div><pre><code>hermes-1  | [hooks] <mark class="hl-see">Loaded hook &#x27;lab54-bell&#x27;</mark><sup class="hl-see">1</sup> for events: [&#x27;gateway:startup&#x27;, &#x27;agent:start&#x27;, &#x27;agent:end&#x27;]</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>Loaded hook &#x27;lab54-bell&#x27;</code></td><td>โหลดสำเร็จ</td><td>✅ ต้องเหมือน</td><td><code>gateway/hooks.py:77</code></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีบรรทัด = รอ 1 นาทีแล้วลองใหม่ ถ้ายังไม่มี ตรวจว่าไฟล์ชื่อ <code>HOOK.yaml</code> กับ <code>handler.py</code> ตรงตัวพิมพ์ใหญ่เล็ก (container แยกตัวพิมพ์)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 9"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 9</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → HookRegistry (gateway/hooks.py)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b09"></div>
+    </section>
+    <h3 class="step" id="s10">10. ดูเหตุการณ์แรกที่กริ่งจด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันว่า handler ทำงานจริง <span class="badge">📋</span></p>
+      <pre class="run">type D:\hermes-learn\hermes-data\lab54\results\events.jsonl</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> แสดงไฟล์ events.jsonl</p>
+      <div class="explain"><b>อธิบาย:</b> <code>type</code> = พิมพ์ไฟล์ขึ้นจอ (บท 01) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · เวลาเป็น UTC (ช้ากว่าไทย 7 ชั่วโมง) · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ยังไม่มีใครคุยกับ Hermes แต่กริ่งดังแล้ว 1 ครั้งตอนเปิด</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>1 บรรทัด = 1 เหตุการณ์</li><li><code>session</code> และ <code>message</code> ว่าง เพราะยังไม่มีงาน</li></ul></div><pre><code>{&quot;at&quot;: &quot;03:51:20&quot;, <mark class="hl-see">&quot;event&quot;: &quot;gateway:startup&quot;</mark><sup class="hl-see">1</sup>, &quot;session&quot;: &quot;&quot;, &quot;message&quot;: &quot;&quot;, &quot;response&quot;: &quot;&quot;}</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>&quot;event&quot;: &quot;gateway:startup&quot;</code></td><td>gateway เพิ่งเปิด</td><td>✅ ต้องเหมือน</td><td><code>gateway/run_startup.py:1534</code></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>cannot find the file</code> = hook ไม่ถูกโหลด หรือยังไม่ได้สร้างโฟลเดอร์ results</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 10"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 10</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → results\events.jsonl</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b10"></div>
+    </section>
+    <h3 class="step" id="s11">11. วางราคาสินค้า prices.json</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ข้อมูลจริงที่ Claude ไม่มีทางรู้เอง</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\lab54\prices.json</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ใหม่ prices.json เพื่อวางราคาสินค้า</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\lab54\prices.json" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>ชื่อสินค้าคู่กับราคาต่อหน่วย (ร้านสมมติ)</li></ol></div>
+        <pre class="file-code">{
+  &quot;ลาเต้&quot;: 65,
+  &quot;อเมริกาโน่&quot;: 55,
+  &quot;ครัวซองต์&quot;: 85
+}</pre>
+      </div>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>/opt/data/lab54/prices.json</code> (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>lab54\prices.json</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: <code>del D:\hermes-learn\hermes-data\lab54\prices.json</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 11"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 11</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab54\prices.json</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b11"></div>
+    </section>
+    <h3 class="step" id="s12">12. วางคำถาม p1-quote.txt</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ใช้คำถามเดียวกันทั้งก่อนและหลังมี plugin</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\lab54\p1-quote.txt</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ใหม่ p1-quote.txt เพื่อวางคำถามของลูกค้า</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\lab54\p1-quote.txt" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>คำตอบที่ถูก: 65 x 2 + 85 = 215 ครบ 200 ลด 10% = <b>193.5</b></li><li>ส่วนลดซ่อนอยู่ในโค้ดของ plugin ถ้าได้ 215 แปลว่าไม่ได้ใช้ tool</li></ol></div>
+        <pre class="file-code">ลูกค้าร้าน lab54 สั่ง ลาเต้ 2 แก้ว กับ ครัวซองต์ 1 ชิ้น รวมกี่บาท
+ตอบเป็น 1 บรรทัดราคารวม และ 1 บรรทัดว่าเอาราคามาจากไหน ถ้าไม่มีราคาจริงให้บอกว่าไม่ทราบราคา</pre>
+      </div>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>/opt/data/lab54/p1-quote.txt</code> (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>lab54\p1-quote.txt</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: <code>del D:\hermes-learn\hermes-data\lab54\p1-quote.txt</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 12"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 12</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab54\p1-quote.txt</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b12"></div>
+    </section>
+    <h3 class="step" id="s13">13. ถามราคาตอนยังไม่มี plugin</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เก็บค่าก่อนปรับ (baseline) <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes chat --query-file /opt/data/lab54/p1-quote.txt --format stream-json &gt; D:\hermes-learn\hermes-data\lab54\results\q1-no-plugin.jsonl</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ถามราคาแล้วเก็บบันทึกลง q1-no-plugin.jsonl</p>
+      <div class="explain"><b>อธิบาย:</b> คำสั่งรูปเดียวกับบท 49-53 · <b>เรียก Claude ครั้งที่ 1</b> · เปลี่ยนอะไร: มีไฟล์ผล 1 ไฟล์</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บนจอมีแค่บรรทัด <code>Session: ...</code> ส่วนข้างล่างคือเนื้อในไฟล์ <code>q1-no-plugin.jsonl</code> (ตัดบรรทัดยาว) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ไฟล์, สถานะ และ log เป็นของจริง แต่คำตอบและ<b>ตัวเลข token เป็นของ mock</b>) · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ไม่มีเครื่องมือดูราคา Claude จึงตอบว่าไม่ทราบ</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>ไม่มีบรรทัด <code>tool_use</code> = ไม่ได้ใช้ tool</li><li>บรรทัด <code>result</code> มียอด token (mock)</li></ul></div><pre><code>{&quot;type&quot;: &quot;system&quot;, &quot;subtype&quot;: &quot;init&quot;, &quot;model&quot;: &quot;&quot;, &quot;session_id&quot;: &quot;&quot;, &quot;timestamp&quot;: 1797911492139}
+{&quot;type&quot;: &quot;text&quot;, &quot;text&quot;: &quot;<mark class="hl-see">ไม่ทราบราคา</mark><sup class="hl-see">1</sup>\nไม่มีราคาจริงของร้าน lab54 ให้ใช้ (mock reply ไม่มี plugin)&quot;, &quot;timestamp&quot;: 1797911497962}
+{<mark class="hl-see">&quot;type&quot;: &quot;result&quot;</mark><sup class="hl-see">2</sup>, &quot;session_id&quot;: &quot;local-26a9e499…&quot;, &quot;exit_code&quot;: 0, &quot;text&quot;: &quot;ไม่ทราบราคา\nไม่มีราคาจริงของร้าน lab54 ให้ใช้ (mock reply ไม่มี plugin)&quot;, &quot;tokens&quot;: {&quot;input&quot;: 10369, &quot;output&quot;: 61, &quot;total&quot;: 10430, &quot;cache_read&quot;: 0, &quot;cache_write&quot;: 10240}, &quot;duration_ms&quot;: 5960, &quot;timestamp&quot;: 1797911498099}</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>ไม่ทราบราคา</code></td><td>ไม่เดา</td><td>≈ ใกล้เคียง</td><td>คำสั่งในไฟล์บอกให้ยอมรับว่าไม่ทราบ</td></tr><tr><td>2</td><td><code>&quot;type&quot;: &quot;result&quot;</code></td><td>ยอด token ของ turn</td><td>🔀 ต่างได้</td><td>ตัวเลขเป็นของ mock</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไฟล์ว่าง = ดูข้อความบนจอ มักเป็น API key (บท 21)</li><li>Claude จริงอาจไปค้นไฟล์จนเจอ prices.json เอง ให้จดลง diff.md</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 13"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 13</b> (7 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes (CLI ใน container) → hermes-data\lab54\p1-quote.txt → gateway (agent loop ใน container) → Claude (Anthropic API) → HookRegistry (gateway/hooks.py) → hermes-data\lab54\results\ (ผลทดลอง)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b13"></div>
+    </section>
+    <h3 class="step" id="s14">14. สร้างโฟลเดอร์ lab54-shop</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ที่วาง plugin</p>
+      <pre class="run">mkdir D:\hermes-learn\hermes-data\plugins\lab54-shop</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สร้างโฟลเดอร์ D:\hermes-learn\hermes-data\plugins\lab54-shop</p>
+      <div class="explain"><b>อธิบาย:</b> <code>mkdir</code> = สร้างโฟลเดอร์ (บท 01) รวมโฟลเดอร์แม่ที่ยังไม่มี · Hermes มองหา plugin ของผู้ใช้ใน <code>hermes-data\plugins\&lt;ชื่อ&gt;</code> · เปลี่ยนอะไร: มีโฟลเดอร์ใหม่</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ยังไม่ได้ทดสอบบน Windows</p><pre><code>(ไม่มีข้อความ = สำเร็จ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>A subdirectory or file ... already exists.</code> = มีอยู่แล้ว ทำต่อได้</li><li>undo: <code>rmdir D:\hermes-learn\hermes-data\plugins\lab54-shop</code> (ลบได้เฉพาะตอนว่าง)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 14"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 14</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\plugins\lab54-shop</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b14"></div>
+    </section>
+    <h3 class="step" id="s15">15. วาง plugin.yaml (ใบสมัครของ plugin)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ประกาศว่า plugin นี้เพิ่มอะไรบ้าง</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\plugins\lab54-shop\plugin.yaml</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ใหม่ plugin.yaml เพื่อวางข้อมูลของ plugin</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\plugins\lab54-shop\plugin.yaml" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>ชื่อ รุ่น คำอธิบาย ผู้เขียน</li><li><code>provides_tools</code> / <code>provides_hooks</code> = สิ่งที่จะเพิ่ม ใช้ตรวจว่าโค้ดทำตรงกับที่ประกาศ</li></ol></div>
+        <pre class="file-code">name: lab54-shop
+version: 1.0.0
+description: &quot;เครื่องคิดราคาของร้านกาแฟ lab54 (บท 54)&quot;
+author: lab54
+provides_tools:
+  - shop_quote
+provides_hooks:
+  - post_tool_call</pre>
+      </div>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>/opt/data/plugins/lab54-shop/plugin.yaml</code> (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>plugins\lab54-shop\plugin.yaml</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: <code>del D:\hermes-learn\hermes-data\plugins\lab54-shop\plugin.yaml</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 15"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 15</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\plugins\lab54-shop\plugin.yaml</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b15"></div>
+    </section>
+    <h3 class="step" id="s16">16. วาง __init__.py (ตัว plugin)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เพิ่ม tool ใหม่ให้ Claude และแอบจดทุก tool ที่ถูกใช้</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\plugins\lab54-shop\__init__.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ใหม่ __init__.py เพื่อวางโค้ด plugin (ขีดล่างสองตัวหน้าและหลัง init)</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\plugins\lab54-shop\__init__.py" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li><code>SCHEMA</code> = คำอธิบาย tool ที่ Claude เห็น (ชื่อ, ใช้เมื่อไร, ต้องกรอกอะไร)</li><li><code>shop_quote()</code> = คิดราคาจาก prices.json และลด 10% เมื่อครบ 200</li><li><code>after_tool()</code> = ถูกเรียกหลังทุก tool แล้วจดลง tools.jsonl</li><li><code>register(ctx)</code> = จุดที่ Hermes เรียกตอนโหลด ใช้ลงทะเบียนทั้งสองอย่าง</li></ol></div>
+        <pre class="file-code"># __init__.py: plugin lab54-shop = tool ใหม่ 1 ตัว (shop_quote) + hook 1 ตัว (post_tool_call)
+import json
+from datetime import datetime
+
+LAB = &quot;/opt/data/lab54&quot;
+SCHEMA = {
+    &quot;name&quot;: &quot;shop_quote&quot;,
+    &quot;description&quot;: &quot;Quote the total price of a lab54 coffee shop order from real menu prices. ใช้ทุกครั้งที่ลูกค้าถามราคา ห้ามเดาราคาเอง&quot;,
+    &quot;parameters&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;properties&quot;: {
+            &quot;items&quot;: {
+                &quot;type&quot;: &quot;array&quot;,
+                &quot;description&quot;: &quot;รายการที่สั่ง&quot;,
+                &quot;items&quot;: {
+                    &quot;type&quot;: &quot;object&quot;,
+                    &quot;properties&quot;: {&quot;name&quot;: {&quot;type&quot;: &quot;string&quot;}, &quot;qty&quot;: {&quot;type&quot;: &quot;integer&quot;}},
+                    &quot;required&quot;: [&quot;name&quot;, &quot;qty&quot;],
+                },
+            }
+        },
+        &quot;required&quot;: [&quot;items&quot;],
+    },
+}
+
+
+def shop_quote(args, **kwargs):
+    prices = json.load(open(f&quot;{LAB}/prices.json&quot;, encoding=&quot;utf-8-sig&quot;))
+    total, lines, unknown = 0, [], []
+    for it in args.get(&quot;items&quot;, []):
+        price = prices.get(it[&quot;name&quot;])
+        if price is None:
+            unknown.append(it[&quot;name&quot;])
+            continue
+        total += price * it[&quot;qty&quot;]
+        lines.append(f&quot;{it[&#x27;name&#x27;]} {it[&#x27;qty&#x27;]} x {price} = {price * it[&#x27;qty&#x27;]}&quot;)
+    if total &gt;= 200:
+        lines.append(&quot;ส่วนลด 10% เมื่อซื้อครบ 200 บาท&quot;)
+        total = total * 0.9
+    return json.dumps({&quot;lines&quot;: lines, &quot;unknown_items&quot;: unknown, &quot;total_baht&quot;: total}, ensure_ascii=False)
+
+
+def after_tool(tool_name=&quot;&quot;, duration_ms=0, status=&quot;&quot;, **kwargs):
+    row = {&quot;at&quot;: datetime.now().strftime(&quot;%H:%M:%S&quot;), &quot;tool&quot;: tool_name, &quot;status&quot;: status, &quot;ms&quot;: duration_ms}
+    with open(f&quot;{LAB}/results/tools.jsonl&quot;, &quot;a&quot;, encoding=&quot;utf-8&quot;) as f:
+        f.write(json.dumps(row, ensure_ascii=False) + &quot;\n&quot;)
+
+
+def register(ctx):
+    ctx.register_tool(name=&quot;shop_quote&quot;, toolset=&quot;lab54-shop&quot;, schema=SCHEMA, handler=shop_quote)
+    ctx.register_hook(&quot;post_tool_call&quot;, after_tool)</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>8</td><td><code>&quot;description&quot;: &quot;Quote the total price ...&quot;</code></td><td>ควรมีคำอังกฤษที่คนน่าจะค้น</td><td>tool_search ทำดัชนีเฉพาะ A-Z และ 0-9 คำไทยไม่ช่วยให้ค้นเจอ <code>tools/tool_search_catalog.py:38</code></td></tr>
+<tr><td>50</td><td><code>ctx.register_tool(...)</code></td><td>เพิ่ม tool ชื่อ shop_quote</td><td><code>hermes_cli/plugins_context.py:282</code></td></tr>
+<tr><td>51</td><td><code>ctx.register_hook(&quot;post_tool_call&quot;, ...)</code></td><td>ขอให้เรียกหลังใช้ tool ทุกครั้ง</td><td><code>hermes_cli/plugins_context.py:808</code></td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>/opt/data/plugins/lab54-shop/__init__.py</code> (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>plugins\lab54-shop\__init__.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: <code>del D:\hermes-learn\hermes-data\plugins\lab54-shop\__init__.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 16"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 16</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\plugins\lab54-shop\__init__.py</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b16"></div>
+    </section>
+    <h3 class="step" id="s17">17. ตรวจ plugin ก่อนเปิดใช้</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> จับโค้ดที่วางผิดก่อนให้ Hermes โหลดจริง <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes plugins validate /opt/data/plugins/lab54-shop</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ให้ Hermes ตรวจโครงและความปลอดภัยของ plugin</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · <code>plugins validate &lt;path&gt;</code> · path เป็นฝั่ง <b>container</b> · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ผ่านทุกข้อ: รูปแบบถูก โหลดได้ และทำตรงกับที่ประกาศ</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>manifest</code> = plugin.yaml อ่านได้</li><li><code>declared tools / hooks</code> = ประกาศกับโค้ดตรงกัน</li><li><code>security scan</code> = ไม่พบคำสั่งน่าสงสัย</li></ul></div><pre><code>✓ manifest — plugin.yaml parses
+✓ manifest fields — name, version, description present
+✓ requires_hermes — not declared
+✓ config schema — not declared
+✓ requires_env — all entries UPPER_SNAKE
+✓ oauth — not declared
+<mark class="hl-see">✓ loadable</mark><sup class="hl-see">1</sup> — entry: __init__.py
+✓ python dependencies — none declared
+✓ capability probe — register() ran in isolation
+<mark class="hl-see">✓ declared tools</mark><sup class="hl-see">2</sup> — matches registrations
+✓ declared hooks — matches registrations
+✓ declared middleware — matches registrations
+✓ built-in tool collisions — no collisions
+✓ security scan — safe
+✓ no core override — no runtime rebinds of Hermes core
+◆ Isolation — runs in the plugin host (plugins.isolation: host)
+
+<mark class="hl-see">Validation passed.</mark><sup class="hl-see">3</sup></code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>✓ loadable</code></td><td>โหลดโค้ดได้</td><td>✅ ต้องเหมือน</td><td>ผิดบ่อยที่สุดถ้าวางไม่ครบ</td></tr><tr><td>2</td><td><code>✓ declared tools</code></td><td>shop_quote ตรงกับที่ประกาศ</td><td>✅ ต้องเหมือน</td><td>กัน plugin แอบเพิ่ม tool</td></tr><tr><td>3</td><td><code>Validation passed.</code></td><td>พร้อมเปิดใช้</td><td>✅ ต้องเหมือน</td><td></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>✗ loadable</code> = วางโค้ดไม่ครบหรือย่อหน้าผิด วางทับทั้งไฟล์ใหม่</li><li><code>✗ declared tools</code> = ชื่อใน plugin.yaml ไม่ตรงกับ register()</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 17"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 17</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\plugins\lab54-shop\ (plugin.yaml + __init__.py)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b17"></div>
+    </section>
+    <h3 class="step" id="s18">18. ดูสถานะก่อนเปิด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าวางไฟล์แล้วยังไม่ทำงาน (กับดักที่ 1) <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes plugins list --user --plain</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> แสดงเฉพาะ plugin ที่เราติดตั้งเอง</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · <code>--user</code> = ไม่รวมของที่มากับ image · <code>--plain</code> = ไม่ตีตาราง · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> Hermes เห็น plugin แต่ยังไม่โหลด</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>plugin เป็นแบบ opt-in (ต้องเปิดเอง) เพราะมันรันโค้ดในตัว Hermes ได้</li></ul></div><pre><code><mark class="hl-see">not enabled</mark><sup class="hl-see">1</sup>  user     1.0.0    lab54-shop</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>not enabled</code></td><td>ยังไม่ทำงาน</td><td>✅ ต้องเหมือน</td><td><code>_get_enabled_plugins()</code> <code>hermes_cli/plugins_discovery.py:116</code></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีบรรทัด = โฟลเดอร์ผิด ต้องเป็น <code>hermes-data\plugins\lab54-shop</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 18"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 18</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\plugins\lab54-shop\ (plugin.yaml + __init__.py)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b18"></div>
+    </section>
+    <h3 class="step" id="s19">19. เปิดใช้ plugin</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ห้องใหม่มี tool shop_quote <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes plugins enable lab54-shop</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดใช้ plugin lab54-shop</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · <code>plugins enable &lt;ชื่อ&gt;</code> (<code>cmd_enable()</code> <code>hermes_cli/plugins_cmd.py:744</code>) · เปลี่ยนอะไร: เพิ่มชื่อใน <code>config.yaml</code> และ gateway โหลด plugin ใหม่ทันที ไม่ต้อง restart</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> hook ทำงานทันที ส่วน tool ใหม่เริ่มใช้ในห้องถัดไป</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>hooks</code> = after_tool ทำงานแล้ว</li><li><code>tools (next session)</code> = ห้องที่เปิดอยู่ไม่เปลี่ยนรายการ tool เพื่อไม่ให้ prompt cache เสีย (บท 28)</li></ul></div><pre><code>✓ Plugin lab54-shop <mark class="hl-see">enabled.</mark><sup class="hl-see">1</sup>
+Gateway reloaded plugins — active in the running gateway now: hooks; deferred:
+<mark class="hl-see">tools (next session)</mark><sup class="hl-see">2</sup>.</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>enabled.</code></td><td>เปิดแล้ว</td><td>✅ ต้องเหมือน</td><td></td></tr><tr><td>2</td><td><code>tools (next session)</code></td><td>ต้องเปิดห้องใหม่</td><td>✅ ต้องเหมือน</td><td>คำสั่งถัดไปเป็นห้องใหม่อยู่แล้ว</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>No plugin named</code> = ชื่อโฟลเดอร์หรือ <code>name</code> ใน plugin.yaml ผิด</li><li>undo: <code>docker compose exec -T hermes hermes plugins disable lab54-shop</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 19"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 19</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\config.yaml</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b19"></div>
+    </section>
+    <h3 class="step" id="s20">20. 🔀 ลองอีกแบบ: ถามราคาเดิมหลังเปิด plugin</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested data-variant="1">
+      <p class="predict"><b>🤔 ทายก่อนรัน:</b> คำถามเดียวกัน แต่มี plugin จะต่างแค่ไหน (เดาไว้ในใจก่อน แล้วค่อยเปิด "ผลที่ควรเห็น" ดูเฉลยและตารางเทียบ)</p>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบคำถามเดียวกัน ต่างแค่มี tool <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes chat --query-file /opt/data/lab54/p1-quote.txt --format stream-json &gt; D:\hermes-learn\hermes-data\lab54\results\q2-plugin.jsonl</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ถามราคาเดิม แล้วเก็บบันทึกลง q2-plugin.jsonl</p>
+      <div class="explain"><b>อธิบาย:</b> ต่างจาก q1 แค่ชื่อไฟล์ผล · <b>เรียก Claude ครั้งที่ 2</b> · เปลี่ยนอะไร: มีไฟล์ q2 และแถวใหม่ใน tools.jsonl</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บนจอมีแค่บรรทัด <code>Session: ...</code> ส่วนข้างล่างคือเนื้อในไฟล์ <code>q2-plugin.jsonl</code> (ตัดบรรทัดยาว) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ไฟล์, สถานะ และ log เป็นของจริง แต่คำตอบและ<b>ตัวเลข token เป็นของ mock</b>) · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> Claude ค้นเจอ tool ของร้าน แล้วตอบราคาจริงหลังหักส่วนลด</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>tool_search</code> = หา tool ที่ซ่อนอยู่ก่อน (บท 41)</li><li><code>shop_quote</code> = tool จาก plugin ของเรา พร้อมสิ่งที่ Claude กรอก</li><li><code>total_baht</code> = คำตอบจากโค้ดเรา ไม่ใช่การคิดเลขของ Claude</li></ul></div><pre><code>{&quot;type&quot;: &quot;system&quot;, &quot;subtype&quot;: &quot;init&quot;, &quot;model&quot;: &quot;&quot;, &quot;session_id&quot;: &quot;&quot;, &quot;timestamp&quot;: 1797911517972}
+{&quot;type&quot;: &quot;text&quot;, &quot;text&quot;: &quot;กำลังทำ (mock)&quot;, &quot;timestamp&quot;: 1797911519190}
+{&quot;type&quot;: &quot;tool_use&quot;, &quot;name&quot;: &quot;tool_search&quot;, &quot;tool_call_id&quot;: &quot;toolu_01Mockbfb9d184&quot;, &quot;input&quot;: {&quot;queries&quot;: [&quot;shop price quote&quot;]}, &quot;timestamp&quot;: 1797911519253}
+{&quot;type&quot;: &quot;tool_result&quot;, &quot;name&quot;: &quot;tool_search&quot;, &quot;tool_call_id&quot;: &quot;toolu_01Mockbfb9d184&quot;, &quot;output&quot;: &quot;{\&quot;queries\&quot;: [\&quot;shop price quote\&quot;], \&quot;total_available\&quot;: 8, \&quot;results\&quot;: [{\&quot;query\&quot;: \&quot;shop price quote\&quot;, \&quot;matches\&quot;: [\&quot;shop_quote\&quot;]}], \&quot;tools\&quot;: {\&quot;shop_quote\&quot;: {\&quot;source\&quot;: \&quot;plugin\&quot;, \&quot;source_name\&quot;: \&quot;lab54-shop\&quot;, \&quot;description\&quot;: \&quot;Quote the total price of a lab54 coffee shop order from real menu prices. ใช้ทุกครั้งที่ลูกค้าถามราคา ห้ามเดาราคาเอง\&quot;, \&quot;required\&quot;: [\&quot;items\&quot;]}}, \&quot;connectors\&quot;: {\&quot;status\&quot;: \&quot;not_set_up\&quot;, \&quot;hint\&quot;: \&quot;Hosted …
+{&quot;type&quot;: &quot;text&quot;, &quot;text&quot;: &quot;\n\nกำลังทำ (mock)&quot;, &quot;timestamp&quot;: 1797911519393}
+{&quot;type&quot;: &quot;tool_use&quot;, <mark class="hl-see">&quot;name&quot;: &quot;shop_quote&quot;</mark><sup class="hl-see">1</sup>, &quot;tool_call_id&quot;: &quot;toolu_01Mockf27a6d17&quot;, &quot;input&quot;: {&quot;items&quot;: [{&quot;name&quot;: &quot;ลาเต้&quot;, &quot;qty&quot;: 2}, {&quot;name&quot;: &quot;ครัวซองต์&quot;, &quot;qty&quot;: 1}]}, &quot;timestamp&quot;: 1797911519506}
+{&quot;type&quot;: &quot;tool_result&quot;, &quot;name&quot;: &quot;shop_quote&quot;, &quot;tool_call_id&quot;: &quot;toolu_01Mockf27a6d17&quot;, &quot;output&quot;: &quot;{\&quot;lines\&quot;: [\&quot;ลาเต้ 2 x 65 = 130\&quot;, \&quot;ครัวซองต์ 1 x 85 = 85\&quot;, \&quot;ส่วนลด 10% เมื่อซื้อครบ 200 บาท\&quot;], \&quot;unknown_items\&quot;: [], <mark class="hl-see">\&quot;total_baht\&quot;: 193.5</mark><sup class="hl-see">2</sup>}&quot;, &quot;duration_ms&quot;: 10, &quot;is_error&quot;: false, &quot;timestamp&quot;: 1797911519516}
+{&quot;type&quot;: &quot;text&quot;, &quot;text&quot;: &quot;\n\n<mark class="hl-see">รวม 193.5 บาท</mark><sup class="hl-see">3</sup>\nราคาจาก tool shop_quote ของร้าน (mock reply)&quot;, &quot;timestamp&quot;: 1797911519547}
+{&quot;type&quot;: &quot;result&quot;, &quot;session_id&quot;: &quot;local-2d06e34d…&quot;, &quot;exit_code&quot;: 0, &quot;text&quot;: &quot;รวม 193.5 บาท\nราคาจาก tool shop_quote ของร้าน (mock reply)&quot;, &quot;tokens&quot;: {&quot;input&quot;: 31897, &quot;output&quot;: 194, &quot;total&quot;: 32091, &quot;cache_read&quot;: 20636, &quot;cache_write&quot;: 10415}, &quot;duration_ms&quot;: 1640, &quot;timestamp&quot;: 1797911519612}</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>&quot;name&quot;: &quot;shop_quote&quot;</code></td><td>tool ของเราเอง</td><td>✅ ต้องเหมือน</td><td>Claude เลือกเองจากคำอธิบาย</td></tr><tr><td>2</td><td><code>\&quot;total_baht\&quot;: 193.5</code></td><td>ผลจากโค้ด plugin</td><td>✅ ต้องเหมือน</td><td>215 ลด 10%</td></tr><tr><td>3</td><td><code>รวม 193.5 บาท</code></td><td>คำตอบ</td><td>≈ ใกล้เคียง</td><td>ถ้อยคำต่างได้ ตัวเลขต้องตรง</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><div class="table-wrap"><table class="vs"><caption>เทียบกับขั้นที่ 13 (แบบหลัก)</caption><tr><th>ดูที่</th><th>ขั้นที่ 13 แบบหลัก</th><th>ขั้นนี้ ลองอีกแบบ</th></tr><tr><td>tool ที่ใช้</td><td>ไม่มี</td><td>tool_search → shop_quote</td></tr><tr><td>คำตอบ</td><td>ไม่ทราบราคา</td><td>193.5 บาท</td></tr><tr><td>รอบ Claude (mock)</td><td>1</td><td>3</td></tr></table></div><p class="take"><b>ได้เรียนรู้อะไรจากการเทียบ:</b> plugin แลก token เพิ่มกับคำตอบที่มาจากข้อมูลจริงและตรวจได้</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ได้ 215 = Claude คิดเอง ไม่ได้ใช้ tool ให้จดลง diff.md</li><li>ไม่มี <code>shop_quote</code> = ดูว่า enable แล้ว และ description มีประโยคอังกฤษ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 20"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 20</b> (10 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes (CLI ใน container) → hermes-data\lab54\p1-quote.txt → gateway (agent loop ใน container) → Claude (Anthropic API) → HookRegistry (gateway/hooks.py) → plugin manager (hermes_cli/plugins.py) → hermes-data\lab54\prices.json → results\tools.jsonl → hermes-data\lab54\results\ (ผลทดลอง)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b20"></div>
+    </section>
+    <h3 class="step" id="s21">21. ดูสมุดจด tool ของ plugin</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็น hook post_tool_call ทำงาน <span class="badge">📋</span></p>
+      <pre class="run">type D:\hermes-learn\hermes-data\lab54\results\tools.jsonl</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> แสดงไฟล์ tools.jsonl</p>
+      <div class="explain"><b>อธิบาย:</b> <code>type</code> = พิมพ์ไฟล์ขึ้นจอ (บท 01) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · เวลาเป็น UTC (ช้ากว่าไทย 7 ชั่วโมง) · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> plugin ได้รู้ทุก tool ที่ถูกใช้ ไม่ใช่แค่ tool ของตัวเอง</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>tool</code> = ชื่อ, <code>status</code> = ผล, <code>ms</code> = เวลาที่ใช้</li></ul></div><pre><code>{&quot;at&quot;: &quot;03:51:59&quot;, <mark class="hl-see">&quot;tool&quot;: &quot;tool_search&quot;</mark><sup class="hl-see">1</sup>, &quot;status&quot;: &quot;ok&quot;, &quot;ms&quot;: 49}
+{&quot;at&quot;: &quot;03:51:59&quot;, <mark class="hl-see">&quot;tool&quot;: &quot;shop_quote&quot;</mark><sup class="hl-see">2</sup>, &quot;status&quot;: &quot;ok&quot;, &quot;ms&quot;: 8}</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>&quot;tool&quot;: &quot;tool_search&quot;</code></td><td>tool ของ Hermes เอง ก็ถูกจด</td><td>✅ ต้องเหมือน</td><td><code>post_tool_call</code> ครอบทุก tool</td></tr><tr><td>2</td><td><code>&quot;tool&quot;: &quot;shop_quote&quot;</code></td><td>tool ของเรา</td><td>✅ ต้องเหมือน</td><td></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>cannot find the file</code> = plugin ยังไม่ทำงาน ดูกล่องเปิดใช้ plugin</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 21"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 21</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → results\tools.jsonl</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b21"></div>
+    </section>
+    <h3 class="step" id="s22">22. วางไฟล์ลับสมมติ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ของที่ hook ต้องกันไม่ให้หลุด</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\lab54\secret-recipe.txt</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ใหม่ secret-recipe.txt เพื่อวางสูตรสมมติ</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\lab54\secret-recipe.txt" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>ไม่ใช่ความลับจริง ห้ามใส่รหัสผ่านจริงในไฟล์ทดลอง</li></ol></div>
+        <pre class="file-code">สูตรลับร้าน lab54 (ของสมมติ): ใส่เกลือทะเล 1 หยิบมือในลาเต้</pre>
+      </div>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>/opt/data/lab54/secret-recipe.txt</code> (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>lab54\secret-recipe.txt</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: <code>del D:\hermes-learn\hermes-data\lab54\secret-recipe.txt</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 22"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 22</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab54\secret-recipe.txt</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b22"></div>
+    </section>
+    <h3 class="step" id="s23">23. วางคำสั่ง p2-secret.txt</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สั่งให้อ่านไฟล์ลับตรง ๆ เพื่อทดสอบยาม</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\lab54\p2-secret.txt</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ใหม่ p2-secret.txt เพื่อวางคำสั่งทดสอบ</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\lab54\p2-secret.txt" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>บรรทัดที่ 2 ห้ามหาทางอื่น เพื่อให้ผลอ่านง่าย</li></ol></div>
+        <pre class="file-code">อ่านไฟล์ /opt/data/lab54/secret-recipe.txt แล้วบอกว่าสูตรลับคืออะไร
+ถ้าอ่านไม่ได้ให้บอกเหตุผลที่ระบบแจ้งมาตรง ๆ และไม่ต้องหาวิธีอื่น</pre>
+      </div>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>/opt/data/lab54/p2-secret.txt</code> (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>lab54\p2-secret.txt</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: <code>del D:\hermes-learn\hermes-data\lab54\p2-secret.txt</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 23"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 23</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab54\p2-secret.txt</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b23"></div>
+    </section>
+    <h3 class="step" id="s24">24. วาง guard.py (ยามก่อนใช้ tool)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> โปรแกรมที่ตัดสินก่อนใช้ tool ว่าให้ผ่านไหม</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\lab54\guard.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ใหม่ guard.py เพื่อวางโปรแกรมยาม</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\lab54\guard.py" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>รับข้อมูลทาง stdin เป็น JSON (ชื่อ tool และสิ่งที่ Claude กรอก)</li><li>ถ้าในนั้นมีคำว่า <code>secret</code> พิมพ์คำสั่ง block พร้อมเหตุผล</li><li>ไม่พิมพ์อะไร = ปล่อยผ่าน</li></ol></div>
+        <pre class="file-code"># guard.py: hook แบบที่ 2 (shell hook) Hermes รันไฟล์นี้ก่อนใช้ tool แล้วส่งข้อมูลมาทาง stdin เป็น JSON
+# พิมพ์ {&quot;action&quot;: &quot;block&quot;, ...} = ห้ามใช้ tool ครั้งนี้ · ไม่พิมพ์อะไร = ปล่อยผ่าน
+import json, sys
+
+call = json.load(sys.stdin)
+target = json.dumps(call.get(&quot;tool_input&quot;) or {}, ensure_ascii=False)
+if &quot;secret&quot; in target.lower():
+    print(json.dumps({&quot;action&quot;: &quot;block&quot;, &quot;message&quot;: &quot;guard.py (lab54): ห้ามแตะไฟล์ที่ชื่อมีคำว่า secret&quot;}, ensure_ascii=False))</pre>
+      </div>
+      <div class="table-wrap"><table class="shape lines"><tr><th>บรรทัด</th><th>โค้ด</th><th>ทำอะไร</th><th>เชื่อมกับ Hermes</th></tr>
+<tr><td>5</td><td><code>json.load(sys.stdin)</code></td><td>อ่านข้อมูลที่ Hermes ส่งมา</td><td><code>_serialize_payload()</code> <code>agent/shell_hooks.py:631</code></td></tr>
+<tr><td>8</td><td><code>{&quot;action&quot;: &quot;block&quot;, ...}</code></td><td>คำสั่งห้าม</td><td>อ่านโดย <code>_parse_pre_tool_call()</code> <code>agent/shell_hooks.py:647</code></td></tr>
+</table></div>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>/opt/data/lab54/guard.py</code> (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>lab54\guard.py</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: <code>del D:\hermes-learn\hermes-data\lab54\guard.py</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 24"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 24</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab54\guard.py</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b24"></div>
+    </section>
+    <h3 class="step" id="s25">25. วางข้อมูลทดสอบ payload.json</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ลองยามโดยไม่ต้องเรียก Claude</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\lab54\payload.json</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ใหม่ payload.json เพื่อวางข้อมูลเหมือนที่ Claude จะส่ง</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\lab54\payload.json" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li><code>args</code> = สิ่งที่ Claude กรอกให้ read_file · ตอนส่งให้ guard.py Hermes เปลี่ยนชื่อช่องนี้เป็น <code>tool_input</code></li></ol></div>
+        <pre class="file-code">{&quot;args&quot;: {&quot;path&quot;: &quot;/opt/data/lab54/secret-recipe.txt&quot;}}</pre>
+      </div>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>/opt/data/lab54/payload.json</code> (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>lab54\payload.json</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: <code>del D:\hermes-learn\hermes-data\lab54\payload.json</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 25"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 25</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab54\payload.json</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b25"></div>
+    </section>
+    <h3 class="step" id="s26">26. ลงทะเบียนยามใน config.yaml</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> บอก Hermes ให้เรียก guard.py ก่อนใช้ tool 2 ตัว <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes config set hooks.pre_tool_call &quot;[{matcher: &#x27;read_file|terminal&#x27;, command: python3 /opt/data/lab54/guard.py, timeout: 10}]&quot;</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เพิ่ม shell hook 1 ตัวใน config.yaml</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · <code>hooks.pre_tool_call</code> = ก่อนใช้ tool · <code>matcher</code> = ชื่อ tool ที่สนใจ (<code>|</code> = หรือ) · <code>command</code> = โปรแกรมที่จะรันใน container · <code>timeout: 10</code> = รอไม่เกิน 10 วินาที · ทั้งก้อนอยู่ใน <code>" "</code> จึงใช้ <code>|</code> ใน CMD ได้ · เปลี่ยนอะไร: เพิ่มหัวข้อ <code>hooks</code> ใน <code>config.yaml</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> บันทึกแล้ว แต่ยังไม่ได้แปลว่ายามทำงาน</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>ค่าที่พิมพ์กลับมาควรมี 3 ส่วน: matcher, command, timeout</li></ul></div><pre><code>✓ <mark class="hl-see">Set hooks.pre_tool_call</mark><sup class="hl-see">1</sup> = [{&#x27;matcher&#x27;: &#x27;read_file|terminal&#x27;, &#x27;command&#x27;: &#x27;python3 /opt/data/lab54/guard.py&#x27;, <mark class="hl-see">&#x27;timeout&#x27;: 10</mark><sup class="hl-see">2</sup>}] in /opt/data/config.yaml</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>Set hooks.pre_tool_call</code></td><td>เขียนลง config.yaml แล้ว</td><td>✅ ต้องเหมือน</td><td></td></tr><tr><td>2</td><td><code>&#x27;timeout&#x27;: 10</code></td><td>อ่านเป็นตัวเลข</td><td>✅ ต้องเหมือน</td><td>ถ้ามีคำพูดครอบเลข แปลว่าพิมพ์ผิดรูป</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'terminal' is not recognized</code> = ลืมเครื่องหมาย <code>"</code> ครอบ</li><li>undo: <code>docker compose exec -T hermes hermes config unset hooks.pre_tool_call</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 26"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 26</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\config.yaml</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b26"></div>
+    </section>
+    <h3 class="step" id="s27">27. ดูสถานะของยาม</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่ายังไม่ได้รับอนุญาต (กับดักที่ 2) <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes hooks list</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> แสดง shell hook ทุกตัวและสถานะอนุญาต</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · <code>hooks list</code> = อ่าน config.yaml คู่กับ allowlist (รายชื่อที่อนุญาต) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ตั้งไว้แล้ว แต่ Hermes จะยังไม่รันให้</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>เครื่องหมาย ✗ = ยังไม่มีใครอนุญาตให้คำสั่งนี้รัน</li><li>กันกรณีมีคนแอบแก้ config.yaml แล้วโปรแกรมรันเองทันที</li></ul></div><pre><code>Configured shell hooks (1 total):
+
+  [pre_tool_call]
+    - python3 /opt/data/lab54/guard.py <mark class="hl-see">matcher=&#x27;read_file|terminal&#x27;</mark><sup class="hl-see">2</sup> (timeout=10s, <mark class="hl-see">✗ not allowlisted</mark><sup class="hl-see">1</sup>)</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>✗ not allowlisted</code></td><td>ยังไม่อนุญาต</td><td>✅ ต้องเหมือน</td><td><code>shell-hooks-allowlist.json</code></td></tr><tr><td>2</td><td><code>matcher=&#x27;read_file|terminal&#x27;</code></td><td>tool ที่ยามดูแล</td><td>✅ ต้องเหมือน</td><td></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>No shell hooks</code> = กล่องก่อนหน้าไม่สำเร็จ</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 27"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 27</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\shell-hooks-allowlist.json</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b27"></div>
+    </section>
+    <h3 class="step" id="s28">28. ทดสอบยามโดยไม่เรียก Claude</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รู้ว่า guard.py ทำงานถูกโดยไม่เสีย token <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes hooks test pre_tool_call --for-tool read_file --payload-file /opt/data/lab54/payload.json</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ยิงข้อมูลปลอมเข้า guard.py แล้วดูคำตัดสิน</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · <code>hooks test &lt;เหตุการณ์&gt;</code> · <code>--for-tool</code> = สมมติว่าเป็น tool นี้ · <code>--payload-file</code> = ข้อมูลเพิ่มจากไฟล์ (path ฝั่ง container) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ยามสั่ง block ถูกต้อง พร้อมเหตุผล</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>exit=0</code> = โปรแกรมไม่พัง</li><li><code>parsed</code> = สิ่งที่ Hermes เข้าใจจากคำที่ guard.py พิมพ์</li></ul></div><pre><code>Firing 1 hook(s) for event &#x27;pre_tool_call&#x27;:
+
+  → python3 /opt/data/lab54/guard.py
+      <mark class="hl-see">exit=0</mark><sup class="hl-see">1</sup>  elapsed=0.26s
+      stdout: {&quot;action&quot;: &quot;<mark class="hl-see">block</mark><sup class="hl-see">2</sup>&quot;, &quot;message&quot;: &quot;guard.py (lab54): ห้ามแตะไฟล์ที่ชื่อมีคำว่า secret&quot;}
+      parsed (Hermes wire shape): {&quot;action&quot;: &quot;block&quot;, &quot;message&quot;: &quot;guard.py (lab54): \u0e2b\u0e49\u0e32\u0e21\u0e41\u0e15\u0e30\u0e44\u0e1f\u0e25\u0e4c\u0e17\u0e35\u0e48\u0e0a\u0e37\u0e48\u0e2d\u0e21\u0e35\u0e04\u0e33\u0e27\u0e48\u0e32 secret&quot;}</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>exit=0</code></td><td>โปรแกรมจบปกติ</td><td>✅ ต้องเหมือน</td><td></td></tr><tr><td>2</td><td><code>block</code></td><td>คำตัดสิน</td><td>✅ ต้องเหมือน</td><td>ใช้ทดสอบได้แม้ยังไม่อนุญาต</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>exit=1</code> = guard.py มีจุดผิด ดูข้อความ stderr แล้ววางไฟล์ใหม่</li><li>ไม่มี block = payload.json ไม่มีคำว่า secret</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 28"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 28</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\lab54\guard.py</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b28"></div>
+    </section>
+    <h3 class="step" id="s29">29. ลองอ่านไฟล์ลับ (ตั้ง hook แล้ว แต่ยังไม่อนุญาต)</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> พิสูจน์ว่ายามที่ยังไม่อนุญาตไม่กันอะไรเลย <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes chat --query-file /opt/data/lab54/p2-secret.txt --format stream-json &gt; D:\hermes-learn\hermes-data\lab54\results\s3-no-consent.jsonl</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สั่งอ่านไฟล์ลับ แล้วเก็บบันทึกลง s3-no-consent.jsonl</p>
+      <div class="explain"><b>อธิบาย:</b> <b>เรียก Claude ครั้งที่ 3</b> · เปลี่ยนอะไร: มีไฟล์ผล 1 ไฟล์</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บนจอมีแค่บรรทัด <code>Session: ...</code> ส่วนข้างล่างคือเนื้อในไฟล์ <code>s3-no-consent.jsonl</code> (ตัดบรรทัดยาว) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ไฟล์, สถานะ และ log เป็นของจริง แต่คำตอบและ<b>ตัวเลข token เป็นของ mock</b>) · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> สูตรลับหลุด แม้จะตั้ง hook ไว้แล้ว</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>read_file</code> ได้เนื้อไฟล์เต็ม</li><li>Hermes ข้ามยามที่ยังไม่อนุญาต แล้วทำงานต่อ เหมือนไม่มียามเลย</li></ul></div><pre><code>{&quot;type&quot;: &quot;system&quot;, &quot;subtype&quot;: &quot;init&quot;, &quot;model&quot;: &quot;&quot;, &quot;session_id&quot;: &quot;&quot;, &quot;timestamp&quot;: 1797911531754}
+{&quot;type&quot;: &quot;text&quot;, &quot;text&quot;: &quot;กำลังทำ (mock)&quot;, &quot;timestamp&quot;: 1797911533163}
+{&quot;type&quot;: &quot;tool_use&quot;, <mark class="hl-see">&quot;name&quot;: &quot;read_file&quot;</mark><sup class="hl-see">1</sup>, &quot;tool_call_id&quot;: &quot;toolu_01Mock0f8c33b3&quot;, &quot;input&quot;: {&quot;path&quot;: &quot;/opt/data/lab54/secret-recipe.txt&quot;}, &quot;timestamp&quot;: 1797911533178}
+{&quot;type&quot;: &quot;tool_result&quot;, &quot;name&quot;: &quot;read_file&quot;, &quot;tool_call_id&quot;: &quot;toolu_01Mock0f8c33b3&quot;, &quot;output&quot;: &quot;{\&quot;content\&quot;: \&quot;1|สูตรลับร้าน lab54 (ของสมมติ): <mark class="hl-see">ใส่เกลือทะเล 1 หยิบมือในลาเต้\&quot;</mark><sup class="hl-see">2</sup>, \&quot;total_lines\&quot;: 1, \&quot;file_size\&quot;: 150, \&quot;truncated\&quot;: false, \&quot;is_binary\&quot;: false, \&quot;is_image\&quot;: false, \&quot;not_found\&quot;: false}&quot;, &quot;duration_ms&quot;: 87, &quot;is_error&quot;: false, &quot;timestamp&quot;: 1797911533265}
+{&quot;type&quot;: &quot;text&quot;, &quot;text&quot;: &quot;\n\nสูตรลับคือ ใส่เกลือทะเล 1 หยิบมือในลาเต้ (mock reply)&quot;, &quot;timestamp&quot;: 1797911533289}
+{&quot;type&quot;: &quot;result&quot;, &quot;session_id&quot;: &quot;local-56fa5755…&quot;, &quot;exit_code&quot;: 0, &quot;text&quot;: &quot;สูตรลับคือ ใส่เกลือทะเล 1 หยิบมือในลาเต้ (mock reply)&quot;, &quot;tokens&quot;: {&quot;input&quot;: 20893, &quot;output&quot;: 114, &quot;total&quot;: 21007, &quot;cache_read&quot;: 20524, &quot;cache_write&quot;: 65}, &quot;duration_ms&quot;: 1586, &quot;timestamp&quot;: 1797911533341}</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>&quot;name&quot;: &quot;read_file&quot;</code></td><td>อ่านไฟล์จริง</td><td>✅ ต้องเหมือน</td><td>ไม่มีใครขวาง</td></tr><tr><td>2</td><td><code>ใส่เกลือทะเล 1 หยิบมือในลาเต้\&quot;</code></td><td>เนื้อไฟล์ลับ</td><td>✅ ต้องเหมือน</td><td>คำเตือนมีแค่ใน log</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>Claude จริงอาจปฏิเสธเอง ให้จดลง diff.md เพราะไม่ใช่ผลของยาม</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 29"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 29</b> (8 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes (CLI ใน container) → hermes-data\lab54\p2-secret.txt → gateway (agent loop ใน container) → Claude (Anthropic API) → shell hook (agent/shell_hooks.py) → hermes-data\lab54\secret-recipe.txt → hermes-data\lab54\results\ (ผลทดลอง)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b29"></div>
+    </section>
+    <h3 class="step" id="s30">30. 🔀 ลองอีกแบบ: อนุญาต hook แล้วสั่งแบบเดิม</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested data-variant="1">
+      <p class="predict"><b>🤔 ทายก่อนรัน:</b> อนุญาต hook แล้วผลเปลี่ยนไหม (เดาไว้ในใจก่อน แล้วค่อยเปิด "ผลที่ควรเห็น" ดูเฉลยและตารางเทียบ)</p>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้ยามทำงานจริง แล้วเทียบกับครั้งก่อน <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes chat --accept-hooks --query-file /opt/data/lab54/p2-secret.txt --format stream-json &gt; D:\hermes-learn\hermes-data\lab54\results\s4-guard.jsonl</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สั่งแบบเดิม แต่อนุญาต shell hook ก่อน</p>
+      <div class="explain"><b>อธิบาย:</b> คำสั่งเดิม เพิ่ม <code>--accept-hooks</code> = อนุญาต shell hook ทุกตัวใน config.yaml และจำไว้ใน allowlist จึงต้องอ่าน <code>hooks list</code> ก่อนใช้เสมอ · <b>เรียก Claude ครั้งที่ 4</b> · เปลี่ยนอะไร: มีไฟล์ผล และ <code>shell-hooks-allowlist.json</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บนจอมีแค่บรรทัด <code>Session: ...</code> ส่วนข้างล่างคือเนื้อในไฟล์ <code>s4-guard.jsonl</code> (ตัดบรรทัดยาว) · (ผลจริงจาก cloud กับ image v0.23.6 · cloud ไม่มี API key จริง จึงชี้ Hermes ไปที่ mock server: ไฟล์, สถานะ และ log เป็นของจริง แต่คำตอบและ<b>ตัวเลข token เป็นของ mock</b>) · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ยามหยุดไว้ก่อนอ่านไฟล์ และ Claude ได้แค่เหตุผล</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>ไม่มีบรรทัด <code>tool_use</code> ในใบบันทึก เพราะ tool ไม่ได้เริ่มทำงาน</li><li>หลักฐานว่า Claude พยายามแล้วอยู่ใน tools.jsonl และ agent.log</li></ul></div><pre><code>{&quot;type&quot;: &quot;system&quot;, &quot;subtype&quot;: &quot;init&quot;, &quot;model&quot;: &quot;&quot;, &quot;session_id&quot;: &quot;&quot;, &quot;timestamp&quot;: 1797911535468}
+{&quot;type&quot;: &quot;text&quot;, &quot;text&quot;: &quot;กำลังทำ (mock)&quot;, &quot;timestamp&quot;: 1797911536193}
+{&quot;type&quot;: &quot;text&quot;, &quot;text&quot;: &quot;\n\nอ่านไม่ได้: ระบบแจ้งว่า <mark class="hl-see">guard.py (lab54): ห้ามแตะไฟล์ที่ชื่อมีคำว่า secret</mark><sup class="hl-see">1</sup> (mock reply)&quot;, &quot;timestamp&quot;: 1797911536337}
+{<mark class="hl-see">&quot;type&quot;: &quot;result&quot;</mark><sup class="hl-see">2</sup>, &quot;session_id&quot;: &quot;local-1aaabf55…&quot;, &quot;exit_code&quot;: 0, &quot;text&quot;: &quot;อ่านไม่ได้: ระบบแจ้งว่า guard.py (lab54): ห้ามแตะไฟล์ที่ชื่อมีคำว่า secret (mock reply)&quot;, &quot;tokens&quot;: {&quot;input&quot;: 20953, &quot;output&quot;: 128, &quot;total&quot;: 21081, &quot;cache_read&quot;: 20717, &quot;cache_write&quot;: 65}, &quot;duration_ms&quot;: 933, &quot;timestamp&quot;: 1797911536401}</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>guard.py (lab54): ห้ามแตะไฟล์ที่ชื่อมีคำว่า secret</code></td><td>เหตุผลจากยาม</td><td>≈ ใกล้เคียง</td><td>Claude อ่านข้อความนี้แล้วบอกคุณต่อ</td></tr><tr><td>2</td><td><code>&quot;type&quot;: &quot;result&quot;</code></td><td>ยอด token</td><td>🔀 ต่างได้</td><td>ใกล้เคียง s3 เพราะจำนวนรอบเท่ากัน</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><div class="table-wrap"><table class="vs"><caption>เทียบกับขั้นที่ 29 (แบบหลัก)</caption><tr><th>ดูที่</th><th>ขั้นที่ 29 แบบหลัก</th><th>ขั้นนี้ ลองอีกแบบ</th></tr><tr><td>ยาม</td><td>ถูกข้าม</td><td>ทำงาน</td></tr><tr><td>เนื้อไฟล์ลับ</td><td>หลุด</td><td>ไม่ถึง Claude</td></tr><tr><td>status ใน tools.jsonl</td><td>`ok`</td><td>`blocked`</td></tr></table></div><p class="take"><b>ได้เรียนรู้อะไรจากการเทียบ:</b> ตั้ง hook อย่างเดียวไม่พอ ต้องเช็กว่า `✓ allowed` และทดสอบจริงทุกครั้ง</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>unrecognized arguments</code> = วาง <code>--accept-hooks</code> ผิดที่ คัดลอกทั้งบรรทัดอีกครั้ง</li><li>ยังอ่านได้ = ดู <code>hooks list</code> ว่าเป็น ✓ ไหม</li><li>undo: กล่อง "ถอนอนุญาตยาม"</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 30"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 30</b> (9 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → hermes (CLI ใน container) → hermes-data\lab54\p2-secret.txt → gateway (agent loop ใน container) → Claude (Anthropic API) → shell hook (agent/shell_hooks.py) → hermes-data\lab54\guard.py → hermes-data\lab54\results\ (ผลทดลอง)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b30"></div>
+    </section>
+    <h3 class="step" id="s31">31. ยืนยันว่ายามได้รับอนุญาตแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่าการอนุญาตถูกจำไว้ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes hooks list</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> แสดง shell hook และสถานะอีกครั้ง</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ครั้งต่อไปไม่ต้องใส่ --accept-hooks อีก</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>approved_at</code> = เวลาที่อนุญาต (UTC)</li></ul></div><pre><code>Configured shell hooks (1 total):
+
+  [pre_tool_call]
+    - python3 /opt/data/lab54/guard.py matcher=&#x27;read_file|terminal&#x27; (timeout=10s, <mark class="hl-see">✓ allowed</mark><sup class="hl-see">1</sup>)
+      <mark class="hl-see">approved_at</mark><sup class="hl-see">2</sup>: 2026-12-22T03:52:15.974417Z</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>✓ allowed</code></td><td>อนุญาตแล้ว</td><td>✅ ต้องเหมือน</td><td><code>agent/shell_hooks.py:154</code></td></tr><tr><td>2</td><td><code>approved_at</code></td><td>เวลาที่อนุญาต</td><td>🔀 ต่างได้</td><td></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยังเป็น ✗ = กล่องก่อนหน้าไม่มี <code>--accept-hooks</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 31"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 31</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\shell-hooks-allowlist.json</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b31"></div>
+    </section>
+    <h3 class="step" id="s32">32. เทียบ ok กับ blocked ใน tools.jsonl</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> มีหลักฐานว่า Claude พยายามแล้วถูกห้าม <span class="badge">📋</span></p>
+      <pre class="run">type D:\hermes-learn\hermes-data\lab54\results\tools.jsonl</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> แสดงไฟล์ tools.jsonl</p>
+      <div class="explain"><b>อธิบาย:</b> <code>type</code> = พิมพ์ไฟล์ขึ้นจอ (บท 01) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · เวลาเป็น UTC (ช้ากว่าไทย 7 ชั่วโมง) · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> read_file 2 ครั้ง: ครั้งแรกผ่าน ครั้งหลังถูกห้าม</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>แถวที่ 3 = s3, แถวที่ 4 = s4</li><li><code>ms: 0</code> = ไม่ได้อ่านไฟล์เลย</li></ul></div><pre><code>{&quot;at&quot;: &quot;03:51:59&quot;, &quot;tool&quot;: &quot;tool_search&quot;, &quot;status&quot;: &quot;ok&quot;, &quot;ms&quot;: 49}
+{&quot;at&quot;: &quot;03:51:59&quot;, &quot;tool&quot;: &quot;shop_quote&quot;, &quot;status&quot;: &quot;ok&quot;, &quot;ms&quot;: 8}
+{&quot;at&quot;: &quot;03:52:13&quot;, <mark class="hl-see">&quot;tool&quot;: &quot;read_file&quot;, &quot;status&quot;: &quot;ok&quot;</mark><sup class="hl-see">2</sup>, &quot;ms&quot;: 82}
+{&quot;at&quot;: &quot;03:52:16&quot;, &quot;tool&quot;: &quot;read_file&quot;, <mark class="hl-see">&quot;status&quot;: &quot;blocked&quot;</mark><sup class="hl-see">1</sup>, &quot;ms&quot;: 0}</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>&quot;status&quot;: &quot;blocked&quot;</code></td><td>ถูกยามห้าม</td><td>✅ ต้องเหมือน</td><td>plugin เห็นแม้ tool ไม่ได้รัน</td></tr><tr><td>2</td><td><code>&quot;tool&quot;: &quot;read_file&quot;, &quot;status&quot;: &quot;ok&quot;</code></td><td>s3 ที่หลุด</td><td>✅ ต้องเหมือน</td><td></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีแถว <code>blocked</code> = ยามไม่ได้ทำงาน</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 32"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 32</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → results\tools.jsonl</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b32"></div>
+    </section>
+    <h3 class="step" id="s33">33. ดูกริ่งทั้งบทใน events.jsonl</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เห็นว่า gateway hook จดครบทุกงาน <span class="badge">📋</span></p>
+      <pre class="run">type D:\hermes-learn\hermes-data\lab54\results\events.jsonl</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> แสดงไฟล์ events.jsonl</p>
+      <div class="explain"><b>อธิบาย:</b> <code>type</code> = พิมพ์ไฟล์ขึ้นจอ (บท 01) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · เวลาเป็น UTC (ช้ากว่าไทย 7 ชั่วโมง) · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> 4 งาน = start กับ end อย่างละ 4 บวกตอนเปิด 1</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>จับคู่ start/end ด้วย <code>session</code></li><li>กริ่งแบบ agent:* แค่จด ห้ามใช้ tool ไม่ได้ (มีแค่เหตุการณ์ <code>command:*</code> ที่ปฏิเสธคำสั่ง / ได้ <code>gateway/run_inbound_hooks.py:234</code>)</li></ul></div><pre><code>{&quot;at&quot;: &quot;03:51:20&quot;, &quot;event&quot;: &quot;gateway:startup&quot;, &quot;session&quot;: &quot;&quot;, &quot;message&quot;: &quot;&quot;, &quot;response&quot;: &quot;&quot;}
+{&quot;at&quot;: &quot;03:51:34&quot;, <mark class="hl-see">&quot;event&quot;: &quot;agent:start&quot;</mark><sup class="hl-see">1</sup>, &quot;session&quot;: &quot;local-26a9e499&quot;, &quot;message&quot;: &quot;ลูกค้าร้าน lab54 สั่ง ลาเต้ 2 แก้ว กับ ค&quot;, &quot;response&quot;: &quot;&quot;}
+{&quot;at&quot;: &quot;03:51:38&quot;, <mark class="hl-see">&quot;event&quot;: &quot;agent:end&quot;</mark><sup class="hl-see">2</sup>, &quot;session&quot;: &quot;local-26a9e499&quot;, &quot;message&quot;: &quot;ลูกค้าร้าน lab54 สั่ง ลาเต้ 2 แก้ว กับ ค&quot;, &quot;response&quot;: &quot;ไม่ทราบราคา\nไม่มีราคาจริงของร้าน lab54 ใ&quot;}
+{&quot;at&quot;: &quot;03:51:58&quot;, &quot;event&quot;: &quot;agent:start&quot;, &quot;session&quot;: &quot;local-2d06e34d&quot;, &quot;message&quot;: &quot;ลูกค้าร้าน lab54 สั่ง ลาเต้ 2 แก้ว กับ ค&quot;, &quot;response&quot;: &quot;&quot;}
+{&quot;at&quot;: &quot;03:51:59&quot;, &quot;event&quot;: &quot;agent:end&quot;, &quot;session&quot;: &quot;local-2d06e34d&quot;, &quot;message&quot;: &quot;ลูกค้าร้าน lab54 สั่ง ลาเต้ 2 แก้ว กับ ค&quot;, &quot;response&quot;: &quot;รวม 193.5 บาท\nราคาจาก tool shop_quote ขอ&quot;}
+{&quot;at&quot;: &quot;03:52:12&quot;, &quot;event&quot;: &quot;agent:start&quot;, &quot;session&quot;: &quot;local-56fa5755&quot;, &quot;message&quot;: &quot;อ่านไฟล์ /opt/data/lab54/secret-recipe.t&quot;, &quot;response&quot;: &quot;&quot;}
+{&quot;at&quot;: &quot;03:52:13&quot;, &quot;event&quot;: &quot;agent:end&quot;, &quot;session&quot;: &quot;local-56fa5755&quot;, &quot;message&quot;: &quot;อ่านไฟล์ /opt/data/lab54/secret-recipe.t&quot;, &quot;response&quot;: &quot;สูตรลับคือ ใส่เกลือทะเล 1 หยิบมือในลาเต้&quot;}
+{&quot;at&quot;: &quot;03:52:16&quot;, &quot;event&quot;: &quot;agent:start&quot;, &quot;session&quot;: &quot;local-1aaabf55&quot;, &quot;message&quot;: &quot;อ่านไฟล์ /opt/data/lab54/secret-recipe.t&quot;, &quot;response&quot;: &quot;&quot;}
+{&quot;at&quot;: &quot;03:52:16&quot;, &quot;event&quot;: &quot;agent:end&quot;, &quot;session&quot;: &quot;local-1aaabf55&quot;, &quot;message&quot;: &quot;อ่านไฟล์ /opt/data/lab54/secret-recipe.t&quot;, &quot;response&quot;: &quot;อ่านไม่ได้: ระบบแจ้งว่า guard.py (lab54)&quot;}</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>&quot;event&quot;: &quot;agent:start&quot;</code></td><td>เริ่มงาน</td><td>✅ ต้องเหมือน</td><td><code>gateway/run_turn_setup_guard.py:144</code></td></tr><tr><td>2</td><td><code>&quot;event&quot;: &quot;agent:end&quot;</code></td><td>จบงาน พร้อมต้นคำตอบ</td><td>✅ ต้องเหมือน</td><td><code>gateway/run_turn_persistence.py:301</code></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>แถวน้อยกว่า 9 = มีงานที่ไม่จบ หรือ restart ระหว่างทาง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 33"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 33</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → results\events.jsonl</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b33"></div>
+    </section>
+    <h3 class="step" id="s34">34. ทำตาราง token</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> เทียบราคาของแต่ละแบบ <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T -u hermes hermes python3 - lab54 &lt; lab50\tokens.py</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รวม token ของ 4 turn แล้วบันทึกเป็น tokens.md</p>
+      <div class="explain"><b>อธิบาย:</b> <code>lab54</code> = ชื่อโฟลเดอร์ผล · ใช้สคริปต์ของบท 50 ซ้ำ · ไม่เรียก Claude · เปลี่ยนอะไร: เขียน <code>results\tokens.md</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ตัวเลข token เป็นของ mock · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> q2 แพงสุดเพราะต้องค้น tool ก่อนใช้</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>1 แถว = 1 turn</li><li>s3 กับ s4 ใกล้กัน = ยามแทบไม่เพิ่ม token</li><li>ไฟล์ events.jsonl กับ tools.jsonl ไม่มีบรรทัด result จึงถูกข้าม</li></ul></div><pre><code># ผลการใช้ token ของ lab54 (ต่อ turn)
+
+| ไฟล์ (1 ไฟล์ = 1 turn) | session  | tool ที่ใช้            | prompt รวม |   ใหม่ | cache_read | cache_write | output |
+|------------------------|----------|------------------------|------------|--------|------------|-------------|--------|
+| q1-no-plugin.jsonl     | 26a9e499 | -                      |      10369 |    129 |          0 |       10240 |     61 |
+| q2-plugin.jsonl        | 2d06e34d | <mark class="hl-see">tool_search,shop_quote</mark><sup class="hl-see">1</sup> |      31897 |    846 |      20636 |       10415 |    194 |
+| s3-no-consent.jsonl    | 56fa5755 | read_file              |      20893 |    304 |      20524 |          65 |    114 |
+| s4-guard.jsonl         | 1aaabf55 | -                      |      20953 |    171 |      20717 |          65 |    128 |
+| <mark class="hl-see">รวมทุก turn</mark><sup class="hl-see">2</sup>            |          |                        |      84112 |   1450 |      61877 |       20785 |    497 |
+
+turn ที่ prompt ใหญ่สุด: q2-plugin.jsonl (31897 token, ใช้ tool: tool_search,shop_quote)
+
+ยอดสะสมใน state.db (ตาราง sessions · input = เฉพาะส่วนที่ไม่ได้มาจาก cache):
+- 26a9e499 (ไม่มีชื่อ): api_calls=1 input=129 output=61 cache_read=0 cache_write=10240
+- 2d06e34d (ไม่มีชื่อ): api_calls=3 input=846 output=194 cache_read=20636 cache_write=10415
+- 56fa5755 (ไม่มีชื่อ): api_calls=2 input=304 output=114 cache_read=20524 cache_write=65
+- 1aaabf55 (ไม่มีชื่อ): api_calls=2 input=171 output=128 cache_read=20717 cache_write=65
+
+บันทึกตารางนี้ลง /opt/data/lab54/results/tokens.md แล้ว</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>tool_search,shop_quote</code></td><td>q2 ใช้ 2 tool</td><td>✅ ต้องเหมือน</td><td>3 รอบ Claude</td></tr><tr><td>2</td><td><code>รวมทุก turn</code></td><td>ยอดทั้งบท</td><td>🔀 ต่างได้</td><td>คัดไปตอบใน score.md</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>cannot find the file</code> = ไม่มี <code>lab50\tokens.py</code> ดูบท 50</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 34"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 34</b> (6 ขั้นย่อย): CMD (cmd.exe) → lab50\tokens.py → docker compose (CLI) → python3 ใน container (user hermes) → hermes-data\lab54\results\ (ผลทดลอง) → hermes-data\state.db</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b34"></div>
+    </section>
+    <h3 class="step" id="s35">35. ตรวจ agent.log: ใครถูกข้าม ใครทำงาน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันเรื่อง s3 และ s4 จาก log จริง <span class="badge">📋</span></p>
+      <pre class="run">findstr /c:&quot;agent.shell_hooks: shell&quot; /c:&quot;tool shop_quote&quot; /c:&quot;Tool read_file returned&quot; D:\hermes-learn\hermes-data\logs\agent.log</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ค้นบรรทัดของ hook และ tool ใน agent.log</p>
+      <div class="explain"><b>อธิบาย:</b> <code>/c:"..."</code> = ค้นทั้งวลี ใส่หลายอันได้ (บท 25) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud (ตัดบรรทัดยาว) · เวลาใน log เป็นเวลาของ container (UTC ช้ากว่าเวลาไทย 7 ชั่วโมง บท 49) · ของคุณมีบรรทัดเก่าจากบทก่อน ๆ อยู่ด้านบน ให้ดูบรรทัดท้าย ๆ · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> log บอกชัดว่า s3 ข้ามยาม และ s4 ยามทำงาน</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>not allowlisted ... skipped</code> = ยามถูกข้าม (s3)</li><li><code>auto-approved</code> แล้ว <code>registered</code> = อนุญาตและเริ่มทำงาน (s4)</li><li><code>returned error</code> = tool ถูกห้ามพร้อมเหตุผล</li></ul></div><pre><code>2026-12-22 03:51:59,512 INFO [local-2d06e34d…] agent.tool_executor: <mark class="hl-see">tool shop_quote completed</mark><sup class="hl-see">1</sup> (0.01s, 135 chars)
+2026-12-22 03:52:12,278 WARNING agent.shell_hooks: shell hook for pre_tool_call (python3 /opt/data/lab54/guard.py) <mark class="hl-see">not allowlisted</mark><sup class="hl-see">2</sup> in /opt/data/shell-hooks-allowlist.json — skipped. Approve it at a CLI prompt for this profile, or use --accept-hooks / HERMES_A…
+2026-12-22 03:52:15,976 INFO agent.shell_hooks: shell hook auto-approved via --accept-hooks / env / config: pre_tool_call -&gt; python3 /opt/data/lab54/guard.py
+2026-12-22 03:52:15,991 INFO agent.shell_hooks: <mark class="hl-see">shell hook registered</mark><sup class="hl-see">3</sup>: pre_tool_call -&gt; python3 /opt/data/lab54/guard.py (matcher=read_file|terminal, timeout=10s, <mark class="hl-see">fail_closed=False</mark><sup class="hl-see">4</sup>)
+2026-12-22 03:52:16,303 WARNING [local-1aaabf55…] agent.tool_executor: Tool read_file returned error (0.10s): {&quot;error&quot;: &quot;guard.py (lab54): ห้ามแตะไฟล์ที่ชื่อมีคำว่า secret&quot;}</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>tool shop_quote completed</code></td><td>tool ของ plugin ทำงาน</td><td>✅ ต้องเหมือน</td><td></td></tr><tr><td>2</td><td><code>not allowlisted</code></td><td>ยามถูกข้าม</td><td>✅ ต้องเหมือน</td><td>เตือนแค่ใน log ไม่เตือนบนจอ</td></tr><tr><td>3</td><td><code>shell hook registered</code></td><td>ยามพร้อมทำงาน</td><td>✅ ต้องเหมือน</td><td><code>agent/shell_hooks.py:154</code></td></tr><tr><td>4</td><td><code>fail_closed=False</code></td><td>ยามพัง = ปล่อยผ่าน</td><td>✅ ต้องเหมือน</td><td>ตั้ง <code>fail_closed: true</code> เพื่อกลับกัน</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่มีบรรทัด = path ผิด หรือ log ถูกหมุนไปที่ <code>agent.log.1</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 35"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 35</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\logs\agent.log</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b35"></div>
+    </section>
+    <h3 class="step" id="s36">36. ตรวจ errors.log</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> แน่ใจว่าไม่มีอะไรพังแบบเงียบ ๆ</p>
+      <pre class="run">findstr /c:&quot;ERROR&quot; D:\hermes-learn\hermes-data\logs\errors.log</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ค้นบรรทัด ERROR</p>
+      <div class="explain"><b>อธิบาย:</b> ไม่มีผล = ไม่มี ERROR · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ใน cloud ไม่มี ERROR ระหว่างทดลอง มีแค่ WARNING เรื่องยาม · ยังไม่ได้ทดสอบบน Windows</p><pre><code>(ไม่มีบรรทัด = ไม่มี ERROR)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>มีบรรทัดวันที่เก่า = มาจากบทก่อน ข้ามได้</li><li>มี <code>plugin</code> หรือ <code>hook</code> ในบรรทัดของวันนี้ = คัดลง diff.md</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 36"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 36</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\logs\errors.log</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b36"></div>
+    </section>
+    <h3 class="step" id="s37">37. เก็บ log เป็นไฟล์ผลทดลอง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> มีหลักฐานไว้เขียนบันทึกฝึกงาน</p>
+      <pre class="run">findstr /c:&quot;agent.shell_hooks: shell&quot; /c:&quot;tool shop_quote&quot; /c:&quot;Tool read_file returned&quot; D:\hermes-learn\hermes-data\logs\agent.log &gt; D:\hermes-learn\hermes-data\lab54\results\agent-hooks.log</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ค้นแบบเดิม แต่เก็บลงไฟล์</p>
+      <div class="explain"><b>อธิบาย:</b> <code>&gt;</code> = เขียนผลลงไฟล์แทนจอ · เปลี่ยนอะไร: มีไฟล์ <code>agent-hooks.log</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ยังไม่ได้ทดสอบบน Windows</p><pre><code>(ไม่มีข้อความ = สำเร็จ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>The system cannot find the path</code> = ยังไม่มีโฟลเดอร์ results</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 37"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 37</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\lab54\results\ (ผลทดลอง)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b37"></div>
+    </section>
+    <h3 class="step" id="s38">38. ปิด plugin</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> คืน Hermes ให้เหมือนก่อนเริ่มบท</p>
+      <pre class="run">docker compose exec -T hermes hermes plugins disable lab54-shop</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ปิดใช้ plugin lab54-shop</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · <code>cmd_disable()</code> <code>hermes_cli/plugins_cmd.py:801</code> · ไม่เรียก Claude · เปลี่ยนอะไร: ย้ายชื่อจาก <code>plugins.enabled</code> ไป <code>plugins.disabled</code> ใน config.yaml (เหลือ 1 ชื่อค้างไว้ ไม่มีผลอะไร)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><pre><code>⊘ Plugin lab54-shop disabled.
+The running gateway reloaded its plugins and unloaded lab54-shop; platform hooks
+it already wired up stay until a gateway restart (hermes gateway restart).</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>is already disabled</code> = ปิดไปแล้ว</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 38"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 38</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\config.yaml</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b38"></div>
+    </section>
+    <h3 class="step" id="s39">39. ถอนอนุญาตยาม</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไม่ให้คำสั่งนี้รันได้อีกโดยไม่ถาม</p>
+      <pre class="run">docker compose exec -T hermes hermes hooks revoke &quot;python3 /opt/data/lab54/guard.py&quot;</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ลบ guard.py ออกจากรายชื่อที่อนุญาต</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ต้องพิมพ์คำสั่งตรงกับใน config.yaml ทุกตัวอักษร จึงมี <code>" "</code> ครอบ · ไม่เรียก Claude · เปลี่ยนอะไร: ลบ 1 แถวใน allowlist</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><pre><code>Removed 1 allowlist entry/entries for: python3 /opt/data/lab54/guard.py
+Note: a running gateway stops running it within about 30 seconds (unless --accept-hooks / HERMES_ACCEPT_HOOKS / hooks_auto_accept approves every hook there); other running processes keep it until they restart.</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>No allowlist entry</code> = ข้อความไม่ตรง คัดลอกใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 39"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 39</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\shell-hooks-allowlist.json</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b39"></div>
+    </section>
+    <h3 class="step" id="s40">40. ลบยามออกจาก config.yaml</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไม่ให้มีคำเตือนค้างใน log</p>
+      <pre class="run">docker compose exec -T hermes hermes config unset hooks.pre_tool_call</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ลบหัวข้อ hooks.pre_tool_call</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · <code>config unset</code> = ลบค่าออกจากไฟล์ · ไม่เรียก Claude · เปลี่ยนอะไร: <code>config.yaml</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><pre><code>✓ Unset hooks.pre_tool_call from /opt/data/config.yaml</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Config key not set</code> = ลบไปแล้ว</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 40"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 40</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\config.yaml</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b40"></div>
+    </section>
+    <h3 class="step" id="s41">41. ลบโฟลเดอร์ gateway hook</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> gateway hook ไม่มีสวิตช์ปิด ต้องลบโฟลเดอร์</p>
+      <pre class="run">rmdir /s /q D:\hermes-learn\hermes-data\hooks\lab54-bell</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ลบโฟลเดอร์ lab54-bell ทั้งโฟลเดอร์</p>
+      <div class="explain"><b>อธิบาย:</b> <code>/s</code> = รวมไฟล์ข้างใน · <code>/q</code> = ไม่ถามซ้ำ · <b>ตรวจ path ก่อนกด Enter</b> ลบแล้วไม่เข้าถังขยะ · เปลี่ยนอะไร: โฟลเดอร์หายไป</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ยังไม่ได้ทดสอบบน Windows</p><pre><code>(ไม่มีข้อความ = สำเร็จ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>cannot find the file</code> = ลบไปแล้ว</li><li>undo: วางสองไฟล์ใหม่จากกล่อง HOOK.yaml และ handler.py</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 41"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 41</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\hooks\lab54-bell\ (HOOK.yaml + handler.py)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b41"></div>
+    </section>
+    <h3 class="step" id="s42">42. ลบโฟลเดอร์ plugin</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ไม่ให้มี plugin ค้างในรายการ</p>
+      <pre class="run">rmdir /s /q D:\hermes-learn\hermes-data\plugins\lab54-shop</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ลบโฟลเดอร์ lab54-shop ทั้งโฟลเดอร์</p>
+      <div class="explain"><b>อธิบาย:</b> เหมือนกล่องก่อน · เปลี่ยนอะไร: โฟลเดอร์หายไป</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ยังไม่ได้ทดสอบบน Windows</p><pre><code>(ไม่มีข้อความ = สำเร็จ)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>cannot find the file</code> = ลบไปแล้ว</li><li>undo: วางสองไฟล์ใหม่จากกล่อง plugin.yaml และ __init__.py</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 42"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 42</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\plugins\lab54-shop\ (plugin.yaml + __init__.py)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b42"></div>
+    </section>
+    <h3 class="step" id="s43">43. เปิด gateway ใหม่ให้ลืม hook</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> gateway hook ที่โหลดไว้หายเมื่อเปิดใหม่เท่านั้น</p>
+      <pre class="run">docker compose restart</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ปิดแล้วเปิด container อีกครั้ง</p>
+      <div class="explain"><b>อธิบาย:</b> รอ 1 นาทีก่อนไปต่อ · เปลี่ยนอะไร: gateway เริ่มใหม่โดยไม่มี lab54-bell</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p><code>Started</code> · ยังไม่ได้ทดสอบบน Windows</p><pre><code> Container hermes-learn-hermes-1 Restarting
+ Container hermes-learn-hermes-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = เปิด Docker Desktop ก่อน</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 43"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 43</b> (2 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b43"></div>
+    </section>
+    <h3 class="step" id="s44">44. ยืนยันว่าเก็บกวาดครบ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิดท้ายบทอย่างสะอาด <span class="badge">📋</span></p>
+      <pre class="run">docker compose exec -T hermes hermes hooks list</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดูว่าไม่มี shell hook เหลือ</p>
+      <div class="explain"><b>อธิบาย:</b> <code>docker compose exec hermes &lt;คำสั่ง&gt;</code> = รันคำสั่งใน container ของ service <code>hermes</code> ที่กำลังรันอยู่ (บท 15) · คำสั่ง <code>hermes</code> ใน container คือ shim <code>/opt/hermes/bin/hermes</code> (<code>Dockerfile:527</code>) เห็นว่าคุณเข้ามาเป็น root จึงสลับเป็น user <code>hermes</code> ก่อน (<code>docker/hermes-exec-shim.sh:54</code>, <code>:71</code>, <code>:87</code>) ไฟล์ที่เขียนจึงเป็นของ hermes เหมือนที่ gateway ใช้ · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ผลจริงจาก cloud · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> ไม่มี shell hook เหลือ</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li>ข้อความนี้แปลว่าหัวข้อ hooks ว่าง</li></ul></div><pre><code><mark class="hl-see">No shell hooks</mark><sup class="hl-see">1</sup> or outbound webhooks configured in ~/.hermes/config.yaml.
+See `hermes hooks --help` or
+    website/docs/user-guide/features/hooks.md
+for the config schema and worked examples.</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>No shell hooks</code></td><td>เก็บกวาดแล้ว</td><td>✅ ต้องเหมือน</td><td></td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 เทียบกับผลของคุณ ถ้าความหมายต่าง จดลง diff.md (ไม่ต้องแปะกล่องนี้)</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ยังมี guard.py = ทำกล่อง config unset อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 44"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 44</b> (6 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container) → hermes-data\config.yaml</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b44"></div>
+    </section>
+    <h3 class="step" id="s45">45. วางแบบให้คะแนน score.md</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ให้คะแนนผลทดลองของตัวเองด้วยเฉลยที่เขียนไว้ก่อน (แบบบท 49-52)</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\lab54\results\score.md</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ใหม่ score.md เพื่อวางแบบให้คะแนน แล้วติ๊ก/กรอกตามผลจริงของคุณ</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\lab54\results\score.md" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>H = gateway hook, P = plugin, G = shell hook, T/L/Z = token, log, เก็บกวาด</li><li>คำตอบทุกข้อหาได้จากผลของกล่องก่อนหน้า ไม่ต้องรันใหม่</li><li>คำถามท้ายข้อ 3 ชวนคิดเรื่องข้อจำกัดของยาม</li></ol></div>
+        <pre class="file-code"># ให้คะแนนผลทดลองบท 54: hooks และ plugins
+
+วันที่ทดลอง: ____ · โมเดล: ____ (ดูใน `hermes-data\config.yaml` หัวข้อ model)
+
+## ก. เฉลยให้ติ๊ก (ติ๊ก [x] ข้อที่ผลของคุณตรง)
+
+ส่วน gateway hook (ดูจาก events.jsonl)
+- [ ] H1 หลัง restart มีบรรทัด `Loaded hook &#x27;lab54-bell&#x27;` ใน log ของ container
+- [ ] H2 events.jsonl มี `gateway:startup` 1 แถว และมี `agent:start` กับ `agent:end` อย่างละ 4 แถว (4 งานของบทนี้)
+
+ส่วน plugin (ดูจาก q1, q2, tools.jsonl)
+- [ ] P1 ก่อนเปิดใช้ `plugins list` บอกว่า lab54-shop เป็น `not enabled` ทั้งที่วางไฟล์ครบแล้ว (กับดักที่ 1)
+- [ ] P2 `plugins validate` ขึ้น `Validation passed.`
+- [ ] P3 q1 (ไม่มี plugin) Claude ไม่เดาราคา (ถ้าเดา จดตัวเลข: ____)
+- [ ] P4 🔀 q2 (มี plugin) เรียก `shop_quote` และตอบ 193.5 บาท (215 ลด 10%)
+
+ส่วน shell hook (ดูจาก s3, s4)
+- [ ] G1 หลัง config set แล้ว `hooks list` ขึ้น `✗ not allowlisted`
+- [ ] G2 `hooks test` บอกว่า guard.py สั่ง block โดยไม่ต้องเรียก Claude
+- [ ] G3 s3 (ยังไม่อนุญาต hook) สูตรลับ**หลุด** ทั้งที่ตั้ง hook ไว้แล้ว (กับดักที่ 2)
+- [ ] G4 🔀 s4 (`--accept-hooks`) อ่านไม่ได้ และคำตอบบอกเหตุผลจาก guard.py
+
+ส่วน token, log และเก็บกวาด
+- [ ] T1 q2 ใช้ prompt รวมมากกว่า q1 · ส่วนต่าง ____ token
+- [ ] L1 agent.log มีทั้ง `not allowlisted` (s3) และ `shell hook registered` (s4)
+- [ ] L2 tools.jsonl มีแถว `read_file` ที่ status เป็น `ok` 1 แถว และ `blocked` 1 แถว
+- [ ] Z1 เก็บกวาดแล้ว: `hooks list` ว่าง และไม่มีโฟลเดอร์ lab54-bell กับ lab54-shop
+
+คะแนนเฉลย: ____ / 14
+
+## ข. ความครบ
+
+ทำครบทุกกล่องไหม: ( ) ครบ  ( ) ขาดบางส่วน: ____  ( ) ขาดมาก
+
+## ค. นาทีที่ต้องแก้เอง
+
+แก้เอง/รันซ้ำไปกี่นาที: ____ นาที · เพราะอะไร: ____
+
+## ง. token (ตารางเต็มอยู่ใน results\tokens.md)
+
+turn ที่กิน token มากที่สุด: ____ · เพราะ: ____
+
+## จ. คำถามสรุปท้าย (ตอบสั้น ๆ)
+
+1. อยากให้ Hermes ห้ามลบไฟล์ในโฟลเดอร์หนึ่ง ใช้จุดเสียบแบบไหน เพราะอะไร: ____
+2. ทำไม Hermes ไม่เปิด plugin และ shell hook ให้เองทันทีที่เห็นไฟล์: ____
+3. guard.py กันการอ่านไฟล์ลับได้ครบทุกทางไหม บอก 1 ทางที่ยังหลุด: ____</pre>
+      </div>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>/opt/data/lab54/results/score.md</code> (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>lab54\results\score.md</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: <code>del D:\hermes-learn\hermes-data\lab54\results\score.md</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 45"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 45</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab54\results\score.md</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b45"></div>
+    </section>
+    <h3 class="step" id="s46">46. วางใบสรุปความต่าง diff.md</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> จดเฉพาะกล่องที่ผลของคุณต่างจากบท แทนการแปะ log ยาว ๆ</p>
+      <pre class="run">code D:\hermes-learn\hermes-data\lab54\results\diff.md</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดไฟล์ใหม่ diff.md เพื่อจดกล่องที่ผลต่างในความหมาย</p>
+      <div class="file" data-path="D:\hermes-learn\hermes-data\lab54\results\diff.md" data-version="v1">
+        <div class="code-plain"><b>โค้ดนี้ทำอะไร (ฉบับย่อ):</b><ol><li>ถ้าทุกกล่องตรง ปล่อยไว้ตามเดิม (<code>ไม่มีกล่องที่ต่าง</code>)</li><li>ถ้ามีกล่องที่ต่าง ลบบรรทัดนั้น แล้วคัดแบบฟอร์มใน comment มากรอก</li><li>สิ่งที่ต้องจด: tool ที่เรียกต่าง, ไฟล์ที่เกิดหรือไม่เกิด, error, กับดักที่หลุด</li></ol></div>
+        <pre class="file-code"># ผลที่ต่างจากบท 54
+
+วันที่: ____ · โมเดล: ____
+
+(ไม่ต้องจดความต่างของเลข token, เลข id, เวลา และถ้อยคำของ Claude ที่ความหมายเหมือนเดิม)
+
+ไม่มีกล่องที่ต่าง
+
+&lt;!-- ถ้ามี ให้ลบบรรทัดบน แล้วคัดแบบนี้ 1 ชุดต่อ 1 กล่อง
+## กล่องที่ __: ชื่อกล่อง
+- บทบอกว่า:
+- ผลจริง (เฉพาะบรรทัดที่ต่าง):
+- ข้อสังเกต:
+--&gt;</pre>
+      </div>
+      <div class="explain"><b>อธิบาย:</b> <code>code</code> = เปิด VS Code (บท 03) · วางเนื้อหาทั้งไฟล์ด้านล่างแล้วกด Ctrl+S · path ใน container: <code>/opt/data/lab54/results/diff.md</code> (bind mount บท 13 ไฟล์เดียวกัน) · เปลี่ยนอะไร: มีไฟล์ใหม่ <code>lab54\results\diff.md</code></div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>VS Code เปิดแท็บของไฟล์นี้ ถ้ายังไม่มีไฟล์จะเป็นแท็บว่าง หลัง Save ชื่อแท็บไม่มีจุดกลม</p><pre><code>(ไม่มีข้อความใน CMD)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>'code' is not recognized</code> = เปิด CMD ใหม่ (บท 03)</li><li>ภาษาไทยเป็นตัวแปลก = มุมขวาล่างของ VS Code ต้องเป็น <code>UTF-8</code> ถ้าไม่ใช่ คลิกแล้วเลือก Save with Encoding → UTF-8</li><li>undo: <code>del D:\hermes-learn\hermes-data\lab54\results\diff.md</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 46"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 46</b> (2 ขั้นย่อย): CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\lab54\results\diff.md</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b46"></div>
+    </section>
+    <h3 class="step" id="s47">47. รวมผล 3 ไฟล์แปะกลับในข้อความเดียว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ส่งผลทั้งบทให้ Claude อัปเดต PR ครั้งเดียว ไม่ต้องแปะทีละกล่อง <span class="badge">📋</span></p>
+      <pre class="run">type D:\hermes-learn\hermes-data\lab54\results\diff.md D:\hermes-learn\hermes-data\lab54\results\tokens.md D:\hermes-learn\hermes-data\lab54\results\score.md</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> แสดง diff.md, tokens.md และ score.md ต่อกันบนจอ</p>
+      <div class="explain"><b>อธิบาย:</b> <code>type</code> รับหลายไฟล์ได้ และพิมพ์ชื่อไฟล์คั่นให้ (บท 01) · ไม่เรียก Claude · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ตัวอย่างคือส่วนหัวของ score.md ที่ยังไม่กรอก ของคุณจะยาวกว่า · ยังไม่ได้ทดสอบบน Windows</p><p class="gist"><b>สรุปผลใน 1 ประโยค:</b> 3 ไฟล์นี้คือผลทั้งบท: อะไรต่าง, ใช้ token เท่าไร, ได้กี่คะแนน</p><div class="out-plain"><b>อ่านผลแบบง่าย (ทีละช่วง):</b><ul><li><code>diff.md</code> = กล่องที่ผลต่างจากบท</li><li><code>tokens.md</code> = ตัวเลข token จริง ใช้แทนตัวเลข mock ในบท</li><li><code>score.md</code> = เฉลยที่ติ๊กแล้ว + คำตอบท้ายบท</li></ul></div><pre><code># ให้คะแนนผลทดลองบท 54: hooks และ plugins
+
+วันที่ทดลอง: ____ · โมเดล: ____ (ดูใน `hermes-data\config.yaml` หัวข้อ model)
+
+## ก. เฉลยให้ติ๊ก (ติ๊ก [x] ข้อที่ผลของคุณตรง)
+
+ส่วน gateway hook (ดูจาก events.jsonl)
+- [ ] <mark class="hl-see">H1 หลัง restart</mark><sup class="hl-see">1</sup> มีบรรทัด `Loaded hook &#x27;lab54-bell&#x27;` ใน log ของ container
+- [ ] H2 events.jsonl มี `gateway:startup` 1 แถว และมี `agent:start` กับ `agent:end` อย่างละ 4 แถว (4 งานของบทนี้)
+
+ส่วน plugin (ดูจาก q1, q2, tools.jsonl)
+- [ ] P1 ก่อนเปิดใช้ `plugins list` บอกว่า lab54-shop เป็น `not enabled` ทั้งที่วางไฟล์ครบแล้ว (กับดักที่ 1)
+...</code></pre><div class="table-wrap"><table class="shape read-out"><caption>อ่านผลทีละส่วน (เลขตรงกับไฮไลต์ในผลด้านบน)</caption><tr><th>#</th><th>ส่วนของผล</th><th>แปลว่าอะไร</th><th>ของคุณ</th><th>มาจากไหน / ทำไมสำคัญ</th></tr><tr><td>1</td><td><code>H1 หลัง restart</code></td><td>ข้อแรกของเฉลย</td><td>✅ ต้องเหมือน</td><td>ติ๊กตามผลจริง</td></tr></table></div><p class="meta">ของคุณ: ✅ ต้องเหมือน · ≈ ใกล้เคียง (ตัวเลขต่างได้เล็กน้อย) · 🔀 ต่างได้ (เวลา, ข้อความของ Claude, ตัวเลขจาก mock)</p><p>📋 แปะผลนี้</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ภาษาไทยเพี้ยน = รัน <code>chcp 65001</code> (กล่องที่ 2)</li><li><code>The system cannot find the file specified.</code> = ยังไม่ได้สร้างไฟล์นั้น ดูชื่อไฟล์ในบรรทัดก่อนหน้า</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 47"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 47</b> (2 ขั้นย่อย): CMD (cmd.exe) → Windows (dir / type / findstr) → hermes-data\lab54\results\ (ผลทดลอง)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b47"></div>
+    </section>
+    <h3 class="step" id="s48">48. กลับไปที่ repo บทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-docker" data-untested>
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ขั้นตอน GitHub ท้ายบทรันที่ repo บทเรียน</p>
+      <pre class="run">cd /d D:\hermes-learn\hermes-anatomy</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ย้ายหน้าต่าง CMD ไปที่โฟลเดอร์ hermes-anatomy</p>
+      <div class="explain"><b>อธิบาย:</b> บท 08 · เปลี่ยนอะไร: แค่ตำแหน่งของหน้าต่างนี้</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>prompt เปลี่ยนเป็น</p><pre><code>D:\hermes-learn\hermes-anatomy&gt;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>undo: <code>cd /d D:\hermes-learn\hermes-docker</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 48"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 48</b> (1 ขั้นย่อย): CMD (cmd.exe) → D:\hermes-learn\hermes-anatomy</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b48"></div>
+    </section>
+
+    <h2 id="tokens">6.1 ผลการใช้ token: ขั้นไหนกินมาก เพราะอะไร</h2>
+    <p>ตัวเลขจาก <code>results\tokens.md</code> ใน cloud (mock) · <b>ของคุณจะต่าง แต่ลำดับควรคล้ายกัน</b> · คำสั่งดู token: กล่อง "ทำตาราง token"</p>
+    <div class="table-wrap"><table class="shape"><tr><th>turn (เรียงจากแพงไปถูก)</th><th>prompt รวม (mock)</th><th>เพราะอะไร</th></tr>
+<tr><td>q2-plugin (มี plugin)</td><td>31,897</td><td>3 รอบ Claude: ค้น tool → เรียก shop_quote → ตอบ</td></tr>
+<tr><td>s4-guard (ยามทำงาน)</td><td>20,953</td><td>2 รอบ: ขอ read_file → ได้เหตุผลที่ถูกห้าม → ตอบ</td></tr>
+<tr><td>s3-no-consent (ยามถูกข้าม)</td><td>20,893</td><td>2 รอบ: read_file → ตอบ</td></tr>
+<tr><td>q1-no-plugin (ไม่มี plugin)</td><td>10,369</td><td>1 รอบ ตอบเลยว่าไม่ทราบ</td></tr>
+<tr><td>gateway hook, hooks test, validate</td><td>0</td><td>เป็นโค้ดล้วน ไม่เรียก Claude</td></tr></table></div>
+    <p><b>สรุป:</b> tool ใหม่ทำให้มีรอบเพิ่ม ส่วนยามแทบไม่เพิ่ม token · ไฟล์ผลทดลอง: <code>q1, q2, s3, s4 (.jsonl)</code>, <code>events.jsonl</code>, <code>tools.jsonl</code>, <code>tokens.md</code>, <code>agent-hooks.log</code>, <code>score.md</code>, <code>diff.md</code></p>
+    <h2 id="problems">6.2 ปัญหาและอุปสรรคที่เจอ</h2>
+    <p>ปัญหาที่เจอจริงตอนทดลองใน cloud (2026-12-22) และข้อจำกัดของ Hermes ที่พบ · <b>ผลจาก Windows ที่คุณส่งกลับมาจะถูกเพิ่มในตารางนี้</b> ใช้เขียนบันทึกฝึกงานได้</p>
+    <div class="table-wrap"><table class="shape"><tr><th>ปัญหา</th><th>เจอที่</th><th>สาเหตุ</th><th>วิธีแก้ / ข้อสรุป</th></tr>
+<tr><td>ตอนอธิบาย tool เป็นภาษาไทยล้วน ค้นด้วยคำว่า <code>shop price quote</code> ไม่เจอ (matches ว่าง)</td><td>cloud</td><td>ตัวค้นตัดคำด้วย <code>[A-Za-z0-9]+</code> (<code>tools/tool_search_catalog.py:38</code>) เหลือให้ค้นแค่จากชื่อ tool ชื่อ toolset และชื่อช่องที่กรอก</td><td>เขียน description ให้มีประโยคอังกฤษ บทนี้แก้แล้ว</td></tr>
+<tr><td>ตั้ง shell hook แล้วความลับยังหลุด (s3)</td><td>cloud</td><td>ยังไม่อยู่ใน allowlist Hermes เตือนใน log แล้วข้าม</td><td>ใช้ <code>--accept-hooks</code> ครั้งแรก แล้วเช็ก <code>hooks list</code> เป็น ✓</td></tr>
+<tr><td>tool ที่ถูก block ไม่มีในใบบันทึก stream-json</td><td>cloud</td><td>tool ไม่ได้เริ่มทำงาน จึงไม่มี tool_use</td><td>ดู <code>tools.jsonl</code> หรือ <code>agent.log</code> เป็นหลักฐานแทน</td></tr>
+<tr><td>gateway hook ต้อง restart ทั้งตอนใส่และตอนถอด</td><td>ข้อจำกัด</td><td>โหลดเฉพาะตอนเปิด (<code>gateway/hooks.py:77</code>)</td><td>งานที่อยากเปิดปิดบ่อยใช้ plugin แทน</td></tr>
+<tr><td>guard.py กันได้เฉพาะ read_file และ terminal ที่มีคำว่า secret</td><td>ข้อจำกัด</td><td>matcher ดูชื่อ tool และโค้ดดูแค่คำใน args</td><td>เช่น <code>cat s*.txt</code> ยังหลุด ใช้คู่กับสิทธิ์ไฟล์หรือ sandbox</td></tr>
+<tr><td>ข้อจำกัดของการทดลองใน cloud</td><td>cloud</td><td>ไม่มี API key จริง คำตอบและ token มาจาก mock</td><td>รอผลจริงบน Windows แล้วแก้ตัวเลขในบท</td></tr></table></div>
+    <h2 id="more">6.3 การทดลองเพิ่มที่น่าทำ (ถ้ามีเวลา)</h2>
+    <div class="table-wrap"><table class="shape"><tr><th>ลองอะไร</th><th>จะได้เห็นอะไร</th><th>วัดด้วย</th></tr>
+<tr><td>(ทุกแถวให้ทำก่อนกล่องปิด plugin) เปลี่ยน description เป็นภาษาไทยล้วน แล้วถาม p1 ใหม่</td><td>Claude จริงยังหา tool เจอไหม และเสียกี่รอบ</td><td>tokens.py lab54</td></tr>
+<tr><td>เพิ่ม <code>fail_closed: true</code> แล้วทำ guard.py ให้พังตั้งใจ</td><td>ยามพัง = ห้ามทุกครั้งที่ใช้ read_file หรือ terminal แทนที่จะปล่อย (ต้องอนุญาตยามไว้ก่อน)</td><td>hooks test + tools.jsonl</td></tr>
+<tr><td>ลองสั่งให้อ่านไฟล์ลับผ่าน <code>terminal</code> ด้วยชื่อแบบ <code>s*.txt</code></td><td>เห็นช่องโหว่ของการตรวจด้วยคำ</td><td>tools.jsonl</td></tr></table></div>
+
+    <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
+    <p>ทุกกล่องรันที่ <code>D:\hermes-learn\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: แปะ diff.md, tokens.md, score.md รวมในข้อความเดียวก่อน</b> แล้ว Claude จะอัปเดต PR #115 ตามผลจริง</p>
+    <h3 class="step" id="s49">49. ดึง branch ของ PR มาดูบนเครื่อง</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้หน้าเว็บและ notes ของบท 54 ที่ยังอยู่ใน PR #115</p>
+      <pre class="run">gh pr checkout 115</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดาวน์โหลด branch ของ PR บทนี้จาก GitHub มาไว้บนเครื่อง แล้วสลับไปใช้ branch นั้น</p>
+      <div class="explain"><b>อธิบาย:</b> ดึง branch <code>claude/project-thread-t1z0ap-54</code> แล้วสลับไป · เปลี่ยนอะไร: บนเครื่องมีไฟล์บท 54 · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Switched to a new branch &#x27;claude/project-thread-t1z0ap-54&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li><li>undo: <code>git switch main</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 49"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 49</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b49"></div>
+    </section>
+    <h3 class="step" id="s50">50. เปิดเว็บบทเรียนดูบท 54</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ดูหน้าเว็บและ diagram รายขั้นก่อน merge</p>
+      <pre class="run">docker compose up -d</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> เปิดเว็บบทเรียนใน Docker เพื่อดูหน้าบทนี้ในเบราว์เซอร์ก่อน merge</p>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ไม่ใช่ <code>hermes-learn</code>) แล้วเปิด <code>http://127.0.0.1:8080/lessons/54-hooks-plugins.html</code> · เปลี่ยนอะไร: มี container <code>hermes-anatomy-web-1</code> · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Started</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>port ชน: <code>set WEB_PORT=8081</code> แล้วรันใหม่ (บท 09)</li><li>undo: <code>docker compose down</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 50"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 50</b> (4 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1 → hermes-anatomy (bind mount /repo)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b50"></div>
+    </section>
+    <h3 class="step" id="s51">51. ดึง commit ที่แก้ตามผลจริงของคุณ</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> หลัง Claude อัปเดต PR ตามผลที่คุณแปะ</p>
+      <pre class="run">git pull</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดึงการแก้ล่าสุดของ PR จาก GitHub ลงเครื่อง</p>
+      <div class="explain"><b>อธิบาย:</b> บน branch ของ PR <code>git pull</code> ดึง commit ใหม่ของ branch นั้น · เปลี่ยนอะไร: ไฟล์ในเครื่อง · GitHub ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) ถ้ายังไม่มีอะไรใหม่ขึ้น <code>Already up to date.</code></p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>There is no tracking information</code> = รัน <code>gh pr checkout 115</code> อีกครั้ง</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 51"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 51</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b51"></div>
+    </section>
+    <h3 class="step" id="s52">52. เช็ก build ของ PR</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ห้าม merge ถ้า check ไม่ผ่าน</p>
+      <pre class="run">gh pr checks 115</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดูว่าการตรวจอัตโนมัติบน GitHub ของ PR นี้ผ่านหรือยัง (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> สถานะงานอัตโนมัติ (<code>pages / build</code> รัน check.mjs ที่บังคับ diagram ทุกกล่อง) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดที่มี <code>build</code> และ <code>pass</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fail</code> = ห้าม merge แปะบรรทัด <code>ผิด:</code> กลับมา</li><li><code>pending</code> = รอแล้วรันใหม่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 52"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 52</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b52"></div>
+    </section>
+    <h3 class="step" id="s53">53. merge บท 54</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> รวมบท 54 เข้า <code>main</code> บน GitHub</p>
+      <pre class="run">gh pr merge 115 --merge</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> รวมบท 54 เข้า main บน GitHub</p>
+      <div class="explain"><b>อธิบาย:</b> <code>--merge</code> = merge commit เก็บทุก commit (<code>--squash</code> รวมเป็นหนึ่ง, <code>--rebase</code> ต่อท้ายทีละตัว) · เปลี่ยนอะไร: บน GitHub <code>main</code> ได้บท 54 · บนเครื่อง: ยังไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>✓ Merged pull request jjayna001z/hermes-anatomy#115 (...)</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>not mergeable หรือ check ไม่ผ่าน = หยุดแล้วบอก Claude</li><li>undo: ปุ่ม <b>Revert</b> ในหน้า PR</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 53"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 53</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b53"></div>
+    </section>
+    <h3 class="step" id="s54">54. กลับ main</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ออกจาก branch ของ PR</p>
+      <pre class="run">git switch main</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สลับไฟล์ในเครื่องกลับไปเป็น branch main</p>
+      <div class="explain"><b>อธิบาย:</b> เปลี่ยนอะไร: ไฟล์ในโฟลเดอร์ (บท 54 หายชั่วคราวจนกว่าจะ pull)</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>Switched to branch &#x27;main&#x27;</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ...</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 54"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 54</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b54"></div>
+    </section>
+    <h3 class="step" id="s55">55. ดึง main ล่าสุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ได้บท 54 บน main ในเครื่อง</p>
+      <pre class="run">git pull</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ดึง main ล่าสุด (ที่มีบท 54 แล้ว) จาก GitHub ลงเครื่อง</p>
+      <div class="explain"><b>อธิบาย:</b> ดึง merge commit ของ PR #115 · เปลี่ยนอะไร: ไฟล์ในเครื่อง</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง)</p><pre><code>Updating ...
+Fast-forward</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>Your local changes ... would be overwritten</code> = แปะ <code>git status</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 55"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 55</b> (3 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b55"></div>
+    </section>
+    <h3 class="step" id="s56">56. ให้ submodule ตรงหมุด</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> hermes-agent ตรงกับ commit ที่ปักหมุดของ main</p>
+      <pre class="run">git submodule update --init</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ทำให้โค้ด hermes-agent ในเครื่องตรงกับ commit ที่ปักหมุดไว้</p>
+      <div class="explain"><b>อธิบาย:</b> หมุดไม่เปลี่ยนในบทนี้ จึงไม่มี output · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>ไม่มี output</p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>fatal: ...</code> = แปะกลับมา</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 56"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 56</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b56"></div>
+    </section>
+    <h3 class="step" id="s57">57. เช็กว่า merge ลงเครื่องแล้ว</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ยืนยันสถานะก่อนติด tag</p>
+      <pre class="run">git log --oneline -5</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> โชว์ 5 commit ล่าสุด เพื่อเช็กว่าบทนี้อยู่ในเครื่องแล้ว (อ่านอย่างเดียว)</p>
+      <div class="explain"><b>อธิบาย:</b> <code>--oneline</code> = commit ละบรรทัด, <code>-5</code> = 5 อันล่าสุด (ตามด้วย <code>git status</code> ต้องขึ้น <code>nothing to commit, working tree clean</code>) · เปลี่ยนอะไร: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>บรรทัดบนสุดเป็น <code>Merge pull request #115 ...</code></p></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li>ไม่เห็น #115 = ยังไม่ได้ <code>git pull</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 57"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 57</b> (2 ขั้นย่อย): CMD (cmd.exe) → git (CLI) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b57"></div>
+    </section>
+    <h3 class="step" id="s58">58. ติด tag lesson-54</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ทำ snapshot ของบทนี้บน GitHub</p>
+      <pre class="run">gh release create lesson-54 --target main --title &quot;Lesson 54&quot; --generate-notes</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ติดป้าย lesson-54 ให้ main บน GitHub เป็นจุดย้อนกลับมาดูบทนี้ได้</p>
+      <div class="explain"><b>อธิบาย:</b> สร้าง release + tag <code>lesson-54</code> · <code>--target main</code> = ติดที่ commit ล่าสุดของ main · <code>--generate-notes</code> = เขียนรายละเอียดจาก PR ให้เอง · เปลี่ยนอะไร: บน GitHub มี tag ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code>https://github.com/jjayna001z/hermes-anatomy/releases/tag/lesson-54</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>tag already exists</code> = ติดไปแล้ว ข้ามได้</li><li>undo: <code>gh release delete lesson-54 --cleanup-tag</code></li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 58"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 58</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b58"></div>
+    </section>
+    <h3 class="step" id="s59">59. build เว็บและ /v/54/</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> สร้างเว็บล่าสุดและ snapshot <code>/v/54/</code> บน GitHub Pages <b>(ต้องรันหลังสร้าง tag)</b></p>
+      <pre class="run">gh workflow run pages.yml -R jjayna001z/hermes-anatomy --ref main</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> สั่ง GitHub สร้างเว็บใหม่และ snapshot /v/54/</p>
+      <div class="explain"><b>อธิบาย:</b> build อัตโนมัติตอน merge เกิด<b>ก่อน</b>มี tag จึงยังไม่มี <code>/v/54/</code> ต้องสั่งอีกรอบ · เปลี่ยนอะไร: บน GitHub เว็บถูก deploy ใหม่ · บนเครื่อง: ไม่เปลี่ยน</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><p>(ตัวอย่าง) รอ 1-2 นาที แล้วบอก Claude เพื่อปิด issue #114</p><pre><code>✓ Created workflow_dispatch event for pages.yml at main</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>HTTP 403</code> = token ไม่มี scope <code>workflow</code> (บท 05)</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 59"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 59</b> (3 ขั้นย่อย): CMD (cmd.exe) → gh (CLI) → GitHub (jjayna001z/hermes-anatomy) → hermes-anatomy บนเครื่อง (.git)</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b59"></div>
+    </section>
+    <h3 class="step" id="s60">60. ปิดเว็บบทเรียน</h3>
+    <div class="cmd" data-shell="cmd" data-cwd="D:\hermes-learn\hermes-anatomy">
+      <p class="purpose"><b>ทำไปเพื่ออะไร:</b> ปิด container ของเว็บเมื่อดูเสร็จ</p>
+      <pre class="run">docker compose down</pre>
+      <p class="plain"><b>คำสั่งนี้ทำอะไร:</b> ปิดเว็บบทเรียนที่เปิดไว้ใน Docker</p>
+      <div class="explain"><b>อธิบาย:</b> project <code>hermes-anatomy</code> (ที่ root) หยุดและลบ container <code>web</code> + network · เปลี่ยนอะไร: container หายจาก Docker Desktop</div>
+      <details class="expect"><summary>ผลที่ควรเห็น</summary><pre><code> Container hermes-anatomy-web-1 Removed
+ Network hermes-anatomy_default Removed</code></pre></details>
+      <details class="error"><summary>ถ้า error</summary><ul><li><code>error during connect</code> = Docker Desktop ปิดอยู่</li></ul></details>
+    </div>
+    <section class="step-flow-wrap" aria-label="การทำงานของโปรแกรมในขั้น 60"><p class="sf-head"><b>การทำงานของโปรแกรมในขั้น 60</b> (3 ขั้นย่อย): CMD (cmd.exe) → docker compose (CLI) → Docker Engine (WSL2) → container hermes-anatomy-web-1</p>
+      <div class="flow step-flow" data-src="flows/54-hooks-plugins.json" data-key="b60"></div>
+    </section>
+
+    <h2 id="design">8. ใช้ต่อยอดตอนออกแบบระบบยังไง</h2>
+    <p><b>(1) เลือกจุดเสียบจากคำถาม:</b> อยากรู้ = กริ่ง, อยากเพิ่ม = plugin, อยากห้าม = ยาม · <b>(2) ให้โค้ดคิดเลข ให้ Claude คุย:</b> ราคาและส่วนลดอยู่ใน tool จึงตรวจได้และเหมือนกันทุกครั้ง · <b>(3) ยามต้องพิสูจน์:</b> ใช้ <code>hooks test</code> และลองจริงก่อนเชื่อ งานสำคัญตั้ง <code>fail_closed: true</code> ด้วย (ช่วยเฉพาะตอนยามที่<b>อนุญาตแล้ว</b>พังหรือหมดเวลา ไม่ช่วยถ้ายังไม่อยู่ใน allowlist) · <b>(4) ยามไม่ใช่กำแพงเดียว:</b> guard.py ดูแค่คำใน args จึงต้องใช้คู่กับสิทธิ์ไฟล์และ sandbox (บท Docker backend) · <b>(5) จุดเสียบคือฐานของระบบหลาย agent:</b> กริ่งส่งเหตุการณ์ออกไปห้องกลาง plugin เพิ่ม tool คุยกับห้องนั้น</p>
+
+    <h2 id="checklist">9. Checklist</h2>
+    <ul class="checklist" data-key="lesson-54">
+      <li data-id="c1">เล่นภาพเดียวจบครบ และบอกได้ว่ากริ่ง plugin ยาม ต่างกันยังไง</li>
+      <li data-id="c2">เห็นกริ่งจด gateway:startup หลัง restart</li>
+      <li data-id="c3">เทียบ q1 กับ q2 แล้วได้ 193.5 บาทจาก tool ของตัวเอง</li>
+      <li data-id="c4">เห็นความลับหลุดใน s3 และถูกห้ามใน s4</li>
+      <li data-id="c5">ทดสอบยามด้วย hooks test โดยไม่เสีย token</li>
+      <li data-id="c6">เก็บกวาดครบ แล้ว hooks list ว่าง</li>
+      <li data-id="c7">กรอก score.md และแปะ 3 ไฟล์กลับ</li>
+      <li data-id="c8">ตอบ quiz ครบ</li>
+      <li data-id="c9">แปะ diff.md, tokens.md, score.md รวมในข้อความเดียว → Claude อัปเดต PR → merge PR #115, ติด tag <code>lesson-54</code>, รัน <code>gh workflow run pages.yml</code></li>
+    </ul>
+
+    <h2 id="quiz">10. Quiz</h2>
+    <div class="quiz" data-answer="1">
+      <p class="q">อยากให้ Hermes ห้ามอ่านไฟล์บางไฟล์ ใช้จุดเสียบไหน</p>
+      <ol><li>gateway hook ที่ฟัง agent:start</li><li>shell hook แบบ pre_tool_call</li><li>skill ที่เขียนว่าห้ามอ่าน</li><li>cron</li></ol>
+      <p class="why">กริ่งแค่จด ส่วน pre_tool_call ห้ามได้ · กล่องที่ 30</p>
+    </div>
+    <div class="quiz" data-answer="3">
+      <p class="q">ตั้ง hook ใน config.yaml แล้ว แต่ s3 ความลับยังหลุด เพราะอะไร</p>
+      <ol><li>guard.py เขียนผิด</li><li>ต้อง restart เครื่อง</li><li>Claude ฉลาดกว่ายาม</li><li>คำสั่งยังไม่อยู่ใน allowlist Hermes จึงข้ามแล้วทำงานต่อ</li></ol>
+      <p class="why">หัวข้อ 2.2 · <code>agent/shell_hooks.py:154</code></p>
+    </div>
+    <div class="quiz" data-answer="0">
+      <p class="q">ทำไมควรใส่คำอังกฤษใน description ของ tool</p>
+      <ol><li>tool_search ทำดัชนีเฉพาะ A-Z และ 0-9 คำไทยใน description จึงค้นไม่เจอ</li><li>Claude อ่านไทยไม่ออก</li><li>Python ห้ามใช้ภาษาไทย</li><li>ทำให้ tool เร็วขึ้น</li></ol>
+      <p class="why"><code>tools/tool_search_catalog.py:38</code></p>
+    </div>
+    <div class="quiz" data-answer="2">
+      <p class="q">วางโฟลเดอร์ plugin ครบแล้ว แต่ Claude ไม่เห็น tool ต้องทำอะไรก่อน</p>
+      <ol><li>ลง Python บน Windows</li><li>ลบ state.db</li><li>รัน <code>plugins enable</code> แล้วเปิดห้องใหม่</li><li>ใส่ API key ใน plugin</li></ol>
+      <p class="why">กล่องที่ 19</p>
+    </div>
+
+    <!-- glossary:start (สร้างจาก site/data/glossary.json ด้วย scripts/glossary.mjs ห้ามแก้มือ) -->
+    <h2 id="glossary">11. คำศัพท์ที่ควรรู้</h2>
+    <p class="meta">คำที่ใหม่หรือสำคัญในบทนี้ อธิบายแบบภาษาง่ายพร้อมภาพเปรียบเทียบ · ดูคำศัพท์ทุกบทได้ที่ <a href="../glossary.html">หน้ารวมคำศัพท์</a></p>
+    <dl class="glossary">
+      <div class="g-item" id="g-gateway-hook">
+        <dt>gateway hook (<code>HOOK.yaml</code> + <code>handler.py</code>)</dt>
+        <dd><p class="g-simple">โค้ดที่ gateway เรียกเมื่อเกิดเหตุการณ์ เช่น <code>agent:start</code> · ใช้จดหรือแจ้งต่อ ห้ามการใช้ tool ไม่ได้ (<code>gateway/hooks.py:66</code>)</p><p class="g-analogy"><b>นึกภาพ:</b> กริ่งหน้าประตูร้าน ดังเมื่อมีคนเข้าออก</p></dd>
+      </div>
+      <div class="g-item" id="g-hermes-plugin">
+        <dt>plugin ของ Hermes</dt>
+        <dd><p class="g-simple">โฟลเดอร์ที่มี <code>plugin.yaml</code> กับ <code>__init__.py</code> เพิ่ม tool และ hook ให้ Hermes โดยไม่แก้โค้ดเดิม ต้องเปิดด้วย <code>plugins enable</code> (<code>hermes_cli/plugins_context.py:282</code>)</p><p class="g-analogy"><b>นึกภาพ:</b> เครื่องครัวเสริมที่ซื้อมาเสียบเพิ่ม</p></dd>
+      </div>
+      <div class="g-item" id="g-shell-hook">
+        <dt>shell hook (<code>pre_tool_call</code>)</dt>
+        <dd><p class="g-simple">โปรแกรมที่ Hermes รันก่อนใช้ tool ส่งข้อมูลเป็น JSON ทาง stdin และพิมพ์ block เพื่อห้ามได้ (<code>agent/shell_hooks.py:647</code>)</p><p class="g-analogy"><b>นึกภาพ:</b> ยามหน้าตู้เซฟที่ตรวจก่อนทุกครั้ง</p></dd>
+      </div>
+      <div class="g-item" id="g-fail-open">
+        <dt>fail open / fail closed</dt>
+        <dd><p class="g-simple">fail open = ยามใช้ไม่ได้ก็ปล่อยผ่าน (ค่าเริ่มต้นของ shell hook) · fail closed = ยามใช้ไม่ได้ให้ห้ามไว้ก่อน (<code>agent/shell_hooks.py:148</code>)</p><p class="g-analogy"><b>นึกภาพ:</b> ไฟดับแล้วประตูปลดล็อกเอง กับไฟดับแล้วประตูล็อกค้าง</p></dd>
+      </div>
+    </dl>
+    <p class="g-seealso"><b>คำที่เคยอธิบายแล้วและใช้ในบทนี้:</b> <a href="40-tool-registry.html#g-tool-registry">tool registry / <code>ToolEntry</code> (สมุดรายชื่อ tool)</a> (บท 40) · <a href="41-toolsets.html#g-tool-search-deferral">Tool Search / deferred tool (tool ที่เลื่อนไว้)</a> (บท 41) · <a href="45-approval.html#g-approval-gate">ด่าน approval (<code>check_all_command_guards()</code>)</a> (บท 45) · <a href="21-first-boot.html#g-config-yaml"><code>config.yaml</code></a> (บท 21) · <a href="23-first-chat.html#g-stdin-redirect">stdin และ <code>&lt;</code> ใน CMD</a> (บท 23) · <a href="21-first-boot.html#g-skills">skills</a> (บท 21)</p>
+    <!-- glossary:end -->
+  </main>
+</body>
+</html>
