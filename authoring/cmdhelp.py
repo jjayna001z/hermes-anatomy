@@ -241,7 +241,7 @@ PARTS_LINE = "ตัวอย่าง: `hermes` (program) `cron edit` (subcomma
 
 # ค่าทั้งหมดที่ใส่ได้: (regex ที่ต้องเจอในบท, ตัวเลือก, [(ค่า, แปล)], โค้ด)
 _DEST = [("local", "เก็บในเครื่อง ไม่ส่งไปไหน"), ("bot-chat", "ห้องแชตประจำของ Hermes (เสีย token)"), ("bot-chat:<ชื่อ profile>", "ห้องแชตประจำของ Hermes อีกตัวในเครื่องเดียวกัน"),
-         ("origin", "ส่งกลับไปที่แชตซึ่งสั่งตั้งงานนี้"), ("telegram, discord, signal", "ส่งไปห้องหลักของแอปนั้น (ต้องต่อแอปไว้ก่อน)"), ("telegram:<เลขห้อง>", "ส่งไปห้องที่ระบุในแอปนั้น"),
+         ("origin", "ส่งกลับไปที่แชตซึ่งสั่งตั้งงานนี้"), ("matrix, telegram, discord, slack, signal, mattermost, sms, email, dingtalk, feishu, wecom, weixin, bluebubbles, qqbot, whatsapp, whatsapp_cloud", "ส่งไปห้องหลักของแอปนั้น (ต้องต่อแอปไว้ก่อน · plugin เพิ่มแอปอื่นได้)"), ("telegram:<เลขห้อง>", "ส่งไปห้องที่ระบุในแอปนั้น"),
          ("room:<id ห้อง>", "โพสต์ลงห้องกลุ่ม (Group Chat) ของ Hermes")]
 CHOICES = [
     (r"cron create ", "เวลาของงาน (schedule)", [
@@ -261,7 +261,24 @@ CHOICES = [
     (r"skills\.external_dirs", "skills.external_dirs", [("[]", "ใช้แค่ตู้ปกติ (ค่าเริ่มต้น)"), ("[/path1,/path2]", "ที่อยู่ของโฟลเดอร์ใน container ใส่ได้หลายที่")], ("hermes_cli/config_defaults.py", 1397, '"external_dirs": []')),
     (r"/skills approve", "/skills ...", [("pending", "ดูคำขอที่รอ"), ("diff <id>", "ดูว่าจะแก้อะไร"), ("approve <id> หรือ approve all", "อนุมัติ 1 ใบ หรือทุกใบ"), ("reject <id> หรือ reject all", "ไม่อนุมัติ")], ("hermes_cli/write_approval_commands.py", 35, "def handle_pending_subcommand(")),
     (r"hooks\.pre_tool_call \"", "ช่องของยาม 1 ตัว", [("matcher", "ชื่อ tool ที่ตรวจ คั่นด้วย `|` = หรือ · ไม่ใส่ = ทุก tool"), ("command", "โปรแกรมที่ให้รัน"), ("timeout", "รอกี่วินาที ใส่ได้ 1-300 (ไม่ใส่ = 60)"), ("fail_closed", "`true` = ถ้ายามพัง ให้ห้ามไว้ก่อน · ไม่ใส่ = ปล่อยผ่าน")], ("agent/shell_hooks.py", 411, "def _parse_single_entry(")),
-    (r"hooks test ", "เหตุการณ์ของ hook", [("pre_tool_call", "ก่อนใช้ tool (แบบเดียวที่ห้ามได้)"), ("post_tool_call", "หลังใช้ tool"), ("pre_llm_call", "ก่อนส่งข้อความไปหา Claude"), ("subagent_stop", "ตอนผู้ช่วยย่อยทำงานจบ")], ("hermes_cli/plugins.py", 114, "VALID_HOOKS")),
+    (r"hooks test ", "เหตุการณ์ของ hook", [("pre_tool_call", "ก่อนใช้ tool (แบบเดียวที่ห้ามได้)"), ("post_tool_call", "หลังใช้ tool"), ("pre_llm_call", "ก่อนส่งข้อความไปหา Claude"), ("post_llm_call", "หลัง Claude ตอบ"),
+        ("subagent_start, subagent_stop", "ตอนผู้ช่วยย่อยเริ่ม และทำงานจบ"),
+        ("pre_verify", "ก่อนจบรอบที่ Claude แก้โค้ด สั่งให้ทำต่อได้"),
+        ("on_session_start, on_session_end, on_session_finalize, on_session_reset, on_session_delete, on_session_open", "ตอนห้องแชตเริ่ม จบ ปิดงาน ล้าง ลบ และเปิด"),
+        ("agent_loop_stopped", "ตอนมีคนสั่งหยุดกลางคัน"),
+        ("pre_command", "ก่อนรันคำสั่งที่ขึ้นต้นด้วย `/`"),
+        ("post_compaction", "หลังย่อประวัติแชตที่ยาวเกิน"),
+        ("on_skill_lifecycle", "เมื่อ skill มีการเปลี่ยนแปลง"),
+        ("pre_approval_request, post_approval_response, on_human_input_request, on_human_input_resolved, on_session_prompt, on_session_prompt_settled", "ตอน Hermes ถามคน และตอนคนตอบแล้ว"),
+        ("transform_terminal_output, transform_tool_result, transform_llm_output", "จุดที่แก้ข้อความหรือผลก่อนใช้ต่อได้"),
+        ("transform_api_error_classification", "ปรับวิธีจัดประเภท error จากโมเดล (ใช้ได้เฉพาะ plugin ใส่ใน `hooks:` ไม่ได้)"),
+        ("post_curator_run", "หลังรอบจัดระเบียบ skill (curator) ทำงานจบ"),
+        ("pre_api_request, post_api_request, api_request_error, pre_auxiliary_call, post_auxiliary_call", "ก่อน หลัง และตอนพลาดของการเรียกโมเดล (`auxiliary` = งานเสริม เช่น ตั้งชื่อห้อง)"),
+        ("on_stream_start, on_stream_delta, on_stream_end, on_interim_message", "ระหว่างคำตอบทยอยออกมา"),
+        ("pre_gateway_dispatch, post_gateway_admission, gateway_platform_event", "ตอนข้อความหรือเหตุการณ์เข้ามาจากแอปแชต"),
+        ("on_room_member_activity", "ความเคลื่อนไหวของสมาชิกในห้องกลุ่ม"),
+        ("pre_transcription", "ก่อนแปลงเสียงเป็นข้อความ"),
+        ("kanban_task_claimed, kanban_task_completed, kanban_task_blocked, on_kanban_worker_spawned, on_kanban_worker_exited, on_kanban_worker_stale_claim, on_kanban_task_updated, on_kanban_dispatch_tick", "เหตุการณ์ของกระดานงาน Kanban")], ("hermes_cli/plugins.py", 114, "VALID_HOOKS")),
 ]
 
 
