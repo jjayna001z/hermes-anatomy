@@ -6,7 +6,7 @@
 
 issue #112 · PR #113 (ต่อจาก PR #109 ของบท 52 ให้ merge PR #109 ก่อน)
 
-- หน้า `site/lessons/53-cron.html` และ `notes/53-cron.md` 44 กล่อง lab + 12 กล่อง GitHub: นาฬิกา cron อยู่ใน gateway (`InProcessCronScheduler` `cron/scheduler_provider.py:480` ตื่นทุก 60 วินาที), สมุดนัด `cron\jobs.json`, สมุดลงเวลา `cron\executions.db`, ไฟล์ผล `cron\output`
+- หน้า `site/lessons/53-cron.html` และ `notes/53-cron.md` 45 กล่อง lab + 12 กล่อง GitHub: นาฬิกา cron อยู่ใน gateway (`InProcessCronScheduler` `cron/scheduler_provider.py:480` ตื่นทุก 60 วินาที), สมุดนัด `cron\jobs.json`, สมุดลงเวลา `cron\executions.db`, ไฟล์ผล `cron\output`
 - งาน 3 แบบกับร้านกาแฟสมมติ (มีกับดัก 2 จุด): `--no-agent` ที่ไม่เสีย token (`cron/scheduler.py:1450`), `--monitor-script` + skill ที่ปลุก Claude เฉพาะตอนสต๊อกเปลี่ยน (`cron/monitor.py:155`) และงานที่สั่งเป็นภาษาคนในแชตผ่าน `cronjob_manage` (`tools/cronjob_tools.py:1145`)
 - 🔀 ลองอีกแบบ 2 แบบ: รันซ้ำโดยข้อมูลไม่เปลี่ยน (0 token) และปิดเครื่อง 5 นาที (นัดที่พลาดยุบเป็นรอบชดเชย 1 รอบ `cron/missed_runs.py:78`)
 - `lab53\cronshow.py` ส่องสมุดนัด สมุดลงเวลา ผลรอบล่าสุด และทำตาราง token · ตรวจ log 3 ขั้น · score.md เฉลย 15 ข้อ · ปัญหาและอุปสรรคที่เจอ · การทดลองเพิ่ม
