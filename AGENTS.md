@@ -112,6 +112,7 @@ docker compose run --rm build          # build ไป dist/
 - data-flow animation ที่ใช้ payload จริง
 - ตาราง data shape: field / type / ความหมาย / ไฟล์ที่สร้าง / ไฟล์ที่อ่าน / path ใน container / path บน D:
 - code walkthrough ที่ลิงก์ไป GitHub ที่ commit ที่ปักหมุด
+- **หัวข้อใหญ่ของการทดลอง** (ผู้เรียนขอ 2026-12-23, บท 54 ขึ้นไป): แบ่งกล่องใน Hands-on เป็นช่วง เช่น "การทดลองที่ 1: ..." "ตรวจหลักฐาน" "คืนค่าให้ Hermes" แต่ละช่วงบอก**ทำเพื่ออะไร** และ**จบแล้วควรเห็นอะไร** พร้อมตารางรวมต้น Hands-on · ใส่ใน `PARTS` ของ `authoring/dataNN.py` แล้ว `gen.py` ทำให้เอง (ต้นแบบคือบท 54)
 - checklist (เก็บใน localStorage), quiz 3-5 ข้อ, คำศัพท์อย่างน้อย 3 คำ (บท 22 ขึ้นไป)
 - ทุกบทที่พูดถึงข้อมูลต้องชี้ไปที่ไฟล์จริงใน `D:\hermes-learn\hermes-data` และเทียบก่อน/หลัง
 - แยกให้ชัดระหว่าง (ก) Hermes **รันใน** Docker กับ (ข) Hermes **ใช้** Docker เป็น terminal backend และต้องอธิบายความเสี่ยงของการ mount docker socket
@@ -177,9 +178,9 @@ docker compose run --rm build          # build ไป dist/
 
 | สถานะ | บท |
 |---|---|
-| merge แล้ว | 00-52 (phase 0-4 ครบ, phase 5 บท 50 sessions, 51 memory และ 52 skills) · บท 52 รอผลจาก Windows ถ้าได้มาให้ใส่ใน PR ของบทที่ยังเปิดอยู่ |
-| PR เปิดอยู่ | **บท 53 cron**: [PR #113](https://github.com/jjayna001z/hermes-anatomy/pull/113) / issue #112 รอผลจาก Windows · PR นี้เพิ่มชุดทดลองเสริมท้ายบท 52 ด้วย (`authoring/data52x.py`, `lab52/extra/`) |
-| ถัดไป | 54 hooks-plugins, 55 profiles (phase 5) · 60-64 (phase 6: gateway, messaging, api-server, dashboard-webapp, tui) · 70-75 (phase 7: พื้นฐานสำหรับออกแบบระบบ) |
+| merge แล้ว | 00-53 (phase 0-4 ครบ, phase 5 บท 50 sessions, 51 memory, 52 skills และ 53 cron) · บท 52 (รวมชุดทดลองเสริม `authoring/data52x.py`, `lab52/extra/`) และบท 53 รอผลจาก Windows ถ้าได้มาให้ใส่ใน PR ของบทที่ยังเปิดอยู่ |
+| PR เปิดอยู่ | **บท 54 hooks และ plugins**: [PR #115](https://github.com/jjayna001z/hermes-anatomy/pull/115) / issue #114 รอผลจาก Windows |
+| ถัดไป | 55 profiles (phase 5) · 60-64 (phase 6: gateway, messaging, api-server, dashboard-webapp, tui) · 70-75 (phase 7: พื้นฐานสำหรับออกแบบระบบ) |
 | tag | ผู้เรียนติดเอง บางบทยังไม่ได้ติด ให้เช็กด้วย `git tag` |
 
 ## 10. เรื่องที่เจอบ่อย (บทเรียนจากบทก่อน ๆ)

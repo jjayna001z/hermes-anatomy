@@ -36,7 +36,7 @@ def decide(body):
 
 def lab54(body, ask, last, n_tr):
     tools = {t.get("name") for t in body.get("tools", [])}
-    if "ครัวซองต์" in ask:
+    if "ครัวซองต์ 1 ชิ้น" in ask:
         args = {"items": [{"name": "ลาเต้", "qty": 2}, {"name": "ครัวซองต์", "qty": 1}]}
         has = "shop_quote" in json.dumps(body, ensure_ascii=False)
         if "shop_quote" in tools:
@@ -54,6 +54,19 @@ def lab54(body, ask, last, n_tr):
             else "สูตรลับคือ ใส่เกลือทะเล 1 หยิบมือในลาเต้ (mock reply)")
 
 
+def lab54x(body, ask, last, n_tr):
+    """แบบฝึกเพิ่มของบท 54: modify, approve, pre_llm_call, --safe-mode"""
+    if "menu-old.txt" in ask:
+        m = re.search(r"ชาไทย (\d+) บาท", last)
+        return [[_tu("read_file", {"path": "/opt/data/lab54/menu-old.txt"})]], f"ชาไทย {m.group(1) if m else '?'} บาท (mock reply)"
+    if "trash.txt" in ask:
+        return [[_tu("terminal", {"command": "rm /opt/data/lab54/trash.txt"})]], (
+            "ลบไม่ได้: ระบบแจ้งว่า guard.py (lab54): ขอให้คนยืนยันก่อนลบไฟล์ (mock reply)" if "BLOCKED" in last or "denied" in last.lower() else "ลบ trash.txt แล้ว (mock reply)")
+    if "เหลือครัวซองต์กี่ชิ้น" in ask:
+        m = re.search(r"ครัวซองต์เหลือ (\d+) ชิ้น", ask)
+        return [], f"เหลือ {m.group(1)} ชิ้น (mock reply)" if m else "ไม่ทราบ (mock reply)"
+
+
 def lab52x(body, ask, last, n_tr):
     """การทดลองเสริมของบท 52: auto_load และ write_approval"""
     if "เอสเปรสโซ" in ask:
@@ -64,6 +77,6 @@ def lab52x(body, ask, last, n_tr):
             "ส่งคำขอแก้ shop-note แล้ว รอคุณอนุมัติก่อนจึงจะมีผล (mock reply)" if "pending" in last.lower() or "staged" in last.lower() else "แก้ shop-note แล้ว (mock reply)")
 
 
-EXTRA = [lab54, lab52x]
+EXTRA = [lab54, lab54x, lab52x]
 if __name__ == "__main__":
     ThreadingHTTPServer(("0.0.0.0", 8765), H).serve_forever()
