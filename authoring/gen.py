@@ -203,6 +203,60 @@ def variant_html(b):
             f'<p class="take"><b>ได้เรียนรู้อะไรจากการเทียบ:</b> {v["take"]}</p>')
 
 
+# ---------- หัวข้อใหญ่ของการทดลอง: D.PARTS = [dict(at=เลขกล่องแรก, title, why, see, calls)] เรียงตามเลขกล่อง ไม่มี = ไม่แสดง
+PARTS = [dict(p, n=n) for n, p in enumerate(getattr(D, "PARTS", []), 1)]
+for p, nxt in zip(PARTS, PARTS[1:] + [dict(at=len(B) + 1)]):
+    p["to"] = nxt["at"] - 1
+    assert p["at"] <= p["to"], (p["title"], p["at"], p["to"])
+assert not PARTS or PARTS[0]["at"] == 1, "หัวข้อใหญ่แรกต้องเริ่มที่กล่อง 1"
+PART_AT = {p["at"]: p for p in PARTS}
+
+
+def part_range(p):
+    return f"{p['at']}-{p['to']}" if p["to"] > p["at"] else str(p["at"])
+
+
+def part_calls(p):
+    return f"{p['calls']} ครั้ง" if p.get("calls") else "ไม่เรียก"
+
+
+def part_html(i):
+    p = PART_AT.get(i)
+    if not p:
+        return ""
+    return f'''    <section class="part" id="part{p["n"]}">
+      <h3>{E(p["title"])}</h3>
+      <p><b>ทำเพื่อ:</b> {ih(p["why"])}</p>
+      <p><b>จบแล้วควรเห็น:</b> {ih(p["see"])}</p>
+      <p class="meta">กล่องที่ {part_range(p)} · เรียก Claude: {part_calls(p)}</p>
+    </section>
+'''
+
+
+def part_md(i):
+    p = PART_AT.get(i)
+    if not p:
+        return ""
+    return (f"---\n\n### 🧪 {p['title']}\n\n**ทำเพื่อ:** {p['why']}\n\n**จบแล้วควรเห็น:** {p['see']}\n\n"
+            f"กล่องที่ {part_range(p)} · เรียก Claude: {part_calls(p)}\n\n")
+
+
+def parts_html():
+    if not PARTS:
+        return ""
+    rows = "".join(f'<tr><td><a href="#part{p["n"]}">{E(p["title"])}</a></td><td>{ih(p["why"])}</td><td class="nw"><a href="#s{p["at"]}">{part_range(p)}</a></td><td>{part_calls(p)}</td></tr>' for p in PARTS)
+    return f'''    <h3 id="parts-overview">บทนี้มีหัวข้อใหญ่อะไรบ้าง</h3>
+    <div class="table-wrap"><table class="vs"><tr><th>หัวข้อใหญ่</th><th>ทำเพื่ออะไร</th><th class="nw">กล่องที่</th><th>เรียก Claude</th></tr>{rows}</table></div>
+'''
+
+
+def parts_md():
+    if not PARTS:
+        return ""
+    return ("### บทนี้มีหัวข้อใหญ่อะไรบ้าง\n\n| หัวข้อใหญ่ | ทำเพื่ออะไร | กล่องที่ | เรียก Claude |\n|---|---|---|---|\n"
+            + "\n".join(f"| {p['title']} | {p['why']} | {part_range(p)} | {part_calls(p)} |" for p in PARTS) + "\n\n")
+
+
 def box_html(i, b):
     p = ih(b["purpose"]) + (' <span class="badge">📋</span>' if b["clip"] else "")
     exp = (f"<details class=\"expect\"><summary>ผลที่ควรเห็น</summary>" + (f"<p>{ih(b['note'])}</p>" if b["note"] else "")
@@ -364,7 +418,7 @@ def after_md(D):
 
 
 def page():
-    hands = "".join(box_html(i, b) for i, b in enumerate(B, 1))
+    hands = "".join(part_html(i) + box_html(i, b) for i, b in enumerate(B, 1))
     gh = "".join(box_html(i, b) for i, b in enumerate(G, len(B) + 1))
     shape = "\n".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in D.SHAPE_ROWS)
     quiz = "\n".join(f'''    <div class="quiz" data-answer="{a}">
@@ -427,7 +481,7 @@ def page():
 
     <h2 id="handson">6. Hands-on</h2>
     <p>{D.HANDS_P}</p>
-{cmds_html()}{hands}
+{parts_html()}{cmds_html()}{hands}
 {after_html(D)}
     <h2 id="github">7. ขั้นตอน GitHub ท้ายบท</h2>
     <p>ทุกกล่องรันที่ <code>D:\\hermes-learn\\hermes-anatomy</code> · ชุดคำสั่งนี้ผ่านบน Windows แล้วในบท 11-22 · <b>ยังไม่ต้อง merge: {PASTE}ก่อน</b> แล้ว Claude จะอัปเดต PR #{PRN} ตามผลจริง{D.GH_EXTRA}</p>
@@ -449,7 +503,7 @@ def page():
 
 
 def notes():
-    hands = "\n\n".join(box_md(i, b) for i, b in enumerate(B, 1))
+    hands = "\n\n".join(part_md(i) + box_md(i, b) for i, b in enumerate(B, 1))
     gh = "\n\n".join(box_md(i, b) for i, b in enumerate(G, len(B) + 1))
     shape = "\n".join("| " + " | ".join(strip(c).replace("|", "\\|") for c in r) + " |" for r in D.SHAPE_ROWS)
     quiz = "\n".join(f"{strip(q)}\n" + "\n".join(f"   - {'**' if j == a else ''}{strip(o)}{'**' if j == a else ''}" for j, o in enumerate(opts)) + f"\n   ({strip(why)})" for a, q, opts, why in D.QUIZ)
@@ -501,7 +555,7 @@ def notes():
 
 {strip(D.HANDS_P)}
 
-{cmds_md()}
+{parts_md()}{cmds_md()}
 
 {hands}
 
@@ -532,7 +586,7 @@ def notes():
 
 
 def issue():
-    steps = "\n".join(f"{i}. {SHL[b['sh']]} `{b['cmd'].splitlines()[0]}`{' 📋' if b['clip'] else ''}" for i, b in enumerate(B, 1))
+    steps = "\n".join((f"\n**{PART_AT[i]['title']}** (ทำเพื่อ: {PART_AT[i]['why']})\n\n" if i in PART_AT else "") + f"{i}. {SHL[b['sh']]} `{b['cmd'].splitlines()[0]}`{' 📋' if b['clip'] else ''}" for i, b in enumerate(B, 1))
     goals = "\n".join(f"- {x}" for x in D.GOALS)
     files = "\n".join(f"- {x}" for x in D.FILES_MD)
     checks = "\n".join(f"- [ ] {strip(x)}" for x in D.CHECKLIST)

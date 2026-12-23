@@ -112,6 +112,7 @@ docker compose run --rm build          # build ไป dist/
 - data-flow animation ที่ใช้ payload จริง
 - ตาราง data shape: field / type / ความหมาย / ไฟล์ที่สร้าง / ไฟล์ที่อ่าน / path ใน container / path บน D:
 - code walkthrough ที่ลิงก์ไป GitHub ที่ commit ที่ปักหมุด
+- **หัวข้อใหญ่ของการทดลอง** (ผู้เรียนขอ 2026-12-23, บท 54 ขึ้นไป): แบ่งกล่องใน Hands-on เป็นช่วง เช่น "การทดลองที่ 1: ..." "ตรวจหลักฐาน" "คืนค่าให้ Hermes" แต่ละช่วงบอก**ทำเพื่ออะไร** และ**จบแล้วควรเห็นอะไร** พร้อมตารางรวมต้น Hands-on · ใส่ใน `PARTS` ของ `authoring/dataNN.py` แล้ว `gen.py` ทำให้เอง (ต้นแบบคือบท 54)
 - checklist (เก็บใน localStorage), quiz 3-5 ข้อ, คำศัพท์อย่างน้อย 3 คำ (บท 22 ขึ้นไป)
 - ทุกบทที่พูดถึงข้อมูลต้องชี้ไปที่ไฟล์จริงใน `D:\hermes-learn\hermes-data` และเทียบก่อน/หลัง
 - แยกให้ชัดระหว่าง (ก) Hermes **รันใน** Docker กับ (ข) Hermes **ใช้** Docker เป็น terminal backend และต้องอธิบายความเสี่ยงของการ mount docker socket
