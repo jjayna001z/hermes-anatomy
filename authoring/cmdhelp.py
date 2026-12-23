@@ -7,7 +7,7 @@ HERMES = {
     "config set": (r"hermes config set ", "ตั้งค่า: เขียนค่าที่คุณเลือกลง `config.yaml` ค่านี้จะใช้แทนค่าเริ่มต้น", "แก้ `config.yaml`", ("hermes_cli/config.py", 3142, "def set_config_value(")),
     "config unset": (r"hermes config unset ", "ยกเลิกค่าที่ตั้ง: ลบบรรทัดนั้นออกจาก `config.yaml` Hermes จึงกลับไปใช้ค่าเริ่มต้นของตัวเอง", "แก้ `config.yaml`", ("hermes_cli/config.py", 3315, "def unset_config_value(")),
     "config get": (r"hermes config get ", "ดูค่า: ถามว่าตอนนี้ Hermes ใช้ค่าอะไรอยู่", "ดูอย่างเดียว", ("hermes_cli/config.py", 3264, "def get_config_value(")),
-    "chat": (r"hermes chat (?!-q \"/)", "ส่งข้อความไปหา Claude 1 ครั้ง เหมือนพิมพ์ในห้องแชต", "เปิดห้องใหม่ และ**เสีย token**", ("hermes_cli/stream_json.py", 87, "def emit_result")),
+    "chat": (r"hermes (?:-p \S+ )?chat (?!-q \"/)", "ส่งข้อความไปหา Claude 1 ครั้ง เหมือนพิมพ์ในห้องแชต", "เปิดห้องใหม่ และ**เสีย token**", ("hermes_cli/stream_json.py", 87, "def emit_result")),
     "/skills pending": (r"/skills pending", "ดูกองคำขอแก้ skill ที่รอคุณตรวจ", "ดูอย่างเดียว ไม่เรียก Claude", ("hermes_cli/write_approval_commands.py", 35, "def handle_pending_subcommand(")),
     "/skills approve": (r"/skills approve", "กดอนุมัติ: ให้คำขอที่รออยู่มีผลจริง · `all` = ทุกใบ ถ้าจะอนุมัติใบเดียวให้ใส่ id แทน", "แก้ไฟล์ skill ไม่เรียก Claude", ("hermes_cli/write_approval_commands.py", 64, "def _approve(")),
     "prompt-size": (r"hermes prompt-size", "ชั่งน้ำหนักข้อความตั้งต้น (system prompt) ที่ส่งให้ Claude ทุกครั้ง ว่าส่วนไหนใหญ่เท่าไร", "ดูอย่างเดียว", ("hermes_cli/prompt_size.py", 233, "def cmd_prompt_size(")),
@@ -37,18 +37,35 @@ HERMES = {
     "hooks list": (r"hooks list", "ดูยาม (shell hook) ที่ตั้งไว้ และตัวไหนได้รับอนุญาตแล้ว", "ดูอย่างเดียว", ("hermes_cli/hooks.py", 28, "def _cmd_list(")),
     "hooks test": (r"hooks test", "ซ้อมยามด้วยข้อมูลปลอม ดูว่าจะห้ามหรือปล่อย", "ไม่เรียก Claude", ("hermes_cli/hooks.py", 189, "def _cmd_test(")),
     "hooks revoke": (r"hooks revoke", "ถอนใบอนุญาตของยาม ยามจะไม่ถูกเรียกอีก", "ลบแถวใน `shell-hooks-allowlist.json`", ("hermes_cli/hooks.py", 261, "def _cmd_revoke(")),
+    "profile list": (r"hermes profile list", "ดูรายชื่อ Hermes ทุกตัวในเครื่องนี้ ◆ คือตัวที่ใช้อยู่", "ดูอย่างเดียว", ("hermes_cli/profile_cmd.py", 108, "def _profile_list(")),
+    "profile": (r"hermes profile$", "ถามว่าตอนนี้คำสั่ง hermes ของคุณทำงานกับตัวไหน", "ดูอย่างเดียว", ("hermes_cli/profile_cmd.py", 87, "def _profile_status(")),
+    "profile create": (r"hermes profile create", "สร้าง Hermes ตัวใหม่ในเครื่องเดิม มีบ้านของตัวเอง", "สร้างโฟลเดอร์ใน `profiles`", ("hermes_cli/profile_cmd.py", 211, "def _profile_create(")),
+    "profile use": (r"hermes profile use", "เลือกว่าคำสั่งที่**ไม่ใส่** `-p` จะไปหาตัวไหน ค่านี้ค้างไว้จนกว่าจะสลับกลับ", "เขียนหรือลบไฟล์ `active_profile`", ("hermes_cli/profile_cmd.py", 166, "def _profile_use(")),
+    "profile export": (r"hermes profile export", "แพ็กบ้านของ Hermes ตัวหนึ่งเป็นไฟล์เดียว", "สร้างไฟล์ `.tar.gz` บ้านเดิมไม่เปลี่ยน", ("hermes_cli/profile_cmd.py", 485, "def _profile_export(")),
+    "profile import": (r"hermes profile import", "แตกไฟล์ที่ export ไว้กลับมาเป็น Hermes 1 ตัว", "สร้างโฟลเดอร์ใน `profiles`", ("hermes_cli/profiles.py", 2149, "def import_profile(")),
+    "profile delete": (r"hermes profile delete", "ลบ Hermes ตัวนั้นทั้งบ้าน กู้คืนไม่ได้ถ้าไม่ได้ export ไว้", "ลบโฟลเดอร์ใน `profiles`", ("hermes_cli/profile_cmd.py", 296, "def _profile_delete(")),
+    "gateway stop": (r"hermes -p \S+ gateway stop", "พักงานเฉพาะตัวที่ระบุหลัง `-p` ตัวอื่นทำงานต่อ", "สร้างไฟล์ `gateway.parked` ในบ้านของตัวนั้น", ("hermes_cli/gateway_profile_lifecycle.py", 155, "parked; its bots and cron are stopped")),
+    "gateway start": (r"hermes -p \S+ gateway start", "เรียกตัวที่พักไว้กลับมาทำงาน", "ลบไฟล์ `gateway.parked`", ("hermes_cli/profiles.py", 1090, "def profile_is_parked(")),
 }
 # ค่าและตัวเลือกที่พิมพ์ต่อท้ายคำสั่ง (ผู้เรียนขอ 2026-12-22): (regex, ชื่อที่แสดง, แปลง่าย ๆ, ขึ้นตารางรวมไหม) · {0} = กลุ่มแรกใน regex
 # ตัวเลือก --xxx ของคำสั่ง hermes ที่ไม่มีในนี้จะหยุดที่ assert ตอน gen
 _J = r"(?<=[ (]){}(?=[ )]|$)"
 VALUES = [
+    # ---------- hermes profiles (บท 55)
+    (r"hermes -p (\S+)", "-p {0}", "เลือก Hermes ตัวที่จะสั่ง (p = profile) ใช้กับคำสั่งนี้ครั้งเดียว ไม่ใส่ = ตัวหลัก (default)", 1),
+    (r'--description "([^"]+)"', '--description "{0}"', "คำอธิบายสั้น ๆ ว่าตัวนี้เก่งเรื่องอะไร ไว้ให้คนและ Hermes ตัวอื่นอ่าน", 1),
+    (r"--clone-from (\S+)", "--clone-from {0}", "ถอดแบบจาก {0}: คัดลอก config, API key, SOUL.md, skill และ**ความจำ** แต่ไม่เอาห้องแชต", 1),
+    (r"export \S+ -o (\S+)", "-o {0}", "ชื่อไฟล์ปลายทาง (o = output) เป็น path ใน container", 1),
+    (r"profile delete \S+ (--yes)", "--yes", "ตอบตกลงไว้ล่วงหน้า ไม่ต้องพิมพ์ชื่อยืนยัน", 1),
+    (r"sessions list (--all)", "--all", "รวมห้องที่สั่งจากไฟล์ (oneshot) ด้วย ปกติถูกซ่อน", 1),
+    (r"--script (lab55\S+)", "--script {0}", "โปรแกรมที่ให้งานนี้รัน (อยู่ใน `scripts` ของ profile นั้น)", 0),
     # ---------- hermes cron
     (r'"every 1m"', '"every 1m"', "ทำซ้ำทุก 1 นาที (m = นาที, h = ชั่วโมง)", 1),
     (r'"in 3m"', '"in 3m"', "ทำครั้งเดียวในอีก 3 นาที (ไม่มีคำว่า in จะกลายเป็นทำซ้ำ)", 1),
     (r'"0 8 \* \* \*"', '"0 8 * * *"', "ทุกวัน 08:00 · อ่านจากซ้าย: นาที 0, ชั่วโมง 8, `*` = ทุกวันที่ ทุกเดือน ทุกวันในสัปดาห์", 1),
     (r'"0 8 \* \* 1-5"', '"0 8 * * 1-5"', "จันทร์ถึงศุกร์ 08:00 · ช่องสุดท้ายคือวันในสัปดาห์ 1 = จันทร์, 5 = ศุกร์", 1),
     (r"--name (\S+)", "--name {0}", "ตั้งชื่องาน ไว้เรียกแทน id ยาว ๆ", 0),
-    (r"--script (\S+)", "--script {0}", "โปรแกรมที่ให้งานนี้รัน (ไฟล์อยู่ใน `hermes-data\\scripts`)", 0),
+    (r"--script (?!lab55)(\S+)", "--script {0}", "โปรแกรมที่ให้งานนี้รัน (ไฟล์อยู่ใน `hermes-data\\scripts`)", 0),
     (r"--monitor-script (\S+)", "--monitor-script {0}", "โปรแกรมเฝ้าดูที่รันก่อน ถ้าผลเหมือนเดิมจะไม่ปลุก Claude", 0),
     (r"--skill (\S+)", "--skill {0}", "คู่มือ (skill) ที่ให้ Claude อ่านก่อนทำงานนี้", 0),
     (r"--no-agent", "--no-agent", "ไม่ใช้ Claude รันแค่โปรแกรม จึงไม่เสีย token", 1),
@@ -90,7 +107,7 @@ VALUES = [
     (r"--source local", "--source local", "เฉพาะ skill ที่คุณหรือ Hermes สร้างในเครื่องนี้ ไม่รวมที่แถมมา", 1),
     (r"--dry-run", "--dry-run", "ซ้อม ยังไม่ทำจริง", 1),
     (r"rollback --list", "--list", "แค่ดูรายการ ไม่ย้อนอะไร", 0),
-    (r"--yes", "--yes", "ตอบตกลงไว้ล่วงหน้า ไม่ต้องถามยืนยัน", 1),
+    (r"^(?!.*profile delete).*--yes", "--yes", "ตอบตกลงไว้ล่วงหน้า ไม่ต้องถามยืนยัน", 1),
     # ---------- hermes plugins / hooks
     (r"--user\b", "--user", "เฉพาะ plugin ที่คุณใส่เอง ไม่รวมที่แถมมา", 1),
     (r"--plain", "--plain", "แสดงเป็นข้อความธรรมดา ไม่ตีตาราง", 1),
@@ -155,6 +172,9 @@ FILES = {
 }
 # คู่ที่ชวนสับสน: (ต้องมีคำสั่งใดคำสั่งหนึ่งในบท, หัวข้อ, คำอธิบาย)
 PAIRS = [
+    (("profile use",), "`-p ชื่อ` กับ `profile use ชื่อ`", "`-p` = มีผลแค่คำสั่งนี้ · `profile use` = เปลี่ยนค่าเริ่มต้นค้างไว้ ทุกคำสั่งหลังจากนี้ไปหาตัวนั้นหมด"),
+    (("gateway stop",), "`gateway stop` กับ `profile delete`", "`stop` = พักงาน ของในบ้านยังครบ · `delete` = ลบทั้งบ้าน"),
+    (("gateway stop",), "`-p ชื่อ gateway stop` กับ `gateway stop` เฉย ๆ", "มี `-p` = พักเฉพาะตัวนั้น · ไม่มี = สั่งกับตัวหลัก ซึ่งเป็น gateway ที่ดูแลทุกตัว ทุกตัวจึงหยุดหมด อย่าลืม `-p`"),
     (("config set", "config unset"), "`set` กับ `unset`", "`set` = เขียนค่าของคุณทับค่าเริ่มต้น · `unset` = ลบค่าของคุณทิ้ง แล้วกลับไปใช้ค่าเริ่มต้น เหมือนตั้งแอร์ 20 องศา กับกดปุ่มคืนค่าโรงงาน"),
     (("config unset",), "`unset` กับ `set ... false` หรือ `set ... []`", "`set ... false` = คุณ**เลือกเอง**ว่าให้ปิด ค่ายังอยู่ใน `config.yaml` · `unset` = ไม่ออกความเห็น ให้ Hermes ใช้ค่าเริ่มต้น ผลจะเหมือนกันเฉพาะตอนที่ค่าเริ่มต้นเป็นปิดหรือว่างอยู่แล้ว"),
     (("curator rollback <id>", "curator restore"), "`rollback` กับ `restore`", "`rollback <id>` = ย้อน**เนื้อหา**ที่ถูกแก้ · `restore` = เอา skill ที่ถูก**เก็บเข้ากรุ**กลับมา"),
@@ -244,6 +264,7 @@ _DEST = [("local", "เก็บในเครื่อง ไม่ส่ง�
          ("origin", "ส่งกลับไปที่แชตซึ่งสั่งตั้งงานนี้"), ("matrix, telegram, discord, slack, signal, mattermost, sms, email, dingtalk, feishu, wecom, weixin, bluebubbles, qqbot, whatsapp, whatsapp_cloud", "ส่งไปห้องหลักของแอปนั้น (ต้องต่อแอปไว้ก่อน · plugin เพิ่มแอปอื่นได้)"), ("telegram:<เลขห้อง>", "ส่งไปห้องที่ระบุในแอปนั้น"),
          ("room:<id ห้อง>", "โพสต์ลงห้องกลุ่ม (Group Chat) ของ Hermes")]
 CHOICES = [
+    (r"profile create ", "แบบของ profile create", [("ไม่ใส่อะไร", "ตัวใหม่เริ่มสะอาด ได้ API key ค่าโมเดล และ skill ที่มากับ image ส่วนการ login ใช้ร่วมกับ default"), ("--clone-from <ชื่อ>", "ถอดแบบ config, SOUL.md, skill และความจำจากตัวนั้น"), ("--description \"...\"", "เพิ่มคำอธิบายหน้าที่")], ("hermes_cli/profiles.py", 1340, "def create_profile(")),
     (r"cron create ", "เวลาของงาน (schedule)", [
         ('"every 30m", "every 2h", "every 1d"', "ทำซ้ำทุก 30 นาที, 2 ชั่วโมง, 1 วัน"), ('"30m"', "เหมือน `every 30m` (ทำซ้ำ)"), ('"in 30m"', "ครั้งเดียวในอีก 30 นาที"),
         ('"every monday 9am"', "ทุกวันจันทร์ 9 โมง"), ('"weekdays at 9am"', "จันทร์ถึงศุกร์ 9 โมง"), ('"2026-12-31T14:00:00"', "ครั้งเดียว ตามวันเวลาที่ระบุ"),

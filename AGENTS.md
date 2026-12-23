@@ -173,13 +173,13 @@ docker compose run --rm build          # build ไป dist/
 
 ## 9. ความคืบหน้า (อัปเดตทุกครั้งที่บทเปลี่ยนสถานะ)
 
-ข้อมูล ณ วันที่ 2026-12-22 (ดูของจริงล่าสุดที่ `site/data/lessons.json` และ PR ที่เปิดอยู่)
+ข้อมูล ณ วันที่ 2026-12-23 (ดูของจริงล่าสุดที่ `site/data/lessons.json` และ PR ที่เปิดอยู่)
 
 | สถานะ | บท |
 |---|---|
 | merge แล้ว | 00-53 (phase 0-4 ครบ, phase 5 บท 50 sessions, 51 memory, 52 skills และ 53 cron) · บท 52 (รวมชุดทดลองเสริม `authoring/data52x.py`, `lab52/extra/`) และบท 53 รอผลจาก Windows ถ้าได้มาให้ใส่ใน PR ของบทที่ยังเปิดอยู่ |
-| PR เปิดอยู่ | **บท 54 hooks และ plugins**: [PR #115](https://github.com/jjayna001z/hermes-anatomy/pull/115) / issue #114 รอผลจาก Windows |
-| ถัดไป | 55 profiles (phase 5) · 60-64 (phase 6: gateway, messaging, api-server, dashboard-webapp, tui) · 70-75 (phase 7: พื้นฐานสำหรับออกแบบระบบ) |
+| PR เปิดอยู่ | **บท 54 hooks และ plugins**: [PR #115](https://github.com/jjayna001z/hermes-anatomy/pull/115) / issue #114 รอผลจาก Windows · **บท 55 profiles**: [PR #117](https://github.com/jjayna001z/hermes-anatomy/pull/117) / issue #116 ต่อจาก #115 (merge #115 ก่อน) รอผลจาก Windows |
+| ถัดไป | 56 สรุป phase 5 (แบบบท 27) · 57 บทพิเศษ "ทีม Hermes 3 ตัว" (**รอผู้เรียนอนุมัติการออกแบบก่อนเขียน**) · 60-64 (phase 6: gateway, messaging, api-server, dashboard-webapp, tui) · 70-75 (phase 7: พื้นฐานสำหรับออกแบบระบบ) |
 | tag | ผู้เรียนติดเอง บางบทยังไม่ได้ติด ให้เช็กด้วย `git tag` |
 
 ## 10. เรื่องที่เจอบ่อย (บทเรียนจากบทก่อน ๆ)
