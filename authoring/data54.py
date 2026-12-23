@@ -1,8 +1,9 @@
 # data54.py: เนื้อหาบท 54 hooks และ plugins (phase 5 บทที่ 5)
-# ทดสอบคำสั่งใน cloud 2026-12-22 (cloud-test/run54.sh) กับ image v0.23.6 + mock server แทน Claude (cloud ไม่มี API key จริง)
+# ทดสอบคำสั่งใน cloud 2026-12-23 (cloud-test/run54.sh) กับ image v0.23.6 + mock server แทน Claude (cloud ไม่มี API key จริง)
 # token และคำตอบเป็นของ mock · การโหลด hook/plugin, การ block, ไฟล์ .jsonl และ log เป็นของจริง
 import json
 
+import data54x
 import logtail
 from labkit import *  # noqa
 from sum54 import SUMMARY  # noqa
@@ -19,13 +20,13 @@ def setup(isn, prn, br):
     ISN, PRN, BR = isn, prn, br
 
 
-K = Lab("54", "2026-12-22")
+K = Lab("54", "2026-12-23")
 o, raw = K.out, K.raw
 HOOK_Y, HANDLER, GUARD, PLUG_Y, INIT, PRICES, SECRET, P1, P2, PAYLOAD, SCORE = (raw(f) for f in ("HOOK.yaml", "handler.py", "guard.py", "plugin.yaml", "__init__.py", "prices.json", "secret-recipe.txt", "p1-quote.txt", "p2-secret.txt", "payload.json", "score.md"))
 Q1, Q2, S3, S4 = (K.jsonl(f + ".jsonl", 560) for f in ("q1-no-plugin", "q2-plugin", "s3-no-consent", "s4-guard"))
 AG = o("54-ag.out", 260)
 # บรรทัด result ของแต่ละแชต (บรรทัดเดียวที่มี exit_code) ใช้แทนสคริปต์สรุป ให้เห็นต้นทางจริง
-RESLINE = {f: next(l for l in raw(f + ".jsonl").splitlines() if '"exit_code"' in l) for f in ("q1-no-plugin", "q2-plugin", "s3-no-consent", "s4-guard")}
+RESLINE = {f: next(l for l in raw(f + ".jsonl").splitlines() if '"exit_code"' in l) for f in ("q1-no-plugin", "q2-plugin", "s3-no-consent", "s4-guard", "x1-modify", "x2-approve", "x3-stock", "x4-safe")}
 FINDSTR = lambda *fs: "\n".join(f"{K.res}\\{f}.jsonl:{RESLINE[f]}" for f in fs)
 BELL, SHOP = DD + r"\hooks\lab54-bell", DD + r"\plugins\lab54-shop"
 GCMD = "python3 /opt/data/lab54/guard.py"
@@ -97,7 +98,7 @@ B = K.start() + [
     K.win("เทียบคำตอบ q1 กับ q2 จากไฟล์จริง", "เทียบคำตอบก่อนและหลังมี plugin จากบรรทัดที่ Hermes เขียนเอง", rf"findstr exit_code {K.res}\q*.jsonl", "แสดงบรรทัดผลของแชต q1 และ q2", "`q*.jsonl` = ทุกไฟล์ที่ขึ้นต้นด้วย q · `exit_code` มีเฉพาะบรรทัดสุดท้ายของแต่ละไฟล์ (`\"type\": \"result\"`) · หน้าบรรทัดคือชื่อไฟล์ที่เจอ · " + NOCH, FINDSTR("q1-no-plugin", "q2-plugin"),
           ["มีบรรทัดเดียว = อีกแชตหยุดกลางทาง ให้รันกล่องแชตนั้นใหม่", "ภาษาไทยเพี้ยน = ยังไม่ได้รัน `chcp 65001` ในหน้าต่างนี้"], K.resn, "อ่านบรรทัด result", "<code>emit_result()</code> <code>hermes_cli/stream_json.py:87</code> เขียนไว้", note="คำตอบและ token เป็นของ mock",
           gist="คำถามเดียวกัน q1 ไม่รู้ราคา ส่วน q2 ได้ราคาจริงจาก plugin", out_plain=["ช่อง `text` = คำตอบเต็ม (`\\n` = ขึ้นบรรทัดใหม่) ต้องมี 2 บรรทัดตามที่ p1-quote.txt สั่ง", "กับดัก: q1 ต้องไม่มีตัวเลขราคาที่เดาเอง · q2 ต้องเป็น 193.5 ถ้าได้ 215 แปลว่าลืมส่วนลด", "ช่อง `tokens.input` = prompt รวมทุกรอบของ turn"],
-          read=[("ไม่ทราบราคา", "q1 ไม่เดา (ข้อ P3)", "ยังไม่มี tool ของร้าน", "near"), ("รวม 193.5 บาท", "q2 หักส่วนลดแล้ว (ข้อ P4)", "ตัวเลขมาจาก `shop_quote()`", "same"), ('"input": 31897', "prompt รวมของ q2", "มากกว่า q1 เพราะมี 3 รอบ", "diff")]),
+          read=[("ไม่ทราบราคา", "q1 ไม่เดา (ข้อ P3)", "ยังไม่มี tool ของร้าน", "near"), ("รวม 193.5 บาท", "q2 หักส่วนลดแล้ว (ข้อ P4)", "ตัวเลขมาจาก `shop_quote()`", "same"), ('"input": 32029', "prompt รวมของ q2", "มากกว่า q1 เพราะมี 3 รอบ", "diff")]),
     typ("ดูสมุดจด tool ของ plugin", "เห็น hook post_tool_call ทำงาน", "tools.jsonl", o("54-tools1.out"), TLF, ["`cannot find the file` = plugin ยังไม่ทำงาน ดูกล่องเปิดใช้ plugin"], "plugin ได้รู้ทุก tool ที่ถูกใช้ ไม่ใช่แค่ tool ของตัวเอง", ["`tool` = ชื่อ, `status` = ผล, `ms` = เวลาที่ใช้"],
         [('"tool": "tool_search"', "tool ของ Hermes เอง ก็ถูกจด", "`post_tool_call` ครอบทุก tool", "same"), ('"tool": "shop_quote"', "tool ของเรา", "", "same")]),
     K.code("วางไฟล์ลับสมมติ", K.dir + r"\secret-recipe.txt", SECRET, "ของที่ hook ต้องกันไม่ให้หลุด", "เปิดไฟล์ใหม่ secret-recipe.txt เพื่อวางสูตรสมมติ", ["ไม่ใช่ความลับจริง ห้ามใส่รหัสผ่านจริงในไฟล์ทดลอง"], lang="text"),
@@ -147,14 +148,17 @@ B = K.start() + [
           read=[("tool shop_quote completed", "tool ของ plugin ทำงาน", "", "same"), ("not allowlisted", "ยามถูกข้าม", "เตือนแค่ใน log ไม่เตือนบนจอ", "same"), ("shell hook registered", "ยามพร้อมทำงาน", "`agent/shell_hooks.py:154`", "same"), ("fail_closed=False", "ยามพัง = ปล่อยผ่าน", "ตั้ง `fail_closed: true` เพื่อกลับกัน", "same")]),
     K.win("ตรวจ errors.log", "แน่ใจว่าไม่มีอะไรพังแบบเงียบ ๆ", rf'findstr /c:"ERROR" {DD}\logs\errors.log', "ค้นบรรทัด ERROR", "ไม่มีผล = ไม่มี ERROR · " + NOCH, "(ไม่มีบรรทัด = ไม่มี ERROR)", ["มีบรรทัดวันที่เก่า = มาจากบทก่อน ข้ามได้", "มี `plugin` หรือ `hook` ในบรรทัดของวันนี้ = คัดลง diff.md"], ERRLOG, "ค้น ERROR", "", note="ใน cloud ไม่มี ERROR ระหว่างทดลอง มีแค่ WARNING เรื่องยาม"),
     K.win("เก็บ log เป็นไฟล์ผลทดลอง", "มีหลักฐานไว้เขียนบันทึกฝึกงาน", rf'findstr /c:"agent.shell_hooks: shell" /c:"tool shop_quote" /c:"Tool read_file returned" {DD}\logs\agent.log > {K.res}\agent-hooks.log', "ค้นบรรทัดของบทนี้ทั้งไฟล์ แล้วเก็บลงไฟล์แทนการขึ้นจอ", "`findstr` = ค้นข้อความในไฟล์บน Windows (บท 25) · `/c:\"...\"` = ค้นทั้งวลี ใส่หลายอันได้ · ไฟล์นี้ยาวได้เพราะเก็บไว้เป็นหลักฐาน ไม่ต้องอ่านทั้งหมด · `>` = เขียนผลลงไฟล์แทนจอ · เปลี่ยนอะไร: มีไฟล์ `agent-hooks.log`", "(ไม่มีข้อความ = สำเร็จ)", [r"`The system cannot find the path` = ยังไม่มีโฟลเดอร์ results"], K.resn, "เขียน agent-hooks.log"),
+    *data54x.build(K, globals()),
     K.hermes("ปิด plugin", "คืน Hermes ให้เหมือนก่อนเริ่มบท", "plugins disable lab54-shop", "ปิดใช้ plugin lab54-shop", "`cmd_disable()` `hermes_cli/plugins_cmd.py:801` · ไม่เรียก Claude · เปลี่ยนอะไร: ย้ายชื่อจาก `plugins.enabled` ไป `plugins.disabled` ใน config.yaml (เหลือ 1 ชื่อค้างไว้ ไม่มีผลอะไร)", o("54-disable.out"), ["`is already disabled` = ปิดไปแล้ว"], CFG, "ย้ายชื่อไป plugins.disabled", "", clip=False),
     K.hermes("ถอนอนุญาตยาม", "ไม่ให้คำสั่งนี้รันได้อีกโดยไม่ถาม", f'hooks revoke "{GCMD}"', "ลบ guard.py ออกจากรายชื่อที่อนุญาต", "ต้องพิมพ์คำสั่งตรงกับใน config.yaml ทุกตัวอักษร จึงมี `\" \"` ครอบ · ไม่เรียก Claude · เปลี่ยนอะไร: ลบ 1 แถวใน allowlist", o("54-revoke.out"), ["`No allowlist entry` = ข้อความไม่ตรง คัดลอกใหม่"], ALW, "ลบแถว", "", clip=False),
+    K.hermes("ถอนอนุญาตคนส่งโพย", "ถอนให้ครบทั้ง 2 ตัว", 'hooks revoke "python3 /opt/data/lab54/stock-note.py"', "ลบ stock-note.py ออกจากรายชื่อที่อนุญาต", "เหมือนกล่องก่อน · ไม่เรียก Claude · เปลี่ยนอะไร: ลบ 1 แถวใน allowlist", o("54x-revoke2.out"), ["`No allowlist entry` = ลบไปแล้ว หรือข้อความไม่ตรง"], ALW, "ลบแถว", "", clip=False),
     K.hermes("ลบยามออกจาก config.yaml", "ไม่ให้มีคำเตือนค้างใน log", "config unset hooks.pre_tool_call", "ลบหัวข้อ hooks.pre_tool_call", "`config unset` = ลบค่าออกจากไฟล์ · ไม่เรียก Claude · เปลี่ยนอะไร: `config.yaml`", o("54-unset.out"), ["`Config key not set` = ลบไปแล้ว"], CFG, "ลบหัวข้อ", "", clip=False),
+    K.hermes("ลบคนส่งโพยออกจาก config.yaml", "ลบให้ครบทั้ง 2 หัวข้อ", "config unset hooks.pre_llm_call", "ลบหัวข้อ hooks.pre_llm_call", "เหมือนกล่องก่อน · ไม่เรียก Claude · เปลี่ยนอะไร: `config.yaml`", o("54x-unset2.out"), ["`Config key not set` = ลบไปแล้ว"], CFG, "ลบหัวข้อ", "", clip=False),
     K.win("ลบโฟลเดอร์ gateway hook", "gateway hook ไม่มีสวิตช์ปิด ต้องลบโฟลเดอร์", rf"rmdir /s /q {BELL}", "ลบโฟลเดอร์ lab54-bell ทั้งโฟลเดอร์", "`/s` = รวมไฟล์ข้างใน · `/q` = ไม่ถามซ้ำ · **ตรวจ path ก่อนกด Enter** ลบแล้วไม่เข้าถังขยะ · เปลี่ยนอะไร: โฟลเดอร์หายไป", "(ไม่มีข้อความ = สำเร็จ)", ["`cannot find the file` = ลบไปแล้ว", "undo: วางสองไฟล์ใหม่จากกล่อง HOOK.yaml และ handler.py"], BELLF, "ลบโฟลเดอร์"),
     K.win("ลบโฟลเดอร์ plugin", "ไม่ให้มี plugin ค้างในรายการ", rf"rmdir /s /q {SHOP}", "ลบโฟลเดอร์ lab54-shop ทั้งโฟลเดอร์", "เหมือนกล่องก่อน · เปลี่ยนอะไร: โฟลเดอร์หายไป", "(ไม่มีข้อความ = สำเร็จ)", ["`cannot find the file` = ลบไปแล้ว", "undo: วางสองไฟล์ใหม่จากกล่อง plugin.yaml และ __init__.py"], SHOPF, "ลบโฟลเดอร์"),
     K.box("เปิด gateway ใหม่ให้ลืม hook", "gateway hook ที่โหลดไว้หายเมื่อเปิดใหม่เท่านั้น", "docker compose restart", "ปิดแล้วเปิด container อีกครั้ง", "รอ 1 นาทีก่อนไปต่อ · เปลี่ยนอะไร: gateway เริ่มใหม่โดยไม่มี lab54-bell", "`Started` · " + UNT, " Container hermes-learn-hermes-1 Restarting\n Container hermes-learn-hermes-1 Started", ["`error during connect` = เปิด Docker Desktop ก่อน"], [CMD, CLI, ENG], [("cmd", "cli", "สั่ง restart", "", "คำสั่ง", "docker compose restart"), ("cli", "eng", "เริ่ม container ใหม่", "", "API", "POST /containers/.../restart")]),
     K.hermes("ยืนยันว่าเก็บกวาดครบ", "ปิดท้ายบทอย่างสะอาด", "hooks list", "ดูว่าไม่มี shell hook เหลือ", NOCH, o("54-hlist2.out"), ["ยังมี guard.py = ทำกล่อง config unset อีกครั้ง"], CFG, "อ่านหัวข้อ hooks", "", gist="ไม่มี shell hook เหลือ", out_plain=["ข้อความนี้แปลว่าหัวข้อ hooks ว่าง"], read=[("No shell hooks", "เก็บกวาดแล้ว", "", "same")]),
-] + K.finish(SCORE, ["H = gateway hook, P = plugin, G = shell hook, T/L/Z = token, log, เก็บกวาด", "คำตอบทุกข้อหาได้จากผลของกล่องก่อนหน้า ไม่ต้องรันใหม่", "คำถามท้ายข้อ 3 ชวนคิดเรื่องข้อจำกัดของยาม"], [("H1 หลัง restart", "ข้อแรกของเฉลย", "ติ๊กตามผลจริง", "same")])
+] + K.finish(SCORE, ["H = gateway hook, P = plugin, G = shell hook, E = แบบฝึกเพิ่ม, T/L/Z = token, log, เก็บกวาด", "คำตอบทุกข้อหาได้จากผลของกล่องก่อนหน้า ไม่ต้องรันใหม่", "คำถามท้ายข้อ 3 ชวนคิดเรื่องข้อจำกัดของยาม"], [("H1 หลัง restart", "ข้อแรกของเฉลย", "ติ๊กตามผลจริง", "same")])
 
 
 def k(title):
@@ -174,11 +178,11 @@ MAIN = main_flow([GWA, HREG, EVF, CLAUDE, SHK, GUARDF, PMAN, TLF, AGLOG, K.resn]
     ("evf", "resn", "⑩ เก็บบรรทัด token + score.md", "ช่อง <code>tokens</code> ในบรรทัด result", "results", "tokens.md · score.md · diff.md"),
 ], [("ข้อความ", "event"), ("event", "แถว"), ("ห้อง", "คำขอ"), ("prompt", "tool call"), ("tool call", "JSON ทาง stdin"), ("JSON", "คำตัดสิน"), ("args", "ผล tool"), ("ผล tool", "แถว"), ("ทุกขั้น", "บรรทัด log"), ("jsonl", "ตาราง")])
 MAIN_TITLE = "① agent:start → ② กริ่งจด → ③ Claude → ④ tool call → ⑤ ยาม → ⑥ guard.py → ⑦ tool ของ plugin → ⑧ post_tool_call → ⑨ log → ⑩ ตาราง token"
-MAIN_INTRO = f"ผลจริงจาก cloud (2026-12-22) กับ image v0.23.6 และ mock server แทน Claude (คำตอบและ token เป็นของ mock) · {UNT}"
-FLOW_INTRO = f"ทดสอบใน cloud 2026-12-22 (คำตอบและ token ของ Claude เป็น mock) · {UNT}"
+MAIN_INTRO = f"ผลจริงจาก cloud (2026-12-23) กับ image v0.23.6 และ mock server แทน Claude (คำตอบและ token เป็นของ mock) · {UNT}"
+FLOW_INTRO = f"ทดสอบใน cloud 2026-12-23 (คำตอบและ token ของ Claude เป็น mock) · {UNT}"
 LEAD = ("บทที่ 5 ของ phase 5: เติมความสามารถให้ Hermes โดย<b>ไม่แก้โค้ดของ Hermes</b> · มีจุดเสียบ 3 แบบ: <b>gateway hook</b> (กริ่ง: รู้ว่าเกิดอะไร), <b>plugin</b> (เพิ่ม tool และ hook เป็นโค้ด Python) และ <b>shell hook</b> (ยาม: ห้ามก่อนใช้ tool ได้) "
         "· บทนี้สร้างครบทั้งสามแบบให้ร้านกาแฟสมมติ แล้วพิสูจน์ว่าแต่ละแบบทำงานจริง รวมถึงกับดักที่ตั้งยามแล้วแต่ความลับยังหลุด")
-BADGE = (f"<b>บทนี้เรียก Claude จริง 4 ครั้ง</b> (กล่องที่ {k(_Q1)}, {k(_Q2)}, {k(_S3)}, {k(_S4)}) · ผลตัวอย่างมาจาก cloud ที่ใช้ mock server แทน Claude: การโหลด hook/plugin การ block และ log เป็นของจริง "
+BADGE = (f"<b>บทนี้เรียก Claude จริง 9 ครั้ง</b> (แล็บหลัก 4 ครั้ง กล่องที่ {k(_Q1)}, {k(_Q2)}, {k(_S3)}, {k(_S4)} · แบบฝึกเพิ่ม 5 ครั้ง กล่องที่ {k('สั่งอ่านเมนูเก่า')}, {k('สั่งลบไฟล์ตอนไม่มีคนเฝ้า')}, {k('ลบไฟล์เดิมในแชตโต้ตอบ')}, {k('ถามสต็อกโดยมีโพย')}, {k('ถามสต็อกเดิมใน')}) · ผลตัวอย่างมาจาก cloud ที่ใช้ mock server แทน Claude: การโหลด hook/plugin การ block และ log เป็นของจริง "
          "แต่<b>คำตอบและตัวเลข token เป็นของ mock</b> · <b>ไม่ต้องแปะทีละกล่อง</b> ท้ายบทแปะ diff.md, tokens.md, score.md รวมในข้อความเดียว")
 SAFE = ("<b>ปลอดภัย:</b> สูตรลับและราคาเป็นของสมมติ ไม่แตะ .env · hook และ plugin คือโค้ดที่รันด้วยสิทธิ์เดียวกับ Hermes อย่าวางโค้ดจากคนที่ไม่รู้จัก · "
         f"บทนี้มีกล่องเก็บกวาดครบ (กล่องที่ {k('ปิด plugin')}-{k('ยืนยันว่าเก็บกวาดครบ')}) · เหลือชื่อ lab54-shop ใน <code>plugins.disabled</code> (ไม่มีผล) และ <code>hermes-data\\lab54\\</code> ลบได้ด้วย <code>rmdir /s {K.dir}</code>")
@@ -191,12 +195,18 @@ CONCEPT = '''
 ''' + table(("แบบ", "วางที่ไหน", "เปิดใช้ยังไง", "ทำอะไรได้", "โค้ด"), [
     ("gateway hook 🔔", "<code>hooks\\&lt;ชื่อ&gt;\\HOOK.yaml</code> + <code>handler.py</code>", "restart gateway", "รู้ว่าเกิดอะไร แล้วจดหรือแจ้งต่อ", cref("gateway/hooks.py", 66, "class HookRegistry")),
     ("plugin 🔌", "<code>plugins\\&lt;ชื่อ&gt;\\plugin.yaml</code> + <code>__init__.py</code>", "<code>plugins enable</code>", "เพิ่ม tool, คำสั่ง และ hook ทุกชนิด", cref("hermes_cli/plugins_context.py", 282, "def register_tool(")),
-    ("shell hook 🛡️", "<code>config.yaml</code> หัวข้อ <code>hooks</code>", "อนุญาตด้วย <code>--accept-hooks</code>", "รันโปรแกรมภาษาอะไรก็ได้ และ<b>ห้าม</b> tool ได้", cref("agent/shell_hooks.py", 154, "def register_from_config("))]) + '''
+    ("shell hook 🛡️", "<code>config.yaml</code> หัวข้อ <code>hooks</code>", "อนุญาตด้วย <code>--accept-hooks</code>", "รันโปรแกรมภาษาอะไรก็ได้ และ<b>ห้าม แก้ค่า หรือขอคนยืนยัน</b>ก่อนใช้ tool ได้", cref("agent/shell_hooks.py", 154, "def register_from_config("))]) + '''
     <h3 id="consent">2.2 ทำไมต้องเปิดใช้เอง</h3>
     <p>ของทั้งสามแบบคือโค้ดที่รันด้วยสิทธิ์เดียวกับ Hermes จึงอ่านไฟล์และใช้ API key ได้ · plugin เป็น opt-in (''' + cref("hermes_cli/plugins_discovery.py", 116, "def _get_enabled_plugins", "<code>_get_enabled_plugins()</code>") + ''') · shell hook ต้องอยู่ใน<b>รายชื่อที่อนุญาต</b> ''' + cref("agent/shell_hooks.py", 39, "ALLOWLIST_FILENAME", "<code>shell-hooks-allowlist.json</code>") + ''' ·
     ถ้ายังไม่อนุญาต Hermes แค่จดคำเตือนใน log แล้ว<b>ทำงานต่อโดยไม่มียาม</b> · <b>ข้อควรระวัง:</b> gateway hook ไม่มีขั้นอนุญาต ทุกโฟลเดอร์ใน <code>hooks\\</code> ทำงานเองตอนเปิด gateway ครั้งถัดไป</p>
     <h3 id="block">2.3 ยามห้าม tool ยังไง</h3>
     <p>ก่อนรัน tool Hermes ส่ง JSON เข้า stdin ของโปรแกรม (''' + cref("agent/shell_hooks.py", 631, "def _serialize_payload") + ''') · พิมพ์ <code>{"action": "block"}</code> หรือจบด้วยรหัส ''' + cref("agent/shell_hooks.py", 42, "BLOCK_EXIT_CODE = 2", "exit code 2") + ''' = ห้าม · ไม่พิมพ์อะไร = ผ่าน · เหตุผลถูกส่งให้ Claude แทนผลของ tool</p>
+    <h3 id="answers3">2.4 ยามตอบได้มากกว่าห้าม</h3>
+    <p><code>block</code> = ห้าม · <code>modify</code> = แก้ค่าที่ Claude กรอกก่อน tool ทำงาน · <code>approve</code> = หยุดถามคุณก่อน ถ้าไม่มีคนตอบถือว่าห้าม (''' + cref("approval/gate.py", 1393, "def request_tool_approval(", "<code>request_tool_approval()</code>") + ''') · ถ้าหลายยามตอบไม่ตรงกัน <code>block</code> ชนะ <code>approve</code> (''' + cref("hermes_cli/plugins.py", 1276, "def _get_pre_tool_call_directive_details(") + ''') · ถ้าตั้ง <code>approvals.mode: off</code> หรือเปิดโหมด yolo หรือตั้ง <code>approvals.single_query_mode: approve</code> (เฉพาะแชตถามครั้งเดียว) คำขอ <code>approve</code> จะผ่านเองโดยไม่ถาม</p>
+    <h3 id="drift">2.5 ใบอนุญาตไม่ได้ผูกกับเนื้อไฟล์</h3>
+    <p>Hermes จำแค่เหตุการณ์กับข้อความคำสั่ง (''' + cref("agent/shell_hooks.py", 793, "script_mtime_at_approval") + ''') ถ้าไฟล์ยามถูกแก้ทีหลัง โค้ดใหม่จะรันได้เลยโดยไม่ถาม · ตรวจด้วย <code>hooks doctor</code> (''' + cref("hermes_cli/hooks.py", 276, "def _cmd_doctor(") + ''') แล้ว <code>revoke</code> และอนุญาตใหม่หลังอ่านโค้ด</p>
+    <h3 id="notsandbox">2.6 plugin ไม่ได้อยู่ใน sandbox</h3>
+    <p>sandbox (กล่องปิดที่จำกัดสิทธิ์) ไม่มีสำหรับ plugin: โค้ดรันในตัว Hermes เอง จึงเห็นไฟล์และ API key ทั้งหมด · ก่อนติดตั้ง plugin ของคนอื่น ให้อ่าน <code>plugin.yaml</code> และ <code>__init__.py</code> แล้วรัน <code>plugins validate</code> ก่อน <code>enable</code> · validate ช่วยหาคำสั่งน่าสงสัย แต่ไม่รับประกันว่าปลอดภัย</p>
 '''
 FLOW_P = "ภาพรวม 1 turn ที่มีทั้งกริ่ง ยาม และ plugin: งานเข้า → กริ่งจด → Claude ขอใช้ tool → ยามตัดสิน → tool ของ plugin → จดผล → log"
 _P = lambda c, w: [f"<code>/opt/data/{c}</code>", f"<code>hermes-data\\{w}</code>"]
@@ -206,7 +216,8 @@ SHAPE_ROWS = [
     ["<code>plugin.yaml</code>", "<code>{name, version, description, provides_tools, provides_hooks}</code>", "ใบประกาศของ plugin", "คุณ", "<code>hermes plugins</code>"] + _P("plugins/lab54-shop/plugin.yaml", "plugins\\lab54-shop\\plugin.yaml"),
     ["<code>hooks.pre_tool_call[]</code>", "<code>{matcher, command, timeout, fail_closed?}</code>", "ยาม 1 ตัว", "<code>hermes config set</code>", "<code>agent/shell_hooks.py:411</code>"] + _P("config.yaml", "config.yaml"),
     ["stdin ของ shell hook", "<code>{tool_name, tool_input, session_id, ...}</code>", "สิ่งที่ยามใช้ตัดสิน", "<code>agent/shell_hooks.py:631</code>", "guard.py", "(stdin)", "-"],
-    ["คำตัดสิน", "<code>{action: \"block\", message}</code> หรือว่าง", "ห้าม หรือปล่อย", "guard.py", "<code>agent/shell_hooks.py:647</code>", "(stdout)", "-"],
+    ["คำตัดสิน", "<code>{action: \"block\" | \"modify\" | \"approve\", message?, args?}</code> หรือว่าง", "ห้าม, แก้ค่า, ขอคนยืนยัน หรือปล่อย", "guard.py", "<code>agent/shell_hooks.py:647</code>", "(stdout)", "-"],
+    ["คำตอบของ <code>pre_llm_call</code>", "<code>{context}</code> หรือ <code>{action: \"block\", message}</code>", "ข้อความที่แนบ หรือห้ามทั้งรอบ", "stock-note.py", "<code>agent/shell_hooks.py:680</code>", "(stdout)", "-"],
     ["<code>approvals[]</code>", "<code>{event, command, approved_at, script_mtime_at_approval}</code>", "คำสั่งที่อนุญาตแล้ว", "<code>--accept-hooks</code>", "<code>hermes hooks list</code>"] + _P("shell-hooks-allowlist.json", "shell-hooks-allowlist.json"),
 ]
 CODE_P = "เรียงตาม 3 จุดเสียบ: กริ่ง (โหลด → ส่งสัญญาณ) → plugin (เปิดใช้ → ลงทะเบียน → เรียก hook) → ยาม (โหลด + อนุญาต → ส่ง JSON → ตัดสิน)"
@@ -216,24 +227,26 @@ REFS = [
     [("hermes_cli/plugins_discovery.py", "116", "def _get_enabled_plugins", "<code>_get_enabled_plugins()</code>"), ("hermes_cli/plugins_cmd.py", "744", "def cmd_enable", "<code>cmd_enable()</code>"), ("hermes_cli/plugins_cmd.py", "801", "def cmd_disable", "<code>cmd_disable()</code>")],
     [("hermes_cli/plugins_context.py", "282", "def register_tool(", "<code>register_tool()</code>"), ("hermes_cli/plugins_context.py", "808", "def register_hook", "<code>register_hook()</code>"), ("hermes_cli/plugins.py", "114", "VALID_HOOKS", "VALID_HOOKS"), ("hermes_cli/plugins.py", "1127", "def invoke_hook", "<code>invoke_hook()</code>")],
     [("agent/tool_executor.py", "676", "_dispatch_pre_tool_call_hooks", "จุดเรียกก่อนใช้ tool"), ("hermes_cli/plugins.py", "1388", "def _dispatch_pre_tool_call_hooks(", "<code>_dispatch_pre_tool_call_hooks()</code>")],
-    [("agent/shell_hooks.py", "154", "def register_from_config(", "<code>register_from_config()</code>"), ("agent/shell_hooks.py", "631", "def _serialize_payload", "<code>_serialize_payload()</code>"), ("agent/shell_hooks.py", "565", "def _evaluate_result(", "<code>_evaluate_result()</code>"), ("agent/shell_hooks.py", "647", "def _parse_pre_tool_call", "<code>_parse_pre_tool_call()</code>")],
+    [("agent/shell_hooks.py", "154", "def register_from_config(", "<code>register_from_config()</code>"), ("agent/shell_hooks.py", "631", "def _serialize_payload", "<code>_serialize_payload()</code>"), ("agent/shell_hooks.py", "565", "def _evaluate_result(", "<code>_evaluate_result()</code>"), ("agent/shell_hooks.py", "647", "def _parse_pre_tool_call", "<code>_parse_pre_tool_call()</code>"), ("agent/shell_hooks.py", "680", "def _parse_pre_llm_call", "<code>_parse_pre_llm_call()</code>")],
+    [("hermes_cli/hooks.py", "276", "def _cmd_doctor", "<code>_cmd_doctor()</code>"), ("hermes_cli/hooks.py", "83", "def _mtime_drift", "<code>_mtime_drift()</code>"), ("approval/gate.py", "1393", "def request_tool_approval(", "<code>request_tool_approval()</code>"), ("agent/turn_context.py", "912", "def _collect_pre_llm_call_context(", "<code>_collect_pre_llm_call_context()</code>")],
+    [("hermes_cli/plugins_context.py", "510", "def register_command(", "<code>register_command()</code>"), ("hermes_cli/plugins.py", "1488", "def get_plugin_command_handler(", "<code>get_plugin_command_handler()</code>"), ("hermes_cli/main.py", "2713", "def _apply_safe_mode(", "<code>_apply_safe_mode()</code>")],
     [("tools/tool_search_catalog.py", "38", "_TOKEN_RE = re.compile", "tool_search ตัดคำเฉพาะอังกฤษ"), ("tools/tool_search_catalog.py", "176", "def search_catalog(", "<code>search_catalog()</code>")],
 ]
-HANDS_P = ("ใช้ CMD หน้าต่างเดียวและ VS Code · ทุกกล่องอยู่ที่ <code>D:\\hermes-learn\\hermes-docker</code> · ไฟล์ที่สร้างเอง 12 ไฟล์ (รวม score.md และ diff.md) ส่วนใหญ่สั้นกว่า 20 บรรทัด · ดูผลจากไฟล์จริงเป็นหลัก ส่วน <code>lab50\\answer.py</code> เป็นทางลัดที่ข้ามได้ · "
-           "ผลทดลองอยู่ใน <code>hermes-data\\lab54\\results\\</code> · <b>เรียก Claude จริง 4 ครั้ง</b> · ต้อง restart 2 ครั้ง ครั้งละราว 1 นาที")
+HANDS_P = ("ใช้ CMD หน้าต่างเดียวและ VS Code · ทุกกล่องอยู่ที่ <code>D:\\hermes-learn\\hermes-docker</code> · ไฟล์ที่สร้างเอง 20 ไฟล์ (รวม score.md และ diff.md) และแก้ไฟล์เดิม 2 ไฟล์ ส่วนใหญ่สั้นกว่า 20 บรรทัด · ดูผลจากไฟล์จริงเป็นหลัก ส่วน <code>lab50\\answer.py</code> เป็นทางลัดที่ข้ามได้ · "
+           "ผลทดลองอยู่ใน <code>hermes-data\\lab54\\results\\</code> · <b>เรียก Claude จริง 9 ครั้ง</b> · ต้อง restart 2 ครั้ง ครั้งละราว 1 นาที · แล็บหลักคือกล่องที่ 1-" + str(k('เก็บ log เป็นไฟล์ผลทดลอง')) + " ส่วนกล่องที่ " + str(k('ตรวจสุขภาพยาม')) + "-" + str(k('ตรวจ log ของแบบฝึกเพิ่ม')) + " เป็นแบบฝึกเพิ่ม ถ้าเวลาไม่พอข้ามไปกล่องเก็บกวาดได้ แล้วเว้นข้อ E ใน score.md ไว้")
 GH_EXTRA = ""
 DESIGN = ("<b>(1) เลือกจุดเสียบจากคำถาม:</b> อยากรู้ = กริ่ง, อยากเพิ่ม = plugin, อยากห้าม = ยาม · <b>(2) ให้โค้ดคิดเลข ให้ Claude คุย:</b> ราคาและส่วนลดอยู่ใน tool จึงตรวจได้และเหมือนกันทุกครั้ง · "
           "<b>(3) ยามต้องพิสูจน์:</b> ใช้ <code>hooks test</code> และลองจริงก่อนเชื่อ งานสำคัญตั้ง <code>fail_closed: true</code> ด้วย (ช่วยเฉพาะตอนยามที่<b>อนุญาตแล้ว</b>พังหรือหมดเวลา ไม่ช่วยถ้ายังไม่อยู่ใน allowlist) · <b>(4) ยามไม่ใช่กำแพงเดียว:</b> guard.py ดูแค่คำใน args จึงต้องใช้คู่กับสิทธิ์ไฟล์และ sandbox (บท Docker backend) · "
           "<b>(5) จุดเสียบคือฐานของระบบหลาย agent:</b> กริ่งส่งเหตุการณ์ออกไปห้องกลาง plugin เพิ่ม tool คุยกับห้องนั้น")
-CHECKLIST = ["เล่นภาพเดียวจบครบ และบอกได้ว่ากริ่ง plugin ยาม ต่างกันยังไง", "เห็นกริ่งจด gateway:startup หลัง restart", "เทียบ q1 กับ q2 แล้วได้ 193.5 บาทจาก tool ของตัวเอง", "เห็นความลับหลุดใน s3 และถูกห้ามใน s4", "ทดสอบยามด้วย hooks test โดยไม่เสีย token", "เก็บกวาดครบ แล้ว hooks list ว่าง", "กรอก score.md และแปะ 3 ไฟล์กลับ"]
-GOALS = ["แยกจุดเสียบ 3 แบบของ Hermes ได้ และเลือกใช้ให้เหมาะกับงาน", "เขียน plugin ที่เพิ่ม tool ใหม่ให้ Claude ได้เอง", "เขียน shell hook ที่ห้าม tool และทดสอบได้โดยไม่เสีย token", "อธิบายได้ว่าทำไมตั้ง hook แล้วความลับยังหลุดได้", "ตรวจผลจาก log แล้วเก็บกวาดให้ Hermes กลับเหมือนเดิม"]
+CHECKLIST = ["เล่นภาพเดียวจบครบ และบอกได้ว่ากริ่ง plugin ยาม ต่างกันยังไง", "เห็นกริ่งจด gateway:startup หลัง restart", "เทียบ q1 กับ q2 แล้วได้ 193.5 บาทจาก tool ของตัวเอง", "เห็นความลับหลุดใน s3 และถูกห้ามใน s4", "ทดสอบยามด้วย hooks test โดยไม่เสีย token", "เห็น hooks doctor เตือนว่าไฟล์ยามถูกแก้ แล้วเซ็นใหม่", "ให้ยามแก้ค่า และกดยืนยันการลบไฟล์เอง", "แนบสต็อกด้วย pre_llm_call แล้วเทียบกับ --safe-mode", "ถามราคาด้วย /price โดยไม่เสีย token", "เก็บกวาดครบ แล้ว hooks list ว่าง", "กรอก score.md และแปะ 3 ไฟล์กลับ"]
+GOALS = ["แยกจุดเสียบ 3 แบบของ Hermes ได้ และเลือกใช้ให้เหมาะกับงาน", "เขียน plugin ที่เพิ่ม tool ใหม่ให้ Claude ได้เอง", "เขียน shell hook ที่ห้าม tool และทดสอบได้โดยไม่เสีย token", "อธิบายได้ว่าทำไมตั้ง hook แล้วความลับยังหลุดได้", "ตรวจสุขภาพยาม ให้ยามแก้ค่าหรือขอคนยืนยัน และแนบข้อมูลให้ Claude ทุกข้อความ", "เพิ่มคำสั่ง `/` ของตัวเอง และใช้ `--safe-mode` หาสาเหตุปัญหา", "ตรวจผลจาก log แล้วเก็บกวาดให้ Hermes กลับเหมือนเดิม"]
 PREREQ = "บท 11 (compose), บท 25 (findstr), บท 38-41 (tool registry, Tool Search), บท 49 (--query-file, stream-json), บท 50 (<code>lab50\\answer.py</code> กล่องที่ 27 ใช้เป็นทางลัด), บท 52 (skill เทียบกับ plugin)"
 FILES_MD = ["`gateway/hooks.py:42`, `:66`, `:77`, `:108` · `gateway/run_startup.py:1534` · `gateway/run_turn_setup_guard.py:144` · `gateway/run_turn_persistence.py:301`",
             "`hermes_cli/plugins.py:114`, `:1127`, `:1388` · `hermes_cli/plugins_context.py:282`, `:808` · `hermes_cli/plugins_discovery.py:116` · `hermes_cli/plugins_cmd.py:744`, `:801`",
-            "`agent/shell_hooks.py:39`, `:42`, `:154`, `:411`, `:565`, `:631`, `:647` · `agent/tool_executor.py:676` · `tools/tool_search_catalog.py:38`"]
+            "`agent/shell_hooks.py:39`, `:42`, `:154`, `:411`, `:565`, `:631`, `:647`, `:680`, `:793` · `hermes_cli/hooks.py:83`, `:276` · `approval/gate.py:1228`, `:1393` · `agent/turn_context.py:912` · `hermes_cli/main.py:2713` · `agent/tool_executor.py:676` · `tools/tool_search_catalog.py:38`"]
 OPEN_Q = ["คำตอบและ token เป็นของ mock: รอผลจริงบน Windows ว่า Claude จริงค้นเจอ shop_quote ในครั้งแรกไหม และ q1 จะไปค้นหา prices.json เองไหม", "Claude จริงอาจปฏิเสธอ่านไฟล์ลับเองใน s3: ถ้าเกิดขึ้น ผลนั้นไม่ใช่ฝีมือของยาม"]
-NOTES_TOP = ("> ผลตัวอย่างเป็นผลจริงจาก cloud (2026-12-22) กับ image v0.23.6 · **cloud ไม่มี API key จริง จึงใช้ mock server แทน Claude**: การโหลด hook/plugin การ block และ log เป็นของจริง แต่คำตอบและตัวเลข token เป็นของ mock\n"
-             "> **เรียก Claude จริง 4 ครั้ง** · ท้ายบทแปะ `diff.md`, `tokens.md`, `score.md` ในข้อความเดียว · **ยังไม่ได้ทดสอบบน Windows**")
+NOTES_TOP = ("> ผลตัวอย่างเป็นผลจริงจาก cloud (2026-12-23) กับ image v0.23.6 · **cloud ไม่มี API key จริง จึงใช้ mock server แทน Claude**: การโหลด hook/plugin การ block และ log เป็นของจริง แต่คำตอบและตัวเลข token เป็นของ mock\n"
+             "> **เรียก Claude จริง 9 ครั้ง** (แล็บหลัก 4, แบบฝึกเพิ่ม 5) · ท้ายบทแปะ `diff.md`, `tokens.md`, `score.md` ในข้อความเดียว · **ยังไม่ได้ทดสอบบน Windows**")
 MERMAID = """flowchart TD
   M[งานเข้า gateway] -->|agent:start| H[gateway hook lab54-bell]
   H --> E[(results/events.jsonl)]
@@ -262,20 +275,30 @@ OUTCOMES = [(f"ขั้น {k(_Q1)} เทียบ {k(_Q2)}: จากไม�
 _n = lambda f: f"{json.loads(RESLINE[f])['tokens']['input']:,}"
 AFTER = K.after(
     "ตัวเลขจาก <code>results\\tokens.md</code> ใน cloud (mock) · <b>ของคุณจะต่าง แต่ลำดับควรคล้ายกัน</b> · ช่อง <code>tokens.input</code> ของบรรทัด result (กล่อง \"เทียบคำตอบ\" ทั้งสอง)",
-    [("q2-plugin (มี plugin)", _n("q2-plugin"), "3 รอบ Claude: ค้น tool → เรียก shop_quote → ตอบ"),
+    sorted([("q2-plugin (มี plugin)", _n("q2-plugin"), "3 รอบ Claude: ค้น tool → เรียก shop_quote → ตอบ"),
      ("s4-guard (ยามทำงาน)", _n("s4-guard"), "2 รอบ: ขอ read_file → ได้เหตุผลที่ถูกห้าม → ตอบ"),
      ("s3-no-consent (ยามถูกข้าม)", _n("s3-no-consent"), "2 รอบ: read_file → ตอบ"),
      ("q1-no-plugin (ไม่มี plugin)", _n("q1-no-plugin"), "1 รอบ ตอบเลยว่าไม่ทราบ"),
-     ("gateway hook, hooks test, validate", "0", "เป็นโค้ดล้วน ไม่เรียก Claude")],
-    "tool ใหม่ทำให้มีรอบเพิ่ม ส่วนยามแทบไม่เพิ่ม token · ไฟล์ผลทดลอง: <code>q1, q2, s3, s4 (.jsonl)</code>, <code>events.jsonl</code>, <code>tools.jsonl</code>, <code>answers.md</code>, <code>tokens.md</code>, <code>agent-hooks.log</code>, <code>score.md</code>, <code>diff.md</code>",
+     ("gateway hook, hooks test, validate", "0", "เป็นโค้ดล้วน ไม่เรียก Claude"),
+     ("x1-modify (ยามแก้ค่า)", _n("x1-modify"), "2 รอบ: read_file → ตอบ เท่ากับ s3 การแก้ค่าไม่เพิ่มรอบ"),
+     ("x2-approve (ไม่มีคนยืนยัน)", _n("x2-approve"), "2 รอบ: ขอลบ → ถูกห้าม → ตอบ"),
+     ("x3-stock (มีโพยแนบ)", _n("x3-stock"), "1 รอบ โพยเพิ่มไม่กี่สิบ token แลกกับไม่ต้องเรียก tool"),
+     ("x4-safe (--safe-mode)", _n("x4-safe"), "1 รอบ และ prompt เล็กสุด เพราะไม่มี config, plugin และความจำแนบ"),
+     ("hooks doctor, /price", "0", "เป็นโค้ดล้วน ไม่เรียก Claude")],
+           key=lambda r: -int(r[1].replace(",", ""))),
+    "tool ใหม่ทำให้มีรอบเพิ่ม ส่วนยามแทบไม่เพิ่ม token · ไฟล์ผลทดลอง: <code>q1, q2, s3, s4, x1-x4 (.jsonl)</code>, <code>events.jsonl</code>, <code>tools.jsonl</code>, <code>answers.md</code>, <code>tokens.md</code>, <code>agent-hooks.log</code>, <code>score.md</code>, <code>diff.md</code>",
     [("ตอนอธิบาย tool เป็นภาษาไทยล้วน ค้นด้วยคำว่า <code>shop price quote</code> ไม่เจอ (matches ว่าง)", "cloud", "ตัวค้นตัดคำด้วย <code>[A-Za-z0-9]+</code> (<code>tools/tool_search_catalog.py:38</code>) เหลือให้ค้นแค่จากชื่อ tool ชื่อ toolset และชื่อช่องที่กรอก", "เขียน description ให้มีประโยคอังกฤษ บทนี้แก้แล้ว"),
      ("ตั้ง shell hook แล้วความลับยังหลุด (s3)", "cloud", "ยังไม่อยู่ใน allowlist Hermes เตือนใน log แล้วข้าม", "ใช้ <code>--accept-hooks</code> ครั้งแรก แล้วเช็ก <code>hooks list</code> เป็น ✓"),
      ("tool ที่ถูก block ไม่มีในใบบันทึก stream-json", "cloud", "tool ไม่ได้เริ่มทำงาน จึงไม่มี tool_use", "ดู <code>tools.jsonl</code> หรือ <code>agent.log</code> เป็นหลักฐานแทน"),
      ("gateway hook ต้อง restart ทั้งตอนใส่และตอนถอด", "ข้อจำกัด", "โหลดเฉพาะตอนเปิด (<code>gateway/hooks.py:77</code>)", "งานที่อยากเปิดปิดบ่อยใช้ plugin แทน"),
      ("guard.py กันได้เฉพาะ read_file และ terminal ที่มีคำว่า secret", "ข้อจำกัด", "matcher ดูชื่อ tool และโค้ดดูแค่คำใน args", "เช่น <code>cat s*.txt</code> ยังหลุด ใช้คู่กับสิทธิ์ไฟล์หรือ sandbox"),
+     ("แก้ guard.py แล้วยามตัวใหม่ทำงานทันทีโดยไม่ถาม", "ข้อจำกัด", "ใบอนุญาตจำแค่ <code>event</code> กับ <code>command</code> (<code>agent/shell_hooks.py:793</code>)", "รัน <code>hooks doctor</code> แล้ว revoke และอนุญาตใหม่หลังอ่านโค้ด"),
+     ("แก้ __init__.py แล้ว <code>/price</code> ยังขึ้น <code>Unknown command: /price</code>", "cloud", "gateway ถือโค้ด plugin ตัวเก่าอยู่", "<code>plugins disable</code> แล้ว <code>plugins enable</code> อีกครั้ง"),
+     ("log เขียน <code>tool terminal completed</code> ทั้งที่คำสั่งถูกห้าม", "cloud", "บรรทัดนี้แปลว่ามีคำตอบกลับไปหา Claude ไม่ใช่ว่าคำสั่งถูกรัน", "ดู <code>status</code> ใน <code>tools.jsonl</code> ซึ่งแยก blocked กับ ok"),
+     ("<code>--safe-mode</code> ปิดยามไปด้วย", "ข้อจำกัด", "ไม่โหลด hook ของผู้ใช้เลย (<code>agent/shell_hooks.py:283</code>)", "ใช้หาสาเหตุปัญหาเท่านั้น"),
      ("ข้อจำกัดของการทดลองใน cloud", "cloud", "ไม่มี API key จริง คำตอบและ token มาจาก mock", "รอผลจริงบน Windows แล้วแก้ตัวเลขในบท")],
     [("(ทุกแถวให้ทำก่อนกล่องปิด plugin) เปลี่ยน description เป็นภาษาไทยล้วน แล้วถาม p1 ใหม่", "Claude จริงยังหา tool เจอไหม และเสียกี่รอบ", "ช่อง <code>tokens</code> ในบรรทัด result"),
-     ("เพิ่ม <code>fail_closed: true</code> แล้วทำ guard.py ให้พังตั้งใจ", "ยามพัง = ห้ามทุกครั้งที่ใช้ read_file หรือ terminal แทนที่จะปล่อย (ต้องอนุญาตยามไว้ก่อน)", "hooks test + tools.jsonl"),
+     ("เพิ่ม <code>fail_closed: true</code> แล้วทำ guard.py ให้พังตั้งใจ (แล้ววางตัวเดิมกลับ)", "ยามพัง = ห้ามทุกครั้งที่ใช้ read_file หรือ terminal แทนที่จะปล่อย (ต้องอนุญาตยามไว้ก่อน)", "hooks test + tools.jsonl"),
      ("ลองสั่งให้อ่านไฟล์ลับผ่าน <code>terminal</code> ด้วยชื่อแบบ <code>s*.txt</code>", "เห็นช่องโหว่ของการตรวจด้วยคำ", "tools.jsonl")])
 # กล่องตรวจ log: แสดงแค่บรรทัดท้ายของบทนี้ (รูปแบบเดียวกับบท 50-52)
 logtail.apply(B, {"ตรวจ agent.log: ใครถูกข้าม ใครทำงาน": (["agent.shell_hooks: shell", "tool shop_quote", "Tool read_file returned"], "agent.log", 8),

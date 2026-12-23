@@ -8,6 +8,7 @@ HERMES = {
     "config unset": (r"hermes config unset ", "ยกเลิกค่าที่ตั้ง: ลบบรรทัดนั้นออกจาก `config.yaml` Hermes จึงกลับไปใช้ค่าเริ่มต้นของตัวเอง", "แก้ `config.yaml`", ("hermes_cli/config.py", 3315, "def unset_config_value(")),
     "config get": (r"hermes config get ", "ดูค่า: ถามว่าตอนนี้ Hermes ใช้ค่าอะไรอยู่", "ดูอย่างเดียว", ("hermes_cli/config.py", 3264, "def get_config_value(")),
     "chat": (r"hermes chat (?!-q \"/)", "ส่งข้อความไปหา Claude 1 ครั้ง เหมือนพิมพ์ในห้องแชต", "เปิดห้องใหม่ และ**เสีย token**", ("hermes_cli/stream_json.py", 87, "def emit_result")),
+    "chat (พิมพ์คุยกัน)": (r"hermes hermes chat$", "เปิดห้องแชตให้พิมพ์โต้ตอบกับ Claude ได้เรื่อย ๆ ออกด้วย `/exit`", "เปิดห้องใหม่ และ**เสีย token**", ("hermes_cli/main.py", 1473, "def cmd_chat(")),
     "/skills pending": (r"/skills pending", "ดูกองคำขอแก้ skill ที่รอคุณตรวจ", "ดูอย่างเดียว ไม่เรียก Claude", ("hermes_cli/write_approval_commands.py", 35, "def handle_pending_subcommand(")),
     "/skills approve": (r"/skills approve", "กดอนุมัติ: ให้คำขอที่รออยู่มีผลจริง · `all` = ทุกใบ ถ้าจะอนุมัติใบเดียวให้ใส่ id แทน", "แก้ไฟล์ skill ไม่เรียก Claude", ("hermes_cli/write_approval_commands.py", 64, "def _approve(")),
     "prompt-size": (r"hermes prompt-size", "ชั่งน้ำหนักข้อความตั้งต้น (system prompt) ที่ส่งให้ Claude ทุกครั้ง ว่าส่วนไหนใหญ่เท่าไร", "ดูอย่างเดียว", ("hermes_cli/prompt_size.py", 233, "def cmd_prompt_size(")),
@@ -36,6 +37,8 @@ HERMES = {
     "plugins disable": (r"plugins disable", "ปิดสวิตช์ plugin ไฟล์ยังอยู่ครบ เปิดใหม่ได้", "แก้ `config.yaml`", ("hermes_cli/plugins_cmd.py", 801, "def cmd_disable(")),
     "hooks list": (r"hooks list", "ดูยาม (shell hook) ที่ตั้งไว้ และตัวไหนได้รับอนุญาตแล้ว", "ดูอย่างเดียว", ("hermes_cli/hooks.py", 28, "def _cmd_list(")),
     "hooks test": (r"hooks test", "ซ้อมยามด้วยข้อมูลปลอม ดูว่าจะห้ามหรือปล่อย", "ไม่เรียก Claude", ("hermes_cli/hooks.py", 189, "def _cmd_test(")),
+    "hooks doctor": (r"hooks doctor", "ตรวจสุขภาพยามทุกตัว: ไฟล์อยู่ไหม อนุญาตหรือยัง ถูกแก้หลังอนุญาตไหม", "ไม่เรียก Claude", ("hermes_cli/hooks.py", 276, "def _cmd_doctor(")),
+    "/price": (r'"/price', "คำสั่งที่เราเพิ่มเองด้วย plugin ของบทนี้: ถามราคาสินค้า", "ดูอย่างเดียว ไม่เรียก Claude", ("hermes_cli/plugins_context.py", 510, "def register_command(")),
     "hooks revoke": (r"hooks revoke", "ถอนใบอนุญาตของยาม ยามจะไม่ถูกเรียกอีก", "ลบแถวใน `shell-hooks-allowlist.json`", ("hermes_cli/hooks.py", 261, "def _cmd_revoke(")),
 }
 # ค่าและตัวเลือกที่พิมพ์ต่อท้ายคำสั่ง (ผู้เรียนขอ 2026-12-22): (regex, ชื่อที่แสดง, แปลง่าย ๆ, ขึ้นตารางรวมไหม) · {0} = กลุ่มแรกใน regex
@@ -95,12 +98,17 @@ VALUES = [
     (r"--user\b", "--user", "เฉพาะ plugin ที่คุณใส่เอง ไม่รวมที่แถมมา", 1),
     (r"--plain", "--plain", "แสดงเป็นข้อความธรรมดา ไม่ตีตาราง", 1),
     (r"hooks test (pre_tool_call)", "pre_tool_call", "จังหวะ \"ก่อนใช้ tool\" คือตอนที่ยามตรวจ", 0),
+    (r"hooks test (pre_llm_call)", "pre_llm_call", "จังหวะ \"ก่อนส่งข้อความไปหา Claude\"", 0),
+    (r"--safe-mode", "--safe-mode", "เปิดแบบเปล่า ๆ: ไม่ใช้ `config.yaml`, plugin, hook, MCP, ความจำ และ AGENTS.md (skill ในตู้ปกติยังเห็นอยู่) ใช้หาว่าปัญหามาจากของเสริมไหม", 1),
+    (r"--provider (\S+)", "--provider {0}", "บริษัทเจ้าของโมเดลที่จะเรียก (ต้องบอกเองเพราะไม่ได้อ่าน `config.yaml`)", 1),
+    (r"--model (\S+)", "--model {0}", "ชื่อโมเดลที่จะใช้ครั้งนี้", 1),
+    (r'"/price (\S+)"', "{0}", "ชื่อสินค้าที่อยากรู้ราคา ต้องตรงกับใน `prices.json`", 0),
     (r"--for-tool (\S+)", "--for-tool {0}", "สมมติว่า Claude กำลังจะใช้ tool `{0}`", 0),
     (r"--payload-file (?:\S+/)?(\S+)", "--payload-file .../{0}", "ข้อมูลปลอมที่จะยื่นให้ยามตรวจ อยู่ในไฟล์ `{0}`", 0),
     (r"matcher: '([^']+)'", "matcher", "ยามตรวจเฉพาะ tool ชื่อ `read_file` หรือ `terminal`", 0),
     (r"command: python3", "command", "โปรแกรมของยามที่จะให้รัน", 0),
     (r"timeout: 10", "timeout: 10", "รอยามตอบไม่เกิน 10 วินาที", 0),
-    (r'hooks revoke "([^"]+)"', '"python3 .../guard.py"', "คำสั่งของยามที่จะถอนอนุญาต ต้องพิมพ์เหมือนตอนตั้งทุกตัวอักษร", 0),
+    (r'hooks revoke "python3 \S+/([^"]+)"', '"python3 .../{0}"', "คำสั่งของยามที่จะถอนอนุญาต ต้องพิมพ์เหมือนตอนตั้งทุกตัวอักษร", 0),
     # ---------- docker compose
     (r"compose up -d", "up -d", "เปิด Hermes ให้ทำงานเบื้องหลัง หน้าต่างไม่ค้าง", 0),
     (r"compose stop", "stop", "ปิด Hermes ชั่วคราว ข้อมูลอยู่ครบ", 0),
@@ -144,6 +152,7 @@ KEYS = {
     "skills.auto_load": ("รายชื่อ skill ที่ให้ Claude อ่านเนื้อเต็มตั้งแต่เริ่มทุกห้อง", "ไม่โหลดล่วงหน้า"),
     "skills.write_approval": ("ด่านตรวจก่อนแก้ skill · `true` = Claude แก้แล้วต้องรอคุณอนุมัติ", "ไม่มีด่าน แก้แล้วมีผลทันที"),
     "cron.output_retention": ("จำนวนไฟล์ผลล่าสุดที่เก็บไว้ต่อ 1 งาน", "เก็บ 50 ไฟล์"),
+    "hooks.pre_llm_call": ("รายชื่อโปรแกรมที่รันก่อนส่งข้อความไปหา Claude ใช้แนบข้อมูลเพิ่ม", "ไม่แนบอะไร"),
     "hooks.pre_tool_call": ("รายชื่อยามที่ตรวจก่อน Claude ใช้ tool", "ไม่มียาม"),
 }
 # ไฟล์ของ Hermes ที่กล่องเปิดดู
@@ -166,6 +175,8 @@ PAIRS = [
     (("cron create",), "`--script` กับ `--monitor-script`", "`--script` = ตัวงาน · `--monitor-script` = คนเฝ้าประตู ดูก่อนว่ามีอะไรเปลี่ยนไหม ค่อยปลุก Claude"),
     (("cron create",), "`\"in 3m\"` กับ `\"every 3m\"`", "`in` = อีก 3 นาที ครั้งเดียว · `every` = ทุก 3 นาทีไปเรื่อย ๆ"),
     (("chat",), "`/opt/data` กับ `D:\\hermes-learn\\hermes-data`", "โฟลเดอร์เดียวกัน เรียกคนละชื่อ: ใน container เรียก `/opt/data` บนเครื่องคุณเรียก `D:\\...` คำสั่งหลังคำว่า hermes ใช้ชื่อแบบ container"),
+    (("hooks doctor",), "`hooks list`, `hooks test` กับ `hooks doctor`", "`list` = มียามกี่ตัว อนุญาตหรือยัง · `test` = ซ้อมยามด้วยข้อมูลที่คุณเลือก · `doctor` = ตรวจสุขภาพทุกตัวรวมถึงไฟล์ถูกแก้หลังอนุญาตไหม"),
+    (("hooks doctor",), "`pre_tool_call` กับ `pre_llm_call`", "`pre_tool_call` = ก่อนใช้ tool แต่ละครั้ง ใช้ห้าม แก้ค่า หรือขอคนยืนยัน · `pre_llm_call` = ก่อนส่งข้อความของคุณไปหา Claude ใช้แนบข้อมูลเพิ่ม"),
     (("hooks revoke",), "`hooks revoke` กับ `config unset hooks...`", "`revoke` = ถอนใบอนุญาต แต่ชื่อยามยังอยู่ใน `config.yaml` · `config unset` = ลบยามออกจาก `config.yaml` จึงต้องทำทั้งสองอย่างถึงจะเกลี้ยง"),
 ]
 
@@ -261,6 +272,8 @@ CHOICES = [
     (r"skills\.external_dirs", "skills.external_dirs", [("[]", "ใช้แค่ตู้ปกติ (ค่าเริ่มต้น)"), ("[/path1,/path2]", "ที่อยู่ของโฟลเดอร์ใน container ใส่ได้หลายที่")], ("hermes_cli/config_defaults.py", 1397, '"external_dirs": []')),
     (r"/skills approve", "/skills ...", [("pending", "ดูคำขอที่รอ"), ("diff <id>", "ดูว่าจะแก้อะไร"), ("approve <id> หรือ approve all", "อนุมัติ 1 ใบ หรือทุกใบ"), ("reject <id> หรือ reject all", "ไม่อนุมัติ")], ("hermes_cli/write_approval_commands.py", 35, "def handle_pending_subcommand(")),
     (r"hooks\.pre_tool_call \"", "ช่องของยาม 1 ตัว", [("matcher", "ชื่อ tool ที่ตรวจ คั่นด้วย `|` = หรือ · ไม่ใส่ = ทุก tool"), ("command", "โปรแกรมที่ให้รัน"), ("timeout", "รอกี่วินาที ใส่ได้ 1-300 (ไม่ใส่ = 60)"), ("fail_closed", "`true` = ถ้ายามพัง ให้ห้ามไว้ก่อน · ไม่ใส่ = ปล่อยผ่าน")], ("agent/shell_hooks.py", 411, "def _parse_single_entry(")),
+    (r"hooks doctor", "คำตอบของยาม (action)", [("block", "ห้าม ต้องมี `message` บอกเหตุผล"), ("modify", "แก้ค่าที่ส่งให้ tool ใส่ค่าใหม่ใน `args`"), ("approve", "ขอให้คนกดยืนยันก่อน ไม่มีคนตอบ = ห้าม"), ("ไม่พิมพ์อะไร", "ปล่อยผ่าน")], ("agent/shell_hooks.py", 647, "def _parse_pre_tool_call")),
+    (r"hooks doctor", "ปุ่มในกรอบขออนุญาต", [("Allow once", "ให้ครั้งนี้ครั้งเดียว"), ("Allow for this session", "ให้จนจบห้องแชตนี้"), ("Add to permanent allowlist", "ให้ตลอดไป (ไม่แนะนำ)"), ("Deny", "ไม่ให้")], ("approval/gate.py", 1393, "def request_tool_approval(")),
     (r"hooks test ", "เหตุการณ์ของ hook", [("pre_tool_call", "ก่อนใช้ tool (แบบเดียวที่ห้าม tool ได้ · แก้ค่าที่ส่งให้ tool หรือขอให้คนกดอนุมัติก่อนก็ได้)"), ("post_tool_call", "หลังใช้ tool"), ("pre_llm_call", "ก่อนส่งข้อความไปหา Claude แนบข้อมูลเพิ่ม หรือห้ามทั้งรอบได้"), ("post_llm_call", "หลัง Claude ตอบ"),
         ("subagent_start, subagent_stop", "ตอนผู้ช่วยย่อยเริ่ม และทำงานจบ"),
         ("pre_verify", "ก่อนจบรอบที่ Claude แก้โค้ด สั่งให้ทำต่อได้"),
