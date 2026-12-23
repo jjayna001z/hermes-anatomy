@@ -261,7 +261,7 @@ CHOICES = [
     (r"skills\.external_dirs", "skills.external_dirs", [("[]", "ใช้แค่ตู้ปกติ (ค่าเริ่มต้น)"), ("[/path1,/path2]", "ที่อยู่ของโฟลเดอร์ใน container ใส่ได้หลายที่")], ("hermes_cli/config_defaults.py", 1397, '"external_dirs": []')),
     (r"/skills approve", "/skills ...", [("pending", "ดูคำขอที่รอ"), ("diff <id>", "ดูว่าจะแก้อะไร"), ("approve <id> หรือ approve all", "อนุมัติ 1 ใบ หรือทุกใบ"), ("reject <id> หรือ reject all", "ไม่อนุมัติ")], ("hermes_cli/write_approval_commands.py", 35, "def handle_pending_subcommand(")),
     (r"hooks\.pre_tool_call \"", "ช่องของยาม 1 ตัว", [("matcher", "ชื่อ tool ที่ตรวจ คั่นด้วย `|` = หรือ · ไม่ใส่ = ทุก tool"), ("command", "โปรแกรมที่ให้รัน"), ("timeout", "รอกี่วินาที ใส่ได้ 1-300 (ไม่ใส่ = 60)"), ("fail_closed", "`true` = ถ้ายามพัง ให้ห้ามไว้ก่อน · ไม่ใส่ = ปล่อยผ่าน")], ("agent/shell_hooks.py", 411, "def _parse_single_entry(")),
-    (r"hooks test ", "เหตุการณ์ของ hook", [("pre_tool_call", "ก่อนใช้ tool (แบบเดียวที่ห้ามได้)"), ("post_tool_call", "หลังใช้ tool"), ("pre_llm_call", "ก่อนส่งข้อความไปหา Claude"), ("post_llm_call", "หลัง Claude ตอบ"),
+    (r"hooks test ", "เหตุการณ์ของ hook", [("pre_tool_call", "ก่อนใช้ tool (แบบเดียวที่ห้าม tool ได้ · แก้ค่าที่ส่งให้ tool หรือขอให้คนกดอนุมัติก่อนก็ได้)"), ("post_tool_call", "หลังใช้ tool"), ("pre_llm_call", "ก่อนส่งข้อความไปหา Claude แนบข้อมูลเพิ่ม หรือห้ามทั้งรอบได้"), ("post_llm_call", "หลัง Claude ตอบ"),
         ("subagent_start, subagent_stop", "ตอนผู้ช่วยย่อยเริ่ม และทำงานจบ"),
         ("pre_verify", "ก่อนจบรอบที่ Claude แก้โค้ด สั่งให้ทำต่อได้"),
         ("on_session_start, on_session_end, on_session_finalize, on_session_reset, on_session_delete, on_session_open", "ตอนห้องแชตเริ่ม จบ ปิดงาน ล้าง ลบ และเปิด"),

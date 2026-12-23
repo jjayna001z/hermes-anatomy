@@ -338,9 +338,9 @@
 |  | `command` | โปรแกรมที่ให้รัน |  |
 |  | `timeout` | รอกี่วินาที ใส่ได้ 1-300 (ไม่ใส่ = 60) |  |
 |  | `fail_closed` | `true` = ถ้ายามพัง ให้ห้ามไว้ก่อน · ไม่ใส่ = ปล่อยผ่าน |  |
-| `เหตุการณ์ของ hook` | `pre_tool_call` | ก่อนใช้ tool (แบบเดียวที่ห้ามได้) | `hermes_cli/plugins.py:114` |
+| `เหตุการณ์ของ hook` | `pre_tool_call` | ก่อนใช้ tool (แบบเดียวที่ห้าม tool ได้ · แก้ค่าที่ส่งให้ tool หรือขอให้คนกดอนุมัติก่อนก็ได้) | `hermes_cli/plugins.py:114` |
 |  | `post_tool_call` | หลังใช้ tool |  |
-|  | `pre_llm_call` | ก่อนส่งข้อความไปหา Claude |  |
+|  | `pre_llm_call` | ก่อนส่งข้อความไปหา Claude แนบข้อมูลเพิ่ม หรือห้ามทั้งรอบได้ |  |
 |  | `post_llm_call` | หลัง Claude ตอบ |  |
 |  | `subagent_start, subagent_stop` | ตอนผู้ช่วยย่อยเริ่ม และทำงานจบ |  |
 |  | `pre_verify` | ก่อนจบรอบที่ Claude แก้โค้ด สั่งให้ทำต่อได้ |  |
