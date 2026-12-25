@@ -867,7 +867,7 @@ resolve_runtime_provider()                         hermes_cli/runtime_provider.p
 
 ## 8. ใช้ต่อยอดตอนออกแบบระบบยังไง
 
-**(1) แยก "เลือก provider" ออกจาก "ใช้ provider":** ทุกส่วนของ Hermes (agent หลัก, งานเสริม, delegation) เรียกบันไดเดียวกัน ระบบที่มี Hermes หลายตัวควรมีจุดตัดสินใจ provider/key จุดเดียวแบบนี้ ไม่กระจาย key ไปทุกที่ · **(2) key ผูกกับ instance:** key อยู่ใน `.env` และ pool อยู่ใน `auth.json` ของแต่ละ hermes-data ถ้ารัน Hermes หลายตัว แต่ละตัวมี pool และตัวนับของตัวเอง (บท 72 memory/state) · **(3) pool = หมุนเวียนในเจ้าเดียว, fallback = ข้ามเจ้า:** ใช้กลไกสองชั้นนี้ออกแบบความทนทานเมื่อ rate limit · **(4) plugin เพิ่ม provider ได้:** profile ใต้ `plugins/model-providers/` ถูกรวมเข้า `PROVIDER_REGISTRY` (`hermes_cli/auth.py:256`) จะลงลึกในบท 54, 71
+**(1) แยก "เลือก provider" ออกจาก "ใช้ provider":** ทุกส่วนของ Hermes (agent หลัก, งานเสริม, delegation) เรียกบันไดเดียวกัน ระบบที่มี Hermes หลายตัวควรมีจุดตัดสินใจ provider/key จุดเดียวแบบนี้ ไม่กระจาย key ไปทุกที่ · **(2) key ผูกกับ instance:** key อยู่ใน `.env` และ pool อยู่ใน `auth.json` ของแต่ละ hermes-data ถ้ารัน Hermes หลายตัว แต่ละตัวมี pool และตัวนับของตัวเอง (บท 74 memory/state) · **(3) pool = หมุนเวียนในเจ้าเดียว, fallback = ข้ามเจ้า:** ใช้กลไกสองชั้นนี้ออกแบบความทนทานเมื่อ rate limit · **(4) plugin เพิ่ม provider ได้:** profile ใต้ `plugins/model-providers/` ถูกรวมเข้า `PROVIDER_REGISTRY` (`hermes_cli/auth.py:256`) จะลงลึกในบท 54, 71
 
 ## 9. Quiz
 
