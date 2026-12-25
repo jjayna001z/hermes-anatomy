@@ -246,7 +246,7 @@ def parts_html():
         return ""
     rows = "".join(f'<tr><td><a href="#part{p["n"]}">{E(p["title"])}</a></td><td>{ih(p["why"])}</td><td class="nw"><a href="#s{p["at"]}">{part_range(p)}</a></td><td>{part_calls(p)}</td></tr>' for p in PARTS)
     return f'''    <h3 id="parts-overview">บทนี้มีหัวข้อใหญ่อะไรบ้าง</h3>
-    <div class="table-wrap"><table class="vs"><tr><th>หัวข้อใหญ่</th><th>ทำเพื่ออะไร</th><th class="nw">กล่องที่</th><th>เรียก Claude</th></tr>{rows}</table></div>
+    <div class="table-wrap"><table class="vs"><tr><th>หัวข้อใหญ่</th><th>ทำเพื่ออะไร</th><th class="nw">กล่องที่</th><th class="nw">เรียก Claude</th></tr>{rows}</table></div>
 '''
 
 

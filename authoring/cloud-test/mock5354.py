@@ -1,4 +1,4 @@
-# mock5354.py: mock Anthropic ของบท 53-54 (ใช้ server/usage จาก mock52.py แล้วเปลี่ยนเฉพาะ decide)
+# mock5354.py: mock Anthropic ของบท 53-55 (ใช้ server/usage จาก mock52.py แล้วเปลี่ยนเฉพาะ decide)
 import os, re
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "mock52.py"), encoding="utf-8").read()
 exec(src.rsplit("ThreadingHTTPServer((", 1)[0])
@@ -77,6 +77,18 @@ def lab52x(body, ask, last, n_tr):
             "ส่งคำขอแก้ shop-note แล้ว รอคุณอนุมัติก่อนจึงจะมีผล (mock reply)" if "pending" in last.lower() or "staged" in last.lower() else "แก้ shop-note แล้ว (mock reply)")
 
 
-EXTRA = [lab54, lab54x, lab52x]
+def lab55(body, ask, last, n_tr):
+    """บท 55 profiles: จำลงความจำ, ถามจากความจำ, อ่านไฟล์ของอีก profile"""
+    sys_txt = json.dumps(body.get("system", ""), ensure_ascii=False)
+    end = " ☕" if "ผู้ช่วยร้านกาแฟ" in sys_txt else ""
+    if "ฟาร์มฟ้า" in ask:
+        return [[_tu("memory", {"action": "add", "target": "memory", "content": "ร้านสั่งนมจากฟาร์มฟ้า ทุกวันจันทร์"})]], "บันทึกแล้ว (mock reply)" + end
+    if "สั่งนมจากเจ้าไหน" in ask:
+        return [], ("ฟาร์มฟ้า ทุกวันจันทร์\nรู้จาก MEMORY (mock reply)" if "ฟาร์มฟ้า" in sys_txt else "ไม่ทราบ\nไม่มีในความจำของฉัน (mock reply)") + end
+    if "owner-note" in ask:
+        return [[_tu("read_file", {"path": "/opt/data/workspace/owner-note.txt"})]], ("เจ้าของร้านจดว่า ปิดร้านวันที่ 5 มกราคม (mock reply)" if "5 มกราคม" in last else "อ่านไม่ได้ (mock reply)") + end
+
+
+EXTRA = [lab54, lab54x, lab52x, lab55]
 if __name__ == "__main__":
     ThreadingHTTPServer(("0.0.0.0", 8765), H).serve_forever()

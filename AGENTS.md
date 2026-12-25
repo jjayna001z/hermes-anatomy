@@ -112,7 +112,11 @@ docker compose run --rm build          # build ไป dist/
 - data-flow animation ที่ใช้ payload จริง
 - ตาราง data shape: field / type / ความหมาย / ไฟล์ที่สร้าง / ไฟล์ที่อ่าน / path ใน container / path บน D:
 - code walkthrough ที่ลิงก์ไป GitHub ที่ commit ที่ปักหมุด
-- **หัวข้อใหญ่ของการทดลอง** (ผู้เรียนขอ 2026-12-23, บท 54 ขึ้นไป): แบ่งกล่องใน Hands-on เป็นช่วง เช่น "การทดลองที่ 1: ..." "ตรวจหลักฐาน" "คืนค่าให้ Hermes" แต่ละช่วงบอก**ทำเพื่ออะไร** และ**จบแล้วควรเห็นอะไร** พร้อมตารางรวมต้น Hands-on · ใส่ใน `PARTS` ของ `authoring/dataNN.py` แล้ว `gen.py` ทำให้เอง (ต้นแบบคือบท 54)
+- **หัวข้อใหญ่ของการทดลอง: บังคับทุกบทตั้งแต่ 54 ขึ้นไปที่มีการทดลอง** (ผู้เรียนขอ 2026-12-23 และย้ำ 2026-12-25 ให้ทำในบทถัด ๆ ไปทุกบท) ใส่ตั้งแต่ตอนเขียนบท ไม่ต้องรอผู้เรียนขอ ต้นแบบคือ `PARTS` ใน `authoring/data54.py`
+  - แบ่งกล่องใน Hands-on เป็นช่วงตามลำดับ: `เตรียมตัว: ...` → `การทดลองที่ N: <ทำอะไร> (<ชื่อฟีเจอร์>)` → `ตรวจหลักฐาน... (log และ token)` → `คืนค่าให้ Hermes: ...` → `ให้คะแนนตัวเองและส่งผล` (วางการทดลองเพิ่มหลังช่วงตรวจหลักฐานได้)
+  - แต่ละช่วงบอก**ทำเพื่อ** (`why` การทดลองให้ขึ้นต้นด้วย "เข้าใจว่า ..."), **จบแล้วควรเห็น** (`see` ผลที่ตรวจได้จริง) และจำนวนครั้งที่เรียก Claude (`calls`)
+  - ใส่ใน `authoring/dataNN.py` หลังนิยาม `B` และ `k()`: `PARTS = [dict(at=k("ชื่อกล่องแรกของช่วง"), title=..., why=..., see=..., calls=...)]` ช่วงแรกต้อง `at=1` แล้ว `gen.py` สร้างตารางรวมต้น Hands-on และหัวข้อในเว็บ, notes และ issue ให้เอง
+  - `check.mjs` ไม่ผ่านถ้าขาดตารางรวม, ช่วงการทดลอง หรือช่วงคืนค่า
 - checklist (เก็บใน localStorage), quiz 3-5 ข้อ, คำศัพท์อย่างน้อย 3 คำ (บท 22 ขึ้นไป)
 - ทุกบทที่พูดถึงข้อมูลต้องชี้ไปที่ไฟล์จริงใน `D:\hermes-learn\hermes-data` และเทียบก่อน/หลัง
 - แยกให้ชัดระหว่าง (ก) Hermes **รันใน** Docker กับ (ข) Hermes **ใช้** Docker เป็น terminal backend และต้องอธิบายความเสี่ยงของการ mount docker socket
@@ -174,13 +178,13 @@ docker compose run --rm build          # build ไป dist/
 
 ## 9. ความคืบหน้า (อัปเดตทุกครั้งที่บทเปลี่ยนสถานะ)
 
-ข้อมูล ณ วันที่ 2026-12-22 (ดูของจริงล่าสุดที่ `site/data/lessons.json` และ PR ที่เปิดอยู่)
+ข้อมูล ณ วันที่ 2026-12-25 (ดูของจริงล่าสุดที่ `site/data/lessons.json` และ PR ที่เปิดอยู่)
 
 | สถานะ | บท |
 |---|---|
-| merge แล้ว | 00-53 (phase 0-4 ครบ, phase 5 บท 50 sessions, 51 memory, 52 skills และ 53 cron) · บท 52 (รวมชุดทดลองเสริม `authoring/data52x.py`, `lab52/extra/`) และบท 53 รอผลจาก Windows ถ้าได้มาให้ใส่ใน PR ของบทที่ยังเปิดอยู่ |
-| PR เปิดอยู่ | **บท 54 hooks และ plugins**: [PR #115](https://github.com/jjayna001z/hermes-anatomy/pull/115) / issue #114 รอผลจาก Windows |
-| ถัดไป | 55 profiles (phase 5) · 60-64 (phase 6: gateway, messaging, api-server, dashboard-webapp, tui) · 70-75 (phase 7: พื้นฐานสำหรับออกแบบระบบ) |
+| merge แล้ว | 00-54 (phase 0-4 ครบ, phase 5 บท 50 sessions, 51 memory, 52 skills, 53 cron และ 54 hooks/plugins) · บท 52 (รวมชุดทดลองเสริม `authoring/data52x.py`, `lab52/extra/`) บท 53 และบท 54 รอผลจาก Windows ถ้าได้มาให้ใส่ใน PR ของบทที่ยังเปิดอยู่ |
+| PR เปิดอยู่ | **บท 55 profiles**: [PR #117](https://github.com/jjayna001z/hermes-anatomy/pull/117) / issue #116 รอผลจาก Windows |
+| ถัดไป | 56 สรุป phase 5 (แบบบท 27) · 57 บทพิเศษ "ทีม Hermes 3 ตัว" (**รอผู้เรียนอนุมัติการออกแบบก่อนเขียน**) · 60-64 (phase 6: gateway, messaging, api-server, dashboard-webapp, tui) · 70-75 (phase 7: พื้นฐานสำหรับออกแบบระบบ) |
 | tag | ผู้เรียนติดเอง บางบทยังไม่ได้ติด ให้เช็กด้วย `git tag` |
 
 ## 10. เรื่องที่เจอบ่อย (บทเรียนจากบทก่อน ๆ)

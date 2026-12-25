@@ -2,6 +2,18 @@
 
 บันทึกการเปลี่ยนแปลงของ repo บทเรียน หนึ่งหัวข้อต่อหนึ่งบท (tag `lesson-NN`)
 
+## lesson-55: profiles (2026-12-23)
+
+issue #116 · PR #117
+
+- หน้า `site/lessons/55-profiles.html` และ `notes/55-profiles.md` 56 กล่อง lab + 12 กล่อง GitHub: หลาย Hermes ใน container เดียว แต่ละตัวมีบ้านของตัวเองใน `hermes-data\profiles\<ชื่อ>` (`create_profile()` `hermes_cli/profiles.py:1340`) และ gateway ตัวเดียวดูแลทุกตัว (`profiles_to_serve()` `:1098`)
+- แบ่ง Hands-on เป็นหัวข้อใหญ่ 12 ช่วง (การทดลองที่ 1-8, เตรียมตัว, ตรวจหลักฐาน, คืนค่า, ให้คะแนน) แบบบท 54 · เป็นกติกาบังคับของบท 54 ขึ้นไปใน `AGENTS.md` 6.4 และ `check.mjs`
+- 🔀 ถามคำถามเดียวกันกับมะลิ (`-p lab55-barista`) และ default: ตัวหนึ่งรู้ อีกตัวไม่รู้ เพราะความจำแยกบ้าน (`tools/memory_tool.py:38`)
+- กับดัก 4 จุด: อ่านไฟล์ข้าม profile ได้, `--clone-from` เอาความจำติดไป (`:51`), `profile use` ค้างไว้, `profile export` ตัด `.env` แต่ประวัติแชตติดไป (`:2107`)
+- cron แยกสมุดนัด, พักทีละตัวด้วย `-p ชื่อ gateway stop`, กู้คืนด้วย `profile import`, ตรวจ log แยกตาม profile, score.md เฉลย 15 ข้อ, ปัญหาและอุปสรรคที่เจอ
+- `cmdhelp.py` เพิ่มคำแปลของ `profile ...`, `-p`, `--clone-from`, `--description`, `gateway stop/start` · `cloud-test/run55.sh` รันชุดทดลองทั้งบท
+- ทดสอบคำสั่งทั้งชุดใน cloud กับ image v0.23.6 + mock server แทน Claude (คำตอบและ token เป็นของ mock) · คำศัพท์ 4 คำ · quiz 4 ข้อ · ยังไม่ได้ทดสอบบน Windows
+
 ## lesson-54: hooks และ plugins (2026-12-22)
 
 issue #114 · PR #115 (ต่อจาก PR #113 ของบท 53)
