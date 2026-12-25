@@ -4,9 +4,10 @@
 
 ## lesson-55: profiles (2026-12-23)
 
-issue #116 · PR #117 (ต่อจาก PR #115 ของบท 54 ให้ merge #115 ก่อน)
+issue #116 · PR #117
 
 - หน้า `site/lessons/55-profiles.html` และ `notes/55-profiles.md` 56 กล่อง lab + 12 กล่อง GitHub: หลาย Hermes ใน container เดียว แต่ละตัวมีบ้านของตัวเองใน `hermes-data\profiles\<ชื่อ>` (`create_profile()` `hermes_cli/profiles.py:1340`) และ gateway ตัวเดียวดูแลทุกตัว (`profiles_to_serve()` `:1098`)
+- แบ่ง Hands-on เป็นหัวข้อใหญ่ 12 ช่วง (การทดลองที่ 1-8, เตรียมตัว, ตรวจหลักฐาน, คืนค่า, ให้คะแนน) แบบบท 54 · เป็นกติกาบังคับของบท 54 ขึ้นไปใน `AGENTS.md` 6.4 และ `check.mjs`
 - 🔀 ถามคำถามเดียวกันกับมะลิ (`-p lab55-barista`) และ default: ตัวหนึ่งรู้ อีกตัวไม่รู้ เพราะความจำแยกบ้าน (`tools/memory_tool.py:38`)
 - กับดัก 4 จุด: อ่านไฟล์ข้าม profile ได้, `--clone-from` เอาความจำติดไป (`:51`), `profile use` ค้างไว้, `profile export` ตัด `.env` แต่ประวัติแชตติดไป (`:2107`)
 - cron แยกสมุดนัด, พักทีละตัวด้วย `-p ชื่อ gateway stop`, กู้คืนด้วย `profile import`, ตรวจ log แยกตาม profile, score.md เฉลย 15 ข้อ, ปัญหาและอุปสรรคที่เจอ
@@ -17,12 +18,14 @@ issue #116 · PR #117 (ต่อจาก PR #115 ของบท 54 ให้ m
 
 issue #114 · PR #115 (ต่อจาก PR #113 ของบท 53)
 
-- หน้า `site/lessons/54-hooks-plugins.html` และ `notes/54-hooks-plugins.md` 51 กล่อง lab + 12 กล่อง GitHub: จุดเสียบ 3 แบบของ Hermes เทียบเป็นกริ่ง เครื่องคิดเงิน และยาม
+- หน้า `site/lessons/54-hooks-plugins.html` และ `notes/54-hooks-plugins.md` 80 กล่อง lab + 13 กล่อง GitHub: จุดเสียบ 3 แบบของ Hermes เทียบเป็นกริ่ง เครื่องคิดเงิน และยาม
 - gateway hook `lab54-bell` (`HOOK.yaml` + `handler.py`, `HookRegistry` `gateway/hooks.py:66`) จด agent:start / agent:end ลง `events.jsonl`
 - plugin `lab54-shop` เพิ่ม tool `shop_quote` (`register_tool()` `hermes_cli/plugins_context.py:282`) และ hook `post_tool_call` · เทียบก่อน/หลังมี plugin ด้วยคำถามเดียวกัน
 - shell hook `guard.py` ห้ามอ่านไฟล์ลับ (`pre_tool_call`, `agent/shell_hooks.py:647`) · 🔀 กับดัก: ตั้ง hook แล้วแต่ยังไม่อนุญาต ความลับยังหลุด · ทดสอบด้วย `hooks test` โดยไม่เสีย token
-- ดูคำตอบและ token จากบรรทัด `result` ใน `.jsonl` ตรง ๆ ด้วย `findstr exit_code` (`answer.py` เป็นทางลัด), ตรวจ log 3 ขั้น, score.md เฉลย 14 ข้อ, กล่องเก็บกวาดครบ, ปัญหาและอุปสรรคที่เจอ (เช่น tool_search ไม่ทำดัชนีคำไทย `tools/tool_search_catalog.py:38`)
-- ทดสอบคำสั่งทั้งชุดใน cloud กับ image v0.23.6 + mock server แทน Claude (คำตอบและ token เป็นของ mock) · คำศัพท์ 4 คำ · quiz 4 ข้อ · ยังไม่ได้ทดสอบบน Windows
+- ดูคำตอบและ token จากบรรทัด `result` ใน `.jsonl` ตรง ๆ ด้วย `findstr exit_code` (`answer.py` เป็นทางลัด), ตรวจ log 3 ขั้น, score.md เฉลย 20 ข้อ, กล่องเก็บกวาดครบ, ปัญหาและอุปสรรคที่เจอ (เช่น tool_search ไม่ทำดัชนีคำไทย `tools/tool_search_catalog.py:38`)
+- ทดสอบคำสั่งทั้งชุดใน cloud กับ image v0.23.6 + mock server แทน Claude (คำตอบและ token เป็นของ mock) · คำศัพท์ 7 คำ · quiz 4 ข้อ · ยังไม่ได้ทดสอบบน Windows
+- แบ่ง Hands-on เป็นหัวข้อใหญ่ 13 ช่วง (การทดลองที่ 1-9, เตรียมตัว, ตรวจหลักฐาน, คืนค่า, ให้คะแนน) แต่ละช่วงบอกว่าทำเพื่ออะไรและควรเห็นอะไร พร้อมตารางรวมต้น Hands-on
+- แบบฝึกเพิ่ม 6 เรื่อง (ผู้เรียนขอ 2026-12-23, `authoring/data54x.py`): `hooks doctor` จับไฟล์ยามที่ถูกแก้หลังอนุญาต, ยามตอบ `modify` กับ `approve` ได้ (มีแชตโต้ตอบให้กดยืนยันเอง), `pre_llm_call` แนบสต็อก, `--safe-mode` และคำสั่ง `/price` จาก plugin
 
 ## lesson-53: cron (2026-12-22)
 

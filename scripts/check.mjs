@@ -198,6 +198,16 @@ export function runChecks({ root = process.cwd(), requireUpstream = false } = {}
       if (!html.includes("score.md")) errors.push(`${R}: บท 50 ขึ้นไปต้องมีแบบให้คะแนน score.md`);
     }
 
+    // บท 54 ขึ้นไปที่มีการทดลอง: แบ่ง Hands-on เป็นหัวข้อใหญ่ (section.part จาก PARTS ใน authoring/dataNN.py) ผู้เรียนขอ 2026-12-23 และ 2026-12-25
+    if (pageLesson >= 54 && html.includes('id="handson"')) {
+      const parts = [...html.matchAll(/<section class="part"[^>]*>/g)].map((m) => elementAt(html, m.index, "section"));
+      const heads = parts.map((p) => (p.match(/<h3>([^<]*)/) || [])[1] || "");
+      if (!html.includes('id="parts-overview"')) errors.push(`${R}: บท 54 ขึ้นไปต้องมีตารางรวมหัวข้อใหญ่ (h3#parts-overview)`);
+      if (!heads.some((h) => h.startsWith("การทดลองที่"))) errors.push(`${R}: บท 54 ขึ้นไปต้องมีหัวข้อใหญ่ "การทดลองที่ N: ..." (section.part)`);
+      if (!heads.some((h) => h.startsWith("คืนค่าให้ Hermes"))) errors.push(`${R}: บท 54 ขึ้นไปต้องมีหัวข้อใหญ่ "คืนค่าให้ Hermes: ..." (section.part)`);
+      for (const [i, p] of parts.entries()) if (!p.includes("ทำเพื่อ:") || !p.includes("จบแล้วควรเห็น:")) errors.push(`${R}: หัวข้อใหญ่ "${heads[i]}" ต้องบอก "ทำเพื่อ:" และ "จบแล้วควรเห็น:"`);
+    }
+
     // กล่องคำสั่ง 6 ส่วน
     for (const m of html.matchAll(/<div\b[^>]*class="cmd"[^>]*>/g)) {
       const a = attrs(m[0]), at = `${R}:${lineOf(html, m.index)}`;

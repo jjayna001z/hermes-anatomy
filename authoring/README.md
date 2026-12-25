@@ -34,7 +34,7 @@ docker compose run --rm build
 ## ทดลองใน cloud (ไม่มี API key จริง)
 
 1. รัน mock server: `python3 cloud-test/mock52.py` (ฟังที่ port 8765 และจด request ทุกตัวลง `/tmp/mock/requests.jsonl`)
-   บท 53-55 ใช้ `cloud-test/mock5354.py` แทน และรันด้วย `run53.sh` / `run54.sh` / `run55.sh <โฟลเดอร์ทดลอง> <โฟลเดอร์ผล>`
+   บท 53-55 ใช้ `cloud-test/mock5354.py` แทน และรันด้วย `run53.sh` / `run54.sh` / `run55.sh <โฟลเดอร์ทดลอง> <โฟลเดอร์ผล>` (แบบฝึกเพิ่มของบท 54 อยู่ใน `data54x.py` และใช้ `cloud-test/approve54.py` กดยืนยันในแชตโต้ตอบ ต้องมี `pexpect`, `pyte`)
 2. สคริปต์ `run5051.sh` / `run52.sh` สร้าง hermes-data ใหม่ ตั้งค่า model ให้ชี้ไปที่ mock ด้วย key ปลอมที่สร้างตอนรัน แล้วรันทุกกล่องของบทและเก็บผล
 3. path ในสคริปต์ (`/tmp/t50`, `/home/user/w/...`) เป็นของ cloud ที่ใช้เขียนบทครั้งแรก ให้ปรับก่อนใช้
 

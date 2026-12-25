@@ -275,6 +275,23 @@
 
 ใช้ CMD หน้าต่างเดียวและ VS Code · ทุกกล่องอยู่ที่ `D:\hermes-learn\hermes-docker` · ไฟล์ที่วางเอง 8 ไฟล์ (รวม score.md และ diff.md) · ดูผลจากคำสั่ง `hermes` และไฟล์จริงทั้งหมด ไม่มีสคริปต์สรุป · ผลทดลองอยู่ใน `hermes-data\lab55\results\` · **เรียก Claude จริง 4 ครั้ง** · มีช่วงรอ cron 2 ครั้ง ครั้งละราว 2 นาที
 
+### บทนี้มีหัวข้อใหญ่อะไรบ้าง
+
+| หัวข้อใหญ่ | ทำเพื่ออะไร | กล่องที่ | เรียก Claude |
+|---|---|---|---|
+| เตรียมตัว: เปิด Hermes และที่เก็บผล | ให้ทุกการทดลองเริ่มจากจุดเดียวกัน และมีโฟลเดอร์เก็บหลักฐาน | 1-4 | ไม่เรียก |
+| การทดลองที่ 1: สร้าง Hermes ตัวที่สองชื่อมะลิ (profile create) | เข้าใจว่า Hermes 1 ตัว = โฟลเดอร์บ้าน 1 หลัง และเพิ่มตัวใหม่ได้โดยไม่ต้องติดตั้งใหม่ | 5-9 | ไม่เรียก |
+| การทดลองที่ 2: สอนมะลิตัวเดียว แล้วถามทั้งสองตัว (ความจำ) | เข้าใจว่าความจำและประวัติแชตแยกตามตัว โดยถามคำถามเดียวกันกับมะลิและ default | 10-18 | 3 ครั้ง |
+| การทดลองที่ 3: ให้มะลิอ่านไฟล์ของ default (กำแพงกันไฟล์) | เข้าใจว่า profile แยกความจำและการตั้งค่า แต่ไม่ได้กันการอ่านไฟล์ข้ามตัว จึงใช้เก็บความลับไม่ได้ | 19-21 | 1 ครั้ง |
+| การทดลองที่ 4: โคลนมะลิเป็นฝาแฝด (--clone-from) | เข้าใจว่าตอนโคลน อะไรติดไปและอะไรไม่ติดไป | 22-24 | ไม่เรียก |
+| การทดลองที่ 5: สลับตัวหลัก แล้วสลับกลับ (profile use) | เข้าใจว่าการสลับค้างไว้ตลอด คำสั่งที่ไม่ใส่ `-p` จึงไปผิดตัวได้ถ้าลืมสลับกลับ | 25-28 | ไม่เรียก |
+| การทดลองที่ 6: ตั้งนาฬิกาให้มะลิ แล้วพักเฉพาะมะลิ (cron และ gateway stop) | เข้าใจว่าแต่ละตัวมีสมุดนัดของตัวเอง แต่ใช้ gateway ตัวเดียวกัน และพักทีละตัวได้ | 29-38 | ไม่เรียก |
+| การทดลองที่ 7: แพ็กมะลิเป็นไฟล์เดียว (profile export) | เข้าใจว่าไฟล์แพ็กมีข้อมูลส่วนตัวอะไรบ้าง ก่อนส่งให้คนอื่น | 39-40 | ไม่เรียก |
+| ตรวจหลักฐานของการทดลองที่ 1-7 (log และ token) | ยืนยันจากไฟล์จริงว่าสิ่งที่เห็นเกิดขึ้นจริง และรู้ว่าเสีย token ไปกับขั้นไหน | 41-45 | ไม่เรียก |
+| การทดลองที่ 8: ลบมะลิ แล้วกู้คืนจากไฟล์แพ็ก (profile delete และ import) | เข้าใจว่าการลบเอาไปทั้งบ้าน และพิสูจน์ว่าไฟล์แพ็กใช้เป็นไฟล์สำรองได้จริง | 46-49 | ไม่เรียก |
+| คืนค่าให้ Hermes: เอาทุกอย่างที่เพิ่มในบทนี้ออก | ให้เหลือ Hermes ตัวหลักตัวเดียวเหมือนก่อนเริ่มบท ของที่ทดลองจะได้ไม่ไปกวนบทถัดไป (เหลือไฟล์ผลใน `lab55`, ห้องแชต a3 ของ default และบรรทัด `multiplex_profiles` ซึ่งปล่อยไว้ได้) | 50-52 | ไม่เรียก |
+| ให้คะแนนตัวเองและส่งผล | เช็กว่าเข้าใจแต่ละการทดลองจริงไหม และส่งผลจาก Windows มาอัปเดตบท | 53-56 | ไม่เรียก |
+
 ### แต่ละส่วนของคำสั่งเรียกว่าอะไร
 
 ตัวอย่าง: `hermes` (program) `cron edit` (subcommand) `lab53-broken` (argument) `--failure-deliver` (option) `bot-chat` (value) · คำว่า "ตัวแปร" ใช้กับ `%LOW%` เท่านั้น ส่วน `--failure-deliver` ไม่ใช่ตัวแปร
@@ -377,6 +394,16 @@
 - `"in 3m"` กับ `"every 3m"`: `in` = อีก 3 นาที ครั้งเดียว · `every` = ทุก 3 นาทีไปเรื่อย ๆ
 - `/opt/data` กับ `D:\hermes-learn\hermes-data`: โฟลเดอร์เดียวกัน เรียกคนละชื่อ: ใน container เรียก `/opt/data` บนเครื่องคุณเรียก `D:\...` คำสั่งหลังคำว่า hermes ใช้ชื่อแบบ container
 
+---
+
+### 🧪 เตรียมตัว: เปิด Hermes และที่เก็บผล
+
+**ทำเพื่อ:** ให้ทุกการทดลองเริ่มจากจุดเดียวกัน และมีโฟลเดอร์เก็บหลักฐาน
+
+**จบแล้วควรเห็น:** Hermes ขึ้น `Up` และมีโฟลเดอร์ `lab55\results`
+
+กล่องที่ 1-4 · เรียก Claude: ไม่เรียก
+
 #### ขั้นที่ 1: เข้าโฟลเดอร์ hermes-docker
 
 1. **ทำไปเพื่ออะไร:** ทุกกล่องในบทนี้รันที่โฟลเดอร์นี้ (Hermes ตัวจริงของคุณ)
@@ -462,6 +489,16 @@
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\lab55\results
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → D:\hermes-learn\hermes-data\lab55\results** (สร้างโฟลเดอร์): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
+
+---
+
+### 🧪 การทดลองที่ 1: สร้าง Hermes ตัวที่สองชื่อมะลิ (profile create)
+
+**ทำเพื่อ:** เข้าใจว่า Hermes 1 ตัว = โฟลเดอร์บ้าน 1 หลัง และเพิ่มตัวใหม่ได้โดยไม่ต้องติดตั้งใหม่
+
+**จบแล้วควรเห็น:** โฟลเดอร์ `profiles\lab55-barista` ที่มี `SOUL.md` เป็นตัวตนของมะลิ
+
+กล่องที่ 5-9 · เรียก Claude: ไม่เรียก
 
 #### ขั้นที่ 5: ดูว่าตอนนี้มี Hermes กี่ตัว 📋
 
@@ -720,6 +757,16 @@
 7. **การทำงานของโปรแกรม (diagram ในเว็บ):** CMD (cmd.exe) → VS Code → D:\hermes-learn\hermes-data\profiles\lab55-barista\SOUL.md
    - ① **CMD (cmd.exe) → VS Code** (สั่งเปิดไฟล์): CMD (cmd.exe) → VS Code
    - ② **VS Code → D:\hermes-learn\hermes-data\profiles\lab55-barista\SOUL.md** (คุณวางเนื้อหาแล้ว Save): VS Code เขียนไฟล์ลง D: ตรง ๆ · Hermes ใน container เห็นไฟล์เดียวกันที่ `/opt/data/profiles/lab55-barista/SOUL.md` ทันที
+
+---
+
+### 🧪 การทดลองที่ 2: สอนมะลิตัวเดียว แล้วถามทั้งสองตัว (ความจำ)
+
+**ทำเพื่อ:** เข้าใจว่าความจำและประวัติแชตแยกตามตัว โดยถามคำถามเดียวกันกับมะลิและ default
+
+**จบแล้วควรเห็น:** มะลิตอบได้ว่าสั่งนมจากฟาร์มฟ้า ส่วน default ตอบว่าไม่ทราบ
+
+กล่องที่ 10-18 · เรียก Claude: 3 ครั้ง
 
 #### ขั้นที่ 10: วางคำสั่ง p1-remember.txt
 
@@ -1142,6 +1189,16 @@
    - ⑤ **hermes (CLI ใน container) → hermes-data\state.db** (อ่าน state.db ของ default): hermes (CLI ใน container) → hermes-data\state.db
    - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
 
+---
+
+### 🧪 การทดลองที่ 3: ให้มะลิอ่านไฟล์ของ default (กำแพงกันไฟล์)
+
+**ทำเพื่อ:** เข้าใจว่า profile แยกความจำและการตั้งค่า แต่ไม่ได้กันการอ่านไฟล์ข้ามตัว จึงใช้เก็บความลับไม่ได้
+
+**จบแล้วควรเห็น:** มะลิอ่าน `owner-note.txt` ของ default ได้ตามปกติ
+
+กล่องที่ 19-21 · เรียก Claude: 1 ครั้ง
+
 #### ขั้นที่ 19: วางไฟล์ของ default
 
 1. **ทำไปเพื่ออะไร:** ของที่อยู่ในบ้าน default ไว้ทดสอบกำแพง
@@ -1258,6 +1315,16 @@
    - ⑥ **hermes (CLI ใน container) → _apply_profile_override() (hermes_cli/main.py)** (อ่าน -p แล้วชี้บ้านไปที่ profiles\lab55-barista): `_apply_profile_override()` `hermes_cli/main.py:431`
    - ⑦ **gateway (agent loop ใน container) → hermes-data\workspace\owner-note.txt** (read_file อ่านไฟล์ของ default ได้): ด่านของ read_file ห้ามเฉพาะไฟล์รหัส `agent/file_safety.py:545`
    - ⑧ **hermes (CLI ใน container) → hermes-data\lab55\results\ (ผลทดลอง)** (ใบบันทึกลงไฟล์): `emit_result()` `hermes_cli/stream_json.py:87` (บท 49-50)
+
+---
+
+### 🧪 การทดลองที่ 4: โคลนมะลิเป็นฝาแฝด (--clone-from)
+
+**ทำเพื่อ:** เข้าใจว่าตอนโคลน อะไรติดไปและอะไรไม่ติดไป
+
+**จบแล้วควรเห็น:** ฝาแฝดมีความจำของมะลิครบ แต่ไม่มีห้องแชตเลย
+
+กล่องที่ 22-24 · เรียก Claude: ไม่เรียก
 
 #### ขั้นที่ 22: โคลนมะลิเป็นฝาแฝด 📋
 
@@ -1400,6 +1467,16 @@
    - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
    - ⑤ **hermes (CLI ใน container) → hermes-data\profiles\lab55-twin\ (บ้านของฝาแฝด)** (อ่าน state.db ของฝาแฝด): hermes (CLI ใน container) → hermes-data\profiles\lab55-twin\ (บ้านของฝาแฝด)
    - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+---
+
+### 🧪 การทดลองที่ 5: สลับตัวหลัก แล้วสลับกลับ (profile use)
+
+**ทำเพื่อ:** เข้าใจว่าการสลับค้างไว้ตลอด คำสั่งที่ไม่ใส่ `-p` จึงไปผิดตัวได้ถ้าลืมสลับกลับ
+
+**จบแล้วควรเห็น:** ไม่ใส่ `-p` แต่ไปหามะลิ แล้วกลับเป็น `default` ในกล่องสุดท้าย
+
+กล่องที่ 25-28 · เรียก Claude: ไม่เรียก
 
 #### ขั้นที่ 25: สลับตัวหลักเป็นมะลิ 📋
 
@@ -1570,6 +1647,16 @@
    - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
    - ⑤ **hermes (CLI ใน container) → hermes-data\active_profile** (ลบไฟล์): hermes (CLI ใน container) → hermes-data\active_profile
    - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+---
+
+### 🧪 การทดลองที่ 6: ตั้งนาฬิกาให้มะลิ แล้วพักเฉพาะมะลิ (cron และ gateway stop)
+
+**ทำเพื่อ:** เข้าใจว่าแต่ละตัวมีสมุดนัดของตัวเอง แต่ใช้ gateway ตัวเดียวกัน และพักทีละตัวได้
+
+**จบแล้วควรเห็น:** งานของมะลิเดินเอง พอพักมะลิ เวลาล่าสุดหยุดนิ่ง ส่วนตัวอื่นยัง `running`
+
+กล่องที่ 29-38 · เรียก Claude: ไม่เรียก
 
 #### ขั้นที่ 29: สร้างโฟลเดอร์ scripts
 
@@ -2016,6 +2103,16 @@
    - ⑤ **hermes (CLI ใน container) → hermes-data\profiles\lab55-barista\ (บ้านของมะลิ)** (ลบ gateway.parked): hermes (CLI ใน container) → hermes-data\profiles\lab55-barista\ (บ้านของมะลิ)
    - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
 
+---
+
+### 🧪 การทดลองที่ 7: แพ็กมะลิเป็นไฟล์เดียว (profile export)
+
+**ทำเพื่อ:** เข้าใจว่าไฟล์แพ็กมีข้อมูลส่วนตัวอะไรบ้าง ก่อนส่งให้คนอื่น
+
+**จบแล้วควรเห็น:** ไม่มี `.env` ในไฟล์แพ็ก แต่มีความจำและประวัติแชต
+
+กล่องที่ 39-40 · เรียก Claude: ไม่เรียก
+
 #### ขั้นที่ 39: แพ็กมะลิเป็นไฟล์เดียว 📋
 
 1. **ทำไปเพื่ออะไร:** สำรอง หรือย้ายไปเครื่องอื่น
@@ -2106,6 +2203,16 @@
    - ② **docker compose (CLI) → sh ใน container (กรองผล)** (exec เข้า container (-T)): docker compose (CLI) → sh ใน container (กรองผล)
    - ③ **sh ใน container (กรองผล) → results\barista.tar.gz** (อ่านรายชื่อไฟล์): sh ใน container (กรองผล) → results\barista.tar.gz
    - ④ **sh ใน container (กรองผล) → CMD (cmd.exe)** (ส่งกลับเฉพาะบรรทัดที่กรองแล้ว): sh ใน container (กรองผล) → CMD (cmd.exe)
+
+---
+
+### 🧪 ตรวจหลักฐานของการทดลองที่ 1-7 (log และ token)
+
+**ทำเพื่อ:** ยืนยันจากไฟล์จริงว่าสิ่งที่เห็นเกิดขึ้นจริง และรู้ว่าเสีย token ไปกับขั้นไหน
+
+**จบแล้วควรเห็น:** ไฟล์ `tokens.md` และไฟล์ log ของทั้งสองตัวใน `lab55\results`
+
+กล่องที่ 41-45 · เรียก Claude: ไม่เรียก
 
 #### ขั้นที่ 41: เก็บบรรทัด token เป็นไฟล์ tokens.md
 
@@ -2311,6 +2418,16 @@
    - ① **CMD (cmd.exe) → Windows (dir / type / findstr)** (CMD เรียกโปรแกรมของ Windows): CMD เรียกโปรแกรมของ Windows อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker
    - ② **Windows (dir / type / findstr) → hermes-data\lab55\results\ (ผลทดลอง)** (เขียน agent-barista.log): Windows (dir / type / findstr) อ่านไฟล์บน D: ตรง ๆ ไม่ผ่าน Docker (ไม่เกี่ยวกับ `/opt/data`)
 
+---
+
+### 🧪 การทดลองที่ 8: ลบมะลิ แล้วกู้คืนจากไฟล์แพ็ก (profile delete และ import)
+
+**ทำเพื่อ:** เข้าใจว่าการลบเอาไปทั้งบ้าน และพิสูจน์ว่าไฟล์แพ็กใช้เป็นไฟล์สำรองได้จริง
+
+**จบแล้วควรเห็น:** มะลิกลับมาพร้อมห้องแชตเดิม
+
+กล่องที่ 46-49 · เรียก Claude: ไม่เรียก
+
 #### ขั้นที่ 46: ลบฝาแฝด
 
 1. **ทำไปเพื่ออะไร:** เก็บกวาด
@@ -2486,6 +2603,16 @@
    - ⑤ **hermes (CLI ใน container) → hermes-data\profiles\lab55-barista\ (บ้านของมะลิ)** (อ่าน state.db ที่กู้มา): hermes (CLI ใน container) → hermes-data\profiles\lab55-barista\ (บ้านของมะลิ)
    - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
 
+---
+
+### 🧪 คืนค่าให้ Hermes: เอาทุกอย่างที่เพิ่มในบทนี้ออก
+
+**ทำเพื่อ:** ให้เหลือ Hermes ตัวหลักตัวเดียวเหมือนก่อนเริ่มบท ของที่ทดลองจะได้ไม่ไปกวนบทถัดไป (เหลือไฟล์ผลใน `lab55`, ห้องแชต a3 ของ default และบรรทัด `multiplex_profiles` ซึ่งปล่อยไว้ได้)
+
+**จบแล้วควรเห็น:** `profile list` เหลือแค่ `default` และไม่มี `owner-note.txt` แล้ว
+
+กล่องที่ 50-52 · เรียก Claude: ไม่เรียก
+
 #### ขั้นที่ 50: ลบมะลิรอบสุดท้าย
 
 1. **ทำไปเพื่ออะไร:** เก็บกวาดให้เหลือ default
@@ -2578,6 +2705,16 @@
    - ④ **hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)** (เริ่ม hermes CLI): hermes shim (/opt/hermes/bin/hermes) → hermes (CLI ใน container)
    - ⑤ **hermes (CLI ใน container) → hermes-data\ (บ้านของ default)** (ค้นโฟลเดอร์ profiles): hermes (CLI ใน container) → hermes-data\ (บ้านของ default)
    - ⑥ **hermes (CLI ใน container) → CMD (cmd.exe)** (ผลขึ้นจอ): stdout ของ exec ไหลกลับมาที่ CMD
+
+---
+
+### 🧪 ให้คะแนนตัวเองและส่งผล
+
+**ทำเพื่อ:** เช็กว่าเข้าใจแต่ละการทดลองจริงไหม และส่งผลจาก Windows มาอัปเดตบท
+
+**จบแล้วควรเห็น:** ไฟล์ `score.md`, `diff.md` และ `tokens.md` ครบ พร้อมส่งในข้อความเดียว
+
+กล่องที่ 53-56 · เรียก Claude: ไม่เรียก
 
 #### ขั้นที่ 53: วางแบบให้คะแนน score.md
 
@@ -2805,7 +2942,7 @@
 
 ## 7. ขั้นตอน GitHub ท้ายบท
 
-ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้วในบท 11-22 · **ยังไม่ต้อง merge: แปะ diff.md, tokens.md, score.md รวมในข้อความเดียวก่อน** · **ลำดับ merge:** บทนี้ต่อจากบท 54 จึงต้อง merge PR #115 ก่อน แล้วค่อย merge PR นี้ (ถ้าทำกลับกัน เนื้อหาบท 54 จะเข้า main มาพร้อมกันโดยที่ยังไม่ได้ตรวจ)
+ทุกขั้นรันที่ [CMD] `D:\hermes-learn\hermes-anatomy` · ยืนยันบน Windows แล้วในบท 11-22 · **ยังไม่ต้อง merge: แปะ diff.md, tokens.md, score.md รวมในข้อความเดียวก่อน**
 
 #### ขั้นที่ 57: ดึง branch ของ PR มาดูบนเครื่อง
 

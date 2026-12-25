@@ -1,7 +1,6 @@
 # HANDOFF (ดูกติกาใน AGENTS.md หัวข้อ 11)
 
 owner: Claude
-1. branch / PR: claude/project-thread-vnooar / PR #117 (บท 55 profiles, issue #116) ต่อจาก claude/project-thread-t1z0ap-54 / PR #115 (บท 54) ให้ merge #115 ก่อน
-2. ทำถึงขั้น: Build ผ่านแล้ว รอผลจาก Windows ของบท 55 (ผลของบท 52-54 ให้ใส่ใน PR #115)
+1. branch / PR: claude/project-thread-vnooar / PR #117 (บท 55 profiles, issue #116) · บท 54 merge แล้วใน PR #115
+2. ทำถึงขั้น: Build ผ่านแล้ว (แบ่ง Hands-on เป็นหัวข้อใหญ่ด้วย PARTS แล้ว) รอผลจาก Windows ของบท 55 (ถ้าได้ผลบท 52-54 ให้ใส่ใน PR #117 นี้)
 3. ไฟล์ที่แก้ค้างและขั้นถัดไป: ไม่มีไฟล์ค้าง → เมื่อได้ diff.md / tokens.md / score.md ให้แก้ authoring/data55.py, authoring/lab55/ แล้วรัน gen → glossary → check → build · บท 57 "ทีม Hermes 3 ตัว" ยังห้ามเขียน รอผู้เรียนอนุมัติการออกแบบ
-4. ค้างไว้ทำพร้อมผล Windows ของบท 55 (ไม่ทำรอบแยก): แบ่งกล่องคำสั่งเป็นหัวข้อใหญ่ "การทดลอง ... เพื่อเข้าใจ ..." และหัวข้อคืนค่า Hermes ให้เหมือนเดิม (ผู้เรียนขอ 2026-12-23 สำหรับบท 54) ใช้รูปแบบเดียวกับบท 54 ใน PR #115 หลังแก้เสร็จ และใช้กับบท 56 ขึ้นไปตั้งแต่ตอนเขียน
