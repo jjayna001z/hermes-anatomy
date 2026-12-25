@@ -2,7 +2,7 @@
 
 เป้าหมาย: ออกแบบระบบ collaboration ของ Hermes: plugin/ห้องให้ Hermes หลายตัว (คนละเจ้าของ) คุยกันผ่าน A2A และแอปองค์กรแนว AI software factory
 
-> เกรดอิงเนื้อหาบทในคอร์สและโค้ด hermes-agent ที่ปักหมุด (v0.23.6, a6d60eda) · บทที่ยังเป็นแผนให้เกรดจากหัวข้อในแผน
+> เกรดอิงเนื้อหาบทในคอร์สและโค้ด hermes-agent ที่ปักหมุด (v0.23.6, a6d60eda) · บทที่ยังเป็นแผนให้เกรดจากหัวข้อในแผน · บท 56 จะพาอัปเดตเป็น v1.1.1
 
 หน้าเว็บ: `site/roadmap.html` (มีภาพเดียวจบแบบบท 27 และความคืบหน้าแยกเกรด) · ข้อมูลเกรด: `site/data/roadmap.json`
 
@@ -16,7 +16,7 @@
 
 ## ★ 5 เรื่องที่ต้องเข้าใจสุด ๆ
 
-### ★ 73 A2A และ Agents: ให้ agent คุยกัน (A2A plugin, message_agent, hermes peer, group chat)
+### ★ 73 A2A และ Agents: ให้ agent คุยกัน (A2A plugin, message_agent, hermes peer)
 
 - ทำไมต้องลึก: หัวใจของโปรเจกต์: plugin collab ไม่สร้างท่อใหม่ แต่ครอบ A2A ที่มีอยู่แล้ว (Agent Card, JSON-RPC SendMessage, token ต่อ peer, กันวนลูป, audit)
 - ในโปรเจกต์ใช้ตรงไหน: collab_ask ครอบ a2a_call · หนึ่งบทสนทนา = หนึ่ง contextId · เพดานรอบ A2A_MAX_PINGPONG_TURNS (เริ่ม 5 สูงสุด 20)
@@ -54,11 +54,12 @@
 ## ลำดับทบทวนตอนเริ่มทำโปรเจกต์
 
 1. **plugin และจุดต่อขยาย** (รู้ก่อนว่าเสียบอะไรได้ตรงไหน ไม่ต้องแก้ core): 🔴 54 hooks และ plugins, 🔴 71 จุดต่อขยาย: plugin, skills, tool registry และ MCP เสียบตรงไหน
-2. **platform adapter และ gateway** (A2A เป็น adapter ตัวหนึ่ง ข้อความเข้ามาเป็น session ของใคร): 🔴 61 messaging platform, 🔴 70 Gateway anatomy: ข้อความจากแพลตฟอร์มไหลเข้า agent loop และ session/identity ต่อผู้ใช้
-3. **A2A และ Agents** (ช่องทางกลางที่ plugin collab จะครอบ): 🔴 73 A2A และ Agents: ให้ agent คุยกัน (A2A plugin, message_agent, hermes peer, group chat)
-4. **ปฏิเสธไว้ก่อน** (toolset ขาเข้า, approval และ auth ของ peer): 🔴 41 toolsets, 🔴 45 approval และ guardrail, 🔴 75 Security/multi-user: auth, allowlist, sandbox
+2. **platform adapter และ gateway** (A2A เป็น adapter ตัวหนึ่ง ข้อความเข้ามาเป็น session ของใคร): 🔴 61 messaging platform (ลองกับ Telegram), 🔴 70 Gateway anatomy: ข้อความจากแพลตฟอร์มไหลเข้า agent loop และ session/identity ต่อผู้ใช้
+3. **A2A และ Agents** (ช่องทางกลางที่ plugin collab จะครอบ): 🔴 73 A2A และ Agents: ให้ agent คุยกัน (A2A plugin, message_agent, hermes peer)
+4. **ปฏิเสธไว้ก่อน** (toolset ขาเข้า, approval, กฎราย tool และ auth ของ peer): 🔴 41 toolsets, 🔴 45 approval และ guardrail, 🔴 65 กฎสิทธิ์ของ agent: allow / ask / deny ราย tool, 🔴 75 Security/multi-user: auth, allowlist, sandbox
 5. **แยกตัวตนและข้อมูล** (agent หน้าบ้าน และอะไรแชร์ได้): 🔴 55 profiles, 🔴 74 Memory และ state: อะไรแชร์ได้ อะไรผูกกับ instance
-6. **ต่อกับโลกภายนอก** (แอปองค์กรเรียก Hermes และงานหลาย agent แบบอื่น): 🔴 62 API server, 🔴 72 Hermes คุยกับภายนอก: API/endpoint, เรียกจากโปรแกรมอื่น, subagent/delegation
+6. **หลาย agent ในบ้านเดียวกัน** (ทีมที่แบ่งงานกันผ่านบอร์ด และห้องที่ agent คุยกัน): 🔴 58 บทพิเศษ: ทีม Hermes 3 ตัว ผ่าน Kanban, 🔴 68 ห้องคุยของ Hermes หลายตัว (group chat)
+7. **ต่อกับโลกภายนอก** (แอปองค์กรเรียก Hermes และ Hermes สั่งงานเครื่องอื่น): 🔴 62 API server, 🔴 72 Hermes คุยกับภายนอก: API/endpoint, เรียกจากโปรแกรมอื่น, hermes machines
 
 ## ทุกบท
 
@@ -129,6 +130,8 @@
 | 45 | 🔴 | approval และ guardrail | ให้เจ้าของอนุมัติก่อนทำเรื่องเสี่ยงหรือก่อนข้อมูลออก ต้องต่อยอดจาก approval ที่มีอยู่ |
 | 46 | 🟢 | browser tool | browser tool ไม่เกี่ยวกับการคุยระหว่าง agent |
 | 47 | 🟠 | MCP | บอร์ดงานกลางที่ทุกคนแชร์ทำเป็น MCP server |
+| 48 | 🟠 | สรุป phase 4: tool 1 ครั้งเดินทางผ่านอะไรบ้าง | แผนที่รวมว่า tool call ของ agent ผ่านจุดไหนบ้าง ใช้เลือกจุดวางด่านและ log กลาง |
+| 49 | 🟠 | บทพิเศษ: ทดสอบ Hermes กับงานเลขาจริง (สรุปประชุม นัดหมาย ติดตามงาน) | วิธีวัดผลงานของ agent ด้วยเฉลยและใบบันทึก stream-json ใช้ต่อตอนทดสอบระบบหลาย agent และรู้ว่า AI เลขายังขาดท่อไหน |
 
 ### Phase 5: State
 
@@ -140,16 +143,25 @@
 | 53 | 🟢 | cron | cron ไม่เกี่ยวกับการคุยระหว่าง agent |
 | 54 | 🔴 ★ | hooks และ plugins | แกนของ plugin collab ทั้งตัว: plugin.yaml, register(ctx) และ hook ที่ใช้ทำ policy |
 | 55 | 🔴 | profiles | แยก agent หน้าบ้าน (envoy) เป็น profile ของตัวเอง และจำลองหลายคนบนเครื่องเดียว |
+| 56 | 🟠 | อัปเดต Hermes เป็นรุ่นล่าสุด (v0.23.6 → v1.1.1) | ระบบที่มีหลาย agent ต้องอัปเดตทีละตัวได้โดยข้อมูลไม่หาย และย้อนกลับเป็น |
+| 57 | 🟠 | ความเปลี่ยนแปลงหลักระหว่าง v0.23.6 กับ v1.1.1 | รู้ว่ารุ่นใหม่เปลี่ยนอะไรก่อนออกแบบ ค่าเริ่มต้นที่เปลี่ยนมีผลกับทุก agent ในระบบ |
+| 58 | 🔴 | บทพิเศษ: ทีม Hermes 3 ตัว ผ่าน Kanban | ทีม agent ชุดแรกที่ลงมือสร้างเอง: แบ่งบทบาท ส่งงานต่อ และตีกลับงานผ่านบอร์ด Kanban |
+| 59 | 🟠 | สรุป phase 5 | ภาพรวมว่า state แต่ละชนิดอยู่ไหน ใช้ตอนตัดสินว่าอะไรแยกต่อ agent |
 
 ### Phase 6: Interfaces
 
 | บท | เกรด | ชื่อบท | เหตุผล |
 |---|---|---|---|
 | 60 | 🟠 | gateway และ s6 | gateway เป็นบ้านของ A2A adapter ต้องรู้ว่ามันเริ่มและหยุดยังไง |
-| 61 | 🔴 | messaging platform | A2A คือ platform adapter ตัวหนึ่งแบบเดียวกับ Telegram เรียนบทนี้ = เข้าใจครึ่งหนึ่งของ A2A |
+| 61 | 🔴 | messaging platform (ลองกับ Telegram) | A2A คือ platform adapter ตัวหนึ่งแบบเดียวกับ Telegram เรียนบทนี้ = เข้าใจครึ่งหนึ่งของ A2A |
 | 62 | 🔴 | API server | hermes peer และแอปองค์กรเรียก Hermes ผ่าน API server |
-| 63 | 🟢 | dashboard และ webapp | ดูเป็นตัวอย่าง UI ตอนทำหน้าจอของแอปองค์กร |
+| 63 | 🟢 | dashboard และ webapp (รวมต่อจากมือถือ) | ดูเป็นตัวอย่าง UI ตอนทำหน้าจอของแอปองค์กร และวิธีเปิดให้ใช้จากมือถืออย่างปลอดภัย |
 | 64 | 🟢 | TUI | TUI เป็นแค่อีกหน้าจอหนึ่ง |
+| 65 | 🔴 | กฎสิทธิ์ของ agent: allow / ask / deny ราย tool | กฎที่ระบบบังคับจริงราย tool ต่างจากคำสั่งใน SOUL.md ที่ agent อาจไม่ทำตาม |
+| 66 | 🟠 | แตกงานให้ลูกมือหลายตัว (delegate_task) | สายงานผลิตของ software factory: แตกงานให้ลูกมือในเครื่องเดียว คุมค่าใช้จ่าย (ไม่ใช่คุยกับ agent ของคนอื่น) |
+| 67 | 🟠 | งานยาวที่เดินเอง (/goal) | งานที่ agent ทำข้ามชั่วโมงโดยไม่ต้องเฝ้า และกันไม่ให้แก้ไฟล์ตรวจเพื่อโกง |
+| 68 | 🔴 | ห้องคุยของ Hermes หลายตัว (group chat) | ต้นแบบของห้องให้ Hermes หลายตัวคุยกันโดยตรง แต่ออกแบบมาสำหรับเจ้าของคนเดียว |
+| 69 | 🟠 | สรุป phase 6 | ภาพรวมทางเข้าออกทั้งหมดของ Hermes ใช้เลือกว่าแอปองค์กรจะต่อทางไหน |
 
 ### Phase 7: พื้นฐานสำหรับออกแบบระบบ
 
@@ -157,20 +169,18 @@
 |---|---|---|---|
 | 70 | 🔴 ★ | Gateway anatomy: ข้อความจากแพลตฟอร์มไหลเข้า agent loop และ session/identity ต่อผู้ใช้ | ข้อความเข้า gateway กลายเป็น session/identity ต่อผู้ใช้ยังไง = ตัวตนของ peer มาจากไหน |
 | 71 | 🔴 ★ | จุดต่อขยาย: plugin, skills, tool registry และ MCP เสียบตรงไหน | เลือกจุดเสียบให้ถูก (plugin, skill, tool, MCP) ก่อนเขียนโค้ดบรรทัดแรก |
-| 72 | 🔴 | Hermes คุยกับภายนอก: API/endpoint, เรียกจากโปรแกรมอื่น, subagent/delegation | แยกให้ออกว่า API, delegation และ subagent ต่างจาก A2A ยังไง และใช้อันไหนเมื่อไหร่ |
-| 73 | 🔴 ★ | A2A และ Agents: ให้ agent คุยกัน (A2A plugin, message_agent, hermes peer, group chat) | หัวใจของโปรเจกต์: A2A plugin, message_agent, hermes peer และ group chat |
+| 72 | 🔴 | Hermes คุยกับภายนอก: API/endpoint, เรียกจากโปรแกรมอื่น, hermes machines | แยกให้ออกว่าการเรียกผ่าน API และการสั่งงานเครื่องอื่น ต่างจาก A2A ยังไง และใช้อันไหนเมื่อไหร่ |
+| 73 | 🔴 ★ | A2A และ Agents: ให้ agent คุยกัน (A2A plugin, message_agent, hermes peer) | หัวใจของโปรเจกต์: A2A plugin, message_agent และ hermes peer |
 | 74 | 🔴 | Memory และ state: อะไรแชร์ได้ อะไรผูกกับ instance | อะไรแชร์ข้าม agent ได้ อะไรผูกกับ instance คือโจทย์หลักของแอปองค์กร |
-| 75 | 🔴 ★ | Security/multi-user: auth, allowlist, sandbox | agent คนละเจ้าของ: auth, allowlist และ sandbox ต้องแน่นที่สุด |
+| 75 | 🔴 ★ | Security/multi-user: auth, allowlist, sandbox | agent คนละเจ้าของ: auth, allowlist และ sandbox ต้องแน่นที่สุด ต่อจากกฎราย tool ในบท 65 |
+| 76 | 🟠 | สรุป phase 7 | รวมทุกชิ้นเป็นภาพเดียวก่อนเริ่มออกแบบระบบจริง |
 
 ## เรื่องที่ไม่มีบทของตัวเอง แต่ควรรู้ว่ามี
 
-- group chat / ห้องของ Bot Mode (`gateway/hosted_rooms.py:1`): แบบอย่าง UX ของห้องหลาย agent แต่ออกแบบมาสำหรับเจ้าของคนเดียว
 - กันบอทคุยวน (`gateway/bot_loop_guard.py:40`): อีกกลไกกันวนลูป คนละตัวกับเพดานรอบของ A2A
-- delegate_task (subagent) (`tools/delegate_task_tool.py:123`): แตกงานให้ลูกในเครื่องเดียว ไม่ใช่คุยกับ agent ของคนอื่น
-- Kanban (`tools/kanban_tools.py`): บอร์ดงานของหลาย agent รูปแบบหนึ่ง ใช้เทียบตอนออกแบบบอร์ดงานกลาง
 - ACP (`acp_adapter/__init__.py:1`): ใช้ฝัง Hermes ในโปรแกรมโฮสต์ เช่น editor ไม่ใช่ช่อง agent คุยกัน
 
 ## ข้อควรรู้
 
-- รีวิววันที่ 13 ธ.ค. 2026 ระบุว่า Hermes ออก v1.0.x แล้ว ส่วนต่างกับ v0.23.6 ยังไม่ยืนยันในคอร์สนี้
+- รุ่นล่าสุดของ Hermes ตอนวางแผน (25 ธ.ค. 2026) คือ v1.1.1 บท 56 จะพาอัปเดต และบท 57 จะเทียบว่าต่างจาก v0.23.6 ยังไง ส่วนบท 00-55 อ้างโค้ดรุ่นเดิมต่อไป
 - collab_ask, contacts, ระดับสิทธิ์ และ profile envoy มาจากร่างดีไซน์ ยังไม่มีในโค้ดของ Hermes
